@@ -1,0 +1,39 @@
+# Build artifacts & local IDE state
+.gradle/
+.kotlin/
+.idea/
+build/
+app/build/
+local.properties
+*.log
+.DS_Store
+Thumbs.db
+web/.cache/
+
+# Packages & compiled installers
+*.apk
+*.aab
+*.apks
+
+# Secrets, API keys, secret keys, signing credentials & tokens (NEVER commit!)
+.env
+.env.*
+*.env
+*.pem
+*.p12
+*.key
+*.jks
+*.keystore
+*secret*
+*secrets*
+*credentials*
+keystore.properties
+google-services.json
+service-account*.json
+
+# Private streaming server lists & user extension repo lists (keep secret/local!)
+servers.json
+servers.local.json
+web/servers.local.json
+repos.local.json
+*.private.json

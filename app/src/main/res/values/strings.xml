@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Y Play</string>
+    <string name="notif_channel_playback">Playback</string>
+    <string name="notif_channel_playback_desc">Active media playback controls for Y Play</string>
+</resources>

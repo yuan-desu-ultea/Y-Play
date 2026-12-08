@@ -1,0 +1,844 @@
+package com.yplay.player.extractor
+
+import android.content.Context
+import android.util.Log
+import com.yausername.ffmpeg.FFmpeg
+import com.yausername.youtubedl_android.YoutubeDL
+import com.yausername.youtubedl_android.YoutubeDLRequest
+import org.json.JSONArray
+import org.json.JSONObject
+import org.schabi.newpipe.extractor.MediaFormat
+import org.schabi.newpipe.extractor.NewPipe
+import org.schabi.newpipe.extractor.ServiceList
+import org.schabi.newpipe.extractor.localization.ContentCountry
+import org.schabi.newpipe.extractor.localization.Localization
+import org.schabi.newpipe.extractor.stream.AudioTrackType
+import org.schabi.newpipe.extractor.stream.DeliveryMethod
+import org.schabi.newpipe.extractor.stream.StreamInfo
+import org.schabi.newpipe.extractor.stream.StreamType
+import java.io.File
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicBoolean
+
+data class ResolvedStreamPayload(
+    val sourceUrl: String,
+    val title: String,
+    val uploader: String,
+    val duration: Long,
+    val thumbnail: String,
+    val extractor: String,
+    val qualities: List<QualityChoice>,
+    val defaultQualityIndex: Int,
+    val audioTracks: List<AudioChoice> = emptyList(),
+    val subtitle: SubtitleChoice?,
+    val resolvedAtMs: Long = System.currentTimeMillis(),
+    val isLive: Boolean = false
+)
+
+data class ResolverHealth(
+    val newpipeReady: Boolean,
+    val ytdlpReady: Boolean,
+    val ytdlpVersion: String,
+    val ytdlpError: String?
+)
+
+class StreamResolver(private val appContext: Context) {
+
+    private val newPipeInitialized = AtomicBoolean(false)
+    private val ytdlpInitialized = AtomicBoolean(false)
+    private val ytdlpLock = Any()
+
+    @Volatile
+    private var lastYtdlpError: String? = null
+
+    private val cache = ConcurrentHashMap<String, ResolvedStreamPayload>()
+    private val diskCache = StreamCacheStore(
+        cacheDir = File(appContext.cacheDir, "yplay_stream_cache"),
+        ttlMs = CACHE_TTL_MS,
+        maxEntries = MAX_CACHE_ENTRIES
+    )
+
+    @Volatile
+    private var runtimeStreamTtlMs: Long = CACHE_TTL_MS
+
+    fun warmUpAsync() {
+        Thread({
+            // Keep cold boot cool: initialize only lightweight NewPipe at startup.
+            // Heavy Python/yt-dlp/FFmpeg unpack runs lazily when first needed.
+            ensureNewPipeInitialized()
+        }, "YPlay-ResolverWarmup").apply {
+            isDaemon = true
+            start()
+        }
+    }
+
+    fun warmUpYtDlpEngine(): Boolean {
+        return ensureYtDlpInitialized()
+    }
+
+    fun getMemoryCacheCount(): Int = cache.size
+
+    fun getStreamCacheStats(): StreamCacheStats = diskCache.getStats()
+
+    fun clearStreamCaches() {
+        cache.clear()
+        diskCache.clear()
+    }
+
+    fun updateStreamCacheConfig(ttlMs: Long, maxEntries: Int) {
+        runtimeStreamTtlMs = ttlMs.coerceAtLeast(60_000L)
+        diskCache.updateConfig(runtimeStreamTtlMs, maxEntries)
+    }
+
+    fun getHealth(): ResolverHealth {
+        val npOk = ensureNewPipeInitialized()
+        val unpacked = File(appContext.noBackupFilesDir, "youtubedl-android/packages/python").isDirectory
+        val ready = ytdlpInitialized.get() || npOk || unpacked
+        val version = if (ytdlpInitialized.get()) readYtDlpVersion() else ""
+        return ResolverHealth(
+            newpipeReady = npOk,
+            ytdlpReady = ready,
+            ytdlpVersion = version,
+            ytdlpError = lastYtdlpError
+        )
+    }
+
+    fun updateYtDlp(): Pair<String, String> {
+        ensureYtDlpInitialized()
+        if (!ytdlpInitialized.get()) {
+            throw IllegalStateException(lastYtdlpError ?: "yt-dlp engine is still initializing")
+        }
+        val status = YoutubeDL.getInstance().updateYoutubeDL(
+            appContext,
+            YoutubeDL.UpdateChannel._STABLE
+        )
+        cache.clear()
+        diskCache.clear()
+        val version = readYtDlpVersion()
+        val statusText = when (status) {
+            YoutubeDL.UpdateStatus.DONE -> "updated"
+            YoutubeDL.UpdateStatus.ALREADY_UP_TO_DATE -> "up_to_date"
+            null -> "unknown"
+        }
+        return statusText to version
+    }
+
+    fun resolve(
+        rawUrl: String,
+        forceRefresh: Boolean = false,
+        preferredClient: String = "auto",
+        serverMode: String = "native",
+        serverUrl: String = ""
+    ): ResolvedStreamPayload {
+        val trimmedUrl = rawUrl.trim()
+        require(StreamPicker.isHttpUrl(trimmedUrl)) {
+            "Only http:// and https:// URLs can be resolved."
+        }
+        val cleanUrl = if (StreamPicker.isInstagramUrl(trimmedUrl)) {
+            StreamPicker.normalizeInstagramUrl(trimmedUrl)
+        } else {
+            trimmedUrl
+        }
+
+        val clientKey = preferredClient.trim().lowercase().ifBlank { "auto" }
+        val srvMode = serverMode.trim().lowercase().ifBlank { "native" }
+        val srvUrl = serverUrl.trim().trimEnd('/')
+        val cacheKey = "$cleanUrl|$clientKey|$srvMode|$srvUrl"
+        if (forceRefresh) {
+            cache.keys.filter { it.startsWith("$cleanUrl|") || it.startsWith("$trimmedUrl|") }
+                .forEach { cache.remove(it) }
+            diskCache.invalidateByUrl(cleanUrl)
+            if (cleanUrl != trimmedUrl) diskCache.invalidateByUrl(trimmedUrl)
+        } else {
+            val now = System.currentTimeMillis()
+            val cached = cache[cacheKey]
+            if (cached != null && (now - cached.resolvedAtMs) < runtimeStreamTtlMs) {
+                return cached
+            }
+            val diskHit = diskCache.get(cacheKey, now)
+            if (diskHit != null) {
+                cache[cacheKey] = diskHit
+                return diskHit
+            }
+        }
+
+        val payload = when {
+            srvMode == "piped" && StreamPicker.isYouTubeUrl(cleanUrl) && StreamPicker.isHttpUrl(srvUrl) -> {
+                runCatching { resolveViaPiped(cleanUrl, srvUrl) }
+                    .getOrElse { resolveYouTubeWithFallback(cleanUrl, clientKey) }
+            }
+            srvMode == "invidious" && StreamPicker.isYouTubeUrl(cleanUrl) && StreamPicker.isHttpUrl(srvUrl) -> {
+                runCatching { resolveViaInvidious(cleanUrl, srvUrl) }
+                    .getOrElse { resolveYouTubeWithFallback(cleanUrl, clientKey) }
+            }
+            srvMode == "ytdlp_only" -> resolveViaYtDlp(cleanUrl)
+            StreamPicker.isYouTubeUrl(cleanUrl) -> resolveYouTubeWithFallback(cleanUrl, clientKey)
+            StreamPicker.isInstagramUrl(cleanUrl) -> resolveInstagramWithFallback(cleanUrl)
+            else -> resolveViaYtDlp(cleanUrl)
+        }
+
+        val now = System.currentTimeMillis()
+        if (cache.size > MAX_CACHE_ENTRIES) {
+            val cutoff = now - runtimeStreamTtlMs
+            cache.entries.removeIf { it.value.resolvedAtMs < cutoff }
+            if (cache.size > MAX_CACHE_ENTRIES) {
+                cache.clear()
+            }
+        }
+        cache[cacheKey] = payload
+        diskCache.put(cacheKey, payload)
+        return payload
+    }
+
+    private fun extractYouTubeId(url: String): String? {
+        return Regex(
+            """(?:youtube(?:-nocookie)?\.com/(?:watch\?(?:[^#]*&)?v=|shorts/|live/|embed/|v/)|youtu\.be/)([A-Za-z0-9_-]{11})""",
+            RegexOption.IGNORE_CASE
+        ).find(url)?.groupValues?.getOrNull(1)
+    }
+
+    private fun resolveViaPiped(url: String, pipedBase: String): ResolvedStreamPayload {
+        val vidId = extractYouTubeId(url) ?: throw IllegalStateException("Invalid YouTube URL")
+        val fetched = OkHttpDownloader.instance.fetchTextFollowingRedirects("$pipedBase/streams/$vidId")
+            ?: throw IllegalStateException("Piped server unreachable")
+        val root = JSONObject(fetched.second)
+        if (root.has("error") && !root.has("title")) {
+            throw IllegalStateException(root.optString("message", root.optString("error", "Piped error")))
+        }
+        val headers = StreamPicker.sanitizeStreamHeaders(null, url)
+        val candidates = ArrayList<StreamCandidate>()
+
+        val vStreams = root.optJSONArray("videoStreams")
+        if (vStreams != null) {
+            for (i in 0 until vStreams.length()) {
+                val obj = vStreams.optJSONObject(i) ?: continue
+                val sUrl = obj.optString("url")
+                if (sUrl.isBlank()) continue
+                val videoOnly = obj.optBoolean("videoOnly", true)
+                val height = obj.optInt("height", parseHeight(obj.optString("quality")))
+                val mime = obj.optString("mimeType").lowercase()
+                val ext = if (mime.contains("webm")) "webm" else "mp4"
+                candidates += StreamCandidate(
+                    id = "piped-v-$i",
+                    ext = ext,
+                    height = height,
+                    width = obj.optInt("width", 0),
+                    fps = obj.optInt("fps", 0),
+                    tbr = obj.optDouble("bitrate", 0.0) / 1000.0,
+                    vcodec = obj.optString("codec").ifBlank { "avc1" },
+                    acodec = if (videoOnly) "none" else "mp4a",
+                    url = sUrl,
+                    headers = headers
+                )
+            }
+        }
+        val aStreams = root.optJSONArray("audioStreams")
+        if (aStreams != null) {
+            for (i in 0 until aStreams.length()) {
+                val obj = aStreams.optJSONObject(i) ?: continue
+                val sUrl = obj.optString("url")
+                if (sUrl.isBlank()) continue
+                val mime = obj.optString("mimeType").lowercase()
+                val ext = if (mime.contains("webm")) "webm" else "m4a"
+                val kbps = obj.optDouble("bitrate", 128000.0) / 1000.0
+                candidates += StreamCandidate(
+                    id = "piped-a-$i",
+                    ext = ext,
+                    abr = kbps,
+                    tbr = kbps,
+                    vcodec = "none",
+                    acodec = obj.optString("codec").ifBlank { "mp4a" },
+                    url = sUrl,
+                    headers = headers,
+                    audioTrackName = obj.optString("audioTrackName"),
+                    audioLocale = obj.optString("audioTrackLocale"),
+                    isDefaultAudio = obj.optBoolean("audioTrackType", true)
+                )
+            }
+        }
+        val hlsUrl = root.optString("hls").ifBlank { null }
+        val isLive = root.optBoolean("livestream", false)
+        val qualities = StreamPicker.selectYtDlpQualities(
+            candidates = candidates,
+            fallbackUrl = hlsUrl,
+            fallbackExt = "m3u8",
+            fallbackHeaders = headers,
+            isLive = isLive
+        )
+        val audioTracks = StreamPicker.selectAudioTracks(candidates)
+        if (qualities.isEmpty() && audioTracks.isEmpty()) {
+            throw IllegalStateException("Piped returned no playable streams")
+        }
+        return ResolvedStreamPayload(
+            sourceUrl = url,
+            title = root.optString("title").ifBlank { "YouTube Video" },
+            uploader = root.optString("uploader"),
+            duration = root.optLong("duration", 0L).coerceAtLeast(0L),
+            thumbnail = root.optString("thumbnailUrl"),
+            extractor = "Piped",
+            qualities = qualities,
+            defaultQualityIndex = StreamPicker.pickDefaultQualityIndex(qualities),
+            audioTracks = audioTracks,
+            subtitle = null,
+            isLive = isLive
+        )
+    }
+
+    private fun resolveViaInvidious(url: String, invBase: String): ResolvedStreamPayload {
+        val vidId = extractYouTubeId(url) ?: throw IllegalStateException("Invalid YouTube URL")
+        val fetched = OkHttpDownloader.instance.fetchTextFollowingRedirects("$invBase/api/v1/videos/$vidId")
+            ?: throw IllegalStateException("Invidious server unreachable")
+        val root = JSONObject(fetched.second)
+        if (root.has("error")) {
+            throw IllegalStateException(root.optString("error", "Invidious error"))
+        }
+        val headers = StreamPicker.sanitizeStreamHeaders(null, url)
+        val candidates = ArrayList<StreamCandidate>()
+        fun collectInv(arr: JSONArray?, prog: Boolean) {
+            if (arr == null) return
+            for (i in 0 until arr.length()) {
+                val obj = arr.optJSONObject(i) ?: continue
+                val sUrl = obj.optString("url")
+                if (sUrl.isBlank()) continue
+                val type = obj.optString("type").lowercase()
+                val isAud = type.startsWith("audio/")
+                val ext = if (type.contains("webm")) "webm" else if (isAud) "m4a" else "mp4"
+                val height = parseHeight(obj.optString("resolution"))
+                val kbps = obj.optDouble("bitrate", 0.0) / 1000.0
+                candidates += StreamCandidate(
+                    id = obj.optString("itag").ifBlank { "inv-$i" },
+                    ext = ext,
+                    height = if (isAud) 0 else height,
+                    fps = obj.optInt("fps", 0),
+                    abr = if (isAud) kbps else 0.0,
+                    tbr = kbps,
+                    vcodec = if (isAud) "none" else "avc1",
+                    acodec = if (prog || isAud) "mp4a" else "none",
+                    url = sUrl,
+                    headers = headers
+                )
+            }
+        }
+        collectInv(root.optJSONArray("formatStreams"), prog = true)
+        collectInv(root.optJSONArray("adaptiveFormats"), prog = false)
+        val hlsUrl = root.optString("hlsUrl").ifBlank { null }
+        val isLive = root.optBoolean("liveNow", false)
+        val qualities = StreamPicker.selectYtDlpQualities(
+            candidates = candidates,
+            fallbackUrl = hlsUrl,
+            fallbackExt = "m3u8",
+            fallbackHeaders = headers,
+            isLive = isLive
+        )
+        val audioTracks = StreamPicker.selectAudioTracks(candidates)
+        if (qualities.isEmpty() && audioTracks.isEmpty()) {
+            throw IllegalStateException("Invidious returned no playable streams")
+        }
+        val thumbs = root.optJSONArray("videoThumbnails")
+        val thumb = (0 until (thumbs?.length() ?: 0)).firstNotNullOfOrNull { idx ->
+            thumbs?.optJSONObject(idx)?.optString("url")?.takeIf { it.isNotBlank() }
+        }.orEmpty()
+        return ResolvedStreamPayload(
+            sourceUrl = url,
+            title = root.optString("title").ifBlank { "YouTube Video" },
+            uploader = root.optString("author"),
+            duration = root.optLong("lengthSeconds", 0L).coerceAtLeast(0L),
+            thumbnail = thumb,
+            extractor = "Invidious",
+            qualities = qualities,
+            defaultQualityIndex = StreamPicker.pickDefaultQualityIndex(qualities),
+            audioTracks = audioTracks,
+            subtitle = null,
+            isLive = isLive
+        )
+    }
+
+    private fun resolveInstagramWithFallback(initialUrl: String): ResolvedStreamPayload {
+        val igHeaders = mapOf(
+            "User-Agent" to OkHttpDownloader.DEFAULT_USER_AGENT,
+            "Accept-Language" to "en-US,en;q=0.9",
+            "Referer" to "https://www.instagram.com/"
+        )
+        var targetUrl = initialUrl
+        if (targetUrl.contains("/share/", ignoreCase = true) || targetUrl.contains("instagr.am", ignoreCase = true)) {
+            val redirected = OkHttpDownloader.instance.resolveFinalUrl(targetUrl, igHeaders)
+            if (StreamPicker.isHttpUrl(redirected) && !redirected.contains("/accounts/login", ignoreCase = true)) {
+                targetUrl = StreamPicker.normalizeInstagramUrl(redirected)
+            }
+        }
+
+        val errors = ArrayList<String>()
+        val ytdlpTargets = LinkedHashSet<String>().apply {
+            add(targetUrl)
+            add(targetUrl.replace("/reel/", "/p/"))
+        }
+        for (candidateUrl in ytdlpTargets) {
+            try {
+                val payload = resolveViaYtDlp(
+                    url = candidateUrl,
+                    referer = "https://www.instagram.com/"
+                )
+                if (payload.qualities.isNotEmpty() || payload.audioTracks.isNotEmpty()) {
+                    return payload.copy(sourceUrl = initialUrl)
+                }
+            } catch (t: Throwable) {
+                errors += "yt-dlp($candidateUrl): ${t.message ?: t.javaClass.simpleName}"
+            }
+        }
+
+        // Direct OkHttp embed/HTML fallback when Instagram blocks or rate-limits yt-dlp
+        val htmlTargets = StreamPicker.buildInstagramEmbedUrls(targetUrl)
+        for (pageUrl in htmlTargets) {
+            val fetched = OkHttpDownloader.instance.fetchTextFollowingRedirects(pageUrl, igHeaders) ?: continue
+            val (finalUrl, html) = fetched
+            val parsed = StreamPicker.extractInstagramMediaFromHtml(targetUrl, html) ?: continue
+            val streamHeaders = StreamPicker.sanitizeStreamHeaders(igHeaders, finalUrl)
+            val quality = QualityChoice(
+                id = "ig-mp4",
+                label = "HD MP4",
+                height = 720,
+                type = "video",
+                ext = "mp4",
+                url = parsed.videoUrl,
+                hasAudio = true,
+                headers = streamHeaders
+            )
+            return ResolvedStreamPayload(
+                sourceUrl = initialUrl,
+                title = parsed.title,
+                uploader = parsed.uploader,
+                duration = 0L,
+                thumbnail = parsed.thumbnailUrl,
+                extractor = "Instagram",
+                qualities = listOf(quality),
+                defaultQualityIndex = 0,
+                audioTracks = emptyList(),
+                subtitle = null
+            )
+        }
+
+        throw IllegalStateException(
+            errors.joinToString(" | ").ifBlank { "Unable to extract Instagram video. Post may be private or require login." }
+        )
+    }
+
+    private fun resolveYouTubeWithFallback(url: String, preferredClient: String): ResolvedStreamPayload {
+        val errors = ArrayList<String>()
+
+        if (preferredClient == "android_vr") {
+            try {
+                val vrPayload = resolveViaYtDlp(url, "youtube:player_client=android_vr,mweb,web")
+                if (vrPayload.qualities.isNotEmpty() || vrPayload.audioTracks.isNotEmpty()) {
+                    return vrPayload.copy(extractor = "yt-dlp:AndroidVR")
+                }
+            } catch (t: Throwable) {
+                errors += "AndroidVR: ${t.message ?: t.javaClass.simpleName}"
+            }
+        }
+
+        try {
+            val payload = resolveViaNewPipe(url)
+            if (payload.qualities.isNotEmpty() || payload.audioTracks.isNotEmpty()) {
+                return payload
+            }
+        } catch (t: Throwable) {
+            errors += "NewPipe: ${t.message ?: t.javaClass.simpleName}"
+            Log.w(TAG, "NewPipe YouTube extraction failed, trying yt-dlp client fallbacks", t)
+        }
+
+        if (preferredClient != "android_vr") {
+            try {
+                val vrPayload = resolveViaYtDlp(url, "youtube:player_client=android_vr,mweb")
+                if (vrPayload.qualities.isNotEmpty() || vrPayload.audioTracks.isNotEmpty()) {
+                    return vrPayload.copy(extractor = "yt-dlp:AndroidVR")
+                }
+            } catch (t: Throwable) {
+                errors += "AndroidVR: ${t.message ?: t.javaClass.simpleName}"
+            }
+        }
+
+        return try {
+            resolveViaYtDlp(url, "youtube:player_client=ios,tv")
+        } catch (ytErr: Throwable) {
+            errors += "yt-dlp: ${ytErr.message ?: ytErr.javaClass.simpleName}"
+            throw IllegalStateException(
+                errors.joinToString(" | ").ifBlank { "Unable to extract playable YouTube stream." },
+                ytErr
+            )
+        }
+    }
+
+    private fun resolveViaNewPipe(url: String): ResolvedStreamPayload {
+        check(ensureNewPipeInitialized()) { "NewPipe extractor initialization failed." }
+        val info = StreamInfo.getInfo(ServiceList.YouTube, url)
+        val isLive = info.streamType == StreamType.LIVE_STREAM ||
+            info.streamType == StreamType.AUDIO_LIVE_STREAM ||
+            info.streamType.name.contains("LIVE", ignoreCase = true)
+        val headers = StreamPicker.sanitizeStreamHeaders(null, url)
+
+        val candidates = ArrayList<StreamCandidate>()
+
+        for (vs in info.videoStreams.orEmpty()) {
+            if (!vs.isUrl) continue
+            val streamUrl = vs.content.orEmpty()
+            if (streamUrl.isBlank()) continue
+            val height = if (vs.height > 0) vs.height else parseHeight(vs.getResolution())
+            val ext = vs.format?.suffix ?: "mp4"
+            candidates += StreamCandidate(
+                id = if (vs.itag > 0) "np-prog-${vs.itag}" else "np-prog-${height}p",
+                ext = ext,
+                height = height,
+                width = vs.width,
+                fps = vs.fps,
+                tbr = vs.bitrate.toDouble().coerceAtLeast(0.0) / 1000.0,
+                vcodec = vs.codec.orEmpty().ifBlank { "avc1" },
+                acodec = if (vs.isVideoOnly()) "none" else "mp4a",
+                protocol = if (vs.deliveryMethod == DeliveryMethod.HLS) "m3u8" else "https",
+                url = streamUrl,
+                headers = headers,
+                isHls = vs.deliveryMethod == DeliveryMethod.HLS
+            )
+        }
+
+        for (vs in info.videoOnlyStreams.orEmpty()) {
+            if (!vs.isUrl) continue
+            if (vs.deliveryMethod == DeliveryMethod.DASH && vs.content.isNullOrBlank()) continue
+            val streamUrl = vs.content.orEmpty()
+            if (streamUrl.isBlank()) continue
+            val height = if (vs.height > 0) vs.height else parseHeight(vs.getResolution())
+            val ext = vs.format?.suffix ?: "mp4"
+            candidates += StreamCandidate(
+                id = if (vs.itag > 0) "np-hd-${vs.itag}" else "np-hd-${height}p",
+                ext = ext,
+                height = height,
+                width = vs.width,
+                fps = vs.fps,
+                tbr = vs.bitrate.toDouble().coerceAtLeast(0.0) / 1000.0,
+                vcodec = vs.codec.orEmpty().ifBlank { if (ext == "mp4") "avc1" else "vp9" },
+                acodec = "none",
+                protocol = if (vs.deliveryMethod == DeliveryMethod.HLS) "m3u8" else "https",
+                url = streamUrl,
+                headers = headers,
+                isHls = vs.deliveryMethod == DeliveryMethod.HLS
+            )
+        }
+
+        for (aus in info.audioStreams.orEmpty()) {
+            if (!aus.isUrl) continue
+            val streamUrl = aus.content.orEmpty()
+            if (streamUrl.isBlank()) continue
+            val ext = aus.format?.suffix ?: "m4a"
+            val kbps = if (aus.averageBitrate > 0) aus.averageBitrate.toDouble() else aus.bitrate / 1000.0
+            val trackType = aus.audioTrackType
+            val isDefault = trackType == null || trackType == AudioTrackType.ORIGINAL
+            candidates += StreamCandidate(
+                id = if (aus.itag > 0) "np-aud-${aus.itag}" else "np-aud",
+                ext = ext,
+                abr = kbps,
+                tbr = kbps,
+                vcodec = "none",
+                acodec = aus.codec.orEmpty().ifBlank { if (ext == "m4a") "mp4a" else "opus" },
+                protocol = "https",
+                url = streamUrl,
+                headers = headers,
+                audioTrackName = aus.audioTrackName.orEmpty(),
+                audioLocale = aus.audioLocale?.language.orEmpty(),
+                isDefaultAudio = isDefault
+            )
+        }
+
+        val hlsUrl = info.hlsUrl.orEmpty()
+        if (hlsUrl.isNotBlank()) {
+            candidates += StreamCandidate(
+                id = "np-hls",
+                ext = "m3u8",
+                height = 720,
+                vcodec = "avc1",
+                acodec = "mp4a",
+                protocol = "m3u8",
+                url = hlsUrl,
+                manifestUrl = hlsUrl,
+                headers = headers,
+                isHls = true
+            )
+        }
+
+        val qualities = StreamPicker.selectYtDlpQualities(
+            candidates = candidates,
+            fallbackUrl = hlsUrl.ifBlank { null },
+            fallbackExt = "m3u8",
+            fallbackHeaders = headers,
+            isLive = isLive
+        )
+        val audioTracks = StreamPicker.selectAudioTracks(candidates)
+
+        val subtitleCandidates = info.subtitles.orEmpty().mapNotNull { sub ->
+            if (!sub.isUrl || sub.content.isNullOrBlank()) return@mapNotNull null
+            val fmt = sub.format
+            val ext = when (fmt) {
+                MediaFormat.VTT -> "vtt"
+                MediaFormat.SRT -> "srt"
+                else -> sub.extension?.lowercase().orEmpty()
+            }
+            if (ext != "vtt" && ext != "srt") return@mapNotNull null
+            SubtitleCandidate(
+                lang = sub.languageTag.orEmpty().ifBlank { "en" },
+                ext = ext,
+                url = sub.content,
+                autoGenerated = sub.isAutoGenerated,
+                headers = headers
+            )
+        }
+
+        val bestThumb = info.thumbnails.orEmpty()
+            .maxByOrNull { it.height }
+            ?.url
+            .orEmpty()
+
+        return ResolvedStreamPayload(
+            sourceUrl = url,
+            title = info.name.orEmpty().ifBlank { "YouTube Video" },
+            uploader = info.uploaderName.orEmpty(),
+            duration = info.duration.coerceAtLeast(0L),
+            thumbnail = bestThumb,
+            extractor = "NewPipe:YouTube",
+            qualities = qualities,
+            defaultQualityIndex = StreamPicker.pickDefaultQualityIndex(qualities),
+            audioTracks = audioTracks,
+            subtitle = StreamPicker.pickBestSubtitle(subtitleCandidates),
+            isLive = isLive
+        )
+    }
+
+    private fun resolveViaYtDlp(
+        url: String,
+        extractorArgs: String? = null,
+        referer: String? = null
+    ): ResolvedStreamPayload {
+        ensureYtDlpInitialized()
+        if (!ytdlpInitialized.get()) {
+            throw IllegalStateException(
+                lastYtdlpError ?: "Embedded yt-dlp engine could not initialize."
+            )
+        }
+
+        val request = YoutubeDLRequest(url)
+            .addOption("--dump-single-json")
+            .addOption("--no-playlist")
+            .addOption("--no-warnings")
+            .addOption("--no-check-certificates")
+            .addOption("--socket-timeout", "20")
+            .addOption("--user-agent", OkHttpDownloader.DEFAULT_USER_AGENT)
+        if (!referer.isNullOrBlank()) {
+            request.addOption("--referer", referer)
+        }
+        if (!extractorArgs.isNullOrBlank()) {
+            request.addOption("--extractor-args", extractorArgs)
+        }
+
+        val response = YoutubeDL.getInstance().execute(request)
+        val stdout = response.out.trim()
+        if (stdout.isEmpty()) {
+            val err = response.err.trim()
+            throw IllegalStateException(
+                err.ifBlank { "yt-dlp returned empty output (exit ${response.exitCode})." }
+            )
+        }
+
+        val jsonStart = stdout.indexOf('{')
+        val root = JSONObject(if (jsonStart >= 0) stdout.substring(jsonStart) else stdout)
+
+        val entries = root.optJSONArray("entries")
+        val target = if (entries != null && entries.length() > 0) {
+            entries.optJSONObject(0) ?: root
+        } else {
+            root
+        }
+
+        val rootHeaders = jsonMapToHeaders(target.optJSONObject("http_headers"), url)
+        val candidates = ArrayList<StreamCandidate>()
+
+        fun appendFormatArray(arr: JSONArray?) {
+            if (arr == null) return
+            for (i in 0 until arr.length()) {
+                val obj = arr.optJSONObject(i) ?: continue
+                val fUrl = obj.optString("url")
+                val fManifest = obj.optString("manifest_url")
+                if (fUrl.isBlank() && fManifest.isBlank()) continue
+                val fHeaders = jsonMapToHeaders(obj.optJSONObject("http_headers"), url)
+                    .ifEmpty { rootHeaders }
+                val protocol = obj.optString("protocol")
+                val ext = obj.optString("ext", "mp4")
+                val isHls = protocol.contains("m3u8", ignoreCase = true) ||
+                    fUrl.contains(".m3u8", ignoreCase = true) ||
+                    fManifest.contains(".m3u8", ignoreCase = true)
+                val formatNote = obj.optString("format_note")
+                val lang = obj.optString("language")
+                val isDub = formatNote.contains("dub", ignoreCase = true) ||
+                    formatNote.contains("descriptive", ignoreCase = true)
+                candidates += StreamCandidate(
+                    id = obj.optString("format_id"),
+                    ext = ext,
+                    height = obj.optInt("height", 0),
+                    width = obj.optInt("width", 0),
+                    fps = obj.optDouble("fps", 0.0).toInt(),
+                    tbr = obj.optDouble("tbr", 0.0).takeIf { !it.isNaN() } ?: 0.0,
+                    abr = obj.optDouble("abr", 0.0).takeIf { !it.isNaN() } ?: 0.0,
+                    vcodec = obj.optString("vcodec"),
+                    acodec = obj.optString("acodec"),
+                    protocol = protocol,
+                    url = fUrl,
+                    manifestUrl = fManifest,
+                    headers = fHeaders,
+                    isHls = isHls,
+                    audioTrackName = formatNote,
+                    audioLocale = lang,
+                    isDefaultAudio = !isDub
+                )
+            }
+        }
+
+        appendFormatArray(target.optJSONArray("formats"))
+        appendFormatArray(target.optJSONArray("requested_formats"))
+
+        val fallbackUrl = target.optString("url").ifBlank { target.optString("manifest_url") }
+        val fallbackExt = target.optString("ext", "mp4")
+        val liveStatus = target.optString("live_status")
+        val isLive = target.optBoolean("is_live", false) ||
+            liveStatus.equals("is_live", ignoreCase = true)
+
+        val qualities = StreamPicker.selectYtDlpQualities(
+            candidates = candidates,
+            fallbackUrl = fallbackUrl.ifBlank { null },
+            fallbackExt = fallbackExt,
+            fallbackHeaders = rootHeaders,
+            isLive = isLive
+        )
+        val audioTracks = StreamPicker.selectAudioTracks(candidates)
+
+        if (qualities.isEmpty() && audioTracks.isEmpty()) {
+            throw IllegalStateException("No playable video or audio format was returned for this link.")
+        }
+
+        val subtitleCandidates = ArrayList<SubtitleCandidate>()
+        collectYtDlpSubtitles(target.optJSONObject("subtitles"), false, rootHeaders, subtitleCandidates)
+        collectYtDlpSubtitles(target.optJSONObject("automatic_captions"), true, rootHeaders, subtitleCandidates)
+
+        return ResolvedStreamPayload(
+            sourceUrl = url,
+            title = target.optString("title")
+                .ifBlank { target.optString("fulltitle") }
+                .ifBlank { "Streamed Video" },
+            uploader = target.optString("uploader")
+                .ifBlank { target.optString("channel") },
+            duration = target.optLong("duration", 0L).coerceAtLeast(0L),
+            thumbnail = target.optString("thumbnail"),
+            extractor = target.optString("extractor_key")
+                .ifBlank { target.optString("extractor") }
+                .ifBlank { "yt-dlp" },
+            qualities = qualities,
+            defaultQualityIndex = StreamPicker.pickDefaultQualityIndex(qualities),
+            audioTracks = audioTracks,
+            subtitle = StreamPicker.pickBestSubtitle(subtitleCandidates),
+            isLive = isLive
+        )
+    }
+
+    private fun collectYtDlpSubtitles(
+        subObj: JSONObject?,
+        autoGenerated: Boolean,
+        defaultHeaders: Map<String, String>,
+        out: MutableList<SubtitleCandidate>
+    ) {
+        if (subObj == null) return
+        val langs = subObj.keys()
+        while (langs.hasNext()) {
+            val lang = langs.next()
+            val tracks = subObj.optJSONArray(lang) ?: continue
+            for (i in 0 until tracks.length()) {
+                val track = tracks.optJSONObject(i) ?: continue
+                val subUrl = track.optString("url")
+                if (subUrl.isBlank()) continue
+                val ext = track.optString("ext").lowercase()
+                out += SubtitleCandidate(
+                    lang = lang,
+                    ext = ext,
+                    url = subUrl,
+                    autoGenerated = autoGenerated,
+                    headers = defaultHeaders
+                )
+            }
+        }
+    }
+
+    private fun jsonMapToHeaders(obj: JSONObject?, pageUrl: String): Map<String, String> {
+        val raw = LinkedHashMap<String, String>()
+        if (obj != null) {
+            val keys = obj.keys()
+            while (keys.hasNext()) {
+                val k = keys.next()
+                val v = obj.optString(k)
+                if (v.isNotBlank()) raw[k] = v
+            }
+        }
+        return StreamPicker.sanitizeStreamHeaders(raw, pageUrl)
+    }
+
+    private fun ensureNewPipeInitialized(): Boolean {
+        if (newPipeInitialized.get()) return true
+        return synchronized(this) {
+            if (newPipeInitialized.get()) return@synchronized true
+            try {
+                NewPipe.init(
+                    OkHttpDownloader.instance,
+                    Localization.DEFAULT,
+                    ContentCountry.DEFAULT
+                )
+                newPipeInitialized.set(true)
+                true
+            } catch (t: Throwable) {
+                Log.e(TAG, "Failed to init NewPipe", t)
+                false
+            }
+        }
+    }
+
+    private fun ensureYtDlpInitialized(): Boolean {
+        if (ytdlpInitialized.get()) return true
+        synchronized(ytdlpLock) {
+            if (ytdlpInitialized.get()) return true
+            return try {
+                YoutubeDL.getInstance().init(appContext)
+                runCatching { FFmpeg.getInstance().init(appContext) }
+                    .onFailure { Log.w(TAG, "FFmpeg init warning", it) }
+                ytdlpInitialized.set(true)
+                lastYtdlpError = null
+                val ver = readYtDlpVersion()
+                Log.i(TAG, "YoutubeDL initialized: $ver")
+                true
+            } catch (t: Throwable) {
+                lastYtdlpError = t.message ?: t.javaClass.simpleName
+                Log.e(TAG, "Failed to init YoutubeDL", t)
+                false
+            }
+        }
+    }
+
+    private fun readYtDlpVersion(): String {
+        val v1 = runCatching { YoutubeDL.getInstance().versionName(appContext) }.getOrNull().orEmpty()
+        if (v1.isNotBlank()) return v1
+        return runCatching { YoutubeDL.getInstance().version(appContext) }.getOrNull().orEmpty()
+    }
+
+    private fun parseHeight(resolution: String?): Int {
+        if (resolution.isNullOrBlank()) return 0
+        val digits = Regex("""(\d{3,4})""").find(resolution)?.groupValues?.getOrNull(1) ?: return 0
+        return digits.toIntOrNull() ?: 0
+    }
+
+    companion object {
+        private const val TAG = "YPlayStreamResolver"
+        private const val CACHE_TTL_MS = 20 * 60 * 1000L
+        private const val MAX_CACHE_ENTRIES = 64
+    }
+}

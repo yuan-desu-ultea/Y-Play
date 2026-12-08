@@ -1,0 +1,43 @@
+name: Y Play CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  web-check:
+    name: Web App & Server Check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Check JS syntax
+        run: |
+          node --check web/yplay_server.mjs
+          node --check web/sw.js
+          node -e "const fs=require('fs'),vm=require('vm');const h=fs.readFileSync('web/index.html','utf8');for(const m of h.matchAll(/<script(?:\s+[^>]*)?>([\s\S]*?)<\/script>/gi)){const s=m[1].trim();if(s)new vm.Script(s);}console.log('Web & Android HTML scripts OK');"
+
+  android-build:
+    name: Android Test, Lint & Release APK
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: android-actions/setup-android@v3
+      - name: Grant execute permission for gradlew
+        run: chmod +x gradlew
+      - name: Run unit tests, lint, and release APK build
+        run: ./gradlew testDebugUnitTest lintDebug assembleRelease --no-daemon --console=plain
+      - name: Upload release split APKs
+        uses: actions/upload-artifact@v4
+        with:
+          name: yplay-release-apks
+          path: app/build/outputs/apk/release/*.apk

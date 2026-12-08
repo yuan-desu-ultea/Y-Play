@@ -1,0 +1,19 @@
+{
+  "name": "Y Play — Video Player",
+  "short_name": "Y Play",
+  "description": "Lightweight local & network video-only media player with native/Piped extraction, Extension Repos, and LIVE streams.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#0A0C10",
+  "theme_color": "#0A0C10",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

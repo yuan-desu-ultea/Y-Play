@@ -1,0 +1,6 @@
+{
+  "_comment": "Copy to web/servers.local.json (gitignored). Keep private server endpoints and optional API keys local only.",
+  "piped": [],
+  "invidious": [],
+  "companion": []
+}
