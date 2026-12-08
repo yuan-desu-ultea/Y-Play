@@ -1,21 +1,12 @@
-# Security & Secrets Policy
+# Security & Local Secrets
 
-## Keep Secrets, Keys, Server Lists & Sensitive Data Out of Git
+Keep sensitive configuration out of Git:
 
-Never upload or commit sensitive configuration or credentials to GitHub:
+- Never commit API keys, secret keys, OAuth tokens, `*.jks` / `*.keystore` files, `keystore.properties`, or `local.properties`.
+- Keep private streaming server lists in `web/servers.local.json` or `.env` (both ignored by `.gitignore`).
 
-- **API keys, secret keys & OAuth tokens:** Store locally in `.env` or environment variables — never hardcode in Kotlin, JavaScript, HTML, or Gradle files.
-- **Android signing credentials:** Keep `*.jks`, `*.keystore`, and `keystore.properties` strictly local on your machine or inside encrypted CI secrets.
-- **Private streaming server lists & extension repos:** Keep custom Piped / Invidious / Companion server lists and private repo URLs inside gitignored `web/servers.local.json`, `servers.local.json`, `repos.local.json`, or Android `SharedPreferences`/runtime settings — never commit your live server lists to public or shared branches.
-- **Local machine configuration:** Keep `local.properties` (`sdk.dir`), device serial IDs, and local media caches ignored via `.gitignore`.
+Templates provided in this repository:
+- [.env.example](.env.example) — copy to `.env` for local port, API key, or comma-separated `YPLAY_PIPED_SERVERS` / `YPLAY_INVIDIOUS_SERVERS`.
+- [web/servers.example.json](web/servers.example.json) — copy to `web/servers.local.json` for local JSON server lists.
 
-### Local Web Server Configuration (Gitignored)
-
-Copy `web/servers.example.json` to `web/servers.local.json` (ignored by Git) or set environment variables (`.env` is ignored by Git):
-
-```bash
-YPLAY_PIPED_SERVERS=https://your-piped-instance.example
-YPLAY_INVIDIOUS_SERVERS=https://your-invidious-instance.example
-```
-
-If an accidental secret or private server list is ever committed, rotate the keys/credentials immediately and rewrite Git history before pushing.
+Release APKs uploaded for testing are signed with Android's default debug keystore (the keystore itself is not included in the repository). Sign with your own private keystore before public store release.

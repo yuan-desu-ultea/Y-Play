@@ -1,7 +1,7 @@
 {
   "name": "Y Play — Video Player",
   "short_name": "Y Play",
-  "description": "Lightweight local & network video-only media player with native/Piped extraction, Extension Repos, and LIVE streams.",
+  "description": "Offline and online video player with local playback, stream extraction, extension repos, and live broadcasts.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

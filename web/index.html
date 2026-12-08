@@ -9389,27 +9389,23 @@
     });
 
     document.getElementById('openHelpDocsBtn')?.addEventListener('click', () => {
-      openSheet('How to Use Y Play (Docs)', `
+      openSheet('How to Use Y Play', `
         <div class="space-y-3 text-[12px] leading-relaxed" style="color: var(--text-secondary);">
           <div class="p-3 rounded-xl border space-y-1" style="background-color: var(--bg-pill-track); border-color: var(--border-subtle);">
-            <div class="font-semibold" style="color: var(--text-primary);">1. In-App Video Player &amp; Gestures</div>
-            <p>Hold video center for <strong>2x speed</strong>, double-tap left/right to skip, drag left/right edges vertically for Brightness &amp; Volume, and swipe horizontally to seek. Links open strictly inside Y Play's player — never leaving to full browser mode.</p>
+            <div class="font-semibold" style="color: var(--text-primary);">1. Player &amp; Gestures</div>
+            <p>Hold the center for <strong>2x speed</strong>, double-tap left or right to skip, drag the left/right edges vertically for Brightness and Volume, and swipe horizontally to seek.</p>
           </div>
           <div class="p-3 rounded-xl border space-y-1" style="background-color: var(--bg-pill-track); border-color: var(--border-subtle);">
-            <div class="font-semibold" style="color: var(--text-primary);">2. Streaming Servers &amp; YouTube Live</div>
-            <p>Pick between Built-in Native Engine (NewPipe + lazy yt-dlp), Piped, Invidious, or Custom Companion Server in Settings. YouTube Live broadcasts show a red <strong>LIVE</strong> indicator on the HUD and timeline.</p>
+            <div class="font-semibold" style="color: var(--text-primary);">2. Streaming Servers &amp; Live</div>
+            <p>Choose Native (NewPipe + yt-dlp), Piped, Invidious, or Companion Server in Settings. Active broadcasts display a red <strong>LIVE</strong> indicator.</p>
           </div>
           <div class="p-3 rounded-xl border space-y-1" style="background-color: var(--bg-pill-track); border-color: var(--border-subtle);">
-            <div class="font-semibold" style="color: var(--text-primary);">3. Extension Repos &amp; Playlists</div>
-            <p>Add JSON repo links, public GitHub video folders, or M3U playlists under <strong>Settings &rsaquo; Extension Repos</strong> to browse &amp; stream repo playlists straight from the Stream tab.</p>
+            <div class="font-semibold" style="color: var(--text-primary);">3. Extension Repos</div>
+            <p>Add JSON repo URLs, public GitHub video folders, or .m3u links under <strong>Settings &rsaquo; Extension Repos</strong> to load playlists in the Stream tab.</p>
           </div>
           <div class="p-3 rounded-xl border space-y-1" style="background-color: var(--bg-pill-track); border-color: var(--border-subtle);">
-            <div class="font-semibold" style="color: var(--text-primary);">4. Downloads, Cover Art &amp; Folders</div>
-            <p>Tap the Download button in the HUD or menu to save <strong>MP3 / Opus / M4A</strong> with custom bitrate + embedded thumbnail cover art, or muxed HD MP4 with custom filename presets and save location.</p>
-          </div>
-          <div class="p-3 rounded-xl border space-y-1" style="background-color: var(--bg-pill-track); border-color: var(--border-subtle);">
-            <div class="font-semibold" style="color: var(--text-primary);">5. Navigation &amp; Battery Optimization</div>
-            <p>Use hardware/gesture Back cleanly inside modals/player, press Home for auto-PiP or background audio, and trim cache anytime under <strong>Cache &amp; Storage Service</strong>.</p>
+            <div class="font-semibold" style="color: var(--text-primary);">4. Downloads &amp; Cache</div>
+            <p>Download <strong>MP3 / Opus / M4A</strong> with optional thumbnail cover art or muxed MP4 with custom filenames and folders. Manage disk limits anytime under <strong>Cache &amp; Storage</strong>.</p>
           </div>
         </div>
       `);
@@ -9439,20 +9435,20 @@
       openSheet('Changelog', `
         <div class="space-y-3 text-[12px]" style="color: var(--text-secondary);">
           <div class="p-3 rounded-xl border space-y-1" style="background-color: var(--bg-pill-track); border-color: var(--border-subtle);">
-            <div class="font-semibold" style="color: var(--primary-accent);">v1.2.0 — Optimization, Repos &amp; Android 10+</div>
+            <div class="font-semibold" style="color: var(--primary-accent);">v1.2.0</div>
             <ul class="list-disc pl-4 space-y-1">
-              <li>Added Android 10+ (API 29+) full compatibility, PiP &amp; Back/Home/Recents fixes.</li>
-              <li>Fixed status bar &amp; bottom navigation overlap with synchronous safe-area insets.</li>
-              <li>Replaced runtime CSS JIT with lightweight static styling &amp; throttled idle RAF for cool thermals.</li>
-              <li>Enforced video-only in-app link handling (no browser escape) + player loading screen.</li>
-              <li>Added Streaming Server Selector, Mihon-style Extension Repos, Cache Manager, Light HUD fix, frosted metallic nav pill, accent active icons, LIVE YouTube badge, and Docs/About.</li>
+              <li>Added Android 10+ support, PiP handling, and system Back/Home/Recents fixes.</li>
+              <li>Fixed status bar and navigation button overlap with edge-to-edge insets.</li>
+              <li>Reduced CPU, memory, and battery overhead across playback and idle states.</li>
+              <li>Kept video links inside the in-app player with a loading screen and live badge.</li>
+              <li>Added server selection, extension repos, cache controls, Light HUD fixes, and Help docs.</li>
             </ul>
           </div>
           <div class="p-3 rounded-xl border space-y-1" style="background-color: var(--bg-pill-track); border-color: var(--border-subtle);">
-            <div class="font-semibold" style="color: var(--text-primary);">v1.1.0 — Downloads, Cover Art &amp; Continue Streams</div>
+            <div class="font-semibold" style="color: var(--text-primary);">v1.1.0</div>
             <ul class="list-disc pl-4 space-y-1">
-              <li>Added FFmpeg MP3/Opus/M4A conversion with bitrates, video resolution muxing, renaming, custom folders &amp; thumbnail cover art.</li>
-              <li>Integrated Continue Watching progress &amp; resume for YouTube and streams.</li>
+              <li>Added MP3/Opus/M4A conversion, muxed HD MP4 downloads, custom folders, and thumbnail cover art.</li>
+              <li>Added Continue Watching resume for YouTube and network streams.</li>
             </ul>
           </div>
         </div>
@@ -9465,7 +9461,7 @@
         <div class="space-y-3 text-[12px]" style="color: var(--text-secondary);">
           <div class="p-3.5 rounded-xl border space-y-1.5" style="background-color: var(--bg-pill-track); border-color: var(--border-subtle);">
             <div class="text-[15px] font-semibold" style="color: var(--text-primary);">Y Play v${escapeHtml(String(info.versionName || '1.2.0'))}</div>
-            <p>Lightweight, thermal-optimized local &amp; network video player supporting Android 10+ and standalone modern web browsers.</p>
+            <p>Offline and online video player for Android 10+ and modern web browsers.</p>
           </div>
           <div class="p-3.5 rounded-xl border space-y-1" style="background-color: var(--bg-pill-track); border-color: var(--border-subtle);">
             <div class="text-[11px] uppercase tracking-wider font-semibold" style="color: var(--text-muted);">Developer</div>
