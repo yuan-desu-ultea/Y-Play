@@ -196,6 +196,7 @@ class LocalHttpServer(
 
                 when {
                     path == "/api/health" -> handleHealth(out)
+                    path == "/api/update/check" && method == "GET" -> handleUpdateCheck(query, out)
                     path == "/api/resolve" && method == "POST" -> handleResolve(bodyBytes, out)
                     path == "/api/update-ytdlp" && method == "POST" -> handleUpdateYtDlp(out)
                     path == "/api/warmup" && method == "POST" -> handleWarmUp(out)
@@ -244,6 +245,12 @@ class LocalHttpServer(
             }
         }.toString()
         sendJson(out, 200, json)
+    }
+
+    private fun handleUpdateCheck(query: Map<String, String>, out: OutputStream) {
+        val includeBeta = query["beta"] != "0"
+        val outcome = ReleaseUpdateChecker.checkLatest(includeBeta = includeBeta)
+        sendJson(out, if (outcome.ok) 200 else 502, outcome.toJson().toString())
     }
 
     private fun handleUpdateYtDlp(out: OutputStream) {

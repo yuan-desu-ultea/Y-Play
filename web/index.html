@@ -42,6 +42,7 @@
       --btn-primary-text: #FFFFFF;
       --preview-bar: rgba(255, 255, 255, 0.24);
       --hud-fade: 300ms;
+      --hud-safe-margin: 12px;
       --safe-top: 0px;
       --safe-right: 0px;
       --safe-bottom: 0px;
@@ -77,19 +78,34 @@
       -webkit-touch-callout: default !important;
     }
     #mainHeader,
-    #view-search,
-    #settingsStickyBar {
+    #view-search {
       padding-top: calc(16px + max(env(safe-area-inset-top, 0px), var(--safe-top)));
     }
     #playerTopStrip {
       padding-top: calc(10px + max(env(safe-area-inset-top, 0px), var(--safe-top)));
     }
+    #playerHud {
+      padding-top: calc(12px + min(var(--hud-safe-margin, 12px), 16px));
+      padding-bottom: calc(12px + min(var(--hud-safe-margin, 12px), 16px));
+      padding-left: calc(14px + var(--hud-safe-margin, 12px));
+      padding-right: calc(14px + var(--hud-safe-margin, 12px));
+    }
+    #brightGestureBar {
+      left: calc(14px + max(env(safe-area-inset-left, 0px), var(--safe-left)) + var(--hud-safe-margin, 12px)) !important;
+    }
+    #volGestureBar {
+      right: calc(14px + max(env(safe-area-inset-right, 0px), var(--safe-right)) + var(--hud-safe-margin, 12px)) !important;
+    }
+    #playerUnlockBtn {
+      left: calc(12px + max(env(safe-area-inset-left, 0px), var(--safe-left)) + var(--hud-safe-margin, 12px)) !important;
+      bottom: calc(12px + max(env(safe-area-inset-bottom, 0px), var(--safe-bottom)) + var(--hud-safe-margin, 12px)) !important;
+    }
     #playerOverlay.is-landscape-fs #playerHud,
     #playerOverlay.is-portrait-fs #playerHud {
-      padding-top: calc(12px + max(env(safe-area-inset-top, 0px), var(--safe-top)));
-      padding-bottom: calc(12px + max(env(safe-area-inset-bottom, 0px), var(--safe-bottom)));
-      padding-left: calc(14px + max(env(safe-area-inset-left, 0px), var(--safe-left)));
-      padding-right: calc(14px + max(env(safe-area-inset-right, 0px), var(--safe-right)));
+      padding-top: calc(12px + max(env(safe-area-inset-top, 0px), var(--safe-top)) + var(--hud-safe-margin, 12px));
+      padding-bottom: calc(12px + max(env(safe-area-inset-bottom, 0px), var(--safe-bottom)) + var(--hud-safe-margin, 12px));
+      padding-left: calc(14px + max(env(safe-area-inset-left, 0px), var(--safe-left)) + var(--hud-safe-margin, 12px));
+      padding-right: calc(14px + max(env(safe-area-inset-right, 0px), var(--safe-right)) + var(--hud-safe-margin, 12px));
     }
     #bottomNavWrap {
       bottom: calc(16px + max(env(safe-area-inset-bottom, 0px), var(--safe-bottom)));
@@ -1308,7 +1324,10 @@
       background-color: var(--bg-app);
       margin-left: -20px;
       margin-right: -20px;
-      padding: 20px 20px 14px 20px;
+      padding-top: calc(16px + max(env(safe-area-inset-top, 0px), var(--safe-top)));
+      padding-right: calc(20px + max(env(safe-area-inset-right, 0px), var(--safe-right)));
+      padding-bottom: 14px;
+      padding-left: calc(20px + max(env(safe-area-inset-left, 0px), var(--safe-left)));
       border-bottom: 1px solid transparent;
       transition: padding 220ms cubic-bezier(0.16, 1, 0.3, 1),
                   border-color 220ms ease,
@@ -1927,6 +1946,22 @@
                 </div>
               </div>
 
+              <!-- HUD & Gesture Safe Margin (applies to HUD insets and edge-swipe guard) -->
+              <div class="px-4 py-3.5 space-y-2" style="border-color: var(--border-subtle);">
+                <div class="flex items-center justify-between gap-2">
+                  <div class="min-w-0">
+                    <span class="text-[13px] block" style="color: var(--text-secondary);">HUD &amp; Gesture Safe Margin</span>
+                    <span id="hudSafeMarginLabel" class="text-[11px]" style="color: var(--text-muted);">12px edge inset &amp; swipe guard</span>
+                  </div>
+                  <div class="seg-track shrink-0" id="hudSafeMarginSegTrack">
+                    <button type="button" data-hud-safe="0" class="seg-btn">Off</button>
+                    <button type="button" data-hud-safe="12" class="seg-btn active">12</button>
+                    <button type="button" data-hud-safe="20" class="seg-btn">20</button>
+                    <button type="button" data-hud-safe="32" class="seg-btn">32</button>
+                  </div>
+                </div>
+              </div>
+
               <!-- Visual HUD Tiling Cards (Custom vs Default) + Live Preview -->
               <div class="px-4 py-4 space-y-3.5" style="border-color: var(--border-subtle);">
                 <div>
@@ -1961,6 +1996,7 @@
                 <!-- Live Mini HUD Preview -->
                 <div id="hudLivePreview" class="relative w-full aspect-video rounded-xl overflow-hidden bg-black border" style="border-color: var(--border-subtle);">
                   <div class="w-full h-full" style="background: linear-gradient(135deg, #161C2C 0%, #242B3D 48%, #10141E 100%);"></div>
+                  <div id="prevSafeMarginGuide" class="pointer-events-none absolute border rounded-lg transition-all" style="inset: 6px; border-style: dashed; border-color: rgba(255, 255, 255, 0.24);"></div>
                   <div id="miniPreviewHudLayer" class="absolute inset-0 p-2.5 flex flex-col justify-between hud-scrim transition-opacity">
                     <div class="flex items-center justify-between">
                       <span class="text-[10px] font-medium text-white drop-shadow">The Mountains Are Calling</span>
@@ -2287,7 +2323,7 @@
           </div>
 
           <!-- 10. About App, Version, Services, Developer & Help Docs -->
-          <div id="aboutSettingsCard" class="settings-card surface-card rounded-2xl overflow-hidden" data-keywords="about version changelog developer credits yuan xieng instagram discord help docs services info guide">
+          <div id="aboutSettingsCard" class="settings-card surface-card rounded-2xl overflow-hidden" data-keywords="about version changelog developer credits yuan xieng instagram discord help docs services info guide update beta open test release download">
             <div class="px-4 py-3.5 flex items-center gap-3 border-b" style="border-color: var(--border-subtle);">
               <span class="yp-set-icon"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 16v-4.5"/><circle cx="12" cy="8.2" r="0.8" fill="currentColor" stroke="none"/></svg></span>
               <span class="text-[14px] font-medium">About, Services &amp; Help</span>
@@ -2299,22 +2335,58 @@
                   <span id="aboutAppNameVer" class="text-[14px] font-semibold block">Y Play v1.2.11 BETA</span>
                   <span id="aboutDeviceRuntime" class="text-[11px]" style="color: var(--text-secondary);">Android 10+ &amp; Web App • Open Test</span>
                 </div>
-                <span class="px-2.5 py-1 rounded-full text-[11px] font-semibold" style="background-color: var(--bg-pill-track); color: var(--primary-accent);">Beta Test</span>
+                <span id="aboutChannelBadge" class="px-2.5 py-1 rounded-full text-[11px] font-semibold" style="background-color: var(--bg-pill-track); color: var(--primary-accent);">Beta Test</span>
+              </div>
+
+              <div class="px-4 py-3.5 space-y-3">
+                <div class="flex items-center justify-between gap-2">
+                  <div>
+                    <span class="text-[13px] font-medium block">Join Open Beta</span>
+                    <span class="text-[11px]" style="color: var(--text-muted);">Include pre-release beta builds when checking updates</span>
+                  </div>
+                  <button type="button" role="switch" aria-checked="true" data-setting-toggle="joinBeta" class="matte-switch shrink-0">
+                    <span class="matte-switch-knob"></span>
+                  </button>
+                </div>
+                <div class="rounded-xl p-3 border space-y-2.5" style="background-color: var(--bg-pill-track); border-color: var(--border-subtle);">
+                  <div class="flex items-center justify-between gap-2">
+                    <span class="text-[12px] font-semibold">App Updates</span>
+                    <span id="updateStatusBadge" class="text-[10px] font-semibold px-2 py-0.5 rounded-full" style="background-color: var(--bg-surface-2); color: var(--text-secondary);">Not checked</span>
+                  </div>
+                  <p id="updateStatusText" class="text-[11px] leading-snug" style="color: var(--text-secondary);">Check GitHub Releases for newer stable or Open Beta APK &amp; Web packages.</p>
+                  <div class="flex flex-wrap items-center gap-2">
+                    <button type="button" id="checkAppUpdateBtn" class="px-3.5 py-2 rounded-xl text-[12px] font-semibold border flex items-center gap-1.5" style="background-color: var(--btn-primary-bg); color: var(--btn-primary-text); border-color: transparent;">
+                      Check for Updates
+                    </button>
+                    <a id="openUpdateReleaseLink" href="https://github.com/yuan-desu-ultea/Y-Play/releases" target="_blank" rel="noopener noreferrer" data-external-url="https://github.com/yuan-desu-ultea/Y-Play/releases" class="px-3 py-2 rounded-xl text-[12px] font-medium border flex items-center gap-1.5" style="background-color: var(--bg-surface); border-color: var(--border-subtle); color: var(--text-primary);">
+                      View Releases &#8599;
+                    </a>
+                  </div>
+                </div>
               </div>
 
               <div class="px-4 py-3.5 space-y-2">
                 <div class="text-[11px] font-semibold uppercase tracking-wider" style="color: var(--text-muted);">Developer</div>
-                <div class="rounded-xl p-3 border space-y-2" style="background-color: var(--bg-pill-track); border-color: var(--border-subtle);">
-                  <div class="text-[14px] font-semibold">YUAN XIENG</div>
+                <div class="rounded-xl p-3 border space-y-2.5" style="background-color: var(--bg-pill-track); border-color: var(--border-subtle);">
+                  <div class="flex items-center justify-between gap-2">
+                    <span class="text-[14px] font-semibold">YUAN XIENG</span>
+                    <span class="text-[10px]" style="color: var(--text-muted);">Opens dedicated app</span>
+                  </div>
                   <div class="flex flex-wrap gap-2">
-                    <button type="button" data-copy-handle="@yuanxieng" data-copy-label="Instagram" class="px-3 py-1.5 rounded-full text-[11px] font-medium border flex items-center gap-1.5" style="background-color: var(--bg-surface); border-color: var(--border-subtle);">
+                    <a href="https://www.instagram.com/yuanxieng/" target="_blank" rel="noopener noreferrer" data-social-platform="instagram" data-social-url="https://www.instagram.com/yuanxieng/" data-social-pkg="com.instagram.android" data-social-handle="@yuanxieng" class="px-3 py-1.5 rounded-full text-[11px] font-medium border flex items-center gap-1.5" style="background-color: var(--bg-surface); border-color: var(--border-subtle);">
                       <span style="color: var(--primary-accent);">Instagram</span>
                       <span>@yuanxieng</span>
-                    </button>
-                    <button type="button" data-copy-handle="@gojyuta" data-copy-label="Discord" class="px-3 py-1.5 rounded-full text-[11px] font-medium border flex items-center gap-1.5" style="background-color: var(--bg-surface); border-color: var(--border-subtle);">
+                      <span style="color: var(--text-muted);">&#8599;</span>
+                    </a>
+                    <a href="https://discord.com/app" target="_blank" rel="noopener noreferrer" data-social-platform="discord" data-social-url="https://discord.com/app" data-social-pkg="com.discord" data-social-handle="@gojyuta" class="px-3 py-1.5 rounded-full text-[11px] font-medium border flex items-center gap-1.5" style="background-color: var(--bg-surface); border-color: var(--border-subtle);">
                       <span style="color: var(--secondary-accent);">Discord</span>
                       <span>@gojyuta</span>
-                    </button>
+                      <span style="color: var(--text-muted);">&#8599;</span>
+                    </a>
+                  </div>
+                  <div class="text-[10px] space-y-0.5" style="color: var(--text-muted);">
+                    <div>Instagram: <a href="https://www.instagram.com/yuanxieng/" target="_blank" rel="noopener noreferrer" data-social-platform="instagram" data-social-url="https://www.instagram.com/yuanxieng/" data-social-pkg="com.instagram.android" data-social-handle="@yuanxieng" style="color: var(--text-secondary);">https://www.instagram.com/yuanxieng/</a></div>
+                    <div>Discord: <a href="https://discord.com/app" target="_blank" rel="noopener noreferrer" data-social-platform="discord" data-social-url="https://discord.com/app" data-social-pkg="com.discord" data-social-handle="@gojyuta" style="color: var(--text-secondary);">@gojyuta (copies handle &amp; opens Discord)</a></div>
                   </div>
                 </div>
               </div>
@@ -2857,6 +2929,7 @@
         hudElCc: true,
         hudPosition: 'Bottom',
         hudSize: 'Medium',
+        hudSafeMarginPx: 12,
         captionsDefaultOn: false,
         captionFontSize: 'Medium',
         captionFontStyle: 'Sans',
@@ -2873,6 +2946,7 @@
         cacheLimitMb: 128,
         cacheTtlMin: 20,
         backgroundPlay: true,
+        joinBeta: true,
         resolverServerUrl: (window.location && /^https?:\/\/(localhost|127\.0\.0\.1)/i.test(window.location.origin) ? window.location.origin : 'http://127.0.0.1:4173')
       },
       repos: []
@@ -3146,6 +3220,7 @@
       if (typeof applyCaptionPreferences === 'function') applyCaptionPreferences();
       if (typeof applyMotionAndGestureSettings === 'function') applyMotionAndGestureSettings();
       if (typeof syncResolverSettingsUI === 'function') syncResolverSettingsUI();
+      if (typeof syncUpdateChannelUI === 'function') syncUpdateChannelUI();
       if (typeof applyWebAudioEQ === 'function') applyWebAudioEQ();
       if (typeof syncSettingsCardSummaries === 'function') syncSettingsCardSummaries();
       if (typeof playerState !== 'undefined' && playerState.open && typeof syncPlayerSettingsUI === 'function') {
@@ -5364,8 +5439,27 @@
     let suppressStageClick = false;
     const playerStage = document.getElementById('playerStage');
 
+    function getHudSafeMarginPx() {
+      const v = Number(state.settings.hudSafeMarginPx);
+      return Number.isFinite(v) ? Math.max(0, Math.min(48, v)) : 12;
+    }
+
+    function isOutsideGestureSafeGutter(clientX, clientY) {
+      const safePx = getHudSafeMarginPx();
+      if (safePx <= 0) return true;
+      const rect = playerStage.getBoundingClientRect();
+      const rotated = isRotatedLandscape();
+      const localX = rotated ? (clientY - rect.top) : (clientX - rect.left);
+      const localY = rotated ? (rect.right - clientX) : (clientY - rect.top);
+      const spanW = rotated ? rect.height : rect.width;
+      const spanH = rotated ? rect.width : rect.height;
+      const vertSafe = (playerState.landscapeFs || playerState.portraitFs) ? safePx : Math.min(safePx, 12);
+      return localX >= safePx && localX <= (spanW - safePx) && localY >= vertSafe && localY <= (spanH - vertSafe);
+    }
+
     playerStage.addEventListener('pointerdown', (e) => {
       if (playerState.isEmbed || e.target.closest('#playerDrawerBackdrop') || e.target.closest('button') || e.target.closest('#playerScrubTrack')) return;
+      if (!isOutsideGestureSafeGutter(e.clientX, e.clientY)) return;
       const rect = playerStage.getBoundingClientRect();
       const rotated = isRotatedLandscape();
       const xRatio = rotated
@@ -8342,6 +8436,7 @@
 
     playerStage.addEventListener('pointerdown', (e) => {
       if (playerState.isEmbed || playerState.hudLocked || e.target.closest('#playerDrawerBackdrop') || e.target.closest('button') || e.target.closest('#playerScrubTrack')) return;
+      if (!isOutsideGestureSafeGutter(e.clientX, e.clientY)) return;
       clearTimeout(hold2xTimer);
       if (state.settings.holdBoostEnabled === false) return;
       hold2xTimer = setTimeout(() => {
@@ -8702,11 +8797,18 @@
     function applyHudPreferences() {
       const s = state.settings;
       const scaleMap = { Small: 0.86, Medium: 1.0, Large: 1.14 };
+      const safePx = getHudSafeMarginPx();
       document.documentElement.style.setProperty('--hud-scale', String(scaleMap[s.hudSize || 'Medium'] || 1));
+      document.documentElement.style.setProperty('--hud-safe-margin', safePx + 'px');
 
-      // Update Position & Size segmented pills
+      // Update Position, Size & Safe Margin segmented pills
       document.querySelectorAll('[data-hud-pos]').forEach(b => b.classList.toggle('active', b.dataset.hudPos === (s.hudPosition || 'Bottom')));
       document.querySelectorAll('[data-hud-size]').forEach(b => b.classList.toggle('active', b.dataset.hudSize === (s.hudSize || 'Medium')));
+      document.querySelectorAll('[data-hud-safe]').forEach(b => b.classList.toggle('active', Number(b.dataset.hudSafe) === safePx));
+      const safeLbl = document.getElementById('hudSafeMarginLabel');
+      if (safeLbl) {
+        safeLbl.textContent = safePx === 0 ? 'Off (0px edge margin)' : `${safePx}px edge inset & swipe guard`;
+      }
 
       // Update Visual Tiling Cards
       document.querySelectorAll('.hud-tiling-card').forEach(card => {
@@ -8720,9 +8822,17 @@
         }
       });
 
-      // Live Mini HUD Preview toggles
+      // Live Mini HUD Preview toggles & safe-margin preview
       const miniLayer = document.getElementById('miniPreviewHudLayer');
-      if (miniLayer) miniLayer.style.opacity = s.hudVisibleMaster === false ? '0.12' : '1';
+      if (miniLayer) {
+        miniLayer.style.opacity = s.hudVisibleMaster === false ? '0.12' : '1';
+        miniLayer.style.padding = Math.round(10 + safePx * 0.45) + 'px';
+      }
+      const guideEl = document.getElementById('prevSafeMarginGuide');
+      if (guideEl) {
+        guideEl.style.opacity = safePx > 0 ? '1' : '0';
+        guideEl.style.inset = Math.max(4, Math.round(safePx * 0.45)) + 'px';
+      }
       const toggleVis = (id, show) => {
         const el = document.getElementById(id);
         if (el) el.classList.toggle('hidden', show === false);
@@ -8767,6 +8877,16 @@
       state.settings.hudPosition = btn.dataset.hudPos;
       saveState();
       applyHudPreferences();
+    });
+
+    document.getElementById('hudSafeMarginSegTrack')?.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-hud-safe]');
+      if (!btn) return;
+      state.settings.hudSafeMarginPx = Number(btn.dataset.hudSafe);
+      saveState();
+      applyHudPreferences();
+      if (typeof syncSettingsCardSummaries === 'function') syncSettingsCardSummaries();
+      showToast(state.settings.hudSafeMarginPx === 0 ? 'HUD safe margin disabled' : `HUD & gesture margin: ${state.settings.hudSafeMarginPx}px`);
     });
 
     document.getElementById('hudSizeSegTrack').addEventListener('click', (e) => {
@@ -8831,6 +8951,7 @@
 
     playerStage.addEventListener('pointerdown', (e) => {
       if (playerState.isEmbed || playerState.hudLocked || e.target.closest('#playerDrawerBackdrop') || e.target.closest('button') || e.target.closest('#playerScrubTrack')) return;
+      if (!isOutsideGestureSafeGutter(e.clientX, e.clientY)) return;
       hGestureOriginX = e.clientX;
       hGestureOriginY = e.clientY;
       hGestureMode = null;
@@ -8901,12 +9022,12 @@
         s.playbackSpeed.toFixed(2).replace(/0$/, '') + 'x',
         `${s.equalizer} • Bass ${s.bassBoost ? s.bassBoostPct + '%' : 'Off'}`,
         `${s.doubleTapSeek}s • ${s.motionStyle || 'Smooth'}`,
-        `${s.hudTiling} • ${s.hudTiling === 'Custom' ? s.hudOpacity + '%' : '72%'}`,
+        `${s.hudTiling} · Margin ${getHudSafeMarginPx()}px`,
         `${s.captionFontSize || 'Medium'} • ${s.captionFontStyle || 'Sans'}`,
         (srvNames[s.streamServerMode || 'native'] || 'Native') + (ytdlpHealth.available ? ' • Ready' : ''),
         enabledRepos.length ? `${enabledRepos.length} Repo · ${totalRepoPlaylists} Lists` : 'No Repos',
         cacheBadgeText,
-        `v${appInfoObj.versionName || '1.2.11'} • YUAN XIENG`
+        `v${appInfoObj.versionName || '1.2.11-beta'} · ${s.joinBeta === false ? 'Stable' : 'Beta'}`
       ];
       cards.forEach((card, idx) => {
         const badge = card.querySelector('.settings-acc-summary');
@@ -9997,19 +10118,205 @@
     });
 
     // Wire Developer Handles, Help Docs, Services Info, Changelog & About App
-    document.querySelectorAll('[data-copy-handle]').forEach(btn => {
-      btn.addEventListener('click', async () => {
-        const handle = btn.dataset.copyHandle || '';
-        const lbl = btn.dataset.copyLabel || 'Handle';
-        let copied = false;
-        if (window.AndroidBridge && window.AndroidBridge.copyToClipboard) {
-          copied = window.AndroidBridge.copyToClipboard(lbl, handle);
-        } else if (navigator.clipboard && navigator.clipboard.writeText) {
-          try { await navigator.clipboard.writeText(handle); copied = true; } catch {}
+    function openExternalLink(url, preferredPkg = '') {
+      const target = String(url || '').trim();
+      if (!target) return false;
+      if (window.AndroidBridge && window.AndroidBridge.openExternalUrl) {
+        try {
+          if (window.AndroidBridge.openExternalUrl(target, String(preferredPkg || ''))) return true;
+        } catch (e) {}
+      }
+      try {
+        window.open(target, '_blank', 'noopener,noreferrer');
+        return true;
+      } catch (e) {
+        return false;
+      }
+    }
+
+    async function copyHandleText(label, handle) {
+      if (!handle) return false;
+      if (window.AndroidBridge && window.AndroidBridge.copyToClipboard) {
+        try { return Boolean(window.AndroidBridge.copyToClipboard(label, handle)); } catch (e) {}
+      }
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        try { await navigator.clipboard.writeText(handle); return true; } catch (e) {}
+      }
+      return false;
+    }
+
+    document.addEventListener('click', async (e) => {
+      const socialEl = e.target.closest('[data-social-platform]');
+      if (socialEl) {
+        e.preventDefault();
+        const platform = socialEl.dataset.socialPlatform || '';
+        const url = socialEl.dataset.socialUrl || socialEl.getAttribute('href') || '';
+        const pkg = socialEl.dataset.socialPkg || '';
+        const handle = socialEl.dataset.socialHandle || '';
+        if (platform === 'discord') {
+          const copied = await copyHandleText('Discord', handle);
+          showToast(copied ? `${handle} copied — opening Discord` : `Opening Discord (${handle})`);
+        } else {
+          showToast(`Opening Instagram ${handle}`);
         }
-        showToast(copied ? `${lbl} ${handle} copied` : `${lbl}: ${handle}`);
-      });
+        openExternalLink(url, pkg);
+        return;
+      }
+      const extEl = e.target.closest('[data-external-url]');
+      if (extEl) {
+        e.preventDefault();
+        openExternalLink(extEl.dataset.externalUrl || extEl.getAttribute('href') || '');
+      }
     });
+
+    function syncUpdateChannelUI() {
+      const badge = document.getElementById('aboutChannelBadge');
+      const isBeta = state.settings.joinBeta !== false;
+      if (badge) {
+        badge.textContent = isBeta ? 'Beta Test' : 'Stable';
+        badge.style.color = isBeta ? 'var(--primary-accent)' : 'var(--accent-emerald)';
+      }
+    }
+    syncUpdateChannelUI();
+
+    function parseClientSemVer(raw) {
+      const m = String(raw || '').trim().match(/^v?(\d+)\.(\d+)(?:\.(\d+))?(?:-([0-9A-Za-z.-]+))?(?:\+.*)?$/);
+      if (!m) return null;
+      return { major: Number(m[1]), minor: Number(m[2]), patch: Number(m[3] || 0), pre: String(m[4] || '').toLowerCase() };
+    }
+
+    function compareClientSemVer(a, b) {
+      const va = parseClientSemVer(a);
+      const vb = parseClientSemVer(b);
+      if (!va || !vb) return String(a).localeCompare(String(b));
+      if (va.major !== vb.major) return va.major - vb.major;
+      if (va.minor !== vb.minor) return va.minor - vb.minor;
+      if (va.patch !== vb.patch) return va.patch - vb.patch;
+      if (!va.pre && !vb.pre) return 0;
+      if (!va.pre) return 1;
+      if (!vb.pre) return -1;
+      const pa = va.pre.split('.');
+      const pb = vb.pre.split('.');
+      const n = Math.max(pa.length, pb.length);
+      for (let i = 0; i < n; i++) {
+        if (i >= pa.length) return -1;
+        if (i >= pb.length) return 1;
+        const na = /^\d+$/.test(pa[i]) ? Number(pa[i]) : null;
+        const nb = /^\d+$/.test(pb[i]) ? Number(pb[i]) : null;
+        if (na !== null && nb !== null && na !== nb) return na - nb;
+        if (na !== null && nb === null) return -1;
+        if (na === null && nb !== null) return 1;
+        const cmp = pa[i].localeCompare(pb[i]);
+        if (cmp !== 0) return cmp;
+      }
+      return 0;
+    }
+
+    async function checkAppUpdates() {
+      const btn = document.getElementById('checkAppUpdateBtn');
+      const badge = document.getElementById('updateStatusBadge');
+      const txt = document.getElementById('updateStatusText');
+      const relLink = document.getElementById('openUpdateReleaseLink');
+      const includeBeta = state.settings.joinBeta !== false;
+      const info = window.__yplayAppInfo || { versionName: '1.2.11-beta' };
+      const currentVer = String(info.versionName || '1.2.11-beta');
+
+      if (btn) { btn.disabled = true; btn.textContent = 'Checking...'; }
+      if (badge) { badge.textContent = includeBeta ? 'Checking Beta...' : 'Checking Stable...'; badge.style.color = 'var(--text-secondary)'; }
+
+      let data = null;
+      const base = getResolverBase();
+      const canQueryServer = Boolean(window.AndroidBridge) || (window.location && /^https?:/i.test(window.location.protocol));
+      if (canQueryServer && base) {
+        try {
+          const ctrl = new AbortController();
+          const tid = setTimeout(() => ctrl.abort(), 9000);
+          const resp = await fetch(`${base}/api/update/check?beta=${includeBeta ? '1' : '0'}`, { signal: ctrl.signal });
+          clearTimeout(tid);
+          const json = await resp.json().catch(() => null);
+          if (json && typeof json.ok === 'boolean') data = json;
+        } catch {}
+      }
+
+      if (!data) {
+        const ghSources = [
+          ['yuan-desu-ultea/Y-Play', 'https://github.com/yuan-desu-ultea/Y-Play/releases'],
+          ['yuan-desu-ultea/Y-Play-v2', 'https://github.com/yuan-desu-ultea/Y-Play-v2/releases']
+        ];
+        for (const [slug, pageUrl] of ghSources) {
+          try {
+            const ctrl = new AbortController();
+            const tid = setTimeout(() => ctrl.abort(), 8000);
+            const r = await fetch(`https://api.github.com/repos/${slug}/releases?per_page=10`, {
+              signal: ctrl.signal,
+              headers: { Accept: 'application/vnd.github+json' }
+            });
+            clearTimeout(tid);
+            if (!r.ok) continue;
+            const arr = await r.json();
+            if (!Array.isArray(arr)) continue;
+            const cands = arr
+              .filter(it => it && !it.draft && it.tag_name)
+              .map(it => {
+                const ver = String(it.tag_name).replace(/^v/i, '').trim();
+                const isPre = Boolean(it.prerelease) || /-(beta|alpha|rc)/i.test(ver);
+                return { tagName: it.tag_name, version: ver, prerelease: isPre, htmlUrl: it.html_url || pageUrl, publishedAt: it.published_at || '' };
+              })
+              .filter(c => (includeBeta || !c.prerelease) && parseClientSemVer(c.version));
+            cands.sort((a, b) => compareClientSemVer(b.version, a.version));
+            const best = cands[0] || null;
+            if (!best) {
+              data = {
+                ok: true,
+                hasUpdate: false,
+                latestVersion: '',
+                releaseUrl: pageUrl,
+                message: includeBeta ? 'No public releases found right now.' : 'No stable release yet. Enable Join Open Beta to track beta builds.'
+              };
+            } else {
+              const hasUp = compareClientSemVer(best.version, currentVer) > 0;
+              const ch = best.prerelease ? 'Open Beta' : 'Stable';
+              data = {
+                ok: true,
+                hasUpdate: hasUp,
+                latestVersion: best.version,
+                releaseUrl: best.htmlUrl,
+                publishedAt: best.publishedAt,
+                message: hasUp ? `Update available: v${best.version} (${ch})` : `Up to date on v${currentVer} (${ch})`
+              };
+            }
+            break;
+          } catch {}
+        }
+      }
+
+      if (btn) { btn.disabled = false; btn.textContent = 'Check for Updates'; }
+      if (!data || !data.ok) {
+        const errMsg = (data && data.message) || 'Could not reach GitHub releases.';
+        if (badge) { badge.textContent = 'Offline / Error'; badge.style.color = '#F59E0B'; }
+        if (txt) txt.textContent = errMsg;
+        showToast(errMsg);
+        return;
+      }
+
+      if (relLink && data.releaseUrl) {
+        relLink.href = data.releaseUrl;
+        relLink.dataset.externalUrl = data.releaseUrl;
+        relLink.textContent = data.hasUpdate ? 'Download Update \u2197' : 'View Releases \u2197';
+      }
+      if (data.hasUpdate) {
+        if (badge) { badge.textContent = 'Update Ready'; badge.style.color = 'var(--primary-accent)'; }
+      } else {
+        if (badge) { badge.textContent = data.latestVersion ? 'Up to Date' : (includeBeta ? 'Beta Channel' : 'No Stable Yet'); badge.style.color = '#22C55E'; }
+      }
+      if (txt) {
+        const dateSuffix = data.publishedAt ? ` \u2022 ${String(data.publishedAt).slice(0, 10)}` : '';
+        txt.textContent = `${data.message}${dateSuffix}`;
+      }
+      showToast(data.message);
+    }
+
+    document.getElementById('checkAppUpdateBtn')?.addEventListener('click', checkAppUpdates);
 
     document.getElementById('openHelpDocsBtn')?.addEventListener('click', () => {
       openSheet('How to Use Y Play', `
@@ -10060,9 +10367,9 @@
           <div class="p-3 rounded-xl border space-y-1" style="background-color: var(--bg-pill-track); border-color: var(--border-subtle);">
             <div class="font-semibold" style="color: var(--primary-accent);">v1.2.11 BETA (Open Test) — Server Refresh &amp; UI Upgrade</div>
             <ul class="list-disc pl-4 space-y-1">
-              <li>AMOLED Black &amp; Carmine Red default theme with Light mode support, Quick Stream Home card, and collapsed-by-default Settings.</li>
+              <li>AMOLED Black &amp; Carmine Red default theme with Light mode support, Quick Stream on the Stream tab, and collapsed-by-default Settings.</li>
               <li>Native Media3 player on Android with header-carrying HTTP/2 connections, disk byte-range caching, and lookahead pre-resolution.</li>
-              <li>Server Refresh bypass, source switching, lazy YouTube playlist import, and extraction for X, TikTok, Pinterest, Reddit, Instagram, and HLS.</li>
+              <li>HUD &amp; Gesture Safe Margin controls, Settings top status-bar safe area padding, direct Instagram &amp; Discord app links, and an Open Beta update checker.</li>
             </ul>
           </div>
           <div class="p-3 rounded-xl border space-y-1" style="background-color: var(--bg-pill-track); border-color: var(--border-subtle);">
@@ -10083,11 +10390,19 @@
             <div class="text-[15px] font-semibold" style="color: var(--text-primary);">Y Play v${escapeHtml(String(info.versionName || '1.2.11-beta'))} <span class="text-[11px] font-semibold" style="color: var(--primary-accent);">(Open Test)</span></div>
             <p>Offline and online video player for Android 10+ and modern web browsers.</p>
           </div>
-          <div class="p-3.5 rounded-xl border space-y-1" style="background-color: var(--bg-pill-track); border-color: var(--border-subtle);">
+          <div class="p-3.5 rounded-xl border space-y-2" style="background-color: var(--bg-pill-track); border-color: var(--border-subtle);">
             <div class="text-[11px] uppercase tracking-wider font-semibold" style="color: var(--text-muted);">Developer</div>
             <div class="text-[14px] font-semibold" style="color: var(--text-primary);">YUAN XIENG</div>
-            <div>Instagram: <span class="font-mono" style="color: var(--primary-accent);">@yuanxieng</span></div>
-            <div>Discord: <span class="font-mono" style="color: var(--secondary-accent);">@gojyuta</span></div>
+            <div class="flex flex-wrap gap-2">
+              <a href="https://www.instagram.com/yuanxieng/" target="_blank" rel="noopener noreferrer" data-social-platform="instagram" data-social-url="https://www.instagram.com/yuanxieng/" data-social-pkg="com.instagram.android" data-social-handle="@yuanxieng" class="px-3 py-1.5 rounded-full text-[11px] font-medium border flex items-center gap-1.5" style="background-color: var(--bg-surface); border-color: var(--border-subtle);">
+                <span style="color: var(--primary-accent);">Instagram</span>
+                <span>@yuanxieng &#8599;</span>
+              </a>
+              <a href="https://discord.com/app" target="_blank" rel="noopener noreferrer" data-social-platform="discord" data-social-url="https://discord.com/app" data-social-pkg="com.discord" data-social-handle="@gojyuta" class="px-3 py-1.5 rounded-full text-[11px] font-medium border flex items-center gap-1.5" style="background-color: var(--bg-surface); border-color: var(--border-subtle);">
+                <span style="color: var(--secondary-accent);">Discord</span>
+                <span>@gojyuta &#8599;</span>
+              </a>
+            </div>
           </div>
         </div>
       `);

@@ -1310,6 +1310,147 @@ async function handleDownload(req, res, urlObj) {
   }
 }
 
+function parseSemVerLite(raw) {
+  const m = String(raw || '').trim().match(/^v?(\d+)\.(\d+)(?:\.(\d+))?(?:-([0-9A-Za-z.-]+))?(?:\+.*)?$/);
+  if (!m) return null;
+  return {
+    major: Number(m[1]),
+    minor: Number(m[2]),
+    patch: Number(m[3] || 0),
+    pre: String(m[4] || '').toLowerCase()
+  };
+}
+
+function compareSemVerLite(a, b) {
+  const va = parseSemVerLite(a);
+  const vb = parseSemVerLite(b);
+  if (!va || !vb) return String(a).localeCompare(String(b));
+  if (va.major !== vb.major) return va.major - vb.major;
+  if (va.minor !== vb.minor) return va.minor - vb.minor;
+  if (va.patch !== vb.patch) return va.patch - vb.patch;
+  if (!va.pre && !vb.pre) return 0;
+  if (!va.pre) return 1;
+  if (!vb.pre) return -1;
+  const pa = va.pre.split('.');
+  const pb = vb.pre.split('.');
+  const n = Math.max(pa.length, pb.length);
+  for (let i = 0; i < n; i++) {
+    if (i >= pa.length) return -1;
+    if (i >= pb.length) return 1;
+    const na = /^\d+$/.test(pa[i]) ? Number(pa[i]) : null;
+    const nb = /^\d+$/.test(pb[i]) ? Number(pb[i]) : null;
+    if (na !== null && nb !== null && na !== nb) return na - nb;
+    if (na !== null && nb === null) return -1;
+    if (na === null && nb !== null) return 1;
+    const cmp = pa[i].localeCompare(pb[i]);
+    if (cmp !== 0) return cmp;
+  }
+  return 0;
+}
+
+async function checkGitHubReleaseUpdate(currentVersion, includeBeta) {
+  const sources = [
+    ['yuan-desu-ultea/Y-Play', 'https://github.com/yuan-desu-ultea/Y-Play/releases'],
+    ['yuan-desu-ultea/Y-Play-v2', 'https://github.com/yuan-desu-ultea/Y-Play-v2/releases']
+  ];
+  let lastError = 'Unable to reach GitHub releases.';
+  for (const [repoSlug, releasesPageUrl] of sources) {
+    try {
+      const ctrl = new AbortController();
+      const tid = setTimeout(() => ctrl.abort(), 9000);
+      const resp = await fetch(`https://api.github.com/repos/${repoSlug}/releases?per_page=10`, {
+        signal: ctrl.signal,
+        headers: {
+          Accept: 'application/vnd.github+json',
+          'User-Agent': `YPlay-Web/${currentVersion}`
+        }
+      }).finally(() => clearTimeout(tid));
+      if (!resp.ok) {
+        lastError = `GitHub releases returned HTTP ${resp.status}`;
+        continue;
+      }
+      const list = await resp.json();
+      if (!Array.isArray(list)) {
+        lastError = 'Unexpected release response format.';
+        continue;
+      }
+      const candidates = list
+        .filter((r) => r && !r.draft && r.tag_name)
+        .map((r) => {
+          const ver = String(r.tag_name).replace(/^v/i, '').trim();
+          const isPre = Boolean(r.prerelease) || /-(beta|alpha|rc)/i.test(ver);
+          return {
+            tagName: String(r.tag_name),
+            version: ver,
+            prerelease: isPre,
+            htmlUrl: String(r.html_url || releasesPageUrl),
+            publishedAt: String(r.published_at || ''),
+            notes: String(r.body || '').replace(/\s+/g, ' ').trim().slice(0, 360)
+          };
+        })
+        .filter((c) => (includeBeta || !c.prerelease) && parseSemVerLite(c.version));
+
+      candidates.sort((x, y) => compareSemVerLite(y.version, x.version));
+      const best = candidates[0] || null;
+      if (!best) {
+        return {
+          ok: true,
+          currentVersion,
+          includeBeta,
+          hasUpdate: false,
+          latestVersion: '',
+          tagName: '',
+          isPrerelease: false,
+          releaseUrl: releasesPageUrl,
+          releasesPageUrl,
+          publishedAt: '',
+          notes: '',
+          repo: repoSlug,
+          message: includeBeta
+            ? 'No public releases found right now.'
+            : 'No stable release published yet. Enable Join Open Beta to track beta builds.'
+        };
+      }
+      const hasUpdate = compareSemVerLite(best.version, currentVersion) > 0;
+      const label = best.prerelease ? 'Open Beta' : 'Stable';
+      return {
+        ok: true,
+        currentVersion,
+        includeBeta,
+        hasUpdate,
+        latestVersion: best.version,
+        tagName: best.tagName,
+        isPrerelease: best.prerelease,
+        releaseUrl: best.htmlUrl,
+        releasesPageUrl,
+        publishedAt: best.publishedAt,
+        notes: best.notes,
+        repo: repoSlug,
+        message: hasUpdate
+          ? `Update available: v${best.version} (${label})`
+          : `Up to date on v${currentVersion} (${label})`
+      };
+    } catch (e) {
+      lastError = e?.message || lastError;
+    }
+  }
+  return {
+    ok: false,
+    currentVersion,
+    includeBeta,
+    hasUpdate: false,
+    latestVersion: '',
+    tagName: '',
+    isPrerelease: false,
+    releaseUrl: sources[0][1],
+    releasesPageUrl: sources[0][1],
+    publishedAt: '',
+    notes: '',
+    repo: sources[0][0],
+    message: lastError
+  };
+}
+
 async function handleStatic(req, res, pathname) {
   let cleanPath = pathname === '/' ? '/index.html' : pathname;
   cleanPath = decodeURIComponent(cleanPath);
@@ -1358,6 +1499,12 @@ const server = http.createServer(async (req, res) => {
         snifferReady: true,
         pipedReady: true
       });
+      return;
+    }
+    if (p === '/api/update/check' && req.method === 'GET') {
+      const includeBeta = u.searchParams.get('beta') !== '0';
+      const result = await checkGitHubReleaseUpdate('1.2.11-beta', includeBeta);
+      sendJson(res, result.ok ? 200 : 502, result);
       return;
     }
     if (p === '/api/warmup' && req.method === 'POST') {

@@ -5,6 +5,8 @@ import android.content.ClipboardManager
 import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.content.pm.ResolveInfo
 import android.media.AudioManager
 import android.net.Uri
 import android.os.Build
@@ -601,5 +603,87 @@ class AndroidBridge(private val activity: MainActivity) {
     @JavascriptInterface
     fun clearNativeCache(): String {
         return NativeMediaCache.clear(activity.applicationContext).toString()
+    }
+
+    /**
+     * Launches external apps or browsers directly, bypassing WebView navigation interception
+     * and filtering out this app's own deep-link handlers when falling back to https URLs.
+     */
+    @JavascriptInterface
+    fun openExternalUrl(url: String, preferredPackage: String = ""): Boolean {
+        val target = url.trim()
+        if (target.isBlank()) return false
+        val uri = runCatching { Uri.parse(target) }.getOrNull() ?: return false
+        val scheme = uri.scheme?.lowercase().orEmpty()
+        if (scheme !in EXTERNAL_ALLOWED_SCHEMES) return false
+        if ((scheme == "http" || scheme == "https") && uri.host.isNullOrBlank()) return false
+
+        val pkg = preferredPackage.trim()
+        if (pkg.isNotEmpty()) {
+            val targeted = Intent(Intent.ACTION_VIEW, uri).apply {
+                setPackage(pkg)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            if (runCatching { activity.startActivity(targeted) }.isSuccess) {
+                return true
+            }
+        }
+
+        val baseIntent = Intent(Intent.ACTION_VIEW, uri).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        val pm = activity.packageManager
+        val resolved = resolveDefaultActivity(pm, baseIntent)
+        val resolvedPkg = resolved?.activityInfo?.packageName
+        if (!resolvedPkg.isNullOrBlank() && resolvedPkg != activity.packageName && resolvedPkg != "android") {
+            if (runCatching { activity.startActivity(baseIntent) }.isSuccess) {
+                return true
+            }
+        }
+
+        val candidatePackages = queryActivityPackages(pm, baseIntent)
+            .filter { it != activity.packageName && it != "android" }
+        for (candidatePkg in candidatePackages) {
+            val candidateIntent = Intent(Intent.ACTION_VIEW, uri).apply {
+                setPackage(candidatePkg)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            if (runCatching { activity.startActivity(candidateIntent) }.isSuccess) {
+                return true
+            }
+        }
+
+        return if (resolvedPkg != activity.packageName) {
+            runCatching { activity.startActivity(baseIntent) }.isSuccess
+        } else {
+            false
+        }
+    }
+
+    private fun resolveDefaultActivity(pm: PackageManager, intent: Intent): ResolveInfo? {
+        return runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                pm.resolveActivity(intent, PackageManager.ResolveInfoFlags.of(PackageManager.MATCH_DEFAULT_ONLY.toLong()))
+            } else {
+                @Suppress("DEPRECATION")
+                pm.resolveActivity(intent, PackageManager.MATCH_DEFAULT_ONLY)
+            }
+        }.getOrNull()
+    }
+
+    private fun queryActivityPackages(pm: PackageManager, intent: Intent): List<String> {
+        val list = runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                pm.queryIntentActivities(intent, PackageManager.ResolveInfoFlags.of(PackageManager.MATCH_DEFAULT_ONLY.toLong()))
+            } else {
+                @Suppress("DEPRECATION")
+                pm.queryIntentActivities(intent, PackageManager.MATCH_DEFAULT_ONLY)
+            }
+        }.getOrNull().orEmpty()
+        return list.mapNotNull { it.activityInfo?.packageName }.distinct()
+    }
+
+    companion object {
+        private val EXTERNAL_ALLOWED_SCHEMES = setOf("https", "http", "instagram", "discord")
     }
 }
