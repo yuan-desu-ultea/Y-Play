@@ -1,9 +1,10 @@
 #!/usr/bin/env node
 /**
- * Y Play v1.2.0 — Standalone Web App & Companion Streaming Server
+ * Y Play v1.2.11 — Standalone Web App & Companion Streaming Server
  *
  * Serves the static Y Play Web App (PWA) and provides bounded-concurrency
- * stream resolution (yt-dlp + Piped + Invidious), HLS/Range media proxying,
+ * stream resolution (YouTube/yt-dlp/Piped/Invidious + X/TikTok/Pinterest/Reddit/Instagram + HTML MediaSniffer),
+ * lazy playlist paging, lookahead pre-resolution, HLS/Range media proxying,
  * Extension Repo fetching, disk/metadata cache management, and attachment downloads.
  */
 
@@ -392,6 +393,15 @@ function formatPayloadFromNormalized(norm) {
     formats,
     qualities,
     audioTracks,
+    directCandidates: norm.qualities.map((q, idx) => ({
+      url: q.url,
+      kind: q.type === 'hls' ? 'HLS' : (q.type === 'dash' ? 'DASH' : 'VIDEO'),
+      label: q.label || '',
+      height: q.height || 0,
+      score: 100 - idx,
+      headers: q.headers || {},
+      ...(q.audioUrl ? { audioUrl: q.audioUrl } : {})
+    })),
     defaultQualityIndex: norm.defaultQualityIndex || 0,
     ...(subtitleUrl ? { subtitleUrl, subtitleLang: norm.subtitle?.lang || 'Subtitles' } : {})
   };
@@ -750,19 +760,225 @@ async function resolveDirectMediaUrl(targetUrl) {
   throw new Error('URL does not point to a direct playable video stream.');
 }
 
+const DEFAULT_BROWSER_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
+const preResolveInFlight = new Set();
+
+function unescapeJsonUrl(raw) {
+  return String(raw || '')
+    .replace(/\\u002F/gi, '/')
+    .replace(/\\u0026/gi, '&')
+    .replace(/\\\//g, '/')
+    .replace(/&amp;/g, '&')
+    .trim();
+}
+
+function isLikelySegmentOrSprite(url) {
+  const clean = url.split('?')[0].toLowerCase();
+  if (/\.(ts|m4s|aac|vtt|srt|jpg|jpeg|png|webp|gif|svg|css|js|ico|woff2?)$/.test(clean)) return true;
+  return /\/seg[-_]?\d+|chunk[-_]?\d+|sprite|storyboard/i.test(clean);
+}
+
+function parseHtmlMediaCandidates(html, pageUrl) {
+  const candidates = [];
+  const seen = new Set();
+  const push = (rawUrl, type, label, score) => {
+    const clean = unescapeJsonUrl(rawUrl);
+    let abs = '';
+    try { abs = new URL(clean, pageUrl).toString(); } catch { return; }
+    if (!isHttpUrl(abs) || isLikelySegmentOrSprite(abs) || seen.has(abs)) return;
+    seen.add(abs);
+    candidates.push({ url: abs, type, label, score });
+  };
+
+  const titleMatch = html.match(/<meta[^>]+property=["']og:title["'][^>]+content=["']([^"']+)["']/i)
+    || html.match(/<title[^>]*>([^<]+)<\/title>/i);
+  const thumbMatch = html.match(/<meta[^>]+property=["']og:image["'][^>]+content=["']([^"']+)["']/i);
+  const metaRe = /<meta[^>]+(?:property|name)=["'](?:og:video(?::secure_url|:url)?|twitter:player:stream)["'][^>]+content=["']([^"']+)["']/gi;
+  let m;
+  while ((m = metaRe.exec(html)) !== null) {
+    const isHls = /\.m3u8/i.test(m[1]);
+    push(m[1], isHls ? 'hls' : 'progressive', isHls ? 'HLS' : 'Direct MP4', isHls ? 92 : 95);
+  }
+  const tagRe = /<(?:video|source)[^>]+src=["']([^"']+)["']/gi;
+  while ((m = tagRe.exec(html)) !== null) {
+    const isHls = /\.m3u8/i.test(m[1]);
+    push(m[1], isHls ? 'hls' : 'progressive', isHls ? 'HLS' : 'Video Tag', isHls ? 86 : 84);
+  }
+  const urlRe = /https?:\\?\/\\?\/[^"'\s<>\\]+\.(?:m3u8|mp4|webm|mov)(?:\?[^"'\s<>\\]*)?/gi;
+  while ((m = urlRe.exec(html)) !== null) {
+    const u = unescapeJsonUrl(m[0]);
+    const isHls = /\.m3u8/i.test(u);
+    push(u, isHls ? 'hls' : 'progressive', isHls ? 'Extracted HLS' : 'Extracted MP4', isHls ? 82 : 80);
+  }
+  candidates.sort((a, b) => b.score - a.score);
+  return {
+    title: titleMatch ? unescapeJsonUrl(titleMatch[1]) : '',
+    thumbnail: thumbMatch ? unescapeJsonUrl(thumbMatch[1]) : '',
+    candidates
+  };
+}
+
+async function fetchHtmlLimited(url, headers = {}, timeoutMs = 9000) {
+  const ctrl = new AbortController();
+  const tid = setTimeout(() => ctrl.abort(), timeoutMs);
+  try {
+    const res = await fetch(url, {
+      signal: ctrl.signal,
+      redirect: 'follow',
+      headers: { 'User-Agent': DEFAULT_BROWSER_UA, Accept: 'text/html,application/json,*/*', ...headers }
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const ct = String(res.headers.get('content-type') || '').toLowerCase();
+    const finalUrl = res.url || url;
+    if (ct.startsWith('video/') || ct.startsWith('audio/') || ct.includes('mpegurl') || ct.includes('dash+xml')) {
+      return { directMime: ct, finalUrl, body: '' };
+    }
+    const text = await res.text();
+    return { directMime: '', finalUrl, body: text.slice(0, 2 * 1024 * 1024) };
+  } finally {
+    clearTimeout(tid);
+  }
+}
+
+async function resolveViaSocialAndSniff(targetUrl, attempts) {
+  const host = (() => { try { return new URL(targetUrl).hostname.toLowerCase(); } catch { return ''; } })();
+
+  // 1. X / Twitter via fxtwitter API
+  const xMatch = targetUrl.match(/(?:(?:fx|vx)?twitter\.com|x\.com|fixupx\.com)\/([^/]+)\/(?:web\/)?status\/(\d+)/i);
+  if (xMatch) {
+    const t0 = Date.now();
+    try {
+      const api = await fetchJsonTimeout(`https://api.fxtwitter.com/${xMatch[1]}/status/${xMatch[2]}`, 8000);
+      const vids = api?.tweet?.media?.videos || [];
+      if (vids.length) {
+        const quals = vids.map((v, i) => ({
+          id: `x_${i}`,
+          label: /\.m3u8/i.test(v.url) ? 'X HLS' : `X ${(v.height || 720)}p`,
+          height: Number(v.height || 720),
+          type: /\.m3u8/i.test(v.url) ? 'hls' : 'progressive',
+          ext: /\.m3u8/i.test(v.url) ? 'm3u8' : 'mp4',
+          url: v.url,
+          headers: { Referer: 'https://x.com/' },
+          hasAudio: true
+        }));
+        attempts.push({ plugin: 'XTwitterExtractor', ok: true, elapsedMs: Date.now() - t0, candidates: quals.length });
+        return formatPayloadFromNormalized({
+          title: api.tweet?.text?.slice(0, 90) || `X Video @${xMatch[1]}`,
+          uploader: `@${xMatch[1]}`,
+          duration: Math.round(vids[0].duration || 0),
+          thumbnail: vids[0].thumbnail_url || '',
+          extractor: 'XTwitterExtractor',
+          isLive: false,
+          qualities: quals,
+          audioTracks: [],
+          defaultQualityIndex: 0
+        });
+      }
+      attempts.push({ plugin: 'XTwitterExtractor', ok: false, elapsedMs: Date.now() - t0, candidates: 0, reason: 'No video in tweet JSON' });
+    } catch (e) {
+      attempts.push({ plugin: 'XTwitterExtractor', ok: false, elapsedMs: Date.now() - t0, candidates: 0, reason: e.message });
+    }
+  }
+
+  // 2. Reddit JSON
+  if (/(?:reddit\.com|redd\.it)/.test(host) && !host.includes('v.redd.it')) {
+    const t0 = Date.now();
+    try {
+      const clean = targetUrl.split('?')[0].replace(/\/$/, '') + '.json?raw_json=1';
+      const data = await fetchJsonTimeout(clean, 8000);
+      const post = data?.[0]?.data?.children?.[0]?.data;
+      const rv = post?.secure_media?.reddit_video || post?.media?.reddit_video || post?.crosspost_parent_list?.[0]?.secure_media?.reddit_video;
+      if (rv && (rv.hls_url || rv.fallback_url)) {
+        const quals = [];
+        if (rv.hls_url) {
+          quals.push({ id: 'rd_hls', label: 'Reddit HLS', height: Number(rv.height || 720), type: 'hls', ext: 'm3u8', url: rv.hls_url, headers: { Referer: 'https://www.reddit.com/' }, hasAudio: true });
+        }
+        if (rv.fallback_url) {
+          const base = rv.fallback_url.replace(/DASH_[^/]+$/, '');
+          const audioGuess = rv.fallback_url.includes('CMAF_') ? `${base}CMAF_AUDIO_128.mp4` : `${base}DASH_audio.mp4`;
+          quals.push({ id: 'rd_mp4', label: `Reddit ${rv.height || 720}p`, height: Number(rv.height || 720), type: 'dash_pair', ext: 'mp4', url: rv.fallback_url, audioUrl: rv.has_audio === false ? null : audioGuess, headers: { Referer: 'https://www.reddit.com/' }, hasAudio: rv.has_audio !== false });
+        }
+        attempts.push({ plugin: 'RedditExtractor', ok: true, elapsedMs: Date.now() - t0, candidates: quals.length });
+        return formatPayloadFromNormalized({
+          title: post?.title || 'Reddit Video',
+          uploader: post?.author ? `u/${post.author}` : '',
+          duration: Number(rv.duration || 0),
+          thumbnail: post?.thumbnail && isHttpUrl(post.thumbnail) ? post.thumbnail : '',
+          extractor: 'RedditExtractor',
+          isLive: false,
+          qualities: quals,
+          audioTracks: [],
+          defaultQualityIndex: 0
+        });
+      }
+      attempts.push({ plugin: 'RedditExtractor', ok: false, elapsedMs: Date.now() - t0, candidates: 0, reason: 'No reddit_video field' });
+    } catch (e) {
+      attempts.push({ plugin: 'RedditExtractor', ok: false, elapsedMs: Date.now() - t0, candidates: 0, reason: e.message });
+    }
+  }
+
+  // 3. Generic HTML / TikTok / Pinterest / Instagram MediaSniffer
+  const tSniff = Date.now();
+  try {
+    const referer = (() => { try { return new URL(targetUrl).origin + '/'; } catch { return ''; } })();
+    const fetched = await fetchHtmlLimited(targetUrl, referer ? { Referer: referer } : {}, 9000);
+    if (fetched.directMime) {
+      const isHls = fetched.directMime.includes('mpegurl');
+      attempts.push({ plugin: 'MediaSniffer', ok: true, elapsedMs: Date.now() - tSniff, candidates: 1 });
+      return await resolveDirectMediaUrl(fetched.finalUrl);
+    }
+    const parsed = parseHtmlMediaCandidates(fetched.body, fetched.finalUrl);
+    if (parsed.candidates.length) {
+      const quals = parsed.candidates.slice(0, 6).map((c, idx) => ({
+        id: `sniff_${idx}`,
+        label: c.label,
+        height: 0,
+        type: c.type,
+        ext: c.type === 'hls' ? 'm3u8' : 'mp4',
+        url: c.url,
+        headers: referer ? { Referer: referer, Origin: referer.replace(/\/$/, '') } : {},
+        hasAudio: true
+      }));
+      attempts.push({ plugin: 'MediaSniffer', ok: true, elapsedMs: Date.now() - tSniff, candidates: quals.length });
+      return formatPayloadFromNormalized({
+        title: parsed.title || new URL(fetched.finalUrl).hostname,
+        uploader: new URL(fetched.finalUrl).hostname,
+        duration: 0,
+        thumbnail: parsed.thumbnail || '',
+        extractor: 'MediaSniffer',
+        isLive: quals[0]?.type === 'hls',
+        qualities: quals,
+        audioTracks: [],
+        defaultQualityIndex: 0
+      });
+    }
+    attempts.push({ plugin: 'MediaSniffer', ok: false, elapsedMs: Date.now() - tSniff, candidates: 0, reason: 'No media tags or stream URLs in HTML' });
+  } catch (e) {
+    attempts.push({ plugin: 'MediaSniffer', ok: false, elapsedMs: Date.now() - tSniff, candidates: 0, reason: e.message });
+  }
+  return null;
+}
+
 async function resolveStream(reqJson) {
   const rawUrl = String(reqJson.url || '').trim();
   if (!isHttpUrl(rawUrl)) throw new Error('Valid http(s) stream URL is required.');
 
+  const tStart = Date.now();
   const refresh = Boolean(reqJson.refresh);
   const client = String(reqJson.client || 'auto');
   const serverMode = String(reqJson.serverMode || 'native').toLowerCase();
   const serverUrl = String(reqJson.serverUrl || '').trim();
   const cacheKey = `${serverMode}|${serverUrl}|${client}|${rawUrl}`;
 
-  if (!refresh && streamMetaCache.has(cacheKey)) {
+  if (refresh) {
+    for (const k of [...streamMetaCache.keys()]) {
+      if (k.endsWith(`|${rawUrl}`)) streamMetaCache.delete(k);
+    }
+  } else if (streamMetaCache.has(cacheKey)) {
     const hit = streamMetaCache.get(cacheKey);
-    if (hit.expiresAt > Date.now()) return hit.payload;
+    if (hit.expiresAt > Date.now()) {
+      return { ...hit.payload, cachedHit: true, resolveLatencyMs: Math.max(1, Date.now() - tStart) };
+    }
     streamMetaCache.delete(cacheKey);
   }
 
@@ -770,23 +986,31 @@ async function resolveStream(reqJson) {
     throw new Error('Server busy extracting streams; retry in a moment.');
   }
   activeResolves++;
+  const attempts = [];
   try {
     let payload = null;
     const isDirect = /\.(mp4|webm|mkv|mov|m4v|mp3|m4a|opus|ogg|aac|m3u8)(\?|$)/i.test(rawUrl);
 
     if (isDirect) {
       payload = await resolveDirectMediaUrl(rawUrl);
+      attempts.push({ plugin: 'DirectMedia', ok: true, elapsedMs: Date.now() - tStart, candidates: payload.formats?.length || 1 });
     } else if (serverMode === 'piped') {
       payload = await resolveViaPiped(rawUrl, serverUrl);
     } else if (serverMode === 'invidious') {
       payload = await resolveViaInvidious(rawUrl, serverUrl);
     } else {
       const errs = [];
-      if (YTDLP_BIN) {
+      if (!extractYouTubeId(rawUrl)) {
+        payload = await resolveViaSocialAndSniff(rawUrl, attempts);
+      }
+      if (!payload && YTDLP_BIN) {
+        const ty = Date.now();
         try {
           payload = await resolveWithYtDlp(rawUrl, client);
+          attempts.push({ plugin: 'yt-dlp', ok: true, elapsedMs: Date.now() - ty, candidates: payload.formats?.length || 1 });
         } catch (e) {
           errs.push(e.message);
+          attempts.push({ plugin: 'yt-dlp', ok: false, elapsedMs: Date.now() - ty, candidates: 0, reason: e.message });
         }
       }
       if (!payload && extractYouTubeId(rawUrl)) {
@@ -804,21 +1028,98 @@ async function resolveStream(reqJson) {
         }
       }
       if (!payload) {
-        throw new Error(errs.filter(Boolean).join(' • ') || 'Unable to extract video/audio stream from this URL.');
+        const lastAttemptReason = attempts.filter((a) => a.reason).map((a) => `${a.plugin}: ${a.reason}`).join(' • ');
+        throw new Error(lastAttemptReason || errs.filter(Boolean).join(' • ') || 'Unable to extract video/audio stream from this URL.');
       }
     }
 
+    const enriched = {
+      ...payload,
+      cachedHit: false,
+      resolveLatencyMs: Math.max(1, Date.now() - tStart),
+      attempts
+    };
     const ttlMs = Math.max(1, cacheConfig.streamTtlMin) * 60 * 1000;
-    const jsonBytes = Buffer.byteLength(JSON.stringify(payload), 'utf8');
+    const jsonBytes = Buffer.byteLength(JSON.stringify(enriched), 'utf8');
     streamMetaCache.set(cacheKey, {
       expiresAt: Date.now() + ttlMs,
-      payload,
+      payload: enriched,
       bytes: jsonBytes
     });
-    return payload;
+    return enriched;
   } finally {
     activeResolves--;
   }
+}
+
+async function handlePlaylistRequest(body) {
+  const url = String(body.url || '').trim();
+  if (!isHttpUrl(url)) throw new Error('Valid playlist URL is required.');
+  if (!YTDLP_BIN) throw new Error('yt-dlp is required on companion server to inspect playlists.');
+  const limit = Math.max(1, Math.min(50, Number(body.limit || 25)));
+  const offset = Math.max(1, Number(body.nextPageId || 1));
+  const endIdx = offset + limit - 1;
+  const info = await new Promise((resolve, reject) => {
+    const child = spawn(YTDLP_BIN, [
+      '--flat-playlist',
+      '--dump-single-json',
+      '--no-warnings',
+      '--playlist-items',
+      `${offset}:${endIdx}`,
+      url
+    ], { stdio: ['ignore', 'pipe', 'pipe'] });
+    let stdout = '';
+    let stderr = '';
+    const timer = setTimeout(() => { child.kill('SIGKILL'); reject(new Error('Playlist fetch timed out')); }, 25000);
+    child.stdout.on('data', (d) => { stdout += d.toString(); });
+    child.stderr.on('data', (d) => { stderr += d.toString(); });
+    child.on('error', (e) => { clearTimeout(timer); reject(e); });
+    child.on('close', (code) => {
+      clearTimeout(timer);
+      if (code !== 0 || !stdout.trim()) return reject(new Error(stderr.trim() || `yt-dlp exited ${code}`));
+      try { resolve(JSON.parse(stdout)); } catch { reject(new Error('Invalid playlist JSON')); }
+    });
+  });
+  const entries = Array.isArray(info.entries) ? info.entries : [];
+  const items = entries.filter(Boolean).map((e) => {
+    const vidUrl = e.webpage_url || (e.id ? `https://www.youtube.com/watch?v=${e.id}` : e.url);
+    const thumb = (Array.isArray(e.thumbnails) && e.thumbnails.length ? e.thumbnails[e.thumbnails.length - 1].url : e.thumbnail) || '';
+    return {
+      title: e.title || 'YouTube Track',
+      uploader: e.uploader || e.channel || info.uploader || 'YouTube',
+      url: vidUrl,
+      durationSec: Number(e.duration || 0),
+      thumb,
+      isLive: Boolean(e.is_live || e.live_status === 'is_live')
+    };
+  });
+  const totalCount = Number(info.playlist_count || items.length);
+  const nextStart = offset + items.length;
+  return {
+    ok: true,
+    playlistTitle: info.title || 'YouTube Playlist',
+    playlistUrl: info.webpage_url || url,
+    totalCount,
+    items,
+    ...(items.length >= limit && (!totalCount || nextStart <= totalCount) ? { nextPageId: String(nextStart) } : {})
+  };
+}
+
+function enqueuePreResolve(body) {
+  const urls = Array.isArray(body.urls) ? body.urls.slice(0, 2) : [];
+  const serverMode = String(body.serverMode || 'native');
+  const serverUrl = String(body.serverUrl || '');
+  let queued = 0;
+  for (const raw of urls) {
+    const u = String(raw || '').trim();
+    if (!isHttpUrl(u) || preResolveInFlight.has(u)) continue;
+    preResolveInFlight.add(u);
+    queued++;
+    resolveStream({ url: u, serverMode, serverUrl, client: 'auto', refresh: false })
+      .catch(() => {})
+      .finally(() => preResolveInFlight.delete(u));
+  }
+  return { ok: true, queued };
 }
 
 function rewriteM3u8Manifest(manifestText, baseUrl, entryHeaders) {
@@ -1046,13 +1347,15 @@ const server = http.createServer(async (req, res) => {
       sendJson(res, 200, {
         ok: true,
         app: 'yplay-web',
-        version: '1.2.0',
-        versionCode: 3,
+        version: '1.2.11-beta',
+        channel: 'beta-open-test',
+        versionCode: 4,
         ytdlp: Boolean(YTDLP_BIN),
         ytdlpReady: Boolean(YTDLP_BIN),
         ytdlpVersion: ytdlpVersion || '',
         ffmpegReady: Boolean(FFMPEG_BIN),
         newpipeReady: false,
+        snifferReady: true,
         pipedReady: true
       });
       return;
@@ -1113,6 +1416,17 @@ const server = http.createServer(async (req, res) => {
       sendJson(res, 200, payload);
       return;
     }
+    if (p === '/api/playlist' && req.method === 'POST') {
+      const body = await readJsonBody(req);
+      const payload = await handlePlaylistRequest(body);
+      sendJson(res, 200, payload);
+      return;
+    }
+    if (p === '/api/preresolve' && req.method === 'POST') {
+      const body = await readJsonBody(req);
+      sendJson(res, 200, enqueuePreResolve(body));
+      return;
+    }
     if (p === '/api/stream' && (req.method === 'GET' || req.method === 'HEAD')) {
       await handleStreamProxy(req, res, u.searchParams.get('token') || '');
       return;
@@ -1132,6 +1446,6 @@ const server = http.createServer(async (req, res) => {
 });
 
 server.listen(DEFAULT_PORT, HOST, () => {
-  console.log(`Y Play Web v1.2.0 listening at http://${HOST}:${DEFAULT_PORT}`);
-  console.log(`Engines: yt-dlp=${YTDLP_BIN || 'none'} (${ytdlpVersion || 'n/a'}), ffmpeg=${FFMPEG_BIN || 'none'}, Piped/Invidious=ready`);
+  console.log(`Y Play Web v1.2.11 listening at http://${HOST}:${DEFAULT_PORT}`);
+  console.log(`Engines: yt-dlp=${YTDLP_BIN || 'none'} (${ytdlpVersion || 'n/a'}), ffmpeg=${FFMPEG_BIN || 'none'}, sniffer=ready`);
 });

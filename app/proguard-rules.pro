@@ -25,3 +25,8 @@
 -dontwarn org.conscrypt.**
 -dontwarn org.bouncycastle.**
 -dontwarn org.openjsse.**
+
+# Keep Media3 ExoPlayer & extractors
+-keep class androidx.media3.** { *; }
+-dontwarn androidx.media3.**
+-keep class com.yplay.player.extract.** { *; }

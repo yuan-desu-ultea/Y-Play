@@ -1,0 +1,37 @@
+{
+  "version": 1,
+  "sites": {
+    "x": {
+      "hosts": ["x.com", "twitter.com", "mobile.twitter.com", "vxtwitter.com", "fxtwitter.com", "t.co"],
+      "referer": "https://x.com/",
+      "origin": "https://x.com"
+    },
+    "tiktok": {
+      "hosts": ["tiktok.com", "vm.tiktok.com", "vt.tiktok.com", "m.tiktok.com"],
+      "referer": "https://www.tiktok.com/",
+      "origin": "https://www.tiktok.com",
+      "jsonPatterns": [
+        "\"playAddr\"\\s*:\\s*\"([^\"]+)\"",
+        "\"downloadAddr\"\\s*:\\s*\"([^\"]+)\""
+      ]
+    },
+    "pinterest": {
+      "hosts": ["pinterest.com", "pin.it", "in.pinterest.com", "www.pinterest.com"],
+      "referer": "https://www.pinterest.com/",
+      "origin": "https://www.pinterest.com",
+      "jsonPatterns": [
+        "\"url\"\\s*:\\s*\"(https:[^\"\\\\]+\\.(?:m3u8|mp4)[^\"\\\\]*)\""
+      ]
+    },
+    "reddit": {
+      "hosts": ["reddit.com", "www.reddit.com", "old.reddit.com", "redd.it", "v.redd.it"],
+      "referer": "https://www.reddit.com/",
+      "origin": "https://www.reddit.com"
+    },
+    "instagram": {
+      "hosts": ["instagram.com", "www.instagram.com", "instagr.am", "ddinstagram.com"],
+      "referer": "https://www.instagram.com/",
+      "origin": "https://www.instagram.com"
+    }
+  }
+}

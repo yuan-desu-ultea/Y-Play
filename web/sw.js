@@ -1,4 +1,4 @@
-const CACHE_NAME = 'yplay-web-shell-v1.2.0';
+const CACHE_NAME = 'yplay-web-shell-v1.2.11';
 const APP_SHELL = [
   './',
   './index.html',

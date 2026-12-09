@@ -2,9 +2,13 @@ package com.yplay.player.server
 
 import android.content.Context
 import android.util.Log
+import com.yplay.player.extract.YouTubePlaylistImporter
 import com.yplay.player.extractor.OkHttpDownloader
 import com.yplay.player.extractor.StreamResolver
+import com.yplay.player.extractor.toMediaCandidates
 import com.yplay.player.media.DeviceMediaScanner
+import com.yplay.player.playback.NativeMediaCache
+import com.yplay.player.playback.optSafeString
 import okhttp3.Headers
 import okhttp3.Request
 import org.json.JSONArray
@@ -199,6 +203,8 @@ class LocalHttpServer(
                     path == "/api/cache/clear" && method == "POST" -> handleCacheClear(bodyBytes, out)
                     path == "/api/cache/config" && method == "POST" -> handleCacheConfig(bodyBytes, out)
                     path == "/api/repo/fetch" && method == "POST" -> handleRepoFetch(bodyBytes, out)
+                    path == "/api/playlist" && method == "POST" -> handlePlaylistFetch(bodyBytes, out)
+                    path == "/api/preresolve" && method == "POST" -> handlePreResolve(bodyBytes, out)
                     path == "/api/stream" -> handleStreamProxy(query["token"], headers["range"], method, out)
                     path == "/local" -> handleLocalMedia(query["id"], headers["range"], method, out)
                     path == "/thumb" -> handleThumbnail(query["id"], out)
@@ -258,9 +264,11 @@ class LocalHttpServer(
     fun getCacheStatsJson(): String {
         val streamStats = resolver.getStreamCacheStats()
         val mediaStats = mediaCache.getStats()
+        val exoStats = NativeMediaCache.getStats(appContext)
+        val exoBytes = exoStats.optLong("bytes", 0L)
         val (httpBytes, httpMaxBytes) = OkHttpDownloader.instance.getHttpCacheStats()
         val (thumbCount, thumbBytes) = DeviceMediaScanner.getThumbCacheStats()
-        val totalBytes = streamStats.diskBytes + mediaStats.totalBytes + httpBytes + thumbBytes
+        val totalBytes = streamStats.diskBytes + mediaStats.totalBytes + exoBytes + httpBytes + thumbBytes
         return JSONObject().apply {
             put("ok", true)
             put("totalBytes", totalBytes)
@@ -271,6 +279,9 @@ class LocalHttpServer(
             put("streamTtlMin", (streamStats.ttlMs / 60_000L).coerceAtLeast(1L))
             put("mediaEntries", mediaStats.entryCount)
             put("mediaBytes", mediaStats.totalBytes)
+            put("exoBytes", exoBytes)
+            put("exoEntries", exoStats.optInt("entries", 0))
+            put("exoMaxMb", (exoStats.optLong("maxBytes", 200L * 1024L * 1024L) / (1024L * 1024L)).coerceAtLeast(32L))
             put("mediaLimitMb", (mediaStats.maxTotalBytes / (1024L * 1024L)).coerceAtLeast(16L))
             put("httpBytes", httpBytes)
             put("httpLimitMb", (httpMaxBytes / (1024L * 1024L)).coerceAtLeast(1L))
@@ -289,6 +300,7 @@ class LocalHttpServer(
         }
         if (norm == "all" || norm == "media") {
             mediaCache.clear()
+            NativeMediaCache.clear(appContext)
         }
         if (norm == "all" || norm == "http") {
             OkHttpDownloader.instance.clearHttpCache()
@@ -351,6 +363,62 @@ class LocalHttpServer(
             put("body", bodyText)
         }.toString()
         sendJson(out, 200, json)
+    }
+
+    private fun handlePlaylistFetch(bodyBytes: ByteArray, out: OutputStream) {
+        val req = runCatching { JSONObject(String(bodyBytes, StandardCharsets.UTF_8)) }.getOrNull()
+        val url = req?.optSafeString("url").orEmpty()
+        if (!com.yplay.player.extractor.StreamPicker.isYouTubeUrl(url)) {
+            sendJsonError(out, 400, "Valid YouTube playlist URL is required.")
+            return
+        }
+        val nextUrl = req?.optSafeString("nextPageUrl")?.takeIf { it.isNotBlank() }
+        val nextId = req?.optSafeString("nextPageId")?.takeIf { it.isNotBlank() }
+        val limit = req?.optInt("limit", 25) ?: 25
+        try {
+            val page = YouTubePlaylistImporter.fetchPage(url, nextUrl, nextId, limit)
+            val itemsJson = JSONArray()
+            for (item in page.items) {
+                itemsJson.put(
+                    JSONObject().apply {
+                        put("title", item.title)
+                        put("uploader", item.uploader)
+                        put("url", item.url)
+                        put("durationSec", item.durationSec)
+                        put("thumb", item.thumbnailUrl)
+                        put("isLive", item.isLive)
+                    }
+                )
+            }
+            val payload = JSONObject().apply {
+                put("ok", true)
+                put("playlistTitle", page.playlistTitle)
+                put("playlistUrl", page.playlistUrl)
+                put("totalCount", page.totalCount)
+                put("items", itemsJson)
+                if (!page.nextPageUrl.isNullOrBlank()) put("nextPageUrl", page.nextPageUrl)
+                if (!page.nextPageId.isNullOrBlank()) put("nextPageId", page.nextPageId)
+            }.toString()
+            sendJson(out, 200, payload)
+        } catch (t: Throwable) {
+            sendJsonError(out, 502, t.message ?: "Unable to import playlist.")
+        }
+    }
+
+    private fun handlePreResolve(bodyBytes: ByteArray, out: OutputStream) {
+        val req = runCatching { JSONObject(String(bodyBytes, StandardCharsets.UTF_8)) }.getOrNull()
+        val arr = req?.optJSONArray("urls")
+        val urls = ArrayList<String>()
+        if (arr != null) {
+            for (i in 0 until arr.length()) {
+                val u = arr.optString(i).trim()
+                if (u.isNotBlank()) urls += u
+            }
+        }
+        val srvMode = req?.optString("serverMode", "native")?.trim().orEmpty()
+        val srvUrl = req?.optString("serverUrl", "")?.trim().orEmpty()
+        val queued = resolver.preResolveQueue.enqueueNext(urls, srvMode, srvUrl)
+        sendJson(out, 200, JSONObject().put("ok", true).put("queued", queued).toString())
     }
 
     private fun handleResolve(bodyBytes: ByteArray, out: OutputStream) {
@@ -482,10 +550,43 @@ class LocalHttpServer(
                 put("audioOnlySource", audioOnlySource)
                 put("isLive", resolved.isLive)
                 put("isHls", primaryIsHls)
+                put("cachedHit", resolved.cachedHit)
+                put("resolveLatencyMs", resolved.resolveLatencyMs)
                 put("formats", formatsJson)
                 put("qualities", qualitiesJson)
                 put("audioTracks", audioTracksJson)
                 put("defaultQualityIndex", resolved.defaultQualityIndex)
+                val attemptsJson = JSONArray()
+                for (att in resolved.attempts) {
+                    attemptsJson.put(
+                        JSONObject().apply {
+                            put("plugin", att.plugin)
+                            put("ok", att.ok)
+                            put("elapsedMs", att.elapsedMs)
+                            put("candidates", att.candidateCount)
+                            if (att.reason.isNotBlank()) put("reason", att.reason)
+                        }
+                    )
+                }
+                put("attempts", attemptsJson)
+                val candJson = JSONArray()
+                for (cand in resolved.toMediaCandidates()) {
+                    candJson.put(
+                        JSONObject().apply {
+                            put("url", cand.url)
+                            put("kind", cand.kind.name)
+                            if (!cand.mime.isNullOrBlank()) put("mime", cand.mime)
+                            put("score", cand.score)
+                            if (cand.qualityLabel.isNotBlank()) put("label", cand.qualityLabel)
+                            put("height", cand.height)
+                            if (!cand.audioUrl.isNullOrBlank()) put("audioUrl", cand.audioUrl)
+                            val hObj = JSONObject()
+                            cand.headers.forEach { (hk, hv) -> hObj.put(hk, hv) }
+                            put("headers", hObj)
+                        }
+                    )
+                }
+                put("directCandidates", candJson)
                 resolved.subtitle?.let { sub ->
                     val forcedCt = if (sub.ext == "vtt") "text/vtt; charset=utf-8" else "text/plain; charset=utf-8"
                     put("subtitleUrl", buildStreamProxyUrl(sub.url, sub.headers, forcedCt))

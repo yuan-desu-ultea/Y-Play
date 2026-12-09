@@ -1,9 +1,11 @@
 package com.yplay.player.extractor
 
 import okhttp3.Cache
+import okhttp3.ConnectionPool
 import okhttp3.Headers
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.OkHttpClient
+import okhttp3.Protocol
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.schabi.newpipe.extractor.downloader.Downloader
 import org.schabi.newpipe.extractor.downloader.Request
@@ -11,12 +13,16 @@ import org.schabi.newpipe.extractor.downloader.Response
 import org.schabi.newpipe.extractor.exceptions.ReCaptchaException
 import java.io.File
 import java.io.IOException
+import java.net.URI
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 
 class OkHttpDownloader private constructor() : Downloader() {
 
     @Volatile
     private var cacheInitialized = false
+
+    private val warmedHosts = ConcurrentHashMap<String, Long>()
 
     @Volatile
     var client: OkHttpClient = buildClient(null)
@@ -38,15 +44,42 @@ class OkHttpDownloader private constructor() : Downloader() {
 
     private fun buildClient(diskCache: Cache?): OkHttpClient {
         val builder = OkHttpClient.Builder()
-            .connectTimeout(15, TimeUnit.SECONDS)
-            .readTimeout(30, TimeUnit.SECONDS)
-            .writeTimeout(30, TimeUnit.SECONDS)
+            .connectionPool(ConnectionPool(8, 3, TimeUnit.MINUTES))
+            .protocols(listOf(Protocol.HTTP_2, Protocol.HTTP_1_1))
+            .connectTimeout(10, TimeUnit.SECONDS)
+            .readTimeout(25, TimeUnit.SECONDS)
+            .writeTimeout(25, TimeUnit.SECONDS)
             .followRedirects(true)
             .followSslRedirects(true)
         if (diskCache != null) {
             builder.cache(diskCache)
         }
         return builder.build()
+    }
+
+    /** Warms TCP/TLS/HTTP2 connection to the media CDN host before playback starts. */
+    fun preconnectHost(url: String) {
+        val uri = runCatching { URI(url.trim()) }.getOrNull() ?: return
+        val scheme = uri.scheme?.lowercase() ?: return
+        val host = uri.host?.lowercase() ?: return
+        if (scheme != "http" && scheme != "https") return
+        val now = System.currentTimeMillis()
+        val prev = warmedHosts[host] ?: 0L
+        if (now - prev < 30_000L) return
+        warmedHosts[host] = now
+        val portPart = if (uri.port > 0) ":${uri.port}" else ""
+        val originUrl = "$scheme://$host$portPart/"
+        val req = okhttp3.Request.Builder()
+            .url(originUrl)
+            .head()
+            .header("User-Agent", DEFAULT_USER_AGENT)
+            .build()
+        client.newCall(req).enqueue(object : okhttp3.Callback {
+            override fun onFailure(call: okhttp3.Call, e: IOException) {}
+            override fun onResponse(call: okhttp3.Call, response: okhttp3.Response) {
+                response.close()
+            }
+        })
     }
 
     fun getHttpCacheStats(): Pair<Long, Long> {

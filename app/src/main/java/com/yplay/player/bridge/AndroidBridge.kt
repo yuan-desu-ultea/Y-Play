@@ -21,8 +21,11 @@ import com.yplay.player.extractor.StreamPicker
 import com.yplay.player.media.DeviceMediaScanner
 import com.yplay.player.media.DownloadRequestSpec
 import com.yplay.player.media.MediaDownloadEngine
+import com.yplay.player.playback.NativeMediaCache
 import com.yplay.player.playback.YPlayPlaybackService
+import com.yplay.player.playback.optSafeString
 import okhttp3.Request
+import org.json.JSONArray
 import org.json.JSONObject
 import kotlin.math.roundToInt
 
@@ -219,22 +222,22 @@ class AndroidBridge(private val activity: MainActivity) {
                 val obj = JSONObject(specJson)
                 val savedPrefs = JSONObject(activity.getSavedDownloadFolderJson())
                 val spec = DownloadRequestSpec(
-                    id = obj.optString("id").ifBlank { "dl_${System.currentTimeMillis()}" },
-                    mode = obj.optString("mode", "audio"),
-                    format = obj.optString("format", "m4a"),
+                    id = obj.optSafeString("id").ifBlank { "dl_${System.currentTimeMillis()}" },
+                    mode = obj.optSafeString("mode", "audio"),
+                    format = obj.optSafeString("format", "m4a"),
                     audioBitrateKbps = obj.optInt("bitrateKbps", 128),
-                    videoUrl = obj.optString("videoUrl"),
-                    audioUrl = obj.optString("audioUrl").ifBlank { null },
+                    videoUrl = obj.optSafeString("videoUrl"),
+                    audioUrl = obj.optSafeString("audioUrl").ifBlank { null },
                     isHls = obj.optBoolean("isHls", false),
-                    fileName = obj.optString("fileName", "YPlay_Media"),
-                    saveTarget = obj.optString("saveTarget", "music"),
-                    customTreeUri = obj.optString("customTreeUri").ifBlank {
-                        savedPrefs.optString("uri").ifBlank { null }
+                    fileName = obj.optSafeString("fileName", "YPlay_Media"),
+                    saveTarget = obj.optSafeString("saveTarget", "music"),
+                    customTreeUri = obj.optSafeString("customTreeUri").ifBlank {
+                        savedPrefs.optSafeString("uri").ifBlank { null }
                     },
                     embedCover = obj.optBoolean("embedCover", true),
-                    thumbnailUrl = obj.optString("thumbnailUrl").ifBlank { null },
-                    metadataTitle = obj.optString("metadataTitle"),
-                    metadataArtist = obj.optString("metadataArtist")
+                    thumbnailUrl = obj.optSafeString("thumbnailUrl").ifBlank { null },
+                    metadataTitle = obj.optSafeString("metadataTitle"),
+                    metadataArtist = obj.optSafeString("metadataArtist")
                 )
 
                 val res = MediaDownloadEngine.executeDownload(activity, spec) { stage, pct, message ->
@@ -535,5 +538,68 @@ class AndroidBridge(private val activity: MainActivity) {
     @JavascriptInterface
     fun getPendingLaunchMediaJson(): String? {
         return activity.consumePendingLaunchMediaJson()
+    }
+
+    @JavascriptInterface
+    fun supportsNativeMedia(): Boolean = true
+
+    @JavascriptInterface
+    fun playNativeMedia(specJson: String): Boolean {
+        activity.playNativeMedia(specJson)
+        return true
+    }
+
+    @JavascriptInterface
+    fun updateNativeStageRect(leftDp: Float, topDp: Float, widthDp: Float, heightDp: Float, visible: Boolean) {
+        activity.updateNativeStageRect(leftDp, topDp, widthDp, heightDp, visible)
+    }
+
+    @JavascriptInterface
+    fun controlNativeMedia(command: String, arg: String?): Boolean {
+        activity.controlNativeMedia(command, arg)
+        return true
+    }
+
+    @JavascriptInterface
+    fun selectNativeCandidate(index: Int): Boolean {
+        activity.selectNativeCandidate(index)
+        return true
+    }
+
+    @JavascriptInterface
+    fun updateNativeEqualizer(enabled: Boolean, bassPct: Int, bandsJson: String) {
+        activity.updateNativeEqualizer(enabled, bassPct, bandsJson)
+    }
+
+    @JavascriptInterface
+    fun stopNativeMedia() {
+        activity.stopNativeMediaAndPark()
+    }
+
+    @JavascriptInterface
+    fun preResolveUrls(urlsJson: String, serverMode: String, serverUrl: String): Int {
+        return runCatching {
+            val arr = JSONArray(urlsJson)
+            val urls = ArrayList<String>(arr.length())
+            for (i in 0 until arr.length()) {
+                val u = arr.optString(i).trim()
+                if (u.isNotBlank()) urls += u
+            }
+            app.streamResolver.preResolveQueue.enqueueNext(
+                urls = urls,
+                serverMode = serverMode.ifBlank { "native" },
+                serverUrl = serverUrl
+            )
+        }.getOrDefault(0)
+    }
+
+    @JavascriptInterface
+    fun getNativeCacheStatsJson(): String {
+        return NativeMediaCache.getStats(activity.applicationContext).toString()
+    }
+
+    @JavascriptInterface
+    fun clearNativeCache(): String {
+        return NativeMediaCache.clear(activity.applicationContext).toString()
     }
 }

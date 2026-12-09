@@ -3,6 +3,7 @@ package com.yplay.player
 import android.app.Application
 import com.yplay.player.extractor.OkHttpDownloader
 import com.yplay.player.extractor.StreamResolver
+import com.yplay.player.playback.NativeMediaCache
 import com.yplay.player.server.LocalHttpServer
 
 class YPlayApplication : Application() {
@@ -24,6 +25,7 @@ class YPlayApplication : Application() {
 
     override fun onTerminate() {
         runCatching { localHttpServer.stop() }
+        runCatching { NativeMediaCache.release() }
         super.onTerminate()
     }
 }

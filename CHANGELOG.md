@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.2.11-beta] — 2026-12-09 (`versionCode 4` — Beta Open Test: Server Refresh & UI Upgrade)
+
+### Added
+- **Native Media3 Playback Engine & Disk Cache:** Replaced dual-hop WebView proxy playback on Android with hardware-accelerated Media3 rendering (`200 MB` persistent LRU disk cache, 250ms initial playback buffer, automatic fallback across ranked media sources, and 6-band hardware equalizer + bass boost), reducing pre-resolved/cached time-to-first-frame below `200ms`.
+- **Expanded Social & Page Extractors:** Added tiered routing across `X`, `TikTok`, `Pinterest`, `Reddit`, `Instagram`, HTML/OpenGraph media sniffing, headless network stream detection, `NewPipe`, and `yt-dlp`.
+- **Lazy YouTube Playlist Import & Queue Pre-Resolution:** Import playlists in `25`-item pages (`Load more`) and warm the next two queued URLs in the background for instant track switching.
+- **Server Refresh Action:** Added explicit cache bypass (`Refresh`) on both Android and Web companion servers when an upstream stream URL expires.
+- **HSV Accent Color Wheel:** Added a full hue/saturation/brightness color picker alongside curated accent swatches in Settings.
+
+### Changed & Fixed
+- **AMOLED UI & Light Mode Polish:** Switched default dark canvas to pure black (`#000000`) and light canvas to `#F3F4F7` with `#C61826` Carmine accent, added `"Y"` accent brand styling with `BETA` badge, removed the redundant `+ Open` header shortcut, simplified the Home quick stream card, added a bottom-safe toast strip above the navigation bar, and unified `34×34` rounded icon tiles across all Settings cards (collapsed by default).
+- **Bridge Null-Safety & Local Loopback Handling:** Fixed JSON null parsing across Android playback, downloads, and playlist endpoints so null optional tracks cannot trigger malformed requests, and preserved `http://` scheme for localhost/LAN streams.
+- **Web Companion Parity (`web/`):** Upgraded the Node companion server (`1.2.11-beta`) and offline service worker shell (`yplay-web-shell-v1.2.11`) with X/Reddit/HTML media sniffing, lazy playlists, cache-refresh bypass, and pre-resolve support.
+
 ## [1.2.0] — 2026-12-08 (`versionCode 3`)
 
 ### Added

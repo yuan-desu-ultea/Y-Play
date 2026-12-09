@@ -20,6 +20,8 @@ import android.os.Bundle
 import android.provider.DocumentsContract
 import android.util.Rational
 import android.view.KeyEvent
+import android.view.TextureView
+import android.view.View
 import android.view.ViewGroup
 import android.webkit.CookieManager
 import android.webkit.WebChromeClient
@@ -41,6 +43,7 @@ import androidx.webkit.WebViewAssetLoader
 import androidx.webkit.WebViewClientCompat
 import com.yplay.player.bridge.AndroidBridge
 import com.yplay.player.media.DeviceMediaScanner
+import com.yplay.player.playback.NativeMediaEngine
 import com.yplay.player.playback.YPlayPlaybackService
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
@@ -50,8 +53,14 @@ class MainActivity : AppCompatActivity() {
 
     private lateinit var webView: WebView
     private lateinit var rootContainer: FrameLayout
+    private lateinit var nativeStageContainer: FrameLayout
+    private lateinit var nativeTextureView: TextureView
+    private lateinit var nativeMediaEngine: NativeMediaEngine
     private lateinit var assetLoader: WebViewAssetLoader
     private lateinit var bridge: AndroidBridge
+
+    @Volatile
+    private var nativeStageVisible = false
 
     @Volatile
     private var webPageLoaded = false
@@ -228,8 +237,26 @@ class MainActivity : AppCompatActivity() {
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT
             )
-            setBackgroundColor(Color.parseColor("#0D0D12"))
+            setBackgroundColor(Color.parseColor("#000000"))
         }
+
+        nativeStageContainer = FrameLayout(this).apply {
+            layoutParams = FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
+            setBackgroundColor(Color.BLACK)
+            visibility = View.GONE
+            clipChildren = true
+            clipToPadding = true
+        }
+        nativeTextureView = TextureView(this).apply {
+            layoutParams = FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
+        }
+        nativeStageContainer.addView(nativeTextureView)
 
         assetLoader = WebViewAssetLoader.Builder()
             .setDomain(APP_ASSETS_DOMAIN)
@@ -238,18 +265,27 @@ class MainActivity : AppCompatActivity() {
 
         bridge = AndroidBridge(this)
 
+        nativeMediaEngine = NativeMediaEngine(
+            context = this,
+            stageContainer = nativeStageContainer,
+            textureView = nativeTextureView
+        ) { eventJson ->
+            dispatchJs("window.__yplayOnNativeMediaEvent?.($eventJson);")
+        }
+
         webView = WebView(this).apply {
             layoutParams = FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT,
                 FrameLayout.LayoutParams.MATCH_PARENT
             )
-            setBackgroundColor(Color.parseColor("#0D0D12"))
+            setBackgroundColor(Color.parseColor("#000000"))
             overScrollMode = WebView.OVER_SCROLL_NEVER
             isVerticalScrollBarEnabled = false
             isHorizontalScrollBarEnabled = false
         }
 
         configureWebView(webView)
+        rootContainer.addView(nativeStageContainer)
         rootContainer.addView(webView)
         setContentView(rootContainer)
 
@@ -301,6 +337,7 @@ class MainActivity : AppCompatActivity() {
     override fun onStop() {
         if (!isChangingConfigurations && !isInPictureInPictureMode && inPlayerContext && playerIsPlaying) {
             if (!backgroundPlayActive) {
+                nativeMediaEngine.control("pause")
                 dispatchJs("window.__yplayOnNativeCommand?.('pause');")
             }
         }
@@ -319,6 +356,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         runCatching { unregisterReceiver(commandReceiver) }
+        runCatching { nativeMediaEngine.release() }
         YPlayPlaybackService.stop(this)
         webView.destroy()
         super.onDestroy()
@@ -431,12 +469,48 @@ class MainActivity : AppCompatActivity() {
         val controller = WindowInsetsControllerCompat(window, window.decorView)
         controller.isAppearanceLightStatusBars = !isDark
         controller.isAppearanceLightNavigationBars = !isDark
-        val bgColor = Color.parseColor(if (isDark) "#0D0D12" else "#F4F5F8")
+        val bgColor = Color.parseColor(if (isDark) "#000000" else "#F3F4F7")
         rootContainer.setBackgroundColor(bgColor)
-        webView.setBackgroundColor(bgColor)
+        if (!nativeStageVisible) {
+            webView.setBackgroundColor(bgColor)
+        }
         @Suppress("DEPRECATION")
         runCatching {
             setTaskDescription(android.app.ActivityManager.TaskDescription(null, null, bgColor))
+        }
+    }
+
+    fun playNativeMedia(specJson: String) {
+        nativeMediaEngine.playFromSpecJson(specJson)
+    }
+
+    fun updateNativeStageRect(leftDp: Float, topDp: Float, widthDp: Float, heightDp: Float, visible: Boolean) {
+        runOnUiThread {
+            val show = visible && widthDp > 2f && heightDp > 2f
+            nativeStageVisible = show
+            nativeMediaEngine.updateStageRect(leftDp, topDp, widthDp, heightDp, show)
+            val bgColor = if (show) Color.TRANSPARENT else Color.parseColor(if (lastIsDarkTheme) "#000000" else "#F3F4F7")
+            webView.setBackgroundColor(bgColor)
+        }
+    }
+
+    fun controlNativeMedia(command: String, arg: String?) {
+        nativeMediaEngine.control(command, arg)
+    }
+
+    fun selectNativeCandidate(index: Int) {
+        nativeMediaEngine.selectCandidate(index)
+    }
+
+    fun updateNativeEqualizer(enabled: Boolean, bassPct: Int, bandsJson: String) {
+        nativeMediaEngine.updateEqualizer(enabled, bassPct, bandsJson)
+    }
+
+    fun stopNativeMediaAndPark() {
+        runOnUiThread {
+            nativeStageVisible = false
+            nativeMediaEngine.stopAndParkWarm()
+            webView.setBackgroundColor(Color.parseColor(if (lastIsDarkTheme) "#000000" else "#F3F4F7"))
         }
     }
 

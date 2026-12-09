@@ -5,6 +5,20 @@ import android.util.Log
 import com.yausername.ffmpeg.FFmpeg
 import com.yausername.youtubedl_android.YoutubeDL
 import com.yausername.youtubedl_android.YoutubeDLRequest
+import com.yplay.player.extract.ExtractorAttempt
+import com.yplay.player.extract.InstagramExtractor
+import com.yplay.player.extract.LinkRouter
+import com.yplay.player.extract.MediaCandidate
+import com.yplay.player.extract.MediaExtractor
+import com.yplay.player.extract.MediaKind
+import com.yplay.player.extract.MediaSniffer
+import com.yplay.player.extract.PinterestExtractor
+import com.yplay.player.extract.PreResolveQueue
+import com.yplay.player.extract.RedditExtractor
+import com.yplay.player.extract.SniffResult
+import com.yplay.player.extract.TikTokExtractor
+import com.yplay.player.extract.WebViewNetworkSniffer
+import com.yplay.player.extract.XTwitterExtractor
 import org.json.JSONArray
 import org.json.JSONObject
 import org.schabi.newpipe.extractor.MediaFormat
@@ -32,8 +46,66 @@ data class ResolvedStreamPayload(
     val audioTracks: List<AudioChoice> = emptyList(),
     val subtitle: SubtitleChoice?,
     val resolvedAtMs: Long = System.currentTimeMillis(),
-    val isLive: Boolean = false
+    val isLive: Boolean = false,
+    val resolveLatencyMs: Long = 0L,
+    val cachedHit: Boolean = false,
+    val attempts: List<ExtractorAttempt> = emptyList()
 )
+
+fun ResolvedStreamPayload.toMediaCandidates(audioOnly: Boolean = false): List<MediaCandidate> {
+    if (audioOnly && audioTracks.isNotEmpty()) {
+        return audioTracks.mapIndexed { idx, a ->
+            MediaCandidate(
+                url = a.url,
+                kind = MediaKind.AUDIO,
+                mime = if (a.ext == "opus" || a.ext == "webm") "audio/webm" else "audio/mp4",
+                score = 100 - idx,
+                headers = a.headers,
+                qualityLabel = a.label
+            )
+        }
+    }
+    if (qualities.isEmpty() && audioTracks.isNotEmpty()) {
+        return audioTracks.mapIndexed { idx, a ->
+            MediaCandidate(
+                url = a.url,
+                kind = MediaKind.AUDIO,
+                mime = if (a.ext == "opus" || a.ext == "webm") "audio/webm" else "audio/mp4",
+                score = 100 - idx,
+                headers = a.headers,
+                qualityLabel = a.label
+            )
+        }
+    }
+    val ordered = ArrayList<QualityChoice>(qualities.size)
+    val defIdx = defaultQualityIndex.coerceIn(0, (qualities.size - 1).coerceAtLeast(0))
+    if (qualities.isNotEmpty()) ordered += qualities[defIdx]
+    qualities.forEachIndexed { idx, q -> if (idx != defIdx) ordered += q }
+
+    return ordered.mapIndexed { idx, q ->
+        val kind = when {
+            q.type == "hls" || q.ext.equals("m3u8", ignoreCase = true) -> MediaKind.HLS
+            q.type == "dash" || q.ext.equals("mpd", ignoreCase = true) -> MediaKind.DASH
+            else -> MediaKind.VIDEO
+        }
+        val mime = when (kind) {
+            MediaKind.HLS -> "application/vnd.apple.mpegurl"
+            MediaKind.DASH -> "application/dash+xml"
+            MediaKind.VIDEO -> if (q.ext.equals("webm", ignoreCase = true)) "video/webm" else "video/mp4"
+            MediaKind.AUDIO -> "audio/mp4"
+        }
+        MediaCandidate(
+            url = q.url,
+            kind = kind,
+            mime = mime,
+            score = 100 - idx,
+            headers = q.headers,
+            qualityLabel = q.label,
+            height = q.height,
+            audioUrl = q.audioUrl
+        )
+    }
+}
 
 data class ResolverHealth(
     val newpipeReady: Boolean,
@@ -60,6 +132,28 @@ class StreamResolver(private val appContext: Context) {
 
     @Volatile
     private var runtimeStreamTtlMs: Long = CACHE_TTL_MS
+
+    val preResolveQueue: PreResolveQueue by lazy { PreResolveQueue(this) }
+
+    private val linkRouter: LinkRouter by lazy {
+        val ytdlpFallbackPlugin = object : MediaExtractor {
+            override val name: String = "yt-dlp"
+            override fun canHandle(url: String): Boolean = StreamPicker.isHttpUrl(url)
+            override suspend fun extract(url: String): SniffResult? = ytdlpSniffFallback(url, null)
+        }
+        LinkRouter(
+            listOf(
+                XTwitterExtractor(appContext, ::ytdlpSniffFallback),
+                TikTokExtractor(appContext, ::ytdlpSniffFallback),
+                PinterestExtractor(appContext, ::ytdlpSniffFallback),
+                RedditExtractor(appContext, ::ytdlpSniffFallback),
+                InstagramExtractor(appContext, ::ytdlpSniffFallback),
+                MediaSniffer(),
+                ytdlpFallbackPlugin,
+                WebViewNetworkSniffer(appContext)
+            )
+        )
+    }
 
     fun warmUpAsync() {
         Thread({
@@ -140,6 +234,7 @@ class StreamResolver(private val appContext: Context) {
             trimmedUrl
         }
 
+        val startMs = System.currentTimeMillis()
         val clientKey = preferredClient.trim().lowercase().ifBlank { "auto" }
         val srvMode = serverMode.trim().lowercase().ifBlank { "native" }
         val srvUrl = serverUrl.trim().trimEnd('/')
@@ -153,16 +248,24 @@ class StreamResolver(private val appContext: Context) {
             val now = System.currentTimeMillis()
             val cached = cache[cacheKey]
             if (cached != null && (now - cached.resolvedAtMs) < runtimeStreamTtlMs) {
-                return cached
+                return cached.copy(
+                    cachedHit = true,
+                    resolveLatencyMs = (System.currentTimeMillis() - startMs).coerceAtLeast(1L)
+                )
             }
             val diskHit = diskCache.get(cacheKey, now)
             if (diskHit != null) {
-                cache[cacheKey] = diskHit
-                return diskHit
+                val hydrated = diskHit.copy(
+                    cachedHit = true,
+                    resolveLatencyMs = (System.currentTimeMillis() - startMs).coerceAtLeast(1L)
+                )
+                cache[cacheKey] = hydrated
+                hydrated.qualities.firstOrNull()?.url?.let { OkHttpDownloader.instance.preconnectHost(it) }
+                return hydrated
             }
         }
 
-        val payload = when {
+        val rawPayload = when {
             srvMode == "piped" && StreamPicker.isYouTubeUrl(cleanUrl) && StreamPicker.isHttpUrl(srvUrl) -> {
                 runCatching { resolveViaPiped(cleanUrl, srvUrl) }
                     .getOrElse { resolveYouTubeWithFallback(cleanUrl, clientKey) }
@@ -173,9 +276,14 @@ class StreamResolver(private val appContext: Context) {
             }
             srvMode == "ytdlp_only" -> resolveViaYtDlp(cleanUrl)
             StreamPicker.isYouTubeUrl(cleanUrl) -> resolveYouTubeWithFallback(cleanUrl, clientKey)
-            StreamPicker.isInstagramUrl(cleanUrl) -> resolveInstagramWithFallback(cleanUrl)
-            else -> resolveViaYtDlp(cleanUrl)
+            else -> resolveViaLinkRouter(cleanUrl, srvMode)
         }
+
+        val elapsed = (System.currentTimeMillis() - startMs).coerceAtLeast(1L)
+        val payload = rawPayload.copy(
+            resolveLatencyMs = elapsed,
+            cachedHit = false
+        )
 
         val now = System.currentTimeMillis()
         if (cache.size > MAX_CACHE_ENTRIES) {
@@ -187,7 +295,104 @@ class StreamResolver(private val appContext: Context) {
         }
         cache[cacheKey] = payload
         diskCache.put(cacheKey, payload)
+        payload.qualities.firstOrNull()?.url?.let { OkHttpDownloader.instance.preconnectHost(it) }
         return payload
+    }
+
+    private fun resolveViaLinkRouter(cleanUrl: String, srvMode: String): ResolvedStreamPayload {
+        if (srvMode == "ytdlp_only") return resolveViaYtDlp(cleanUrl)
+        val outcome = linkRouter.routeBlocking(cleanUrl)
+        val result = outcome.result
+            ?: throw IllegalStateException(
+                outcome.attempts.lastOrNull { it.reason.isNotBlank() }?.reason
+                    ?: "No playable stream URL found for this link."
+            )
+        return sniffResultToPayload(cleanUrl, result, outcome.attempts)
+    }
+
+    private fun ytdlpSniffFallback(url: String, referer: String?): SniffResult? {
+        return runCatching {
+            val payload = resolveViaYtDlp(url = url, referer = referer)
+            val candidates = payload.toMediaCandidates()
+            if (candidates.isEmpty()) null
+            else SniffResult(
+                pageUrl = url,
+                title = payload.title,
+                thumbnail = payload.thumbnail.ifBlank { null },
+                candidates = candidates,
+                uploader = payload.uploader,
+                durationSec = payload.duration,
+                isLive = payload.isLive,
+                extractorName = payload.extractor
+            )
+        }.getOrNull()
+    }
+
+    private fun sniffResultToPayload(
+        sourceUrl: String,
+        sniff: SniffResult,
+        attempts: List<ExtractorAttempt>
+    ): ResolvedStreamPayload {
+        val qualities = ArrayList<QualityChoice>()
+        val audioTracks = ArrayList<AudioChoice>()
+        sniff.candidates.forEachIndexed { idx, c ->
+            when (c.kind) {
+                MediaKind.AUDIO -> {
+                    audioTracks += AudioChoice(
+                        id = "aud-$idx",
+                        label = c.qualityLabel.ifBlank { "Audio" },
+                        ext = "m4a",
+                        bitrateKbps = 128,
+                        codec = "mp4a",
+                        trackName = "",
+                        locale = "",
+                        url = c.url,
+                        headers = c.headers
+                    )
+                }
+                else -> {
+                    val type = when (c.kind) {
+                        MediaKind.HLS -> "hls"
+                        MediaKind.DASH -> "dash"
+                        else -> "video"
+                    }
+                    val ext = when (c.kind) {
+                        MediaKind.HLS -> "m3u8"
+                        MediaKind.DASH -> "mpd"
+                        else -> if (c.mime?.contains("webm", ignoreCase = true) == true) "webm" else "mp4"
+                    }
+                    qualities += QualityChoice(
+                        id = "cand-$idx",
+                        label = c.qualityLabel.ifBlank {
+                            if (c.height > 0) "${c.height}p ${ext.uppercase()}"
+                            else if (c.kind == MediaKind.HLS) "Auto HLS"
+                            else ext.uppercase()
+                        },
+                        height = c.height,
+                        type = type,
+                        ext = ext,
+                        url = c.url,
+                        audioUrl = c.audioUrl,
+                        hasAudio = true,
+                        headers = c.headers
+                    )
+                }
+            }
+        }
+        return ResolvedStreamPayload(
+            sourceUrl = sourceUrl,
+            title = sniff.title?.ifBlank { null } ?: "Stream Video",
+            uploader = sniff.uploader,
+            duration = sniff.durationSec,
+            thumbnail = sniff.thumbnail.orEmpty(),
+            extractor = sniff.extractorName,
+            qualities = qualities,
+            defaultQualityIndex = StreamPicker.pickDefaultQualityIndex(qualities),
+            audioTracks = audioTracks,
+            subtitle = null,
+            isLive = sniff.isLive,
+            attempts = attempts
+        )
     }
 
     private fun extractYouTubeId(url: String): String? {
