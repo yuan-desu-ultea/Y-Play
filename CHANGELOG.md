@@ -10,7 +10,7 @@
 - **HSV Accent Color Wheel:** Added a full hue/saturation/brightness color picker alongside curated accent swatches in Settings.
 
 ### Changed & Fixed
-- **AMOLED UI & Light Mode Polish:** Switched default dark canvas to pure black (`#000000`) and light canvas to `#F3F4F7` with `#C61826` Carmine accent, added `"Y"` accent brand styling with `BETA` badge, removed the redundant `+ Open` header shortcut, simplified the Home quick stream card, added a bottom-safe toast strip above the navigation bar, and unified `34×34` rounded icon tiles across all Settings cards (collapsed by default).
+- **AMOLED UI & Light Mode Polish:** Switched default dark canvas to pure black (`#000000`) and light canvas to `#F3F4F7` with `#C61826` Carmine accent, added `"Y"` accent brand styling with `BETA` badge, removed the redundant `+ Open` header shortcut, moved the Quick Stream card exclusively to the Stream page (`Home` shows `Continue` & `Library`), eliminated background page overlap while the native player is open, disabled accidental long-press text selection across non-input app UI, added a bottom-safe toast strip above the navigation bar, and unified `34×34` rounded icon tiles across all Settings cards (collapsed by default).
 - **Bridge Null-Safety & Local Loopback Handling:** Fixed JSON null parsing across Android playback, downloads, and playlist endpoints so null optional tracks cannot trigger malformed requests, and preserved `http://` scheme for localhost/LAN streams.
 - **Web Companion Parity (`web/`):** Upgraded the Node companion server (`1.2.11-beta`) and offline service worker shell (`yplay-web-shell-v1.2.11`) with X/Reddit/HTML media sniffing, lazy playlists, cache-refresh bypass, and pre-resolve support.
 

@@ -66,6 +66,16 @@
     body {
       overscroll-behavior-y: contain;
     }
+    *, *::before, *::after {
+      -webkit-user-select: none !important;
+      user-select: none !important;
+      -webkit-touch-callout: none !important;
+    }
+    input, textarea, [contenteditable="true"] {
+      -webkit-user-select: text !important;
+      user-select: text !important;
+      -webkit-touch-callout: default !important;
+    }
     #mainHeader,
     #view-search,
     #settingsStickyBar {
@@ -181,6 +191,16 @@
       --nav-glow: rgba(198, 24, 38, 0.16);
     }
 
+    html.player-open #mainHeader,
+    html.player-open #mainContent,
+    html.player-open #bottomNavWrap,
+    html.player-open #restoreNavBtn,
+    html.native-stage-active #mainHeader,
+    html.native-stage-active #mainContent,
+    html.native-stage-active #bottomNavWrap,
+    html.native-stage-active #restoreNavBtn {
+      display: none !important;
+    }
     html.native-stage-active,
     html.native-stage-active body,
     html.native-stage-active .app-shell,
@@ -1336,7 +1356,7 @@
     </div>
 
     <!-- ==================== MAIN HEADER (Home / Playlist / Stream) ==================== -->
-    <header id="mainHeader" class="px-5 pt-6 pb-2">
+    <header id="mainHeader" class="px-5 pt-6 pb-2 shrink-0">
       <div class="flex items-center justify-between mb-5">
         <h1 class="text-[24px] font-bold tracking-tight flex items-center gap-2" style="color: var(--text-primary);">
           <span><span style="color: var(--primary-accent);">Y</span> Play</span>
@@ -1387,70 +1407,6 @@
     <main id="mainContent" class="flex-1 overflow-y-auto pb-28">
       <!-- 1. HOME VIEW -->
       <section id="view-home" class="px-5 pt-5 space-y-7">
-        <!-- Home Hero & Quick Stream Card -->
-        <div id="homeHeroCard" class="yp-hero-card space-y-3">
-          <svg class="yp-hero-ribbon" viewBox="0 0 220 140" fill="none" aria-hidden="true">
-            <defs>
-              <linearGradient id="ypRibbonGrad" x1="0" y1="0" x2="1" y2="1">
-                <stop offset="0%" stop-color="#7D0B14" stop-opacity="0.85"/>
-                <stop offset="100%" stop-color="#D42634" stop-opacity="0.28"/>
-              </linearGradient>
-            </defs>
-            <path d="M18 110 C68 48, 128 84, 212 14 L220 34 C144 98, 86 72, 34 128 Z" fill="url(#ypRibbonGrad)"/>
-            <path d="M54 124 C102 68, 152 94, 218 42" stroke="#D42634" stroke-opacity="0.35" stroke-width="2.2" stroke-linecap="round"/>
-          </svg>
-
-          <div class="flex items-center justify-between gap-2 relative z-10">
-            <span class="text-[11px] font-semibold uppercase tracking-wider" style="color: var(--text-muted);">Quick Stream</span>
-            <button id="homeHeroServerBtn" type="button" class="yp-latency-pill" title="Tap to switch server backend">
-              <span id="heroServerDot" class="w-1.5 h-1.5 rounded-full" style="background: var(--accent-emerald, #2FB882);"></span>
-              <span id="homeHeroServerLabel">Server · Native</span>
-            </button>
-          </div>
-
-          <h2 class="yp-hero-title relative z-10">What do you want to play?</h2>
-
-          <div class="relative z-10 flex items-center gap-1.5" aria-label="Supported sources">
-            <span class="yp-app-icon" title="YouTube"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M21.6 7.2a2.7 2.7 0 0 0-1.9-1.9C18 4.8 12 4.8 12 4.8s-6 0-7.7.5A2.7 2.7 0 0 0 2.4 7.2 28.4 28.4 0 0 0 2 12a28.4 28.4 0 0 0 .4 4.8 2.7 2.7 0 0 0 1.9 1.9c1.7.5 7.7.5 7.7.5s6 0 7.7-.5a2.7 2.7 0 0 0 1.9-1.9c.4-1.6.4-4.8.4-4.8s0-3.2-.4-4.8ZM10 15V9l5.2 3-5.2 3Z"/></svg></span>
-            <span class="yp-app-icon" title="Instagram"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r="1" fill="currentColor" stroke="none"/></svg></span>
-            <span class="yp-app-icon" title="X / Twitter"><svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231 5.45-6.231Zm-1.161 17.52h1.833L7.084 4.126H5.117L17.083 19.77Z"/></svg></span>
-            <span class="yp-app-icon" title="TikTok"><svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><path d="M16.6 5.8A4.8 4.8 0 0 1 14 2h-3.2v12.4a2.9 2.9 0 1 1-2.9-2.9c.3 0 .6.1.9.1V8.3a6.2 6.2 0 0 0-.9-.1 6.1 6.1 0 1 0 6.1 6.1V8.1a8 8 0 0 0 4.6 1.5V6.4c-.7 0-1.4-.2-2-.6Z"/></svg></span>
-            <span class="yp-app-icon" title="Pinterest"><svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a10 10 0 0 0-3.6 19.3c-.1-.8-.1-2 0-2.9l1-4.3s-.3-.6-.3-1.4c0-1.3.8-2.3 1.7-2.3.8 0 1.2.6 1.2 1.3 0 .8-.5 2-.8 3.2-.2 1 .5 1.7 1.4 1.7 1.7 0 3-1.8 3-4.3 0-2.3-1.6-3.9-4-3.9a4.1 4.1 0 0 0-4.3 4.2c0 .8.3 1.7.7 2.2.1.1.1.2.1.3l-.3 1c0 .2-.2.2-.3.1-1.3-.6-2.1-2.4-2.1-3.9 0-3.1 2.3-6 6.6-6 3.5 0 6.2 2.5 6.2 5.8 0 3.5-2.2 6.3-5.2 6.3-1 0-2-.5-2.3-1.1l-.6 2.4c-.2.9-.8 2-1.2 2.7.9.3 1.9.4 2.9.4A10 10 0 1 0 12 2Z"/></svg></span>
-            <span class="yp-app-icon" title="Reddit"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="14" r="6"/><circle cx="9.8" cy="13.5" r="0.9" fill="currentColor" stroke="none"/><circle cx="14.2" cy="13.5" r="0.9" fill="currentColor" stroke="none"/><path d="M12 8l2-4 3 .7"/><circle cx="18" cy="5" r="1.2"/></svg></span>
-            <span class="yp-app-icon" title="Direct & HLS"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M3.6 9h16.8M3.6 15h16.8M12 3a13.5 13.5 0 0 1 0 18M12 3a13.5 13.5 0 0 0 0 18"/></svg></span>
-          </div>
-
-          <form id="homeHeroForm" class="relative z-10 flex items-center gap-2">
-            <input id="homeHeroUrlInput" type="url" placeholder="Paste stream or playlist link..."
-              class="surface-input flex-1 rounded-full px-4 py-2.5 text-[13px]" />
-            <button id="homeHeroPasteBtn" type="button" class="yp-hero-chip shrink-0" title="Paste clipboard">
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
-            </button>
-            <button id="homeHeroPlayBtn" type="submit" class="btn-primary px-5 py-2.5 rounded-full text-[13px] font-semibold shrink-0">Play</button>
-          </form>
-
-          <div class="relative z-10 flex items-center gap-2">
-            <button id="homeHeroRefreshBtn" type="button" class="yp-hero-chip" title="Force server re-extract">
-              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
-              <span>Refresh</span>
-            </button>
-            <button id="homeHeroPlaylistBtn" type="button" class="yp-hero-chip">Playlist</button>
-            <button id="homeHeroLibraryBtn" type="button" class="yp-hero-chip">Local Files</button>
-          </div>
-
-          <div id="homeHeroDiag" class="hidden relative z-10 yp-diag-box space-y-2">
-            <div class="flex items-center justify-between gap-2 text-[11px]">
-              <span id="heroDiagStatus" class="font-semibold truncate" style="color: var(--text-primary);">Idle</span>
-              <span id="heroDiagLatency" class="font-mono shrink-0" style="color: var(--accent-emerald, #2FB882);">—</span>
-            </div>
-            <div class="flex items-center justify-between gap-2 text-[11px]">
-              <span id="heroDiagFormat" class="truncate" style="color: var(--text-secondary);">Direct Engine</span>
-              <button id="homeHeroNextCandBtn" type="button" class="hidden px-2.5 py-0.5 rounded-full text-[10px] font-semibold border" style="background-color: var(--bg-surface); border-color: var(--border-strong); color: var(--primary-accent);">Next Source</button>
-            </div>
-          </div>
-          <div id="homePlaylistResults" class="hidden relative z-10 yp-diag-box space-y-2"></div>
-        </div>
-
         <div>
           <div class="flex items-center justify-between mb-4">
             <h2 class="text-[18px] font-semibold tracking-tight">Continue</h2>
@@ -1515,50 +1471,82 @@
 
       <!-- 3. STREAM VIEW -->
       <section id="view-stream" class="hidden px-5 pt-6 space-y-7">
-        <div>
-          <div class="flex items-center justify-between gap-2 mb-3">
-            <h2 class="text-[18px] font-semibold tracking-tight">Network Stream</h2>
-            <div class="flex items-center gap-1.5">
-              <button id="streamServerQuickBtn" type="button" class="px-2.5 py-1 rounded-full text-[11px] font-medium border flex items-center gap-1" style="background-color: var(--bg-surface); border-color: var(--border-subtle); color: var(--primary-accent);">
-                <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="2" y="3" width="20" height="7" rx="2"/><rect x="2" y="14" width="20" height="7" rx="2"/><line x1="6" y1="6.5" x2="6.01" y2="6.5"/><line x1="6" y1="17.5" x2="6.01" y2="17.5"/></svg>
-                <span id="streamServerQuickLabel">Native</span>
-              </button>
-              <button id="streamResolverStatusChip" type="button" class="px-2.5 py-1 rounded-full text-[11px] font-medium border flex items-center gap-1.5" style="background-color: var(--bg-surface); border-color: var(--border-subtle); color: var(--text-secondary);">
-                <span id="streamResolverDot" class="w-1.5 h-1.5 rounded-full bg-[#666C7E]"></span>
-                <span id="streamResolverChipText">Ready</span>
-              </button>
-            </div>
-          </div>
-          <form id="streamForm" class="flex items-center gap-2.5">
-            <input id="streamUrlInput" type="text" placeholder="YouTube, Live, Instagram, X, TikTok, GitHub, HLS..."
-              class="surface-input flex-1 rounded-full px-4 py-3 text-[13px]" />
-            <button id="streamSubmitBtn" type="submit"
-              class="btn-primary px-5 py-3 rounded-full text-[13px] font-semibold shrink-0">
-              Play
+        <!-- Quick Stream Hero Card (Stream Page Only) -->
+        <div id="streamHeroCard" class="yp-hero-card space-y-3">
+          <svg class="yp-hero-ribbon" viewBox="0 0 220 140" fill="none" aria-hidden="true">
+            <defs>
+              <linearGradient id="ypRibbonGrad" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0%" stop-color="#7D0B14" stop-opacity="0.85"/>
+                <stop offset="100%" stop-color="#D42634" stop-opacity="0.28"/>
+              </linearGradient>
+            </defs>
+            <path d="M18 110 C68 48, 128 84, 212 14 L220 34 C144 98, 86 72, 34 128 Z" fill="url(#ypRibbonGrad)"/>
+            <path d="M54 124 C102 68, 152 94, 218 42" stroke="#D42634" stroke-opacity="0.35" stroke-width="2.2" stroke-linecap="round"/>
+          </svg>
+
+          <div class="flex items-center justify-between gap-2 relative z-10">
+            <span class="text-[11px] font-semibold uppercase tracking-wider" style="color: var(--text-muted);">Quick Stream</span>
+            <button id="homeHeroServerBtn" type="button" class="yp-latency-pill" title="Tap to switch server backend">
+              <span id="heroServerDot" class="w-1.5 h-1.5 rounded-full" style="background: var(--accent-emerald, #2FB882);"></span>
+              <span id="homeHeroServerLabel">Server · Native</span>
             </button>
+          </div>
+
+          <h2 class="yp-hero-title relative z-10">What do you want to play?</h2>
+
+          <div class="relative z-10 flex items-center gap-1.5" aria-label="Supported sources">
+            <span class="yp-app-icon" title="YouTube"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M21.6 7.2a2.7 2.7 0 0 0-1.9-1.9C18 4.8 12 4.8 12 4.8s-6 0-7.7.5A2.7 2.7 0 0 0 2.4 7.2 28.4 28.4 0 0 0 2 12a28.4 28.4 0 0 0 .4 4.8 2.7 2.7 0 0 0 1.9 1.9c1.7.5 7.7.5 7.7.5s6 0 7.7-.5a2.7 2.7 0 0 0 1.9-1.9c.4-1.6.4-4.8.4-4.8s0-3.2-.4-4.8ZM10 15V9l5.2 3-5.2 3Z"/></svg></span>
+            <span class="yp-app-icon" title="Instagram"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r="1" fill="currentColor" stroke="none"/></svg></span>
+            <span class="yp-app-icon" title="X / Twitter"><svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231 5.45-6.231Zm-1.161 17.52h1.833L7.084 4.126H5.117L17.083 19.77Z"/></svg></span>
+            <span class="yp-app-icon" title="TikTok"><svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><path d="M16.6 5.8A4.8 4.8 0 0 1 14 2h-3.2v12.4a2.9 2.9 0 1 1-2.9-2.9c.3 0 .6.1.9.1V8.3a6.2 6.2 0 0 0-.9-.1 6.1 6.1 0 1 0 6.1 6.1V8.1a8 8 0 0 0 4.6 1.5V6.4c-.7 0-1.4-.2-2-.6Z"/></svg></span>
+            <span class="yp-app-icon" title="Pinterest"><svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a10 10 0 0 0-3.6 19.3c-.1-.8-.1-2 0-2.9l1-4.3s-.3-.6-.3-1.4c0-1.3.8-2.3 1.7-2.3.8 0 1.2.6 1.2 1.3 0 .8-.5 2-.8 3.2-.2 1 .5 1.7 1.4 1.7 1.7 0 3-1.8 3-4.3 0-2.3-1.6-3.9-4-3.9a4.1 4.1 0 0 0-4.3 4.2c0 .8.3 1.7.7 2.2.1.1.1.2.1.3l-.3 1c0 .2-.2.2-.3.1-1.3-.6-2.1-2.4-2.1-3.9 0-3.1 2.3-6 6.6-6 3.5 0 6.2 2.5 6.2 5.8 0 3.5-2.2 6.3-5.2 6.3-1 0-2-.5-2.3-1.1l-.6 2.4c-.2.9-.8 2-1.2 2.7.9.3 1.9.4 2.9.4A10 10 0 1 0 12 2Z"/></svg></span>
+            <span class="yp-app-icon" title="Reddit"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="14" r="6"/><circle cx="9.8" cy="13.5" r="0.9" fill="currentColor" stroke="none"/><circle cx="14.2" cy="13.5" r="0.9" fill="currentColor" stroke="none"/><path d="M12 8l2-4 3 .7"/><circle cx="18" cy="5" r="1.2"/></svg></span>
+            <span class="yp-app-icon" title="GitHub, Direct & HLS"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M3.6 9h16.8M3.6 15h16.8M12 3a13.5 13.5 0 0 1 0 18M12 3a13.5 13.5 0 0 0 0 18"/></svg></span>
+          </div>
+
+          <form id="homeHeroForm" class="relative z-10 flex items-center gap-2">
+            <input id="homeHeroUrlInput" type="url" placeholder="Paste stream, playlist, or GitHub link..."
+              class="surface-input flex-1 rounded-full px-4 py-2.5 text-[13px]" />
+            <button id="homeHeroPasteBtn" type="button" class="yp-hero-chip shrink-0" title="Paste clipboard">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+            </button>
+            <button id="homeHeroPlayBtn" type="submit" class="btn-primary px-5 py-2.5 rounded-full text-[13px] font-semibold shrink-0">Play</button>
           </form>
-          <p class="text-[11px] mt-2" style="color: var(--text-muted);">Video &amp; audio streams resolve directly into the in-app player (no external web browsing).</p>
-          <div class="flex items-center flex-wrap gap-1.5 mt-2.5 text-[11px]" style="color: var(--text-muted);">
-            <span class="px-2.5 py-0.5 rounded-full border" style="border-color: var(--border-subtle); background-color: var(--bg-surface);">YouTube &amp; Live</span>
-            <span class="px-2.5 py-0.5 rounded-full border" style="border-color: var(--border-subtle); background-color: var(--bg-surface);">Instagram</span>
-            <span class="px-2.5 py-0.5 rounded-full border" style="border-color: var(--border-subtle); background-color: var(--bg-surface);">X / TikTok</span>
-            <span class="px-2.5 py-0.5 rounded-full border" style="border-color: var(--border-subtle); background-color: var(--bg-surface);">Vimeo / Twitch</span>
-            <span class="px-2.5 py-0.5 rounded-full border" style="border-color: var(--border-subtle); background-color: var(--bg-surface);">GitHub</span>
-            <span class="px-2.5 py-0.5 rounded-full border" style="border-color: var(--border-subtle); background-color: var(--bg-surface);">HLS / M3U</span>
+
+          <div class="relative z-10 flex items-center gap-2">
+            <button id="homeHeroRefreshBtn" type="button" class="yp-hero-chip" title="Force server re-extract">
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+              <span>Refresh</span>
+            </button>
+            <button id="homeHeroPlaylistBtn" type="button" class="yp-hero-chip">Playlist</button>
+            <button id="homeHeroLibraryBtn" type="button" class="yp-hero-chip">Local Files</button>
           </div>
-          <!-- GitHub Repo Video Browser Results -->
-          <div id="githubRepoBrowser" class="hidden mt-4 rounded-2xl p-4 surface-card space-y-3">
-            <div class="flex items-center justify-between">
-              <div class="min-w-0">
-                <h3 id="ghRepoTitle" class="text-[14px] font-semibold truncate">GitHub Repository</h3>
-                <p id="ghRepoStatus" class="text-[11px]" style="color: var(--text-secondary);">Scanning for video files...</p>
-              </div>
-              <button id="closeGhBrowserBtn" type="button" aria-label="Close repo browser" class="p-1.5" style="color: var(--text-muted);">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
-              </button>
+
+          <div id="homeHeroDiag" class="hidden relative z-10 yp-diag-box space-y-2">
+            <div class="flex items-center justify-between gap-2 text-[11px]">
+              <span id="heroDiagStatus" class="font-semibold truncate" style="color: var(--text-primary);">Idle</span>
+              <span id="heroDiagLatency" class="font-mono shrink-0" style="color: var(--accent-emerald, #2FB882);">—</span>
             </div>
-            <div id="ghRepoFileList" class="space-y-2 max-h-60 overflow-y-auto"></div>
+            <div class="flex items-center justify-between gap-2 text-[11px]">
+              <span id="heroDiagFormat" class="truncate" style="color: var(--text-secondary);">Direct Engine</span>
+              <button id="homeHeroNextCandBtn" type="button" class="hidden px-2.5 py-0.5 rounded-full text-[10px] font-semibold border" style="background-color: var(--bg-surface); border-color: var(--border-strong); color: var(--primary-accent);">Next Source</button>
+            </div>
           </div>
+          <div id="homePlaylistResults" class="hidden relative z-10 yp-diag-box space-y-2"></div>
+        </div>
+
+        <!-- GitHub Repo Video Browser Results -->
+        <div id="githubRepoBrowser" class="hidden rounded-2xl p-4 surface-card space-y-3">
+          <div class="flex items-center justify-between">
+            <div class="min-w-0">
+              <h3 id="ghRepoTitle" class="text-[14px] font-semibold truncate">GitHub Repository</h3>
+              <p id="ghRepoStatus" class="text-[11px]" style="color: var(--text-secondary);">Scanning for video files...</p>
+            </div>
+            <button id="closeGhBrowserBtn" type="button" aria-label="Close repo browser" class="p-1.5" style="color: var(--text-muted);">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+            </button>
+          </div>
+          <div id="ghRepoFileList" class="space-y-2 max-h-60 overflow-y-auto"></div>
         </div>
 
         <!-- Repo Backend Playlists (Mihon / Tachiyomi Style Sources) -->
@@ -4543,6 +4531,25 @@
       });
     }
 
+    let savedMainScrollTop = 0;
+    function showPlayerOverlay() {
+      const mc = document.getElementById('mainContent');
+      if (mc && !document.documentElement.classList.contains('player-open')) {
+        savedMainScrollTop = mc.scrollTop || 0;
+      }
+      document.documentElement.classList.add('player-open');
+      const po = document.getElementById('playerOverlay');
+      if (po) po.classList.remove('hidden');
+    }
+    function hidePlayerOverlay() {
+      const po = document.getElementById('playerOverlay');
+      if (po) po.classList.add('hidden');
+      document.documentElement.classList.remove('player-open');
+      document.documentElement.classList.remove('native-stage-active');
+      const mc = document.getElementById('mainContent');
+      if (mc) mc.scrollTop = savedMainScrollTop || 0;
+    }
+
     function openPlayer(item, opts = {}) {
       hidePlayerLoading();
       playerState.open = true;
@@ -4597,7 +4604,7 @@
       boosting2x = false;
 
       document.getElementById('pipWindow').classList.remove('is-visible');
-      document.getElementById('playerOverlay').classList.remove('hidden');
+      showPlayerOverlay();
       document.getElementById('playerTitle').textContent = item.title;
       document.getElementById('playerHudTitle').textContent = item.title;
       document.getElementById('playerUnlockBtn').classList.add('hidden');
@@ -4973,7 +4980,7 @@
       syncNativeStageGeometry(true);
       if (playerState.landscapeFs) setLandscapeFullscreen(false);
       document.getElementById('pipWindow').classList.remove('is-visible');
-      document.getElementById('playerOverlay').classList.add('hidden');
+      hidePlayerOverlay();
       document.documentElement.classList.remove('in-android-pip');
       if (window.AndroidBridge) {
         try {
@@ -6244,7 +6251,7 @@
       const looksWebSocial = Boolean(item.supportsYtDlp || item.youtubeId || item.embedUrl);
       const startAudioOnly = (state.settings.streamQualityProfile || 'hd') === 'audio';
       if (wantsYtDlp && looksWebSocial && item.url) {
-        document.getElementById('playerOverlay').classList.remove('hidden');
+        showPlayerOverlay();
         document.getElementById('playerTitle').textContent = item.title || 'Loading Video...';
         document.getElementById('playerHudTitle').textContent = item.title || 'Loading Video...';
         showPlayerLoading(startAudioOnly ? 'Loading Audio Stream...' : 'Resolving Video Stream...', 'Fetching best quality & live status');
@@ -6316,7 +6323,7 @@
       saveState();
       checkResolverHealth(false);
     });
-    document.getElementById('streamResolverStatusChip').addEventListener('click', () => {
+    document.getElementById('streamResolverStatusChip')?.addEventListener('click', () => {
       checkResolverHealth(false);
     });
 
@@ -6327,7 +6334,7 @@
       if (playerState.item) playStreamItem(playerState.item, true);
     });
 
-    document.getElementById('streamForm').addEventListener('submit', async (e) => {
+    document.getElementById('streamForm')?.addEventListener('submit', async (e) => {
       e.preventDefault();
       const input = document.getElementById('streamUrlInput');
       const submitBtn = document.getElementById('streamSubmitBtn');
@@ -8037,7 +8044,7 @@
         realVideoEl.requestPictureInPicture().catch(() => {});
       }
       playerState.inPip = true;
-      document.getElementById('playerOverlay').classList.add('hidden');
+      hidePlayerOverlay();
       document.getElementById('pipTitle').textContent = playerState.item.title;
       updatePipPlayIcon();
       document.getElementById('pipWindow').classList.add('is-visible');
@@ -8072,7 +8079,8 @@
         document.exitPictureInPicture().catch(() => {});
       }
       document.getElementById('pipWindow').classList.remove('is-visible');
-      document.getElementById('playerOverlay').classList.remove('hidden');
+      showPlayerOverlay();
+      syncNativeStageGeometry(false);
       updateNavPillVisibility();
       showPlayerHud();
     }
@@ -9412,7 +9420,7 @@
         state.activeRoot = 'home';
         state.activeTab = 'stream';
         renderNavigation();
-        const urlInp = document.getElementById('streamUrlInput');
+        const urlInp = document.getElementById('homeHeroUrlInput') || document.getElementById('streamUrlInput');
         if (urlInp) urlInp.value = data.url;
         const parsed = parseStreamUrl(data.url);
         const item = {
@@ -10183,8 +10191,6 @@
         await importPlaylistFromInput(val, false);
         return;
       }
-      const stInp = document.getElementById('streamUrlInput');
-      if (stInp) stInp.value = val;
       const parsed = parseStreamUrl(val);
       if (parsed.kind === 'github_repo') {
         state.activeRoot = 'home';
@@ -10416,6 +10422,21 @@
       bootEl.style.pointerEvents = 'none';
       setTimeout(() => bootEl.remove(), 220);
     }
+
+    // Block accidental text selection / contextual popup on long-press outside editable URL/search fields
+    const isEditableTarget = (t) => {
+      const el = (t && t.nodeType === 3) ? t.parentElement : t;
+      return Boolean(el && el.closest && el.closest('input, textarea, [contenteditable="true"]'));
+    };
+    document.addEventListener('selectstart', (e) => {
+      if (!isEditableTarget(e.target)) {
+        e.preventDefault();
+        try { window.getSelection()?.removeAllRanges?.(); } catch {}
+      }
+    }, { capture: true, passive: false });
+    document.addEventListener('contextmenu', (e) => {
+      if (!isEditableTarget(e.target)) e.preventDefault();
+    }, { capture: true, passive: false });
   </script>
 </body>
 </html>
