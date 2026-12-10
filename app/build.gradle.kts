@@ -11,7 +11,7 @@ android {
         applicationId = "com.yplay.player"
         minSdk = 29
         targetSdk = 35
-        versionCode = 5
+        versionCode = 6
         versionName = "1.2.12-beta"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

@@ -1,6 +1,6 @@
 # Changelog
 
-## [1.2.12-beta] — 2026-12-10 (`versionCode 5` — Native Jetpack Compose Remake & In-App Self-Updater)
+## [1.2.12-beta] — 2026-12-10 (`versionCode 6` — Native Jetpack Compose Remake & In-App Self-Updater)
 
 ### Added
 - **Pure Native Android Jetpack Compose UI:** Replaced the WebView HTML interface and local HTTP proxy completely with native Compose screens (`Stream`, `Home`, `Library`, `Playlists`, `Search`, `Settings`, and 14 dedicated `Set-*` sub-pages) rendered over an AMOLED matte `#000000` / light `#F3F4F7` crimson-aurora theme with configurable accent presets.
@@ -9,7 +9,7 @@
 - **Native SQLite Persistence & Safe Gesture Preview:** Added `YPlayDatabaseHelper` (`media_items`, `watch_progress`, `recent_streams`, `playlists`, `playlist_entries`, `search_history`, `extension_repos`), `SettingsStore`, private per-site `CookieStore`, `DownloadRepository` (`MP4`/`MP3`/`Opus`/`M4A` with cover embedding), caption sync offset (`-/+ ms`), A-B loop repeat, sleep timer, and an interactive safe-margin gesture zone preview.
 
 ### Changed & Removed
-- **Zero Loopback Proxy & Startup Off Main Thread:** Removed `LocalHttpServer`, `MediaDiskCache`, `HlsManifestRewriter`, `HttpRangeParser`, `AndroidBridge`, and `assets/index.html` from the Android runtime; unified HTTP/2 pooled networking via `SharedHttpClient`, added standby warm `ExoPlayer` swapping (`< 300ms` warm first-frame start), binary-searched subtitle cue sync across seeks/speed changes, and structured link failure classification (`No video found`, `Site blocked`, `Needs sign-in`, `Network`).
+- **Zero Loopback Proxy & Startup Off Main Thread:** Removed `LocalHttpServer`, `MediaDiskCache`, `HlsManifestRewriter`, `HttpRangeParser`, `AndroidBridge`, and `assets/index.html` from the Android runtime; unified HTTP/2 pooled networking via `SharedHttpClient`, added standby warm `ExoPlayer` swapping (`< 300ms` warm first-frame start), binary-searched subtitle cue sync across seeks/speed changes, structured link failure classification (`No video found`, `Site blocked`, `Needs sign-in`, `Network`), and preserved `RoomDatabase` / `WorkManager` constructors (`WorkDatabase_Impl`) under R8 full mode.
 
 ## [1.2.11-beta] — 2026-12-09 (`versionCode 4` — Beta Open Test: Server Refresh & UI Upgrade)
 

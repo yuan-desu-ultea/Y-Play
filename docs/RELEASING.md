@@ -23,7 +23,7 @@ Follow these exact steps in order so self-updating builds remain verifiable and 
    {
      "channel": "beta",
      "versionName": "1.2.12-beta",
-     "versionCode": 5,
+     "versionCode": 6,
      "apkUrl": "https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.2.12-beta/yplay-v1.2.12-beta-universal-release-signed.apk",
      "sha256": "<64-char-hex-sha256>",
      "sizeBytes": 61584560,

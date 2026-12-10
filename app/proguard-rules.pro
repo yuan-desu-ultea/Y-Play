@@ -27,3 +27,10 @@
 -keep class androidx.media3.** { *; }
 -dontwarn androidx.media3.**
 -keep class com.yplay.player.extract.** { *; }
+
+# Keep RoomDatabase subclasses (WorkManager WorkDatabase_Impl) and WorkManager under R8 full mode
+-keep class * extends androidx.room.RoomDatabase {
+    void <init>();
+}
+-keep class androidx.room.** { *; }
+-keep class androidx.work.** { *; }

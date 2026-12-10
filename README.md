@@ -10,7 +10,7 @@
 
 <p align="center">
   <strong>Android 10–15</strong> (<code>minSdk 29</code>, <code>targetSdk 35</code>) &nbsp;•&nbsp;
-  <strong>Build <code>5</code></strong> &nbsp;•&nbsp;
+  <strong>Build <code>6</code></strong> &nbsp;•&nbsp;
   <a href="CHANGELOG.md">Changelog</a> &nbsp;•&nbsp;
   <a href="#screenshots">Screenshots</a> &nbsp;•&nbsp;
   <a href="#downloads-open-beta">Downloads</a> &nbsp;•&nbsp;
@@ -81,15 +81,15 @@ Full change history is in [CHANGELOG.md](CHANGELOG.md).
 
 ## Downloads (Open Beta)
 
-Signed R8-minified APK packages for `v1.2.12-beta` (`versionCode 5`):
+Signed R8-minified APK packages for `v1.2.12-beta` (`versionCode 6`):
 
 | Variant | Filename | Size | SHA-256 |
 | --- | --- | --- | --- |
-| **ARM64 (Recommended)** | `yplay-v1.2.12-beta-arm64-v8a-release-signed.apk` | `63,849,874 B` (`~60.9 MB`) | `94f5b0c4d9085a11817abc70fb2740d7ed59ef686de851db311ec725d66c0300` |
-| **ARMv7 (32-bit)** | `yplay-v1.2.12-beta-armeabi-v7a-release-signed.apk` | `57,197,984 B` (`~54.5 MB`) | `ac86eb10cb998798b5fc84e7229f083e104c4be2eb6682ba2d122117eb3903f2` |
-| **x86_64** | `yplay-v1.2.12-beta-x86_64-release-signed.apk` | `66,839,933 B` (`~63.7 MB`) | `da735e422eb8ae4e75875ab69963c63c73cbcff8c8cdcc099bb0e88889f78d7f` |
-| **x86** | `yplay-v1.2.12-beta-x86-release-signed.apk` | `62,436,712 B` (`~59.5 MB`) | `765951c0e9ea530c2e67cbefeae09be663b53a60a7c166297cd346a1d39e573f` |
-| **Universal (All ABIs)** | `yplay-v1.2.12-beta-universal-release-signed.apk` | `209,234,827 B` (`~199.5 MB`) | `7dbd87e743cf1ccfd10f3a3ac83bc8a9a59a9427a05cd92e3a3eefcb37921448` |
+| **ARM64 (Recommended)** | `yplay-v1.2.12-beta-arm64-v8a-release-signed.apk` | `64,349,586 B` (`~61.4 MB`) | `4372ed2e88b030a2a00f37ad1fb5702433a9a871663c3f04ba365e1dde39812f` |
+| **ARMv7 (32-bit)** | `yplay-v1.2.12-beta-armeabi-v7a-release-signed.apk` | `57,697,696 B` (`~55.0 MB`) | `6ad561c1d8f6ab99f39c49a50b1755324dbcfb7165fa35e192900a6231c565f4` |
+| **x86_64** | `yplay-v1.2.12-beta-x86_64-release-signed.apk` | `67,343,741 B` (`~64.2 MB`) | `a67ad3fcf9ffca22cd4ae462ab09a9dc683642934a5e94fabe3236d554217610` |
+| **x86** | `yplay-v1.2.12-beta-x86-release-signed.apk` | `62,936,424 B` (`~60.0 MB`) | `6d2528d80edcc252f25dab613719f0cab974abf8b703a021e726fe859343d8ff` |
+| **Universal (All ABIs)** | `yplay-v1.2.12-beta-universal-release-signed.apk` | `209,734,539 B` (`~200.0 MB`) | `480d7f9308aef79c15b6f91890785d9a14c9eb8efbb424108422ca79f1d1bcb9` |
 
 **Test Signer Certificate SHA-256:** `b2e3577912185891b625ac09dc24ac7d02121d853cb76511c35da0fba09a624b`
 
