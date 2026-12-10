@@ -1,11 +1,8 @@
 -keepattributes *Annotation*,Signature,InnerClasses,EnclosingMethod
 
-# Keep WebView JS bridge methods
--keepclassmembers class * {
-    @android.webkit.JavascriptInterface <methods>;
-}
--keep class com.yplay.player.bridge.AndroidBridge { *; }
+# Keep local scanner and extractor entrypoints
 -keep class com.yplay.player.media.DeviceMediaScanner { *; }
+-keep class com.yplay.player.update.** { *; }
 
 # Keep youtubedl-android, commons-compress, commons-io & Jackson JSON models
 -keep class com.yausername.** { *; }

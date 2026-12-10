@@ -1,7 +1,7 @@
 package com.yplay.player.server
 
 import com.yplay.player.BuildConfig
-import com.yplay.player.extractor.OkHttpDownloader
+import com.yplay.player.extractor.SharedHttpClient
 import com.yplay.player.playback.optSafeString
 import okhttp3.Request
 import org.json.JSONArray
@@ -221,7 +221,7 @@ object ReleaseUpdateChecker {
                 .header("User-Agent", "YPlay-Android/$currentVersion")
                 .build()
             val responseBody = runCatching {
-                OkHttpDownloader.instance.client.newCall(req).execute().use { resp ->
+                SharedHttpClient.instance.client.newCall(req).execute().use { resp ->
                     val text = resp.body?.string().orEmpty()
                     if (!resp.isSuccessful) {
                         lastError = "GitHub releases returned HTTP ${resp.code}"

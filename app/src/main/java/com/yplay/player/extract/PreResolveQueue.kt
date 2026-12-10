@@ -1,6 +1,6 @@
 package com.yplay.player.extract
 
-import com.yplay.player.extractor.OkHttpDownloader
+import com.yplay.player.extractor.SharedHttpClient
 import com.yplay.player.extractor.StreamPicker
 import com.yplay.player.extractor.StreamResolver
 import org.schabi.newpipe.extractor.Page
@@ -78,7 +78,7 @@ class PreResolveQueue(
                     val firstStream = payload.qualities.firstOrNull()?.url
                         ?: payload.audioTracks.firstOrNull()?.url
                     if (!firstStream.isNullOrBlank()) {
-                        OkHttpDownloader.instance.preconnectHost(firstStream)
+                        SharedHttpClient.instance.preconnectHost(firstStream)
                     }
                 } catch (_: Throwable) {
                 } finally {
@@ -91,7 +91,7 @@ class PreResolveQueue(
 
     fun preconnectCandidate(url: String) {
         if (StreamPicker.isHttpUrl(url)) {
-            OkHttpDownloader.instance.preconnectHost(url)
+            SharedHttpClient.instance.preconnectHost(url)
         }
     }
 }

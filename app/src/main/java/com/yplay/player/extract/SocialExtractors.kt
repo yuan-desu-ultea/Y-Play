@@ -2,7 +2,7 @@ package com.yplay.player.extract
 
 import android.content.Context
 import android.util.Log
-import com.yplay.player.extractor.OkHttpDownloader
+import com.yplay.player.extractor.SharedHttpClient
 import com.yplay.player.extractor.StreamPicker
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -89,7 +89,7 @@ object SiteRulesLoader {
 }
 
 private fun siteHeaders(referer: String, origin: String, cookie: String? = null): Map<String, String> = buildMap {
-    put("User-Agent", OkHttpDownloader.DEFAULT_USER_AGENT)
+    put("User-Agent", SharedHttpClient.DEFAULT_USER_AGENT)
     if (referer.isNotBlank()) put("Referer", referer)
     if (origin.isNotBlank()) put("Origin", origin)
     if (!cookie.isNullOrBlank()) put("Cookie", cookie)
@@ -113,7 +113,7 @@ class XTwitterExtractor(
         val rule = SiteRulesLoader.getRule(context, "x")
         val headers = siteHeaders(rule?.referer ?: "https://x.com/", rule?.origin ?: "https://x.com")
         val resolvedUrl = if (url.contains("t.co/", ignoreCase = true)) {
-            OkHttpDownloader.instance.resolveFinalUrl(url, headers)
+            SharedHttpClient.instance.resolveFinalUrl(url, headers)
         } else url
 
         val m = Regex("""(?:x|twitter|fxtwitter|vxtwitter)\.com/([^/]+)/status/(\d+)""", RegexOption.IGNORE_CASE)
@@ -122,7 +122,7 @@ class XTwitterExtractor(
             val user = m.groupValues[1]
             val id = m.groupValues[2]
             val apiUrl = "https://api.fxtwitter.com/$user/status/$id"
-            val fetched = OkHttpDownloader.instance.fetchTextFollowingRedirects(apiUrl, headers)
+            val fetched = SharedHttpClient.instance.fetchTextFollowingRedirects(apiUrl, headers)
             if (fetched != null && fetched.second.trim().startsWith("{")) {
                 val parsed = parseFxTwitterJson(resolvedUrl, fetched.second, headers)
                 if (parsed != null && parsed.candidates.isNotEmpty()) {
@@ -132,7 +132,7 @@ class XTwitterExtractor(
         }
 
         // Static HTML fallback
-        OkHttpDownloader.instance.fetchTextFollowingRedirects(resolvedUrl, headers)?.let { (finalUrl, html) ->
+        SharedHttpClient.instance.fetchTextFollowingRedirects(resolvedUrl, headers)?.let { (finalUrl, html) ->
             val p = HtmlMediaParser.parse(html, finalUrl)
             if (p.candidates.isNotEmpty()) {
                 return@withContext SniffResult(
@@ -219,9 +219,9 @@ class TikTokExtractor(
     override suspend fun extract(url: String): SniffResult? = withContext(Dispatchers.IO) {
         val rule = SiteRulesLoader.getRule(context, "tiktok")
         val headers = siteHeaders(rule?.referer ?: "https://www.tiktok.com/", rule?.origin ?: "https://www.tiktok.com")
-        val finalUrl = OkHttpDownloader.instance.resolveFinalUrl(url, headers)
+        val finalUrl = SharedHttpClient.instance.resolveFinalUrl(url, headers)
 
-        val fetched = OkHttpDownloader.instance.fetchTextFollowingRedirects(finalUrl, headers)
+        val fetched = SharedHttpClient.instance.fetchTextFollowingRedirects(finalUrl, headers)
         if (fetched != null && fetched.second.isNotBlank()) {
             val html = fetched.second
             val unescaped = HtmlMediaParser.unescape(html)
@@ -270,10 +270,10 @@ class PinterestExtractor(
         val rule = SiteRulesLoader.getRule(context, "pinterest")
         val headers = siteHeaders(rule?.referer ?: "https://www.pinterest.com/", rule?.origin ?: "https://www.pinterest.com")
         val finalUrl = if (url.contains("pin.it", ignoreCase = true)) {
-            OkHttpDownloader.instance.resolveFinalUrl(url, headers)
+            SharedHttpClient.instance.resolveFinalUrl(url, headers)
         } else url
 
-        val fetched = OkHttpDownloader.instance.fetchTextFollowingRedirects(finalUrl, headers)
+        val fetched = SharedHttpClient.instance.fetchTextFollowingRedirects(finalUrl, headers)
         if (fetched != null && fetched.second.isNotBlank()) {
             val html = fetched.second
             val unescaped = HtmlMediaParser.unescape(html)
@@ -324,11 +324,11 @@ class RedditExtractor(
     override suspend fun extract(url: String): SniffResult? = withContext(Dispatchers.IO) {
         val rule = SiteRulesLoader.getRule(context, "reddit")
         val headers = siteHeaders(rule?.referer ?: "https://www.reddit.com/", rule?.origin ?: "https://www.reddit.com")
-        val finalUrl = OkHttpDownloader.instance.resolveFinalUrl(url, headers)
+        val finalUrl = SharedHttpClient.instance.resolveFinalUrl(url, headers)
         val cleanBase = finalUrl.substringBefore('?').trimEnd('/')
         val jsonUrl = if (cleanBase.endsWith(".json")) cleanBase else "$cleanBase.json?raw_json=1"
 
-        val fetched = OkHttpDownloader.instance.fetchTextFollowingRedirects(jsonUrl, headers)
+        val fetched = SharedHttpClient.instance.fetchTextFollowingRedirects(jsonUrl, headers)
         if (fetched != null && fetched.second.trim().startsWith("[")) {
             val parsed = parseRedditListingJson(finalUrl, fetched.second, headers)
             if (parsed != null && parsed.candidates.isNotEmpty()) {
@@ -413,7 +413,7 @@ class InstagramExtractor(
         val igHeaders = siteHeaders("https://www.instagram.com/", "https://www.instagram.com")
         var target = StreamPicker.normalizeInstagramUrl(url)
         if (target.contains("/share/", ignoreCase = true) || url.contains("instagr.am", ignoreCase = true)) {
-            val redirected = OkHttpDownloader.instance.resolveFinalUrl(url, igHeaders)
+            val redirected = SharedHttpClient.instance.resolveFinalUrl(url, igHeaders)
             if (StreamPicker.isHttpUrl(redirected) && !redirected.contains("/accounts/login", ignoreCase = true)) {
                 target = StreamPicker.normalizeInstagramUrl(redirected)
             }
@@ -425,7 +425,7 @@ class InstagramExtractor(
         }
 
         for (embedUrl in StreamPicker.buildInstagramEmbedUrls(target)) {
-            val fetched = OkHttpDownloader.instance.fetchTextFollowingRedirects(embedUrl, igHeaders) ?: continue
+            val fetched = SharedHttpClient.instance.fetchTextFollowingRedirects(embedUrl, igHeaders) ?: continue
             val parsed = StreamPicker.extractInstagramMediaFromHtml(target, fetched.second)
             if (parsed != null) {
                 val streamHeaders = StreamPicker.sanitizeStreamHeaders(igHeaders, fetched.first)

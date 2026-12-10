@@ -17,7 +17,11 @@ import java.net.URI
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 
-class OkHttpDownloader private constructor() : Downloader() {
+/**
+ * Single process-wide pooled HTTP/2 client used across extractors, NewPipe, Media3 streams,
+ * subtitle fetching, custom downloads, and native release updates.
+ */
+class SharedHttpClient private constructor() : Downloader() {
 
     @Volatile
     private var cacheInitialized = false
@@ -27,6 +31,9 @@ class OkHttpDownloader private constructor() : Downloader() {
     @Volatile
     var client: OkHttpClient = buildClient(null)
         private set
+
+    @Volatile
+    var cookieHeaderProvider: ((String) -> String?)? = null
 
     fun initCache(cacheRootDir: File) {
         if (cacheInitialized) return
@@ -92,14 +99,24 @@ class OkHttpDownloader private constructor() : Downloader() {
         runCatching { client.cache?.evictAll() }
     }
 
+    fun mergeSiteCookies(url: String, headers: Map<String, String>): Map<String, String> {
+        if (headers.keys.any { it.equals("Cookie", ignoreCase = true) }) return headers
+        val cookie = cookieHeaderProvider?.invoke(url)?.trim()?.takeIf { it.isNotEmpty() } ?: return headers
+        return HashMap<String, String>(headers.size + 1).apply {
+            putAll(headers)
+            put("Cookie", cookie)
+        }
+    }
+
     fun fetchTextFollowingRedirects(
         url: String,
         headers: Map<String, String> = emptyMap(),
         maxBytes: Int = 2 * 1024 * 1024
     ): Pair<String, String>? {
+        val merged = mergeSiteCookies(url, headers)
         val reqBuilder = okhttp3.Request.Builder().url(url).get()
         var hasUa = false
-        for ((k, v) in headers) {
+        for ((k, v) in merged) {
             if (k.equals("User-Agent", ignoreCase = true)) hasUa = true
             reqBuilder.header(k, v)
         }
@@ -122,9 +139,10 @@ class OkHttpDownloader private constructor() : Downloader() {
     }
 
     fun resolveFinalUrl(url: String, headers: Map<String, String> = emptyMap()): String {
+        val merged = mergeSiteCookies(url, headers)
         val reqBuilder = okhttp3.Request.Builder().url(url).get()
         var hasUa = false
-        for ((k, v) in headers) {
+        for ((k, v) in merged) {
             if (k.equals("User-Agent", ignoreCase = true)) hasUa = true
             reqBuilder.header(k, v)
         }
@@ -147,11 +165,15 @@ class OkHttpDownloader private constructor() : Downloader() {
 
         val headersBuilder = Headers.Builder()
         var hasUserAgent = false
+        var hasCookie = false
         var contentTypeValue: String? = null
 
         for ((headerName, values) in requestHeaders) {
             if (headerName.equals("User-Agent", ignoreCase = true)) {
                 hasUserAgent = true
+            }
+            if (headerName.equals("Cookie", ignoreCase = true)) {
+                hasCookie = true
             }
             if (headerName.equals("Content-Type", ignoreCase = true)) {
                 contentTypeValue = values.firstOrNull()
@@ -162,6 +184,11 @@ class OkHttpDownloader private constructor() : Downloader() {
         }
         if (!hasUserAgent) {
             headersBuilder.add("User-Agent", DEFAULT_USER_AGENT)
+        }
+        if (!hasCookie) {
+            cookieHeaderProvider?.invoke(url)?.trim()?.takeIf { it.isNotEmpty() }?.let { cookie ->
+                headersBuilder.add("Cookie", cookie)
+            }
         }
 
         val body = when {
@@ -204,6 +231,6 @@ class OkHttpDownloader private constructor() : Downloader() {
         const val DEFAULT_USER_AGENT =
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
 
-        val instance: OkHttpDownloader by lazy { OkHttpDownloader() }
+        val instance: SharedHttpClient by lazy { SharedHttpClient() }
     }
 }

@@ -149,29 +149,6 @@ object DeviceMediaScanner {
         return combined
     }
 
-    fun toJsonArrayString(entries: List<DeviceVideoEntry>, serverBaseUrl: String): String {
-        val arr = JSONArray()
-        for (e in entries) {
-            val obj = JSONObject()
-            obj.put("id", e.id)
-            obj.put("title", e.title)
-            obj.put("channel", e.channel)
-            obj.put("category", "Local")
-            obj.put("date", e.dateLabel)
-            obj.put("durationSec", e.durationSec)
-            obj.put("progress", 0.0)
-            obj.put("thumb", "$serverBaseUrl/thumb?id=${Uri.encode(e.id)}")
-            obj.put("localUrl", "$serverBaseUrl/local?id=${Uri.encode(e.id)}")
-            obj.put("isLocal", true)
-            obj.put("inContinue", false)
-            if (e.width > 0 && e.height > 0) {
-                obj.put("resolution", "${e.width}x${e.height}")
-            }
-            arr.put(obj)
-        }
-        return arr.toString()
-    }
-
     fun getThumbCacheStats(): Pair<Int, Long> {
         val count = thumbCache.size
         val bytes = thumbCache.values.sumOf { it.size.toLong() }

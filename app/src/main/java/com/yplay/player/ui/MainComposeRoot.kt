@@ -1,0 +1,286 @@
+package com.yplay.player.ui
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.yplay.player.playback.NativeMediaEngine
+import com.yplay.player.ui.components.YMiniPlayerBar
+import com.yplay.player.ui.components.YTopChromeBar
+import com.yplay.player.ui.icons.LocalForceReducedMotion
+import com.yplay.player.ui.icons.MainNavTab
+import com.yplay.player.ui.icons.NavPillBar
+import com.yplay.player.ui.screens.HomeScreen
+import com.yplay.player.ui.screens.LibraryScreen
+import com.yplay.player.ui.screens.PlayerScreen
+import com.yplay.player.ui.screens.PlaylistPickerDialogHost
+import com.yplay.player.ui.screens.PlaylistsScreen
+import com.yplay.player.ui.screens.SearchScreen
+import com.yplay.player.ui.screens.SettingsScreen
+import com.yplay.player.ui.screens.ShareSheetHost
+import com.yplay.player.ui.screens.StreamScreen
+import com.yplay.player.ui.screens.UpdateSheetHost
+import com.yplay.player.ui.state.SettingsSubPage
+import com.yplay.player.ui.state.SubScreen
+import com.yplay.player.ui.state.YPlayController
+import com.yplay.player.ui.theme.LocalYPlayPalette
+import com.yplay.player.ui.theme.YPlayAuroraSurface
+import com.yplay.player.ui.theme.YPlayTheme
+
+@Composable
+fun MainComposeRoot(
+    controller: YPlayController,
+    mediaEngine: NativeMediaEngine,
+    onApplySystemBars: (Boolean) -> Unit,
+    onRequestInstallPermission: () -> Unit
+) {
+    val settings by controller.settings.collectAsState()
+    val ui by controller.ui.collectAsState()
+    val watchProgress by controller.watchProgress.collectAsState()
+    val recentStreams by controller.recentStreams.collectAsState()
+    val savedStreams by controller.savedStreams.collectAsState()
+    val playlists by controller.playlists.collectAsState()
+    val searchHistory by controller.searchHistory.collectAsState()
+    val repos by controller.repos.collectAsState()
+    val downloadJobs by controller.downloadJobs.collectAsState()
+    val cookieStatuses by controller.cookieStatuses.collectAsState()
+    val lastBackupMs by controller.lastBackupMs.collectAsState()
+    val updateState by controller.updateState.collectAsState()
+    val snap by controller.playbackSnapshot.collectAsState()
+
+    val isDark = when (settings.themeMode) {
+        "light" -> false
+        "dark" -> true
+        else -> isSystemInDarkTheme()
+    }
+    LaunchedEffect(isDark) {
+        onApplySystemBars(isDark)
+    }
+
+    val forceReduced = settings.motionMode.equals("off", ignoreCase = true)
+
+    BackHandler(
+        enabled = ui.isPlayerOpen ||
+            ui.subScreen != SubScreen.NONE ||
+            (ui.navTab == MainNavTab.SETTINGS && ui.settingsSubPage != SettingsSubPage.ROOT) ||
+            ui.navTab != MainNavTab.STREAM ||
+            ui.showQualitySheet || ui.showAudioEqSheet || ui.showSubtitlesSheet || ui.showAboutDialog || ui.showPlaylistPickerFor != null
+    ) {
+        controller.handleBackPressed()
+    }
+
+    CompositionLocalProvider(LocalForceReducedMotion provides forceReduced) {
+        YPlayTheme(
+            darkTheme = isDark,
+            accentColor = settings.accentComposeColor()
+        ) {
+            val palette = LocalYPlayPalette.current
+            YPlayAuroraSurface(animated = !forceReduced && settings.perfMode != "lite") {
+                Box(modifier = Modifier.fillMaxSize()) {
+                    // Main tabbed workspace
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .statusBarsPadding()
+                    ) {
+                        val chromeBack: (() -> Unit)? = when {
+                            ui.subScreen != SubScreen.NONE -> { -> controller.handleBackPressed() }
+                            ui.navTab == MainNavTab.SETTINGS && ui.settingsSubPage != SettingsSubPage.ROOT -> { -> controller.openSettingsSubPage(SettingsSubPage.ROOT) }
+                            else -> null
+                        }
+                        val chromeTitle = when {
+                            ui.subScreen == SubScreen.LIBRARY -> "Library"
+                            ui.subScreen == SubScreen.PLAYLISTS -> "Playlists"
+                            ui.subScreen == SubScreen.PLAYLIST_DETAIL -> "Playlist"
+                            ui.subScreen == SubScreen.SEARCH -> "Search"
+                            ui.navTab == MainNavTab.SETTINGS && ui.settingsSubPage != SettingsSubPage.ROOT -> ui.settingsSubPage.title
+                            else -> "Y Play"
+                        }
+                        YTopChromeBar(
+                            title = chromeTitle,
+                            isDarkTheme = isDark,
+                            onToggleTheme = { controller.setThemeMode(if (isDark) "light" else "dark") },
+                            onOpenSearch = { controller.openSubScreen(SubScreen.SEARCH) },
+                            onOpenSettingsDeveloper = { controller.openSettingsSubPage(SettingsSubPage.DEVELOPER) },
+                            onCheckUpdates = { controller.updateManager.checkManually() },
+                            onBack = chromeBack
+                        )
+
+                        val bottomPad = PaddingValues(
+                            bottom = if (ui.activeItem != null && !ui.isPlayerOpen) 156.dp else 94.dp
+                        )
+
+                        Box(modifier = Modifier.weight(1f)) {
+                            Crossfade(
+                                targetState = Triple(ui.navTab, ui.subScreen, ui.settingsSubPage),
+                                label = "mainScreenCrossfade"
+                            ) { (tab, sub, _) ->
+                                when (sub) {
+                                    SubScreen.LIBRARY -> LibraryScreen(
+                                        ui = ui,
+                                        controller = controller,
+                                        bottomPadding = bottomPad
+                                    )
+                                    SubScreen.PLAYLISTS, SubScreen.PLAYLIST_DETAIL -> PlaylistsScreen(
+                                        ui = ui,
+                                        playlists = playlists,
+                                        controller = controller,
+                                        bottomPadding = bottomPad
+                                    )
+                                    SubScreen.SEARCH -> SearchScreen(
+                                        ui = ui,
+                                        recentStreams = recentStreams,
+                                        playlists = playlists,
+                                        searchHistory = searchHistory,
+                                        controller = controller,
+                                        bottomPadding = bottomPad
+                                    )
+                                    SubScreen.NONE -> when (tab) {
+                                        MainNavTab.HOME -> HomeScreen(
+                                            ui = ui,
+                                            watchProgress = watchProgress,
+                                            savedStreams = savedStreams,
+                                            playlists = playlists,
+                                            controller = controller,
+                                            bottomPadding = bottomPad
+                                        )
+                                        MainNavTab.STREAM -> StreamScreen(
+                                            ui = ui,
+                                            settings = settings,
+                                            recentStreams = recentStreams,
+                                            repos = repos,
+                                            downloadJobs = downloadJobs,
+                                            controller = controller,
+                                            bottomPadding = bottomPad
+                                        )
+                                        MainNavTab.SETTINGS -> SettingsScreen(
+                                            ui = ui,
+                                            settings = settings,
+                                            cookieStatuses = cookieStatuses,
+                                            updateState = updateState,
+                                            snap = snap,
+                                            lastBackupMs = lastBackupMs,
+                                            controller = controller,
+                                            bottomPadding = bottomPad
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // Docked Mini Player + Floating Nav Pill
+                    if (!ui.isPlayerOpen) {
+                        Column(
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .navigationBarsPadding()
+                                .padding(bottom = 12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            val active = ui.activeItem
+                            if (active != null) {
+                                YMiniPlayerBar(
+                                    title = active.title,
+                                    subtitle = active.subtitle.ifBlank { if (active.isLocal) "Local" else "Stream" },
+                                    isPlaying = snap.isPlaying,
+                                    isLive = active.isLive || snap.isLive,
+                                    onOpenPlayer = {
+                                        controller.reopenMinimizedPlayer()
+                                    },
+                                    onTogglePlay = { mediaEngine.control("toggle") },
+                                    onClose = { controller.closePlayerCompletely() }
+                                )
+                            }
+                            NavPillBar(
+                                selectedTab = ui.navTab,
+                                onSelect = { tab -> controller.selectMainTab(tab) }
+                            )
+                        }
+                    }
+
+                    // Full Player Screen overlay
+                    AnimatedVisibility(
+                        visible = ui.isPlayerOpen && ui.activeItem != null,
+                        enter = slideInVertically { it / 2 } + fadeIn(),
+                        exit = slideOutVertically { it / 2 } + fadeOut()
+                    ) {
+                        PlayerScreen(
+                            ui = ui,
+                            settings = settings,
+                            snap = snap,
+                            downloadJobs = downloadJobs,
+                            mediaEngine = mediaEngine,
+                            controller = controller
+                        )
+                    }
+
+                    // Shared Modals & Bottom Sheets
+                    UpdateSheetHost(
+                        updateState = updateState,
+                        controller = controller,
+                        onRequestInstallPermission = onRequestInstallPermission
+                    )
+                    ShareSheetHost(
+                        ui = ui,
+                        controller = controller
+                    )
+                    PlaylistPickerDialogHost(
+                        ui = ui,
+                        playlists = playlists,
+                        controller = controller
+                    )
+
+                    // Floating Toast Pill
+                    ui.toastMessage?.let { msg ->
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.TopCenter)
+                                .statusBarsPadding()
+                                .padding(top = 56.dp, start = 24.dp, end = 24.dp)
+                                .clip(CircleShape)
+                                .background(palette.surfaceSolid)
+                                .border(1.dp, palette.accent.copy(alpha = 0.45f), CircleShape)
+                                .padding(horizontal = 16.dp, vertical = 8.dp)
+                        ) {
+                            Text(
+                                text = msg,
+                                color = palette.textPrimary,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Medium
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

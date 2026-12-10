@@ -64,5 +64,17 @@ class LinkRouterTest {
         assertNull(outcome.result)
         assertEquals(1, outcome.attempts.size)
         assertFalse(outcome.attempts[0].ok)
+        assertEquals(ExtractFailureReason.NO_VIDEO_FOUND, outcome.failureReason)
+
+        val blockedOutcome = LinkRouter(
+            listOf(
+                object : MediaExtractor {
+                    override val name = "XTwitter"
+                    override fun canHandle(url: String) = true
+                    override suspend fun extract(url: String): SniffResult? = throw IllegalStateException("HTTP 403 challenge blocked")
+                }
+            )
+        ).routeBlocking("https://x.com/user/status/1")
+        assertEquals(ExtractFailureReason.SITE_BLOCKED, blockedOutcome.failureReason)
     }
 }

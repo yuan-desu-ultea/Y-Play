@@ -1,0 +1,811 @@
+package com.yplay.player.data
+
+import android.content.ContentValues
+import android.content.Context
+import android.database.sqlite.SQLiteDatabase
+import android.database.sqlite.SQLiteOpenHelper
+import androidx.compose.runtime.Immutable
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import org.json.JSONArray
+import org.json.JSONObject
+import java.util.UUID
+
+@Immutable
+data class MediaItemRecord(
+    val id: String,
+    val title: String,
+    val subtitle: String,
+    val sourceUrl: String,
+    val resolvedUrl: String = "",
+    val thumbUrl: String = "",
+    val mimeType: String = "",
+    val durationSec: Long = 0L,
+    val isLocal: Boolean = false,
+    val folder: String = "",
+    val width: Int = 0,
+    val height: Int = 0,
+    val updatedAt: Long = System.currentTimeMillis()
+)
+
+@Immutable
+data class WatchProgressRecord(
+    val mediaId: String,
+    val title: String,
+    val subtitle: String,
+    val sourceUrl: String,
+    val thumbUrl: String = "",
+    val positionMs: Long,
+    val durationMs: Long,
+    val isLocal: Boolean,
+    val isLive: Boolean = false,
+    val updatedAt: Long = System.currentTimeMillis()
+) {
+    val progressFraction: Float
+        get() = if (durationMs > 0L) (positionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f) else 0f
+}
+
+@Immutable
+data class RecentStreamRecord(
+    val id: String,
+    val title: String,
+    val sourceUrl: String,
+    val extractorName: String,
+    val thumbUrl: String = "",
+    val durationSec: Long = 0L,
+    val isLive: Boolean = false,
+    val playedAt: Long = System.currentTimeMillis()
+)
+
+@Immutable
+data class PlaylistRecord(
+    val id: String,
+    val name: String,
+    val sourceUrl: String = "",
+    val itemCount: Int = 0,
+    val updatedAt: Long = System.currentTimeMillis()
+)
+
+@Immutable
+data class PlaylistEntryRecord(
+    val playlistId: String,
+    val position: Int,
+    val mediaId: String,
+    val title: String,
+    val subtitle: String,
+    val sourceUrl: String,
+    val thumbUrl: String = "",
+    val durationSec: Long = 0L,
+    val isLocal: Boolean = false
+)
+
+@Immutable
+data class ExtensionRepoRecord(
+    val url: String,
+    val name: String,
+    val description: String = "",
+    val enabled: Boolean = true,
+    val itemsJson: String = "[]",
+    val syncedAt: Long = 0L
+) {
+    fun itemCount(): Int = runCatching { JSONArray(itemsJson).length() }.getOrDefault(0)
+}
+
+class YPlayDatabaseHelper(context: Context) : SQLiteOpenHelper(
+    context.applicationContext,
+    DATABASE_NAME,
+    null,
+    DATABASE_VERSION
+) {
+    override fun onCreate(db: SQLiteDatabase) {
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS media_items (
+                id TEXT PRIMARY KEY,
+                title TEXT NOT NULL,
+                subtitle TEXT NOT NULL DEFAULT '',
+                source_url TEXT NOT NULL DEFAULT '',
+                resolved_url TEXT NOT NULL DEFAULT '',
+                thumb_url TEXT NOT NULL DEFAULT '',
+                mime_type TEXT NOT NULL DEFAULT '',
+                duration_sec INTEGER NOT NULL DEFAULT 0,
+                is_local INTEGER NOT NULL DEFAULT 0,
+                folder TEXT NOT NULL DEFAULT '',
+                width INTEGER NOT NULL DEFAULT 0,
+                height INTEGER NOT NULL DEFAULT 0,
+                updated_at INTEGER NOT NULL DEFAULT 0
+            )
+            """.trimIndent()
+        )
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS watch_progress (
+                media_id TEXT PRIMARY KEY,
+                title TEXT NOT NULL,
+                subtitle TEXT NOT NULL DEFAULT '',
+                source_url TEXT NOT NULL,
+                thumb_url TEXT NOT NULL DEFAULT '',
+                position_ms INTEGER NOT NULL DEFAULT 0,
+                duration_ms INTEGER NOT NULL DEFAULT 0,
+                is_local INTEGER NOT NULL DEFAULT 0,
+                is_live INTEGER NOT NULL DEFAULT 0,
+                updated_at INTEGER NOT NULL DEFAULT 0
+            )
+            """.trimIndent()
+        )
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS recent_streams (
+                id TEXT PRIMARY KEY,
+                title TEXT NOT NULL,
+                source_url TEXT NOT NULL,
+                extractor_name TEXT NOT NULL DEFAULT '',
+                thumb_url TEXT NOT NULL DEFAULT '',
+                duration_sec INTEGER NOT NULL DEFAULT 0,
+                is_live INTEGER NOT NULL DEFAULT 0,
+                played_at INTEGER NOT NULL DEFAULT 0
+            )
+            """.trimIndent()
+        )
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS playlists (
+                id TEXT PRIMARY KEY,
+                name TEXT NOT NULL,
+                source_url TEXT NOT NULL DEFAULT '',
+                created_at INTEGER NOT NULL DEFAULT 0,
+                updated_at INTEGER NOT NULL DEFAULT 0
+            )
+            """.trimIndent()
+        )
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS playlist_entries (
+                playlist_id TEXT NOT NULL,
+                position INTEGER NOT NULL,
+                media_id TEXT NOT NULL,
+                title TEXT NOT NULL,
+                subtitle TEXT NOT NULL DEFAULT '',
+                source_url TEXT NOT NULL,
+                thumb_url TEXT NOT NULL DEFAULT '',
+                duration_sec INTEGER NOT NULL DEFAULT 0,
+                is_local INTEGER NOT NULL DEFAULT 0,
+                PRIMARY KEY (playlist_id, position)
+            )
+            """.trimIndent()
+        )
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS search_history (
+                query TEXT PRIMARY KEY,
+                searched_at INTEGER NOT NULL DEFAULT 0
+            )
+            """.trimIndent()
+        )
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS extension_repos (
+                url TEXT PRIMARY KEY,
+                name TEXT NOT NULL,
+                description TEXT NOT NULL DEFAULT '',
+                enabled INTEGER NOT NULL DEFAULT 1,
+                items_json TEXT NOT NULL DEFAULT '[]',
+                synced_at INTEGER NOT NULL DEFAULT 0
+            )
+            """.trimIndent()
+        )
+        seedDefaultPlaylistsIfEmpty(db)
+    }
+
+    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+        onCreate(db)
+    }
+
+    private fun seedDefaultPlaylistsIfEmpty(db: SQLiteDatabase) {
+        val cursor = db.rawQuery("SELECT COUNT(*) FROM playlists", null)
+        val count = cursor.use { if (it.moveToFirst()) it.getInt(0) else 0 }
+        if (count == 0) {
+            val now = System.currentTimeMillis()
+            val defaults = listOf("Favorites", "Watch Later")
+            defaults.forEachIndexed { idx, name ->
+                val cv = ContentValues().apply {
+                    put("id", "pl_${name.lowercase().replace(' ', '_')}")
+                    put("name", name)
+                    put("source_url", "")
+                    put("created_at", now + idx)
+                    put("updated_at", now + idx)
+                }
+                db.insertWithOnConflict("playlists", null, cv, SQLiteDatabase.CONFLICT_IGNORE)
+            }
+        }
+    }
+
+    companion object {
+        const val DATABASE_NAME = "yplay.db"
+        const val DATABASE_VERSION = 1
+    }
+}
+
+class YPlayDataRepository private constructor(private val appContext: Context) {
+
+    private val dbHelper = YPlayDatabaseHelper(appContext)
+    private val prefs = appContext.getSharedPreferences("yplay_prefs", Context.MODE_PRIVATE)
+
+    private val _watchProgress = MutableStateFlow<List<WatchProgressRecord>>(emptyList())
+    val watchProgress: StateFlow<List<WatchProgressRecord>> = _watchProgress.asStateFlow()
+
+    private val _recentStreams = MutableStateFlow<List<RecentStreamRecord>>(emptyList())
+    val recentStreams: StateFlow<List<RecentStreamRecord>> = _recentStreams.asStateFlow()
+
+    private val _savedStreams = MutableStateFlow<List<MediaItemRecord>>(emptyList())
+    val savedStreams: StateFlow<List<MediaItemRecord>> = _savedStreams.asStateFlow()
+
+    private val _playlists = MutableStateFlow<List<PlaylistRecord>>(emptyList())
+    val playlists: StateFlow<List<PlaylistRecord>> = _playlists.asStateFlow()
+
+    private val _searchHistory = MutableStateFlow<List<String>>(emptyList())
+    val searchHistory: StateFlow<List<String>> = _searchHistory.asStateFlow()
+
+    private val _repos = MutableStateFlow<List<ExtensionRepoRecord>>(emptyList())
+    val repos: StateFlow<List<ExtensionRepoRecord>> = _repos.asStateFlow()
+
+    private val _lastBackupMs = MutableStateFlow(prefs.getLong(KEY_LAST_BACKUP_MS, 0L))
+    val lastBackupMs: StateFlow<Long> = _lastBackupMs.asStateFlow()
+
+    init {
+        refreshAll()
+    }
+
+    @Synchronized
+    fun refreshAll() {
+        _watchProgress.value = queryWatchProgress()
+        _recentStreams.value = queryRecentStreams()
+        _savedStreams.value = querySavedStreams()
+        _playlists.value = queryPlaylists()
+        _searchHistory.value = querySearchHistory()
+        _repos.value = queryRepos()
+    }
+
+    fun getResumePositionMs(mediaId: String): Long {
+        if (mediaId.isBlank()) return 0L
+        return _watchProgress.value.firstOrNull { it.mediaId == mediaId }?.positionMs ?: 0L
+    }
+
+    @Synchronized
+    fun upsertWatchProgress(record: WatchProgressRecord) {
+        val cv = ContentValues().apply {
+            put("media_id", record.mediaId)
+            put("title", record.title)
+            put("subtitle", record.subtitle)
+            put("source_url", record.sourceUrl)
+            put("thumb_url", record.thumbUrl)
+            put("position_ms", record.positionMs.coerceAtLeast(0L))
+            put("duration_ms", record.durationMs.coerceAtLeast(0L))
+            put("is_local", if (record.isLocal) 1 else 0)
+            put("is_live", if (record.isLive) 1 else 0)
+            put("updated_at", record.updatedAt)
+        }
+        dbHelper.writableDatabase.insertWithOnConflict("watch_progress", null, cv, SQLiteDatabase.CONFLICT_REPLACE)
+        _watchProgress.value = queryWatchProgress()
+    }
+
+    @Synchronized
+    fun clearWatchHistory() {
+        val db = dbHelper.writableDatabase
+        db.delete("watch_progress", null, null)
+        db.delete("recent_streams", null, null)
+        _watchProgress.value = emptyList()
+        _recentStreams.value = emptyList()
+    }
+
+    @Synchronized
+    fun clearWatchPositionsOnly() {
+        dbHelper.writableDatabase.delete("watch_progress", null, null)
+        _watchProgress.value = emptyList()
+    }
+
+    @Synchronized
+    fun recordStreamPlay(record: RecentStreamRecord) {
+        val cv = ContentValues().apply {
+            put("id", record.id)
+            put("title", record.title)
+            put("source_url", record.sourceUrl)
+            put("extractor_name", record.extractorName)
+            put("thumb_url", record.thumbUrl)
+            put("duration_sec", record.durationSec.coerceAtLeast(0L))
+            put("is_live", if (record.isLive) 1 else 0)
+            put("played_at", record.playedAt)
+        }
+        dbHelper.writableDatabase.insertWithOnConflict("recent_streams", null, cv, SQLiteDatabase.CONFLICT_REPLACE)
+        // Cap to latest 60 items cleanly
+        dbHelper.writableDatabase.execSQL(
+            "DELETE FROM recent_streams WHERE id NOT IN (SELECT id FROM recent_streams ORDER BY played_at DESC LIMIT 60)"
+        )
+        _recentStreams.value = queryRecentStreams()
+    }
+
+    @Synchronized
+    fun saveStreamItem(item: MediaItemRecord) {
+        val cv = ContentValues().apply {
+            put("id", item.id)
+            put("title", item.title)
+            put("subtitle", item.subtitle)
+            put("source_url", item.sourceUrl)
+            put("resolved_url", item.resolvedUrl)
+            put("thumb_url", item.thumbUrl)
+            put("mime_type", item.mimeType)
+            put("duration_sec", item.durationSec)
+            put("is_local", if (item.isLocal) 1 else 0)
+            put("folder", item.folder)
+            put("width", item.width)
+            put("height", item.height)
+            put("updated_at", item.updatedAt)
+        }
+        dbHelper.writableDatabase.insertWithOnConflict("media_items", null, cv, SQLiteDatabase.CONFLICT_REPLACE)
+        _savedStreams.value = querySavedStreams()
+    }
+
+    @Synchronized
+    fun createPlaylist(name: String, sourceUrl: String = ""): PlaylistRecord {
+        val clean = name.trim().ifBlank { "Untitled Playlist" }
+        val id = "pl_" + UUID.randomUUID().toString().replace("-", "").take(10)
+        val now = System.currentTimeMillis()
+        val cv = ContentValues().apply {
+            put("id", id)
+            put("name", clean)
+            put("source_url", sourceUrl.trim())
+            put("created_at", now)
+            put("updated_at", now)
+        }
+        dbHelper.writableDatabase.insertWithOnConflict("playlists", null, cv, SQLiteDatabase.CONFLICT_REPLACE)
+        _playlists.value = queryPlaylists()
+        return PlaylistRecord(id = id, name = clean, sourceUrl = sourceUrl.trim(), itemCount = 0, updatedAt = now)
+    }
+
+    @Synchronized
+    fun renamePlaylist(playlistId: String, newName: String) {
+        val clean = newName.trim().ifBlank { return }
+        val cv = ContentValues().apply {
+            put("name", clean)
+            put("updated_at", System.currentTimeMillis())
+        }
+        dbHelper.writableDatabase.update("playlists", cv, "id = ?", arrayOf(playlistId))
+        _playlists.value = queryPlaylists()
+    }
+
+    @Synchronized
+    fun deletePlaylist(playlistId: String) {
+        val db = dbHelper.writableDatabase
+        db.delete("playlist_entries", "playlist_id = ?", arrayOf(playlistId))
+        db.delete("playlists", "id = ?", arrayOf(playlistId))
+        _playlists.value = queryPlaylists()
+    }
+
+    @Synchronized
+    fun addEntryToPlaylist(playlistId: String, entry: PlaylistEntryRecord) {
+        val db = dbHelper.writableDatabase
+        val nextPos = db.rawQuery(
+            "SELECT COALESCE(MAX(position), -1) + 1 FROM playlist_entries WHERE playlist_id = ?",
+            arrayOf(playlistId)
+        ).use { c -> if (c.moveToFirst()) c.getInt(0) else 0 }
+
+        val cv = ContentValues().apply {
+            put("playlist_id", playlistId)
+            put("position", nextPos)
+            put("media_id", entry.mediaId)
+            put("title", entry.title)
+            put("subtitle", entry.subtitle)
+            put("source_url", entry.sourceUrl)
+            put("thumb_url", entry.thumbUrl)
+            put("duration_sec", entry.durationSec)
+            put("is_local", if (entry.isLocal) 1 else 0)
+        }
+        db.insertWithOnConflict("playlist_entries", null, cv, SQLiteDatabase.CONFLICT_REPLACE)
+        val touch = ContentValues().apply { put("updated_at", System.currentTimeMillis()) }
+        db.update("playlists", touch, "id = ?", arrayOf(playlistId))
+        _playlists.value = queryPlaylists()
+    }
+
+    @Synchronized
+    fun replacePlaylistEntries(playlistId: String, entries: List<PlaylistEntryRecord>) {
+        val db = dbHelper.writableDatabase
+        db.beginTransaction()
+        try {
+            db.delete("playlist_entries", "playlist_id = ?", arrayOf(playlistId))
+            entries.forEachIndexed { idx, entry ->
+                val cv = ContentValues().apply {
+                    put("playlist_id", playlistId)
+                    put("position", idx)
+                    put("media_id", entry.mediaId)
+                    put("title", entry.title)
+                    put("subtitle", entry.subtitle)
+                    put("source_url", entry.sourceUrl)
+                    put("thumb_url", entry.thumbUrl)
+                    put("duration_sec", entry.durationSec)
+                    put("is_local", if (entry.isLocal) 1 else 0)
+                }
+                db.insertWithOnConflict("playlist_entries", null, cv, SQLiteDatabase.CONFLICT_REPLACE)
+            }
+            val touch = ContentValues().apply { put("updated_at", System.currentTimeMillis()) }
+            db.update("playlists", touch, "id = ?", arrayOf(playlistId))
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+        _playlists.value = queryPlaylists()
+    }
+
+    fun getPlaylistEntries(playlistId: String): List<PlaylistEntryRecord> {
+        val out = ArrayList<PlaylistEntryRecord>()
+        dbHelper.readableDatabase.rawQuery(
+            "SELECT playlist_id, position, media_id, title, subtitle, source_url, thumb_url, duration_sec, is_local FROM playlist_entries WHERE playlist_id = ? ORDER BY position ASC",
+            arrayOf(playlistId)
+        ).use { c ->
+            while (c.moveToNext()) {
+                out += PlaylistEntryRecord(
+                    playlistId = c.getString(0),
+                    position = c.getInt(1),
+                    mediaId = c.getString(2),
+                    title = c.getString(3),
+                    subtitle = c.getString(4),
+                    sourceUrl = c.getString(5),
+                    thumbUrl = c.getString(6),
+                    durationSec = c.getLong(7),
+                    isLocal = c.getInt(8) != 0
+                )
+            }
+        }
+        return out
+    }
+
+    @Synchronized
+    fun recordSearchQuery(query: String) {
+        val clean = query.trim()
+        if (clean.length < 2) return
+        val cv = ContentValues().apply {
+            put("query", clean)
+            put("searched_at", System.currentTimeMillis())
+        }
+        dbHelper.writableDatabase.insertWithOnConflict("search_history", null, cv, SQLiteDatabase.CONFLICT_REPLACE)
+        _searchHistory.value = querySearchHistory()
+    }
+
+    @Synchronized
+    fun clearSearchHistory() {
+        dbHelper.writableDatabase.delete("search_history", null, null)
+        _searchHistory.value = emptyList()
+    }
+
+    @Synchronized
+    fun upsertRepo(repo: ExtensionRepoRecord) {
+        val cv = ContentValues().apply {
+            put("url", repo.url)
+            put("name", repo.name)
+            put("description", repo.description)
+            put("enabled", if (repo.enabled) 1 else 0)
+            put("items_json", repo.itemsJson)
+            put("synced_at", repo.syncedAt)
+        }
+        dbHelper.writableDatabase.insertWithOnConflict("extension_repos", null, cv, SQLiteDatabase.CONFLICT_REPLACE)
+        _repos.value = queryRepos()
+    }
+
+    @Synchronized
+    fun deleteRepo(url: String) {
+        dbHelper.writableDatabase.delete("extension_repos", "url = ?", arrayOf(url))
+        _repos.value = queryRepos()
+    }
+
+    fun exportBackupJson(
+        includePlaylists: Boolean,
+        includeHistory: Boolean,
+        includeSettings: Boolean
+    ): String {
+        val root = JSONObject()
+        root.put("schema", "yplay_backup_v1")
+        root.put("exportedAtMs", System.currentTimeMillis())
+        if (includeSettings) {
+            root.put("settings", JSONObject(SettingsStore.get(appContext).exportJson()))
+        }
+        if (includeHistory) {
+            val progArr = JSONArray()
+            _watchProgress.value.forEach { w ->
+                progArr.put(JSONObject().apply {
+                    put("mediaId", w.mediaId)
+                    put("title", w.title)
+                    put("subtitle", w.subtitle)
+                    put("sourceUrl", w.sourceUrl)
+                    put("thumbUrl", w.thumbUrl)
+                    put("positionMs", w.positionMs)
+                    put("durationMs", w.durationMs)
+                    put("isLocal", w.isLocal)
+                    put("isLive", w.isLive)
+                    put("updatedAt", w.updatedAt)
+                })
+            }
+            root.put("watchProgress", progArr)
+
+            val recArr = JSONArray()
+            _recentStreams.value.forEach { r ->
+                recArr.put(JSONObject().apply {
+                    put("id", r.id)
+                    put("title", r.title)
+                    put("sourceUrl", r.sourceUrl)
+                    put("extractorName", r.extractorName)
+                    put("thumbUrl", r.thumbUrl)
+                    put("durationSec", r.durationSec)
+                    put("isLive", r.isLive)
+                    put("playedAt", r.playedAt)
+                })
+            }
+            root.put("recentStreams", recArr)
+        }
+        if (includePlaylists) {
+            val plArr = JSONArray()
+            _playlists.value.forEach { pl ->
+                val entries = getPlaylistEntries(pl.id)
+                val eArr = JSONArray()
+                entries.forEach { e ->
+                    eArr.put(JSONObject().apply {
+                        put("mediaId", e.mediaId)
+                        put("title", e.title)
+                        put("subtitle", e.subtitle)
+                        put("sourceUrl", e.sourceUrl)
+                        put("thumbUrl", e.thumbUrl)
+                        put("durationSec", e.durationSec)
+                        put("isLocal", e.isLocal)
+                    })
+                }
+                plArr.put(JSONObject().apply {
+                    put("id", pl.id)
+                    put("name", pl.name)
+                    put("sourceUrl", pl.sourceUrl)
+                    put("entries", eArr)
+                })
+            }
+            root.put("playlists", plArr)
+        }
+        val now = System.currentTimeMillis()
+        prefs.edit().putLong(KEY_LAST_BACKUP_MS, now).apply()
+        _lastBackupMs.value = now
+        return root.toString(2)
+    }
+
+    @Synchronized
+    fun importBackupJson(
+        rawJson: String,
+        includePlaylists: Boolean,
+        includeHistory: Boolean,
+        includeSettings: Boolean
+    ): Boolean {
+        val root = runCatching { JSONObject(rawJson) }.getOrNull() ?: return false
+        if (includeSettings) {
+            root.optJSONObject("settings")?.let { s ->
+                SettingsStore.get(appContext).importJson(s.toString())
+            }
+        }
+        if (includeHistory) {
+            root.optJSONArray("watchProgress")?.let { arr ->
+                for (i in 0 until arr.length()) {
+                    val o = arr.optJSONObject(i) ?: continue
+                    val id = o.optString("mediaId").ifBlank { continue }
+                    upsertWatchProgress(
+                        WatchProgressRecord(
+                            mediaId = id,
+                            title = o.optString("title", "Video"),
+                            subtitle = o.optString("subtitle", ""),
+                            sourceUrl = o.optString("sourceUrl", ""),
+                            thumbUrl = o.optString("thumbUrl", ""),
+                            positionMs = o.optLong("positionMs", 0L),
+                            durationMs = o.optLong("durationMs", 0L),
+                            isLocal = o.optBoolean("isLocal", false),
+                            isLive = o.optBoolean("isLive", false),
+                            updatedAt = o.optLong("updatedAt", System.currentTimeMillis())
+                        )
+                    )
+                }
+            }
+            root.optJSONArray("recentStreams")?.let { arr ->
+                for (i in 0 until arr.length()) {
+                    val o = arr.optJSONObject(i) ?: continue
+                    val id = o.optString("id").ifBlank { continue }
+                    val url = o.optString("sourceUrl").ifBlank { continue }
+                    recordStreamPlay(
+                        RecentStreamRecord(
+                            id = id,
+                            title = o.optString("title", "Stream"),
+                            sourceUrl = url,
+                            extractorName = o.optString("extractorName", ""),
+                            thumbUrl = o.optString("thumbUrl", ""),
+                            durationSec = o.optLong("durationSec", 0L),
+                            isLive = o.optBoolean("isLive", false),
+                            playedAt = o.optLong("playedAt", System.currentTimeMillis())
+                        )
+                    )
+                }
+            }
+        }
+        if (includePlaylists) {
+            root.optJSONArray("playlists")?.let { arr ->
+                for (i in 0 until arr.length()) {
+                    val o = arr.optJSONObject(i) ?: continue
+                    val plId = o.optString("id").ifBlank { "pl_" + UUID.randomUUID().toString().take(8) }
+                    val plName = o.optString("name", "Playlist")
+                    val cv = ContentValues().apply {
+                        put("id", plId)
+                        put("name", plName)
+                        put("source_url", o.optString("sourceUrl", ""))
+                        put("created_at", System.currentTimeMillis())
+                        put("updated_at", System.currentTimeMillis())
+                    }
+                    dbHelper.writableDatabase.insertWithOnConflict("playlists", null, cv, SQLiteDatabase.CONFLICT_REPLACE)
+                    val entriesArr = o.optJSONArray("entries") ?: continue
+                    val list = ArrayList<PlaylistEntryRecord>(entriesArr.length())
+                    for (j in 0 until entriesArr.length()) {
+                        val eo = entriesArr.optJSONObject(j) ?: continue
+                        list += PlaylistEntryRecord(
+                            playlistId = plId,
+                            position = j,
+                            mediaId = eo.optString("mediaId", "item_$j"),
+                            title = eo.optString("title", "Video"),
+                            subtitle = eo.optString("subtitle", ""),
+                            sourceUrl = eo.optString("sourceUrl", ""),
+                            thumbUrl = eo.optString("thumbUrl", ""),
+                            durationSec = eo.optLong("durationSec", 0L),
+                            isLocal = eo.optBoolean("isLocal", false)
+                        )
+                    }
+                    replacePlaylistEntries(plId, list)
+                }
+            }
+        }
+        refreshAll()
+        return true
+    }
+
+    private fun queryWatchProgress(): List<WatchProgressRecord> {
+        val out = ArrayList<WatchProgressRecord>()
+        dbHelper.readableDatabase.rawQuery(
+            "SELECT media_id, title, subtitle, source_url, thumb_url, position_ms, duration_ms, is_local, is_live, updated_at FROM watch_progress ORDER BY updated_at DESC LIMIT 30",
+            null
+        ).use { c ->
+            while (c.moveToNext()) {
+                out += WatchProgressRecord(
+                    mediaId = c.getString(0),
+                    title = c.getString(1),
+                    subtitle = c.getString(2),
+                    sourceUrl = c.getString(3),
+                    thumbUrl = c.getString(4),
+                    positionMs = c.getLong(5),
+                    durationMs = c.getLong(6),
+                    isLocal = c.getInt(7) != 0,
+                    isLive = c.getInt(8) != 0,
+                    updatedAt = c.getLong(9)
+                )
+            }
+        }
+        return out
+    }
+
+    private fun queryRecentStreams(): List<RecentStreamRecord> {
+        val out = ArrayList<RecentStreamRecord>()
+        dbHelper.readableDatabase.rawQuery(
+            "SELECT id, title, source_url, extractor_name, thumb_url, duration_sec, is_live, played_at FROM recent_streams ORDER BY played_at DESC LIMIT 40",
+            null
+        ).use { c ->
+            while (c.moveToNext()) {
+                out += RecentStreamRecord(
+                    id = c.getString(0),
+                    title = c.getString(1),
+                    sourceUrl = c.getString(2),
+                    extractorName = c.getString(3),
+                    thumbUrl = c.getString(4),
+                    durationSec = c.getLong(5),
+                    isLive = c.getInt(6) != 0,
+                    playedAt = c.getLong(7)
+                )
+            }
+        }
+        return out
+    }
+
+    private fun querySavedStreams(): List<MediaItemRecord> {
+        val out = ArrayList<MediaItemRecord>()
+        dbHelper.readableDatabase.rawQuery(
+            "SELECT id, title, subtitle, source_url, resolved_url, thumb_url, mime_type, duration_sec, is_local, folder, width, height, updated_at FROM media_items ORDER BY updated_at DESC LIMIT 100",
+            null
+        ).use { c ->
+            while (c.moveToNext()) {
+                out += MediaItemRecord(
+                    id = c.getString(0),
+                    title = c.getString(1),
+                    subtitle = c.getString(2),
+                    sourceUrl = c.getString(3),
+                    resolvedUrl = c.getString(4),
+                    thumbUrl = c.getString(5),
+                    mimeType = c.getString(6),
+                    durationSec = c.getLong(7),
+                    isLocal = c.getInt(8) != 0,
+                    folder = c.getString(9),
+                    width = c.getInt(10),
+                    height = c.getInt(11),
+                    updatedAt = c.getLong(12)
+                )
+            }
+        }
+        return out
+    }
+
+    private fun queryPlaylists(): List<PlaylistRecord> {
+        val out = ArrayList<PlaylistRecord>()
+        dbHelper.readableDatabase.rawQuery(
+            """
+            SELECT p.id, p.name, p.source_url, COUNT(e.media_id) AS item_cnt, p.updated_at
+            FROM playlists p
+            LEFT JOIN playlist_entries e ON p.id = e.playlist_id
+            GROUP BY p.id, p.name, p.source_url, p.updated_at
+            ORDER BY p.updated_at DESC
+            """.trimIndent(),
+            null
+        ).use { c ->
+            while (c.moveToNext()) {
+                out += PlaylistRecord(
+                    id = c.getString(0),
+                    name = c.getString(1),
+                    sourceUrl = c.getString(2),
+                    itemCount = c.getInt(3),
+                    updatedAt = c.getLong(4)
+                )
+            }
+        }
+        return out
+    }
+
+    private fun querySearchHistory(): List<String> {
+        val out = ArrayList<String>()
+        dbHelper.readableDatabase.rawQuery(
+            "SELECT query FROM search_history ORDER BY searched_at DESC LIMIT 20",
+            null
+        ).use { c ->
+            while (c.moveToNext()) {
+                out += c.getString(0)
+            }
+        }
+        return out
+    }
+
+    private fun queryRepos(): List<ExtensionRepoRecord> {
+        val out = ArrayList<ExtensionRepoRecord>()
+        dbHelper.readableDatabase.rawQuery(
+            "SELECT url, name, description, enabled, items_json, synced_at FROM extension_repos ORDER BY synced_at DESC",
+            null
+        ).use { c ->
+            while (c.moveToNext()) {
+                out += ExtensionRepoRecord(
+                    url = c.getString(0),
+                    name = c.getString(1),
+                    description = c.getString(2),
+                    enabled = c.getInt(3) != 0,
+                    itemsJson = c.getString(4),
+                    syncedAt = c.getLong(5)
+                )
+            }
+        }
+        return out
+    }
+
+    companion object {
+        private const val KEY_LAST_BACKUP_MS = "last_backup_ms"
+
+        @Volatile
+        private var instance: YPlayDataRepository? = null
+
+        fun get(context: Context): YPlayDataRepository {
+            instance?.let { return it }
+            return synchronized(this) {
+                instance ?: YPlayDataRepository(context.applicationContext).also { instance = it }
+            }
+        }
+    }
+}

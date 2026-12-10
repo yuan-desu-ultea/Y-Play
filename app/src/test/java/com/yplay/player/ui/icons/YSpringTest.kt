@@ -1,0 +1,56 @@
+package com.yplay.player.ui.icons
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import kotlin.math.abs
+
+class YSpringTest {
+
+    @Test
+    fun snapsImmediatelyWhenReducedMotionOrScaleZero() {
+        for (feel in YSpringFeel.entries) {
+            val solver = YSpringSolver(value = 0f, feel = feel)
+            solver.setTarget(1f, immediateSnap = true)
+            assertEquals(1f, solver.value, 0.0001f)
+            assertEquals(0f, solver.velocity, 0.0001f)
+            assertTrue(solver.isSettled)
+        }
+    }
+
+    @Test
+    fun frameStepClampsAt33msWithoutUnstableExplosionAndSettlesIdle() {
+        for (feel in YSpringFeel.entries) {
+            val solver = YSpringSolver(value = 0f, target = 1f, feel = feel)
+            // Feed huge 500ms frame spikes; clamped to 33ms so spring remains bounded and converges
+            repeat(180) {
+                solver.step(dtSeconds = 0.5f, immediateSnap = false)
+                assertTrue("Overshoot remained bounded for $feel: ${solver.value}", solver.value in -0.5f..1.6f)
+            }
+            assertTrue("Expected spring $feel to settle cleanly (val=${solver.value}, vel=${solver.velocity})", solver.isSettled)
+            assertEquals(1f, solver.value, 0.001f)
+            assertEquals(0f, solver.velocity, 0.001f)
+        }
+    }
+
+    @Test
+    fun rapidTwentyTapReversalsNeverJumpAndLandOnFinalTarget() {
+        val solver = YSpringSolver(value = 0f, feel = YSpringFeel.Snappy)
+        var target = 0f
+        repeat(20) {
+            target = if (target == 0f) 1f else 0f
+            solver.setTarget(target)
+            // Advance 2 frames mid-flight before reversing again (simulates spam-tapping at ~60fps)
+            var prev = solver.value
+            repeat(2) {
+                val next = solver.step(0.016f)
+                assertTrue("Value jumped discontinuously: prev=$prev next=$next", abs(next - prev) < 0.35f)
+                prev = next
+            }
+        }
+        // Let settle after the 20th tap
+        repeat(180) { solver.step(0.016f) }
+        assertTrue(solver.isSettled)
+        assertEquals(target, solver.value, 0.001f)
+    }
+}

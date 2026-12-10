@@ -1,6 +1,6 @@
 package com.yplay.player.extract
 
-import com.yplay.player.extractor.OkHttpDownloader
+import com.yplay.player.extractor.SharedHttpClient
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -264,7 +264,7 @@ class MediaSniffer(
         headers.forEach { (k, v) -> builder.header(k, v) }
         builder.header("Range", "bytes=0-1023")
         return try {
-            OkHttpDownloader.instance.client.newCall(builder.build()).execute().use { resp ->
+            SharedHttpClient.instance.client.newCall(builder.build()).execute().use { resp ->
                 val code = resp.code
                 if (code !in 200..299) {
                     return if (code == 401 || code == 403 || code == 429) null else false
@@ -287,7 +287,7 @@ class MediaSniffer(
         val builder = Request.Builder().url(startUrl).get()
         headers.forEach { (k, v) -> builder.header(k, v) }
         return try {
-            OkHttpDownloader.instance.client.newCall(builder.build()).execute().use { resp ->
+            SharedHttpClient.instance.client.newCall(builder.build()).execute().use { resp ->
                 if (resp.code !in 200..299) return null
                 val finalUrl = resp.request.url.toString()
                 val rawType = resp.header("Content-Type").orEmpty()

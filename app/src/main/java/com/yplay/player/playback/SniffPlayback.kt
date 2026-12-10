@@ -20,7 +20,7 @@ import androidx.media3.exoplayer.source.MergingMediaSource
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import com.yplay.player.extract.MediaCandidate
 import com.yplay.player.extract.MediaKind
-import com.yplay.player.extractor.OkHttpDownloader
+import com.yplay.player.extractor.SharedHttpClient
 
 /**
  * Builds a Media3 source carrying upstream Referer / Origin / User-Agent / Cookie headers directly
@@ -29,10 +29,10 @@ import com.yplay.player.extractor.OkHttpDownloader
 @androidx.annotation.OptIn(UnstableApi::class)
 fun MediaCandidate.toMediaSource(cache: Cache? = null, context: Context? = null): MediaSource {
     val ua = headers.entries.firstOrNull { it.key.equals("User-Agent", ignoreCase = true) }?.value
-        ?: OkHttpDownloader.DEFAULT_USER_AGENT
+        ?: SharedHttpClient.DEFAULT_USER_AGENT
     val extra = headers.filterKeys { !it.equals("User-Agent", ignoreCase = true) }
 
-    val http = OkHttpDataSource.Factory(OkHttpDownloader.instance.client)
+    val http = OkHttpDataSource.Factory(SharedHttpClient.instance.client)
         .setUserAgent(ua)
         .setDefaultRequestProperties(extra)
 

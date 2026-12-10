@@ -1,0 +1,452 @@
+package com.yplay.player.data
+
+import android.content.Context
+import android.content.SharedPreferences
+import androidx.compose.runtime.Immutable
+import androidx.compose.ui.graphics.Color
+import com.yplay.player.update.AppUpdateManager
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import org.json.JSONArray
+import org.json.JSONObject
+
+@Immutable
+data class YPlaySettings(
+    // Appearance & Motion
+    val themeMode: String = "dark", // "dark" | "light" | "system"
+    val accentHex: String = DEFAULT_ACCENT_HEX,
+    val motionMode: String = "smooth", // "smooth" | "snappy" | "off"
+    val perfMode: String = "auto", // "auto" | "balanced" | "lite"
+    val lowRamBuffer: Boolean = true,
+
+    // Streaming & Quality
+    val defaultQuality: String = "auto", // "auto" | "2160" | "1440" | "1080" | "720" | "480" | "360" | "240" | "144" | "audio"
+    val prefer60fps: Boolean = true,
+    val preferredCodec: String = "auto", // "auto" | "vp9" | "av1" | "h264"
+    val dataSaverMax480p: Boolean = false,
+    val audioOnlyOnMobileData: Boolean = false,
+    val startBufferMs: Int = 250,
+    val maxBufferSec: Int = 40,
+    val serverMode: String = "native", // "native" | "piped" | "invidious" | "cobalt" | "custom"
+    val customServerUrl: String = "",
+
+    // Playback & Audio EQ
+    val defaultSpeed: Float = 1.0f,
+    val autoResume: Boolean = true,
+    val autoNext: Boolean = true,
+    val backgroundPlay: Boolean = true,
+    val aspectMode: String = "fit", // "fit" | "fill" | "stretch"
+    val orientationMode: String = "auto", // "auto" | "landscape" | "portrait"
+    val eqEnabled: Boolean = true,
+    val eqPreset: String = "flat", // "flat" | "bass" | "vocal" | "cinema" | "live" | "custom"
+    val eqBandsDb: List<Int> = listOf(0, 0, 0, 0, 0, 0),
+    val bassBoostPct: Int = 20,
+
+    // Subtitles
+    val subtitlesEnabled: Boolean = false,
+    val captionDelayMs: Long = 0L,
+    val captionSizeSp: Int = 16,
+    val captionBgAlpha: Float = 0.55f,
+    val captionsLanguage: String = "auto",
+
+    // Gestures, Safe Margins & HUD
+    val edgeGestures: Boolean = true,
+    val brightnessSwipe: Boolean = true,
+    val volumeSwipe: Boolean = true,
+    val swipeSeek: Boolean = true,
+    val doubleTapSkipSec: Int = 10,
+    val safeGestureMarginDp: Int = 20, // 0, 12, 20, 32
+    val gestureStripWidthDp: Int = 92, // 72, 92, 116
+    val showGestureOverlay: Boolean = false,
+    val hudShowProgress: Boolean = true,
+    val hudShowTime: Boolean = true,
+    val hudShowQuality: Boolean = true,
+    val hudShowCc: Boolean = true,
+    val hudAlphaPct: Int = 72,
+    val hudHideDelayMs: Long = 3000L,
+
+    // Speed & Cache
+    val preResolveCount: Int = 2,
+    val preResolveWifiOnly: Boolean = false,
+    val warmPlayerEnabled: Boolean = true,
+    val cacheLimitMb: Int = 1024,
+
+    // Downloads
+    val downloadSaveTarget: String = "movies", // "movies" | "music" | "downloads" | "custom"
+    val customDownloadTreeUri: String = "",
+    val customDownloadLabel: String = "",
+    val downloadFormat: String = "mp4", // "original" | "mp4" | "mp3" | "opus" | "m4a"
+    val downloadAudioBitrateKbps: Int = 192,
+    val simultaneousDownloads: Int = 2,
+    val downloadWifiOnly: Boolean = true,
+    val embedCoverArt: Boolean = true,
+    val resumeInterruptedDownloads: Boolean = true,
+
+    // Sources & Extractors
+    val enableYouTube: Boolean = true,
+    val enableX: Boolean = true,
+    val enableTikTok: Boolean = true,
+    val enablePinterest: Boolean = true,
+    val enableReddit: Boolean = true,
+    val enableInstagram: Boolean = true,
+    val webViewSnifferEnabled: Boolean = true,
+    val lastExtractorSyncMs: Long = 0L,
+
+    // Language & Region
+    val appLanguage: String = "en",
+    val useDeviceRegion: Boolean = true,
+    val youtubeRegion: String = "IN",
+    val contentLanguage: String = "en",
+
+    // Privacy & Security
+    val incognitoMode: Boolean = false,
+    val pauseWatchHistory: Boolean = false,
+    val biometricLock: Boolean = false,
+
+    // Notifications
+    val notifPlaybackControls: Boolean = true,
+    val notifDownloads: Boolean = true,
+    val notifUpdates: Boolean = true,
+    val notifExtractorRules: Boolean = true,
+    val notifLockScreen: Boolean = true,
+
+    // Developer
+    val showHudTimings: Boolean = false
+) {
+    fun accentComposeColor(): Color {
+        val raw = accentHex.trim().removePrefix("#")
+        val parsed = runCatching {
+            when (raw.length) {
+                6 -> 0xFF000000L or raw.toLong(16)
+                8 -> raw.toLong(16)
+                else -> 0xFFC61826L
+            }
+        }.getOrDefault(0xFFC61826L)
+        return Color(parsed)
+    }
+
+    fun isSiteEnabled(siteKey: String): Boolean = when (siteKey.lowercase()) {
+        "youtube" -> enableYouTube
+        "x", "twitter" -> enableX
+        "tiktok" -> enableTikTok
+        "pinterest" -> enablePinterest
+        "reddit" -> enableReddit
+        "instagram" -> enableInstagram
+        else -> true
+    }
+
+    fun enabledSitesCount(): Int =
+        listOf(enableYouTube, enableX, enableTikTok, enablePinterest, enableReddit, enableInstagram).count { it }
+
+    companion object {
+        const val DEFAULT_ACCENT_HEX = "#C61826"
+
+        val EQ_PRESET_BANDS: Map<String, List<Int>> = mapOf(
+            "flat" to listOf(0, 0, 0, 0, 0, 0),
+            "bass" to listOf(7, 5, 2, 0, 1, 2),
+            "vocal" to listOf(-2, 0, 4, 6, 4, 1),
+            "cinema" to listOf(5, 3, 0, 2, 4, 5),
+            "live" to listOf(3, 2, 1, 3, 5, 4)
+        )
+    }
+}
+
+class SettingsStore private constructor(private val appContext: Context) {
+
+    private val prefs: SharedPreferences =
+        appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+
+    private val _settings = MutableStateFlow(loadInitial())
+    val settings: StateFlow<YPlaySettings> = _settings.asStateFlow()
+
+    val current: YPlaySettings
+        get() = _settings.value
+
+    private fun loadInitial(): YPlaySettings {
+        val rawJson = prefs.getString(KEY_SETTINGS_JSON, null)
+        val parsed = if (!rawJson.isNullOrBlank()) parseJson(rawJson) else YPlaySettings()
+        val treeUri = prefs.getString(KEY_DL_TREE_URI, null)?.trim().orEmpty()
+        val treeLabel = prefs.getString(KEY_DL_TREE_LABEL, null)?.trim().orEmpty()
+        return if (treeUri.isNotBlank() && parsed.customDownloadTreeUri != treeUri) {
+            parsed.copy(
+                downloadSaveTarget = "custom",
+                customDownloadTreeUri = treeUri,
+                customDownloadLabel = treeLabel
+            )
+        } else {
+            parsed
+        }
+    }
+
+    @Synchronized
+    fun update(transform: (YPlaySettings) -> YPlaySettings): YPlaySettings {
+        val next = normalize(transform(_settings.value))
+        persist(next)
+        _settings.value = next
+        return next
+    }
+
+    @Synchronized
+    fun setCustomDownloadFolder(treeUri: String, label: String) {
+        update {
+            it.copy(
+                downloadSaveTarget = "custom",
+                customDownloadTreeUri = treeUri,
+                customDownloadLabel = label
+            )
+        }
+    }
+
+    @Synchronized
+    fun resetAll(): YPlaySettings {
+        val defaults = YPlaySettings()
+        persist(defaults)
+        _settings.value = defaults
+        return defaults
+    }
+
+    fun exportJson(): String = toJson(_settings.value).toString()
+
+    @Synchronized
+    fun importJson(jsonText: String): Boolean {
+        val obj = runCatching { JSONObject(jsonText) }.getOrNull() ?: return false
+        val imported = parseObject(obj)
+        persist(imported)
+        _settings.value = imported
+        return true
+    }
+
+    private fun persist(s: YPlaySettings) {
+        prefs.edit()
+            .putString(KEY_SETTINGS_JSON, toJson(s).toString())
+            .putString(KEY_DL_TREE_URI, s.customDownloadTreeUri)
+            .putString(KEY_DL_TREE_LABEL, s.customDownloadLabel)
+            .apply()
+    }
+
+    private fun normalize(s: YPlaySettings): YPlaySettings {
+        val fixedBands = if (s.eqBandsDb.size == 6) {
+            s.eqBandsDb.map { it.coerceIn(-12, 12) }
+        } else {
+            List(6) { idx -> s.eqBandsDb.getOrElse(idx) { 0 }.coerceIn(-12, 12) }
+        }
+        return s.copy(
+            defaultSpeed = s.defaultSpeed.coerceIn(0.25f, 4.0f),
+            startBufferMs = s.startBufferMs.coerceIn(100, 5000),
+            maxBufferSec = s.maxBufferSec.coerceIn(10, 120),
+            eqBandsDb = fixedBands,
+            bassBoostPct = s.bassBoostPct.coerceIn(0, 100),
+            captionDelayMs = s.captionDelayMs.coerceIn(-10_000L, 10_000L),
+            captionSizeSp = s.captionSizeSp.coerceIn(11, 28),
+            captionBgAlpha = s.captionBgAlpha.coerceIn(0f, 1f),
+            doubleTapSkipSec = s.doubleTapSkipSec.coerceIn(5, 60),
+            safeGestureMarginDp = s.safeGestureMarginDp.coerceIn(0, 48),
+            gestureStripWidthDp = s.gestureStripWidthDp.coerceIn(56, 150),
+            hudAlphaPct = s.hudAlphaPct.coerceIn(20, 100),
+            hudHideDelayMs = s.hudHideDelayMs.coerceIn(1000L, 12_000L),
+            preResolveCount = s.preResolveCount.coerceIn(0, 5),
+            cacheLimitMb = s.cacheLimitMb.coerceIn(128, 8192),
+            simultaneousDownloads = s.simultaneousDownloads.coerceIn(1, 3)
+        )
+    }
+
+    private fun parseJson(raw: String): YPlaySettings {
+        val obj = runCatching { JSONObject(raw) }.getOrNull() ?: return YPlaySettings()
+        return parseObject(obj)
+    }
+
+    private fun parseObject(o: JSONObject): YPlaySettings {
+        val d = YPlaySettings()
+        val bandsArr = o.optJSONArray("eqBandsDb")
+        val bands = if (bandsArr != null && bandsArr.length() == 6) {
+            List(6) { i -> bandsArr.optInt(i, 0).coerceIn(-12, 12) }
+        } else {
+            d.eqBandsDb
+        }
+        return normalize(
+            YPlaySettings(
+                themeMode = o.optString("themeMode", d.themeMode).ifBlank { d.themeMode },
+                accentHex = o.optString("accentHex", d.accentHex).ifBlank { d.accentHex },
+                motionMode = o.optString("motionMode", d.motionMode).ifBlank { d.motionMode },
+                perfMode = o.optString("perfMode", d.perfMode).ifBlank { d.perfMode },
+                lowRamBuffer = o.optBoolean("lowRamBuffer", d.lowRamBuffer),
+                defaultQuality = o.optString("defaultQuality", d.defaultQuality).ifBlank { d.defaultQuality },
+                prefer60fps = o.optBoolean("prefer60fps", d.prefer60fps),
+                preferredCodec = o.optString("preferredCodec", d.preferredCodec).ifBlank { d.preferredCodec },
+                dataSaverMax480p = o.optBoolean("dataSaverMax480p", d.dataSaverMax480p),
+                audioOnlyOnMobileData = o.optBoolean("audioOnlyOnMobileData", d.audioOnlyOnMobileData),
+                startBufferMs = o.optInt("startBufferMs", d.startBufferMs),
+                maxBufferSec = o.optInt("maxBufferSec", d.maxBufferSec),
+                serverMode = o.optString("serverMode", d.serverMode).ifBlank { d.serverMode },
+                customServerUrl = o.optString("customServerUrl", d.customServerUrl),
+                defaultSpeed = o.optDouble("defaultSpeed", d.defaultSpeed.toDouble()).toFloat(),
+                autoResume = o.optBoolean("autoResume", d.autoResume),
+                autoNext = o.optBoolean("autoNext", d.autoNext),
+                backgroundPlay = o.optBoolean("backgroundPlay", d.backgroundPlay),
+                aspectMode = o.optString("aspectMode", d.aspectMode).ifBlank { d.aspectMode },
+                orientationMode = o.optString("orientationMode", d.orientationMode).ifBlank { d.orientationMode },
+                eqEnabled = o.optBoolean("eqEnabled", d.eqEnabled),
+                eqPreset = o.optString("eqPreset", d.eqPreset).ifBlank { d.eqPreset },
+                eqBandsDb = bands,
+                bassBoostPct = o.optInt("bassBoostPct", d.bassBoostPct),
+                subtitlesEnabled = o.optBoolean("subtitlesEnabled", d.subtitlesEnabled),
+                captionDelayMs = o.optLong("captionDelayMs", d.captionDelayMs),
+                captionSizeSp = o.optInt("captionSizeSp", d.captionSizeSp),
+                captionBgAlpha = o.optDouble("captionBgAlpha", d.captionBgAlpha.toDouble()).toFloat(),
+                captionsLanguage = o.optString("captionsLanguage", d.captionsLanguage).ifBlank { d.captionsLanguage },
+                edgeGestures = o.optBoolean("edgeGestures", d.edgeGestures),
+                brightnessSwipe = o.optBoolean("brightnessSwipe", d.brightnessSwipe),
+                volumeSwipe = o.optBoolean("volumeSwipe", d.volumeSwipe),
+                swipeSeek = o.optBoolean("swipeSeek", d.swipeSeek),
+                doubleTapSkipSec = o.optInt("doubleTapSkipSec", d.doubleTapSkipSec),
+                safeGestureMarginDp = o.optInt("safeGestureMarginDp", d.safeGestureMarginDp),
+                gestureStripWidthDp = o.optInt("gestureStripWidthDp", d.gestureStripWidthDp),
+                showGestureOverlay = o.optBoolean("showGestureOverlay", d.showGestureOverlay),
+                hudShowProgress = o.optBoolean("hudShowProgress", d.hudShowProgress),
+                hudShowTime = o.optBoolean("hudShowTime", d.hudShowTime),
+                hudShowQuality = o.optBoolean("hudShowQuality", d.hudShowQuality),
+                hudShowCc = o.optBoolean("hudShowCc", d.hudShowCc),
+                hudAlphaPct = o.optInt("hudAlphaPct", d.hudAlphaPct),
+                hudHideDelayMs = o.optLong("hudHideDelayMs", d.hudHideDelayMs),
+                preResolveCount = o.optInt("preResolveCount", d.preResolveCount),
+                preResolveWifiOnly = o.optBoolean("preResolveWifiOnly", d.preResolveWifiOnly),
+                warmPlayerEnabled = o.optBoolean("warmPlayerEnabled", d.warmPlayerEnabled),
+                cacheLimitMb = o.optInt("cacheLimitMb", d.cacheLimitMb),
+                downloadSaveTarget = o.optString("downloadSaveTarget", d.downloadSaveTarget).ifBlank { d.downloadSaveTarget },
+                customDownloadTreeUri = o.optString("customDownloadTreeUri", d.customDownloadTreeUri),
+                customDownloadLabel = o.optString("customDownloadLabel", d.customDownloadLabel),
+                downloadFormat = o.optString("downloadFormat", d.downloadFormat).ifBlank { d.downloadFormat },
+                downloadAudioBitrateKbps = o.optInt("downloadAudioBitrateKbps", d.downloadAudioBitrateKbps),
+                simultaneousDownloads = o.optInt("simultaneousDownloads", d.simultaneousDownloads),
+                downloadWifiOnly = o.optBoolean("downloadWifiOnly", d.downloadWifiOnly),
+                embedCoverArt = o.optBoolean("embedCoverArt", d.embedCoverArt),
+                resumeInterruptedDownloads = o.optBoolean("resumeInterruptedDownloads", d.resumeInterruptedDownloads),
+                enableYouTube = o.optBoolean("enableYouTube", d.enableYouTube),
+                enableX = o.optBoolean("enableX", d.enableX),
+                enableTikTok = o.optBoolean("enableTikTok", d.enableTikTok),
+                enablePinterest = o.optBoolean("enablePinterest", d.enablePinterest),
+                enableReddit = o.optBoolean("enableReddit", d.enableReddit),
+                enableInstagram = o.optBoolean("enableInstagram", d.enableInstagram),
+                webViewSnifferEnabled = o.optBoolean("webViewSnifferEnabled", d.webViewSnifferEnabled),
+                lastExtractorSyncMs = o.optLong("lastExtractorSyncMs", d.lastExtractorSyncMs),
+                appLanguage = o.optString("appLanguage", d.appLanguage).ifBlank { d.appLanguage },
+                useDeviceRegion = o.optBoolean("useDeviceRegion", d.useDeviceRegion),
+                youtubeRegion = o.optString("youtubeRegion", d.youtubeRegion).ifBlank { d.youtubeRegion },
+                contentLanguage = o.optString("contentLanguage", d.contentLanguage).ifBlank { d.contentLanguage },
+                incognitoMode = o.optBoolean("incognitoMode", d.incognitoMode),
+                pauseWatchHistory = o.optBoolean("pauseWatchHistory", d.pauseWatchHistory),
+                biometricLock = o.optBoolean("biometricLock", d.biometricLock),
+                notifPlaybackControls = o.optBoolean("notifPlaybackControls", d.notifPlaybackControls),
+                notifDownloads = o.optBoolean("notifDownloads", d.notifDownloads),
+                notifUpdates = o.optBoolean("notifUpdates", d.notifUpdates),
+                notifExtractorRules = o.optBoolean("notifExtractorRules", d.notifExtractorRules),
+                notifLockScreen = o.optBoolean("notifLockScreen", d.notifLockScreen),
+                showHudTimings = o.optBoolean("showHudTimings", d.showHudTimings)
+            )
+        )
+    }
+
+    private fun toJson(s: YPlaySettings): JSONObject = JSONObject().apply {
+        put("themeMode", s.themeMode)
+        put("accentHex", s.accentHex)
+        put("motionMode", s.motionMode)
+        put("perfMode", s.perfMode)
+        put("lowRamBuffer", s.lowRamBuffer)
+        put("defaultQuality", s.defaultQuality)
+        put("prefer60fps", s.prefer60fps)
+        put("preferredCodec", s.preferredCodec)
+        put("dataSaverMax480p", s.dataSaverMax480p)
+        put("audioOnlyOnMobileData", s.audioOnlyOnMobileData)
+        put("startBufferMs", s.startBufferMs)
+        put("maxBufferSec", s.maxBufferSec)
+        put("serverMode", s.serverMode)
+        put("customServerUrl", s.customServerUrl)
+        put("defaultSpeed", s.defaultSpeed.toDouble())
+        put("autoResume", s.autoResume)
+        put("autoNext", s.autoNext)
+        put("backgroundPlay", s.backgroundPlay)
+        put("aspectMode", s.aspectMode)
+        put("orientationMode", s.orientationMode)
+        put("eqEnabled", s.eqEnabled)
+        put("eqPreset", s.eqPreset)
+        put("eqBandsDb", JSONArray(s.eqBandsDb))
+        put("bassBoostPct", s.bassBoostPct)
+        put("subtitlesEnabled", s.subtitlesEnabled)
+        put("captionDelayMs", s.captionDelayMs)
+        put("captionSizeSp", s.captionSizeSp)
+        put("captionBgAlpha", s.captionBgAlpha.toDouble())
+        put("captionsLanguage", s.captionsLanguage)
+        put("edgeGestures", s.edgeGestures)
+        put("brightnessSwipe", s.brightnessSwipe)
+        put("volumeSwipe", s.volumeSwipe)
+        put("swipeSeek", s.swipeSeek)
+        put("doubleTapSkipSec", s.doubleTapSkipSec)
+        put("safeGestureMarginDp", s.safeGestureMarginDp)
+        put("gestureStripWidthDp", s.gestureStripWidthDp)
+        put("showGestureOverlay", s.showGestureOverlay)
+        put("hudShowProgress", s.hudShowProgress)
+        put("hudShowTime", s.hudShowTime)
+        put("hudShowQuality", s.hudShowQuality)
+        put("hudShowCc", s.hudShowCc)
+        put("hudAlphaPct", s.hudAlphaPct)
+        put("hudHideDelayMs", s.hudHideDelayMs)
+        put("preResolveCount", s.preResolveCount)
+        put("preResolveWifiOnly", s.preResolveWifiOnly)
+        put("warmPlayerEnabled", s.warmPlayerEnabled)
+        put("cacheLimitMb", s.cacheLimitMb)
+        put("downloadSaveTarget", s.downloadSaveTarget)
+        put("customDownloadTreeUri", s.customDownloadTreeUri)
+        put("customDownloadLabel", s.customDownloadLabel)
+        put("downloadFormat", s.downloadFormat)
+        put("downloadAudioBitrateKbps", s.downloadAudioBitrateKbps)
+        put("simultaneousDownloads", s.simultaneousDownloads)
+        put("downloadWifiOnly", s.downloadWifiOnly)
+        put("embedCoverArt", s.embedCoverArt)
+        put("resumeInterruptedDownloads", s.resumeInterruptedDownloads)
+        put("enableYouTube", s.enableYouTube)
+        put("enableX", s.enableX)
+        put("enableTikTok", s.enableTikTok)
+        put("enablePinterest", s.enablePinterest)
+        put("enableReddit", s.enableReddit)
+        put("enableInstagram", s.enableInstagram)
+        put("webViewSnifferEnabled", s.webViewSnifferEnabled)
+        put("lastExtractorSyncMs", s.lastExtractorSyncMs)
+        put("appLanguage", s.appLanguage)
+        put("useDeviceRegion", s.useDeviceRegion)
+        put("youtubeRegion", s.youtubeRegion)
+        put("contentLanguage", s.contentLanguage)
+        put("incognitoMode", s.incognitoMode)
+        put("pauseWatchHistory", s.pauseWatchHistory)
+        put("biometricLock", s.biometricLock)
+        put("notifPlaybackControls", s.notifPlaybackControls)
+        put("notifDownloads", s.notifDownloads)
+        put("notifUpdates", s.notifUpdates)
+        put("notifExtractorRules", s.notifExtractorRules)
+        put("notifLockScreen", s.notifLockScreen)
+        put("showHudTimings", s.showHudTimings)
+    }
+
+    fun isBetaOptIn(): Boolean = AppUpdateManager.get(appContext).isBetaOptIn()
+
+    fun setBetaOptIn(enabled: Boolean) {
+        AppUpdateManager.get(appContext).setBetaOptIn(enabled)
+    }
+
+    companion object {
+        private const val PREFS_NAME = "yplay_prefs"
+        private const val KEY_SETTINGS_JSON = "yplay_amoled_v3"
+        private const val KEY_DL_TREE_URI = "dl_tree_uri"
+        private const val KEY_DL_TREE_LABEL = "dl_tree_label"
+
+        @Volatile
+        private var instance: SettingsStore? = null
+
+        fun get(context: Context): SettingsStore {
+            instance?.let { return it }
+            return synchronized(this) {
+                instance ?: SettingsStore(context.applicationContext).also { instance = it }
+            }
+        }
+    }
+}

@@ -1,0 +1,1155 @@
+package com.yplay.player.ui.screens
+
+import android.app.Activity
+import android.content.Context
+import android.media.AudioManager
+import android.view.ViewGroup
+import android.widget.FrameLayout
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import com.yplay.player.data.DownloadJobState
+import com.yplay.player.data.YPlaySettings
+import com.yplay.player.playback.NativeMediaEngine
+import com.yplay.player.playback.NativePlaybackSnapshot
+import com.yplay.player.ui.components.YDivider
+import com.yplay.player.ui.components.YMatteCard
+import com.yplay.player.ui.components.YMediaThumbBadge
+import com.yplay.player.ui.components.YSecondaryPill
+import com.yplay.player.ui.components.YSectionLabel
+import com.yplay.player.ui.components.YToggleRow
+import com.yplay.player.ui.components.formatDurationMs
+import com.yplay.player.ui.icons.AbLoopIcon
+import com.yplay.player.ui.icons.BrightnessIcon
+import com.yplay.player.ui.icons.CaptionsIcon
+import com.yplay.player.ui.icons.DownloadIcon
+import com.yplay.player.ui.icons.DownloadMorphPhase
+import com.yplay.player.ui.icons.EqualizerIcon
+import com.yplay.player.ui.icons.FullscreenIcon
+import com.yplay.player.ui.icons.GestureLockIcon
+import com.yplay.player.ui.icons.PipIcon
+import com.yplay.player.ui.icons.PlayPauseIcon
+import com.yplay.player.ui.icons.QualityBadgeIcon
+import com.yplay.player.ui.icons.Skip10Icon
+import com.yplay.player.ui.icons.SleepTimerIcon
+import com.yplay.player.ui.icons.SpeedIcon
+import com.yplay.player.ui.icons.VolumeIcon
+import com.yplay.player.ui.state.NativeUiState
+import com.yplay.player.ui.state.PlayerQueueItem
+import com.yplay.player.ui.state.YPlayController
+import com.yplay.player.ui.theme.LocalYPlayPalette
+import kotlinx.coroutines.delay
+import kotlin.math.abs
+import kotlin.math.roundToInt
+
+private enum class ActiveGestureMode { NONE, BRIGHTNESS, VOLUME, SEEK }
+
+@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
+@Composable
+fun PlayerScreen(
+    ui: NativeUiState,
+    settings: YPlaySettings,
+    snap: NativePlaybackSnapshot,
+    downloadJobs: List<DownloadJobState>,
+    mediaEngine: NativeMediaEngine,
+    controller: YPlayController,
+    modifier: Modifier = Modifier
+) {
+    val p = LocalYPlayPalette.current
+    val ctx = LocalContext.current
+    val activity = ctx as? Activity
+    val audioMgr = remember { ctx.getSystemService(Context.AUDIO_SERVICE) as AudioManager }
+    val density = LocalDensity.current
+
+    var hudVisible by remember { mutableStateOf(true) }
+    var lastHudInteractionMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
+
+    // Live gesture state
+    var gestureMode by remember { mutableStateOf(ActiveGestureMode.NONE) }
+    var liveBrightness by remember {
+        val wAttr = activity?.window?.attributes?.screenBrightness ?: -1f
+        mutableFloatStateOf(if (wAttr in 0f..1f) wAttr else 0.5f)
+    }
+    var liveVolumePct by remember {
+        val cur = audioMgr.getStreamVolume(AudioManager.STREAM_MUSIC)
+        val max = audioMgr.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+        mutableIntStateOf((cur * 100f / max).roundToInt())
+    }
+    var seekPreviewMs by remember { mutableLongStateOf(0L) }
+    var seekDeltaSec by remember { mutableIntStateOf(0) }
+    var skipFeedbackForward by remember { mutableStateOf(true) }
+    var skipFeedbackTaps by remember { mutableIntStateOf(0) }
+    var skipFeedbackVisible by remember { mutableStateOf(false) }
+
+    val activeItem = ui.activeItem ?: return
+    val isLive = activeItem.isLive || snap.isLive
+    val durMs = snap.durationMs.coerceAtLeast(0L)
+    val posMs = snap.positionMs.coerceAtLeast(0L)
+
+    // Auto-hide HUD timer when playing and unlocked
+    LaunchedEffect(hudVisible, snap.isPlaying, lastHudInteractionMs, ui.hudLocked) {
+        if (hudVisible && snap.isPlaying && !ui.hudLocked && gestureMode == ActiveGestureMode.NONE) {
+            delay(settings.hudHideDelayMs)
+            hudVisible = false
+        }
+    }
+
+    LaunchedEffect(skipFeedbackTaps) {
+        if (skipFeedbackTaps > 0) {
+            skipFeedbackVisible = true
+            delay(650)
+            skipFeedbackVisible = false
+        }
+    }
+
+    val touchBump: () -> Unit = {
+        lastHudInteractionMs = System.currentTimeMillis()
+        hudVisible = true
+    }
+
+    val qualityBadgeText = remember(ui.selectedQualityId, snap.videoHeight, ui.audioOnly) {
+        when {
+            ui.audioOnly -> "Audio"
+            ui.selectedQualityId == "auto" -> if (snap.videoHeight > 0) "Auto · ${snap.videoHeight}p" else "Auto"
+            else -> {
+                val chosen = ui.availableQualities.firstOrNull { it.id == ui.selectedQualityId }
+                chosen?.label?.substringBefore(' ') ?: ui.selectedQualityId
+            }
+        }
+    }
+
+    val volStep = when {
+        liveVolumePct <= 0 -> 0
+        liveVolumePct < 35 -> 1
+        liveVolumePct < 70 -> 2
+        else -> 3
+    }
+
+    val rootBg = if (ui.isFullscreen || ui.isPipMode) Color.Black else p.bg
+
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .background(rootBg)
+            .let {
+                if (ui.isFullscreen || ui.isPipMode) it else it.statusBarsPadding().navigationBarsPadding()
+            }
+    ) {
+        // Portrait top bar above video stage
+        if (!ui.isFullscreen && !ui.isPipMode) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                YSecondaryPill(text = "‹ Back", onClick = { controller.minimizePlayer() })
+                Text(
+                    text = if (isLive) "LIVE STREAM" else "Y PLAY",
+                    color = if (isLive) p.accentText else p.textSecondary,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 1.sp
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    YSecondaryPill(
+                        text = if (ui.audioOnly) "Audio On" else "Audio",
+                        selected = ui.audioOnly,
+                        onClick = { controller.toggleAudioOnly() }
+                    )
+                    PipIcon(
+                        expanded = ui.isPipMode,
+                        tint = p.textPrimary,
+                        onClick = { controller.enterPipMode() }
+                    )
+                }
+            }
+        }
+
+        // Video Stage + Gesture Strips + HUD Layer
+        val stageModifier = if (ui.isFullscreen || ui.isPipMode) {
+            Modifier.fillMaxSize()
+        } else {
+            Modifier
+                .fillMaxWidth()
+                .aspectRatio(16f / 9f)
+        }
+
+        BoxWithConstraints(
+            modifier = stageModifier.background(Color.Black)
+        ) {
+            val stageW = maxWidth
+            val stageH = maxHeight
+            val stageWPx = with(density) { stageW.toPx() }
+            val stageHPx = with(density) { stageH.toPx() }
+            val safeMarginPx = with(density) { settings.safeGestureMarginDp.dp.toPx() }
+            val stripWidthPx = with(density) { settings.gestureStripWidthDp.dp.toPx() }
+            val topHudGuardPx = with(density) { 52.dp.toPx() }
+            val bottomHudGuardPx = with(density) { 56.dp.toPx() }
+
+            // Hardware Media3 TextureView host
+            AndroidView(
+                factory = { fCtx ->
+                    FrameLayout(fCtx).apply {
+                        layoutParams = ViewGroup.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                            ViewGroup.LayoutParams.MATCH_PARENT
+                        )
+                        addOnLayoutChangeListener { _, left, top, right, bottom, _, _, _, _ ->
+                            val w = right - left
+                            val h = bottom - top
+                            if (w > 0 && h > 0) mediaEngine.relayoutSurface(w, h)
+                        }
+                        mediaEngine.attachHostContainer(this)
+                    }
+                },
+                update = { host ->
+                    mediaEngine.attachHostContainer(host)
+                },
+                modifier = Modifier.fillMaxSize()
+            )
+
+            DisposableEffect(Unit) {
+                onDispose {
+                    // Detach cleanly if closed completely
+                }
+            }
+
+            // Audio-only ambient plate
+            if (ui.audioOnly) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(Brush.radialGradient(listOf(p.accent.copy(alpha = 0.28f), Color.Black))),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(24.dp)) {
+                        Text("Audio Mode", color = p.accentText, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        Spacer(Modifier.height(6.dp))
+                        Text(activeItem.title, color = Color.White, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center, maxLines = 2)
+                    }
+                }
+            }
+
+            // Safe Margin / Gesture Overlay Guide when unlocked and enabled or previewed
+            if (settings.showGestureOverlay && !ui.hudLocked && !ui.isPipMode) {
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    drawRect(
+                        color = Color(0x33FF4D5A),
+                        topLeft = Offset.Zero,
+                        size = androidx.compose.ui.geometry.Size(safeMarginPx, size.height)
+                    )
+                    drawRect(
+                        color = Color(0x33FF4D5A),
+                        topLeft = Offset(size.width - safeMarginPx, 0f),
+                        size = androidx.compose.ui.geometry.Size(safeMarginPx, size.height)
+                    )
+                    drawRect(
+                        color = Color(0x222FB882),
+                        topLeft = Offset(safeMarginPx, topHudGuardPx),
+                        size = androidx.compose.ui.geometry.Size(stripWidthPx, (size.height - topHudGuardPx - bottomHudGuardPx).coerceAtLeast(0f))
+                    )
+                    drawRect(
+                        color = Color(0x223B82F6),
+                        topLeft = Offset(size.width - safeMarginPx - stripWidthPx, topHudGuardPx),
+                        size = androidx.compose.ui.geometry.Size(stripWidthPx, (size.height - topHudGuardPx - bottomHudGuardPx).coerceAtLeast(0f))
+                    )
+                }
+            }
+
+            // Pointer gesture layer (blocked entirely inside Lock mode or PiP)
+            if (!ui.isPipMode && !ui.hudLocked) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .pointerInput(settings, ui.hudLocked, durMs, posMs) {
+                            detectTapGestures(
+                                onTap = {
+                                    hudVisible = !hudVisible
+                                    if (hudVisible) lastHudInteractionMs = System.currentTimeMillis()
+                                },
+                                onDoubleTap = { offset ->
+                                    if (offset.x < safeMarginPx || offset.x > stageWPx - safeMarginPx) return@detectTapGestures
+                                    val forward = offset.x > stageWPx / 2f
+                                    val delta = if (forward) settings.doubleTapSkipSec else -settings.doubleTapSkipSec
+                                    mediaEngine.control("seek_by", delta.toString())
+                                    skipFeedbackForward = forward
+                                    skipFeedbackTaps++
+                                }
+                            )
+                        }
+                        .pointerInput(settings, ui.hudLocked, durMs) {
+                            if (!settings.edgeGestures && !settings.swipeSeek) return@pointerInput
+                            var startPos = Offset.Zero
+                            var baseBrightness = liveBrightness
+                            var baseVol = audioMgr.getStreamVolume(AudioManager.STREAM_MUSIC)
+                            var baseSeekMs = posMs
+
+                            detectDragGestures(
+                                onDragStart = { offset ->
+                                    startPos = offset
+                                    // Respect outer safe margins and top/bottom HUD guard bands
+                                    if (offset.x < safeMarginPx || offset.x > stageWPx - safeMarginPx ||
+                                        offset.y < topHudGuardPx || offset.y > stageHPx - bottomHudGuardPx
+                                    ) {
+                                        gestureMode = ActiveGestureMode.NONE
+                                        return@detectDragGestures
+                                    }
+                                    baseBrightness = liveBrightness
+                                    baseVol = audioMgr.getStreamVolume(AudioManager.STREAM_MUSIC)
+                                    baseSeekMs = snap.positionMs
+                                    gestureMode = when {
+                                        settings.brightnessSwipe && offset.x <= safeMarginPx + stripWidthPx -> ActiveGestureMode.BRIGHTNESS
+                                        settings.volumeSwipe && offset.x >= stageWPx - safeMarginPx - stripWidthPx -> ActiveGestureMode.VOLUME
+                                        settings.swipeSeek && !isLive && durMs > 0L -> ActiveGestureMode.SEEK
+                                        else -> ActiveGestureMode.NONE
+                                    }
+                                },
+                                onDrag = { change, dragAmount ->
+                                    if (gestureMode == ActiveGestureMode.NONE) return@detectDragGestures
+                                    change.consume()
+                                    val totalDx = change.position.x - startPos.x
+                                    val totalDy = startPos.y - change.position.y
+                                    when (gestureMode) {
+                                        ActiveGestureMode.BRIGHTNESS -> {
+                                            if (abs(totalDy) > abs(totalDx)) {
+                                                val delta = totalDy / (stageHPx * 0.75f)
+                                                val nextB = (baseBrightness + delta).coerceIn(0.02f, 1.0f)
+                                                liveBrightness = nextB
+                                                activity?.window?.let { win ->
+                                                    val lp = win.attributes
+                                                    lp.screenBrightness = nextB
+                                                    win.attributes = lp
+                                                }
+                                            }
+                                        }
+                                        ActiveGestureMode.VOLUME -> {
+                                            if (abs(totalDy) > abs(totalDx)) {
+                                                val maxVol = audioMgr.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+                                                val deltaVol = (totalDy / (stageHPx * 0.75f)) * maxVol
+                                                val nextVol = (baseVol + deltaVol).roundToInt().coerceIn(0, maxVol)
+                                                audioMgr.setStreamVolume(AudioManager.STREAM_MUSIC, nextVol, 0)
+                                                liveVolumePct = (nextVol * 100f / maxVol).roundToInt()
+                                            }
+                                        }
+                                        ActiveGestureMode.SEEK -> {
+                                            val deltaMs = ((totalDx / stageWPx) * 60_000f).toLong()
+                                            val clamped = (baseSeekMs + deltaMs).coerceIn(0L, durMs)
+                                            seekPreviewMs = clamped
+                                            seekDeltaSec = ((clamped - baseSeekMs) / 1000L).toInt()
+                                        }
+                                        ActiveGestureMode.NONE -> Unit
+                                    }
+                                },
+                                onDragEnd = {
+                                    if (gestureMode == ActiveGestureMode.SEEK && durMs > 0L) {
+                                        mediaEngine.control("seek_ms", seekPreviewMs.toString())
+                                    }
+                                    gestureMode = ActiveGestureMode.NONE
+                                },
+                                onDragCancel = {
+                                    gestureMode = ActiveGestureMode.NONE
+                                }
+                            )
+                        }
+                )
+            }
+
+            // Captions overlay synced cleanly by position-driven Kotlin CueIndex
+            val cueText = snap.activeCueText
+            if (settings.subtitlesEnabled && !cueText.isNullOrBlank() && !ui.isPipMode) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(
+                            bottom = if (hudVisible && !ui.hudLocked) 70.dp else 14.dp,
+                            start = 24.dp,
+                            end = 24.dp
+                        )
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(Color.Black.copy(alpha = settings.captionBgAlpha))
+                        .padding(horizontal = 10.dp, vertical = 5.dp)
+                ) {
+                    Text(
+                        text = cueText,
+                        color = Color.White,
+                        fontSize = settings.captionSizeSp.sp,
+                        fontWeight = FontWeight.Medium,
+                        textAlign = TextAlign.Center
+                    )
+                }
+            }
+
+            // Live Drag Feedback Overlay (Brightness / Volume / Seek / Skip10)
+            if (gestureMode != ActiveGestureMode.NONE) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(Color.Black.copy(alpha = 0.72f))
+                        .padding(horizontal = 16.dp, vertical = 10.dp)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        when (gestureMode) {
+                            ActiveGestureMode.BRIGHTNESS -> {
+                                BrightnessIcon(brightness = liveBrightness, tint = Color.White)
+                                Spacer(Modifier.width(8.dp))
+                                Text("${(liveBrightness * 100).roundToInt()}%", color = Color.White, fontWeight = FontWeight.Bold)
+                            }
+                            ActiveGestureMode.VOLUME -> {
+                                VolumeIcon(
+                                    levelStep = volStep,
+                                    muted = liveVolumePct == 0,
+                                    volumePercent = liveVolumePct,
+                                    isDragging = true,
+                                    tint = Color.White
+                                )
+                                Spacer(Modifier.width(8.dp))
+                                Text("$liveVolumePct%", color = Color.White, fontWeight = FontWeight.Bold)
+                            }
+                            ActiveGestureMode.SEEK -> {
+                                val sign = if (seekDeltaSec >= 0) "+" else ""
+                                Text(
+                                    text = "${formatDurationMs(seekPreviewMs)} (${sign}${seekDeltaSec}s)",
+                                    color = Color.White,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 15.sp
+                                )
+                            }
+                            ActiveGestureMode.NONE -> Unit
+                        }
+                    }
+                }
+            } else if (skipFeedbackVisible) {
+                Box(
+                    modifier = Modifier
+                        .align(if (skipFeedbackForward) Alignment.CenterEnd else Alignment.CenterStart)
+                        .padding(horizontal = 42.dp)
+                        .clip(CircleShape)
+                        .background(Color.Black.copy(alpha = 0.6f))
+                        .padding(8.dp)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Skip10Icon(isForward = skipFeedbackForward, tapCount = skipFeedbackTaps, tint = Color.White)
+                        Text(
+                            text = if (skipFeedbackForward) "+${settings.doubleTapSkipSec}s" else "-${settings.doubleTapSkipSec}s",
+                            color = Color.White,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(end = 8.dp)
+                        )
+                    }
+                }
+            }
+
+            // Locked State HUD: only Lock button remains active
+            if (ui.hudLocked && !ui.isPipMode) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(12.dp)
+                        .clip(CircleShape)
+                        .background(Color.Black.copy(alpha = 0.62f))
+                ) {
+                    GestureLockIcon(
+                        locked = true,
+                        tint = p.accent,
+                        onClick = { controller.setHudLocked(false) }
+                    )
+                }
+            }
+
+            // Normal HUD Overlay (Top & Bottom Strips; Buttons always win over gestures)
+            androidx.compose.animation.AnimatedVisibility(
+                visible = hudVisible && !ui.hudLocked && !ui.isPipMode,
+                enter = fadeIn(),
+                exit = fadeOut(),
+                modifier = Modifier.fillMaxSize()
+            ) {
+                val hudBgAlpha = (settings.hudAlphaPct / 100f).coerceIn(0.25f, 1f) * 0.72f
+                Box(modifier = Modifier.fillMaxSize()) {
+                    // Top HUD bar (52dp portrait / 68dp fullscreen)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(if (ui.isFullscreen) 64.dp else 52.dp)
+                            .background(
+                                Brush.verticalGradient(
+                                    listOf(Color.Black.copy(alpha = hudBgAlpha), Color.Transparent)
+                                )
+                            )
+                            .padding(horizontal = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                            if (ui.isFullscreen) {
+                                YSecondaryPill(text = "‹", onClick = { controller.toggleFullscreen() })
+                                Spacer(Modifier.width(8.dp))
+                                Text(
+                                    text = activeItem.title,
+                                    color = Color.White,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            } else if (isLive) {
+                                Box(
+                                    modifier = Modifier
+                                        .clip(CircleShape)
+                                        .background(p.accent)
+                                        .padding(horizontal = 8.dp, vertical = 3.dp)
+                                ) {
+                                    Text("LIVE", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                }
+                            }
+                        }
+
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            if (settings.hudShowCc) {
+                                CaptionsIcon(
+                                    enabled = settings.subtitlesEnabled,
+                                    tint = Color.White,
+                                    onClick = {
+                                        touchBump()
+                                        controller.settingsStore.update { it.copy(subtitlesEnabled = !it.subtitlesEnabled) }
+                                    }
+                                )
+                            }
+                            if (settings.hudShowQuality && !activeItem.isLocal) {
+                                QualityBadgeIcon(
+                                    displayLabel = qualityBadgeText,
+                                    onClick = {
+                                        touchBump()
+                                        controller.setShowQualitySheet(true)
+                                    }
+                                )
+                            }
+                            GestureLockIcon(
+                                locked = false,
+                                tint = Color.White,
+                                onClick = { controller.setHudLocked(true) }
+                            )
+                        }
+                    }
+
+                    // Center Transport Row (Prev, Play/Pause, Next)
+                    Row(
+                        modifier = Modifier.align(Alignment.Center),
+                        horizontalArrangement = Arrangement.spacedBy(20.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .defaultMinSize(44.dp, 44.dp)
+                                .clip(CircleShape)
+                                .background(Color.Black.copy(alpha = 0.45f))
+                                .clickable {
+                                    touchBump()
+                                    controller.playPrevInQueue()
+                                },
+                            contentAlignment = Alignment.Center
+                        ) { Text("⏮", color = Color.White, fontSize = 16.sp) }
+
+                        Box(
+                            modifier = Modifier
+                                .size(56.dp)
+                                .clip(CircleShape)
+                                .background(Color.Black.copy(alpha = 0.56f))
+                                .clickable(
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = null
+                                ) {
+                                    touchBump()
+                                    mediaEngine.control("toggle")
+                                },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            PlayPauseIcon(
+                                isPlaying = snap.isPlaying,
+                                tint = Color.White,
+                                onClick = {
+                                    touchBump()
+                                    mediaEngine.control("toggle")
+                                }
+                            )
+                        }
+
+                        Box(
+                            modifier = Modifier
+                                .defaultMinSize(44.dp, 44.dp)
+                                .clip(CircleShape)
+                                .background(Color.Black.copy(alpha = 0.45f))
+                                .clickable {
+                                    touchBump()
+                                    controller.playNextInQueue()
+                                },
+                            contentAlignment = Alignment.Center
+                        ) { Text("⏭", color = Color.White, fontSize = 16.sp) }
+                    }
+
+                    // Bottom HUD Scrubber Bar (56dp portrait / adaptive landscape)
+                    Column(
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .fillMaxWidth()
+                            .background(
+                                Brush.verticalGradient(
+                                    listOf(Color.Transparent, Color.Black.copy(alpha = hudBgAlpha))
+                                )
+                            )
+                            .padding(horizontal = 10.dp, vertical = 6.dp)
+                    ) {
+                        if (settings.hudShowProgress && !isLive && durMs > 0L) {
+                            val fraction = (posMs.toFloat() / durMs.toFloat()).coerceIn(0f, 1f)
+                            BoxWithConstraints(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(28.dp)
+                                    .pointerInput(durMs) {
+                                        detectTapGestures { off ->
+                                            touchBump()
+                                            val f = (off.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
+                                            mediaEngine.control("seek_ms", (f * durMs).toLong().toString())
+                                        }
+                                    }
+                                    .pointerInput(durMs) {
+                                        detectDragGestures(
+                                            onDragStart = { touchBump() },
+                                            onDrag = { change, _ ->
+                                                change.consume()
+                                                touchBump()
+                                                val f = (change.position.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
+                                                mediaEngine.control("seek_ms", (f * durMs).toLong().toString())
+                                            }
+                                        )
+                                    },
+                                contentAlignment = Alignment.CenterStart
+                            ) {
+                                val trackW = maxWidth
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(4.dp)
+                                        .clip(CircleShape)
+                                        .background(Color.White.copy(alpha = 0.28f))
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth(fraction)
+                                            .height(4.dp)
+                                            .clip(CircleShape)
+                                            .background(p.accent)
+                                    )
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .padding(start = ((trackW - 12.dp) * fraction).coerceAtLeast(0.dp))
+                                        .size(12.dp)
+                                        .clip(CircleShape)
+                                        .background(Color.White)
+                                        .border(2.dp, p.accent, CircleShape)
+                                )
+                            }
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            if (settings.hudShowTime) {
+                                Text(
+                                    text = if (isLive) "LIVE" else "${formatDurationMs(posMs)} / ${formatDurationMs(durMs)}",
+                                    color = Color.White,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Medium
+                                )
+                            } else {
+                                Spacer(Modifier.width(1.dp))
+                            }
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                if (ui.isFullscreen) {
+                                    SpeedIcon(
+                                        speed = snap.playbackRate,
+                                        tint = Color.White,
+                                        onClick = {
+                                            touchBump()
+                                            val rates = listOf(0.5f, 1.0f, 1.5f, 2.0f, 3.0f)
+                                            val curIdx = rates.indexOfFirst { abs(it - snap.playbackRate) < 0.1f }.let { if (it < 0) 1 else it }
+                                            mediaEngine.control("set_rate", rates[(curIdx + 1) % rates.size].toString())
+                                        }
+                                    )
+                                    AbLoopIcon(phase = ui.abPhase, tint = Color.White, onClick = { touchBump(); controller.cycleAbLoop() })
+                                    SleepTimerIcon(
+                                        active = ui.sleepRemainingMs > 0L,
+                                        remainingFraction = if (ui.sleepTotalMs > 0L) ui.sleepRemainingMs.toFloat() / ui.sleepTotalMs.toFloat() else 0f,
+                                        minutesLeft = (ui.sleepRemainingMs / 60_000L).toInt().coerceAtLeast(1),
+                                        tint = Color.White,
+                                        onClick = { touchBump(); controller.toggleSleepTimer() }
+                                    )
+                                }
+                                FullscreenIcon(
+                                    isFullscreen = ui.isFullscreen,
+                                    tint = Color.White,
+                                    onClick = {
+                                        touchBump()
+                                        controller.toggleFullscreen()
+                                    }
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Portrait Info, Controls & Up-Next Section below Video Stage
+        if (!ui.isFullscreen && !ui.isPipMode) {
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.Top,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                        Text(
+                            text = activeItem.title,
+                            color = p.textPrimary,
+                            style = MaterialTheme.typography.headlineSmall,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            text = "${activeItem.subtitle.ifBlank { if (activeItem.isLocal) "Device file" else "Stream" }} • ${snap.activeLabel.ifBlank { qualityBadgeText }}",
+                            color = p.textSecondary,
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                    }
+                    YSecondaryPill(
+                        text = activeItem.subtitle.substringBefore(" •").ifBlank { "Media3" },
+                        onClick = { mediaEngine.control("next_candidate") }
+                    )
+                }
+
+                // Developer latency HUD badge when enabled in Settings > Developer
+                if (settings.showHudTimings) {
+                    val t = snap.timings
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(p.accentSoft)
+                            .border(1.dp, p.accent.copy(alpha = 0.35f), RoundedCornerShape(14.dp))
+                            .padding(horizontal = 12.dp, vertical = 8.dp)
+                    ) {
+                        val hit = if (t.cacheHit) "CACHE" else "COLD"
+                        Text(
+                            text = "Resolve ${t.resolveMs}ms • Ready ${t.playerReadyMs}ms • 1stFrame ${t.ttffMs}ms • $hit",
+                            color = p.accentText,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
+
+                // Primary Action Pills Row
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    YSecondaryPill(text = "+ Playlist", onClick = { controller.setPlaylistPickerFor(activeItem) })
+                    if (!activeItem.isLocal) {
+                        val job = downloadJobs.firstOrNull { it.id == activeItem.id }
+                        Row(
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(p.pill)
+                                .border(1.dp, p.border, CircleShape)
+                                .clickable { controller.downloadActiveOrItem(activeItem) }
+                                .padding(horizontal = 12.dp, vertical = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            DownloadIcon(
+                                phase = job?.phase ?: DownloadMorphPhase.READY,
+                                progress = job?.morphFraction ?: 0f,
+                                tint = p.textPrimary
+                            )
+                            Text("Download", color = p.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                        }
+                    }
+                    YSecondaryPill(
+                        text = if (settings.autoNext) "Autoplay: On" else "Autoplay: Off",
+                        selected = settings.autoNext,
+                        onClick = { controller.settingsStore.update { it.copy(autoNext = !it.autoNext) } }
+                    )
+                    YSecondaryPill(text = "Frame Shot", onClick = { controller.captureCurrentFrameToGallery() })
+                    if (!activeItem.isLocal) {
+                        YSecondaryPill(text = "Share", onClick = { controller.shareItemLink(activeItem) })
+                    }
+                    YSecondaryPill(text = "Close", destructive = true, onClick = { controller.closePlayerCompletely() })
+                }
+
+                // Morphing Toolstrip Card (Speed, EQ, Subtitles, A-B Loop, Sleep Timer, Fit, Quality)
+                YMatteCard(contentPadding = PaddingValues(12.dp)) {
+                    FlowRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceEvenly,
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            SpeedIcon(
+                                speed = snap.playbackRate,
+                                tint = p.textPrimary,
+                                onClick = {
+                                    val rates = listOf(0.5f, 1.0f, 1.5f, 2.0f, 3.0f)
+                                    val curIdx = rates.indexOfFirst { abs(it - snap.playbackRate) < 0.1f }.let { if (it < 0) 1 else it }
+                                    mediaEngine.control("set_rate", rates[(curIdx + 1) % rates.size].toString())
+                                }
+                            )
+                            Text("${snap.playbackRate}x", color = p.textSecondary, fontSize = 11.sp)
+                        }
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            EqualizerIcon(
+                                bandLevelsNormalized = settings.eqBandsDb.map { ((it + 12) / 24f).coerceIn(0f, 1f) },
+                                presetLabel = settings.eqPreset,
+                                tint = p.textPrimary,
+                                onClick = { controller.setShowAudioEqSheet(true) }
+                            )
+                            Text("EQ", color = p.textSecondary, fontSize = 11.sp)
+                        }
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            CaptionsIcon(
+                                enabled = settings.subtitlesEnabled,
+                                tint = if (settings.subtitlesEnabled) p.accentText else p.textPrimary,
+                                onClick = { controller.setShowSubtitlesSheet(true) }
+                            )
+                            Text("Subs", color = p.textSecondary, fontSize = 11.sp)
+                        }
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            AbLoopIcon(
+                                phase = ui.abPhase,
+                                tint = if (ui.abPhase != com.yplay.player.ui.icons.AbLoopPhase.OFF) p.accentText else p.textPrimary,
+                                onClick = { controller.cycleAbLoop() }
+                            )
+                            Text("A-B Loop", color = p.textSecondary, fontSize = 11.sp)
+                        }
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            SleepTimerIcon(
+                                active = ui.sleepRemainingMs > 0L,
+                                remainingFraction = if (ui.sleepTotalMs > 0L) ui.sleepRemainingMs.toFloat() / ui.sleepTotalMs.toFloat() else 0f,
+                                minutesLeft = (ui.sleepRemainingMs / 60_000L).toInt().coerceAtLeast(1),
+                                tint = if (ui.sleepRemainingMs > 0L) p.accentText else p.textPrimary,
+                                onClick = { controller.toggleSleepTimer() }
+                            )
+                            Text(if (ui.sleepRemainingMs > 0L) "${ui.sleepRemainingMs / 60_000L + 1}m" else "Sleep", color = p.textSecondary, fontSize = 11.sp)
+                        }
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Box(
+                                modifier = Modifier
+                                    .defaultMinSize(48.dp, 48.dp)
+                                    .clip(CircleShape)
+                                    .clickable { controller.cycleAspectMode() },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = when (ui.aspectMode) {
+                                        "cover" -> "Fill"
+                                        "fill" -> "Stretch"
+                                        else -> "Fit"
+                                    },
+                                    color = p.textPrimary,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                            Text("Aspect", color = p.textSecondary, fontSize = 11.sp)
+                        }
+                    }
+                }
+
+                // Up Next Queue
+                if (ui.queue.size > 1) {
+                    YSectionLabel("Up Next (${ui.queue.size})")
+                    ui.queue.forEachIndexed { idx, qItem ->
+                        if (idx == ui.queueIndex) return@forEachIndexed
+                        YMatteCard(
+                            contentPadding = PaddingValues(12.dp),
+                            onClick = { controller.startQueuePlayback(ui.queue, idx) }
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                YMediaThumbBadge(
+                                    durationSec = qItem.durationSec,
+                                    isLive = qItem.isLive,
+                                    progress = 0f,
+                                    badgeText = if (qItem.isLocal) "Local" else "Queue"
+                                )
+                                Spacer(Modifier.width(12.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(qItem.title, color = p.textPrimary, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(qItem.subtitle, color = p.textSecondary, style = MaterialTheme.typography.bodyMedium, maxLines = 1)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // Quality Picker Sheet (PlayerP-quality.dc.html)
+    if (ui.showQualitySheet) {
+        ModalBottomSheet(
+            onDismissRequest = { controller.setShowQualitySheet(false) },
+            containerColor = p.surfaceSolid
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 12.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text("Quality", color = p.textPrimary, style = MaterialTheme.typography.headlineSmall)
+                Text(
+                    text = "Buffered ${(snap.bufferedMs / 1000L)}s • Live ${snap.videoHeight}p",
+                    color = p.textSecondary,
+                    style = MaterialTheme.typography.bodyMedium
+                )
+                YSecondaryPill(
+                    text = "Auto (Adapts to network)",
+                    selected = ui.selectedQualityId == "auto",
+                    modifier = Modifier.fillMaxWidth(),
+                    onClick = {
+                        controller.selectQuality("auto")
+                        controller.setShowQualitySheet(false)
+                    }
+                )
+                ui.availableQualities.forEach { q ->
+                    YSecondaryPill(
+                        text = "${q.label} • ${q.type.uppercase()}",
+                        selected = ui.selectedQualityId == q.id,
+                        modifier = Modifier.fillMaxWidth(),
+                        onClick = {
+                            controller.selectQuality(q.id)
+                            controller.setShowQualitySheet(false)
+                        }
+                    )
+                }
+                YSecondaryPill(
+                    text = "Audio only (Saves data)",
+                    selected = ui.audioOnly,
+                    modifier = Modifier.fillMaxWidth(),
+                    onClick = {
+                        controller.selectQuality("audio")
+                        controller.setShowQualitySheet(false)
+                    }
+                )
+                YDivider()
+                YToggleRow(
+                    title = "Data saver",
+                    subtitle = "Cap mobile data streams at 480p",
+                    checked = settings.dataSaverMax480p,
+                    onCheckedChange = { checked ->
+                        controller.settingsStore.update { it.copy(dataSaverMax480p = checked) }
+                    }
+                )
+                Spacer(Modifier.height(18.dp))
+            }
+        }
+    }
+
+    // Audio & 6-Band EQ Sheet
+    if (ui.showAudioEqSheet) {
+        ModalBottomSheet(
+            onDismissRequest = { controller.setShowAudioEqSheet(false) },
+            containerColor = p.surfaceSolid
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 12.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
+                    Text("Equalizer", color = p.textPrimary, style = MaterialTheme.typography.headlineSmall)
+                    EqualizerIcon(
+                        bandLevelsNormalized = settings.eqBandsDb.map { ((it + 12) / 24f).coerceIn(0f, 1f) },
+                        presetLabel = settings.eqPreset,
+                        tint = p.accentText
+                    )
+                }
+                YToggleRow(
+                    title = "Enable Equalizer & Bass Boost",
+                    checked = settings.eqEnabled,
+                    onCheckedChange = { en ->
+                        val next = controller.settingsStore.update { it.copy(eqEnabled = en) }
+                        mediaEngine.updateEqualizerDirect(next.eqEnabled, next.bassBoostPct, next.eqBandsDb)
+                    }
+                )
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    YPlaySettings.EQ_PRESET_BANDS.forEach { (key, bands) ->
+                        YSecondaryPill(
+                            text = key.replaceFirstChar { it.uppercase() },
+                            selected = settings.eqPreset == key,
+                            onClick = {
+                                val next = controller.settingsStore.update { it.copy(eqPreset = key, eqBandsDb = bands) }
+                                mediaEngine.updateEqualizerDirect(next.eqEnabled, next.bassBoostPct, next.eqBandsDb)
+                            }
+                        )
+                    }
+                }
+                Text("Bass boost: ${settings.bassBoostPct}%", color = p.textPrimary, fontWeight = FontWeight.Medium)
+                Slider(
+                    value = settings.bassBoostPct.toFloat(),
+                    valueRange = 0f..100f,
+                    onValueChange = { v ->
+                        val next = controller.settingsStore.update { it.copy(bassBoostPct = v.roundToInt()) }
+                        mediaEngine.updateEqualizerDirect(next.eqEnabled, next.bassBoostPct, next.eqBandsDb)
+                    }
+                )
+                val bandFreqs = listOf("60 Hz", "150 Hz", "400 Hz", "1 kHz", "4 kHz", "14 kHz")
+                bandFreqs.forEachIndexed { i, freq ->
+                    val db = settings.eqBandsDb.getOrElse(i) { 0 }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(freq, color = p.textSecondary, modifier = Modifier.width(56.dp), fontSize = 12.sp)
+                        Slider(
+                            value = db.toFloat(),
+                            valueRange = -12f..12f,
+                            modifier = Modifier.weight(1f),
+                            onValueChange = { nv ->
+                                val list = settings.eqBandsDb.toMutableList()
+                                while (list.size < 6) list.add(0)
+                                list[i] = nv.roundToInt()
+                                val next = controller.settingsStore.update { it.copy(eqPreset = "custom", eqBandsDb = list) }
+                                mediaEngine.updateEqualizerDirect(next.eqEnabled, next.bassBoostPct, next.eqBandsDb)
+                            }
+                        )
+                        Text("${if (db > 0) "+" else ""}$db dB", color = p.textPrimary, modifier = Modifier.width(48.dp), fontSize = 12.sp, textAlign = TextAlign.End)
+                    }
+                }
+                Spacer(Modifier.height(18.dp))
+            }
+        }
+    }
+
+    // Subtitles & Delay Sync Sheet
+    if (ui.showSubtitlesSheet) {
+        ModalBottomSheet(
+            onDismissRequest = { controller.setShowSubtitlesSheet(false) },
+            containerColor = p.surfaceSolid
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text("Subtitles & Sync", color = p.textPrimary, style = MaterialTheme.typography.headlineSmall)
+                YToggleRow(
+                    title = "Show subtitles",
+                    checked = settings.subtitlesEnabled,
+                    onCheckedChange = { en ->
+                        controller.settingsStore.update { it.copy(subtitlesEnabled = en) }
+                    }
+                )
+                YSecondaryPill(
+                    text = "Load .srt / .vtt / .ttml file from device",
+                    modifier = Modifier.fillMaxWidth(),
+                    onClick = {
+                        controller.setShowSubtitlesSheet(false)
+                        controller.launchSubtitlePicker()
+                    }
+                )
+                Text("Caption delay: ${settings.captionDelayMs} ms", color = p.textPrimary, fontWeight = FontWeight.Medium)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(-500L to "-0.5s", -100L to "-0.1s", 0L to "Reset", 100L to "+0.1s", 500L to "+0.5s").forEach { (delta, lbl) ->
+                        YSecondaryPill(
+                            text = lbl,
+                            onClick = {
+                                val nextMs = if (delta == 0L) 0L else (settings.captionDelayMs + delta).coerceIn(-10_000L, 10_000L)
+                                controller.settingsStore.update { it.copy(captionDelayMs = nextMs) }
+                                mediaEngine.setSubtitleOffsetMs(nextMs)
+                            }
+                        )
+                    }
+                }
+                Spacer(Modifier.height(20.dp))
+            }
+        }
+    }
+}

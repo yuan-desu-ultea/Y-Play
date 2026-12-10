@@ -260,7 +260,7 @@ class StreamResolver(private val appContext: Context) {
                     resolveLatencyMs = (System.currentTimeMillis() - startMs).coerceAtLeast(1L)
                 )
                 cache[cacheKey] = hydrated
-                hydrated.qualities.firstOrNull()?.url?.let { OkHttpDownloader.instance.preconnectHost(it) }
+                hydrated.qualities.firstOrNull()?.url?.let { SharedHttpClient.instance.preconnectHost(it) }
                 return hydrated
             }
         }
@@ -295,7 +295,7 @@ class StreamResolver(private val appContext: Context) {
         }
         cache[cacheKey] = payload
         diskCache.put(cacheKey, payload)
-        payload.qualities.firstOrNull()?.url?.let { OkHttpDownloader.instance.preconnectHost(it) }
+        payload.qualities.firstOrNull()?.url?.let { SharedHttpClient.instance.preconnectHost(it) }
         return payload
     }
 
@@ -305,7 +305,7 @@ class StreamResolver(private val appContext: Context) {
         val result = outcome.result
             ?: throw IllegalStateException(
                 outcome.attempts.lastOrNull { it.reason.isNotBlank() }?.reason
-                    ?: "No playable stream URL found for this link."
+                    ?: outcome.userMessage()
             )
         return sniffResultToPayload(cleanUrl, result, outcome.attempts)
     }
@@ -404,7 +404,7 @@ class StreamResolver(private val appContext: Context) {
 
     private fun resolveViaPiped(url: String, pipedBase: String): ResolvedStreamPayload {
         val vidId = extractYouTubeId(url) ?: throw IllegalStateException("Invalid YouTube URL")
-        val fetched = OkHttpDownloader.instance.fetchTextFollowingRedirects("$pipedBase/streams/$vidId")
+        val fetched = SharedHttpClient.instance.fetchTextFollowingRedirects("$pipedBase/streams/$vidId")
             ?: throw IllegalStateException("Piped server unreachable")
         val root = JSONObject(fetched.second)
         if (root.has("error") && !root.has("title")) {
@@ -491,7 +491,7 @@ class StreamResolver(private val appContext: Context) {
 
     private fun resolveViaInvidious(url: String, invBase: String): ResolvedStreamPayload {
         val vidId = extractYouTubeId(url) ?: throw IllegalStateException("Invalid YouTube URL")
-        val fetched = OkHttpDownloader.instance.fetchTextFollowingRedirects("$invBase/api/v1/videos/$vidId")
+        val fetched = SharedHttpClient.instance.fetchTextFollowingRedirects("$invBase/api/v1/videos/$vidId")
             ?: throw IllegalStateException("Invidious server unreachable")
         val root = JSONObject(fetched.second)
         if (root.has("error")) {
@@ -560,13 +560,13 @@ class StreamResolver(private val appContext: Context) {
 
     private fun resolveInstagramWithFallback(initialUrl: String): ResolvedStreamPayload {
         val igHeaders = mapOf(
-            "User-Agent" to OkHttpDownloader.DEFAULT_USER_AGENT,
+            "User-Agent" to SharedHttpClient.DEFAULT_USER_AGENT,
             "Accept-Language" to "en-US,en;q=0.9",
             "Referer" to "https://www.instagram.com/"
         )
         var targetUrl = initialUrl
         if (targetUrl.contains("/share/", ignoreCase = true) || targetUrl.contains("instagr.am", ignoreCase = true)) {
-            val redirected = OkHttpDownloader.instance.resolveFinalUrl(targetUrl, igHeaders)
+            val redirected = SharedHttpClient.instance.resolveFinalUrl(targetUrl, igHeaders)
             if (StreamPicker.isHttpUrl(redirected) && !redirected.contains("/accounts/login", ignoreCase = true)) {
                 targetUrl = StreamPicker.normalizeInstagramUrl(redirected)
             }
@@ -594,7 +594,7 @@ class StreamResolver(private val appContext: Context) {
         // Direct OkHttp embed/HTML fallback when Instagram blocks or rate-limits yt-dlp
         val htmlTargets = StreamPicker.buildInstagramEmbedUrls(targetUrl)
         for (pageUrl in htmlTargets) {
-            val fetched = OkHttpDownloader.instance.fetchTextFollowingRedirects(pageUrl, igHeaders) ?: continue
+            val fetched = SharedHttpClient.instance.fetchTextFollowingRedirects(pageUrl, igHeaders) ?: continue
             val (finalUrl, html) = fetched
             val parsed = StreamPicker.extractInstagramMediaFromHtml(targetUrl, html) ?: continue
             val streamHeaders = StreamPicker.sanitizeStreamHeaders(igHeaders, finalUrl)
@@ -783,9 +783,10 @@ class StreamResolver(private val appContext: Context) {
             val ext = when (fmt) {
                 MediaFormat.VTT -> "vtt"
                 MediaFormat.SRT -> "srt"
+                MediaFormat.TTML -> "ttml"
                 else -> sub.extension?.lowercase().orEmpty()
             }
-            if (ext != "vtt" && ext != "srt") return@mapNotNull null
+            if (ext !in setOf("vtt", "srt", "ttml", "srv3", "json3", "xml")) return@mapNotNull null
             SubtitleCandidate(
                 lang = sub.languageTag.orEmpty().ifBlank { "en" },
                 ext = ext,
@@ -833,7 +834,7 @@ class StreamResolver(private val appContext: Context) {
             .addOption("--no-warnings")
             .addOption("--no-check-certificates")
             .addOption("--socket-timeout", "20")
-            .addOption("--user-agent", OkHttpDownloader.DEFAULT_USER_AGENT)
+            .addOption("--user-agent", SharedHttpClient.DEFAULT_USER_AGENT)
         if (!referer.isNullOrBlank()) {
             request.addOption("--referer", referer)
         }
@@ -995,7 +996,7 @@ class StreamResolver(private val appContext: Context) {
             if (newPipeInitialized.get()) return@synchronized true
             try {
                 NewPipe.init(
-                    OkHttpDownloader.instance,
+                    SharedHttpClient.instance,
                     Localization.DEFAULT,
                     ContentCountry.DEFAULT
                 )

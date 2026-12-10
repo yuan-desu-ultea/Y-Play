@@ -1,0 +1,127 @@
+package com.yplay.player.data
+
+import android.content.Context
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+
+@RunWith(AndroidJUnit4::class)
+class YPlayDataAndSettingsTest {
+
+    private lateinit var context: Context
+
+    @Before
+    fun setUp() {
+        context = ApplicationProvider.getApplicationContext()
+    }
+
+    @Test
+    fun settingsStorePersistsAndClampsValuesAcrossReload() {
+        val store = SettingsStore.get(context)
+        store.resetAll()
+        val updated = store.update {
+            it.copy(
+                themeMode = "light",
+                accentHex = "#2FB882",
+                defaultSpeed = 9.0f, // should clamp to 4.0f
+                safeGestureMarginDp = 32,
+                eqBandsDb = listOf(20, 5, 0, -2, -25, 3)
+            )
+        }
+        assertEquals("light", updated.themeMode)
+        assertEquals(4.0f, updated.defaultSpeed, 0.001f)
+        assertEquals(listOf(12, 5, 0, -2, -12, 3), updated.eqBandsDb)
+
+        val exported = store.exportJson()
+        store.resetAll()
+        assertEquals("#C61826", store.current.accentHex)
+        assertTrue(store.importJson(exported))
+        assertEquals("light", store.current.themeMode)
+        assertEquals("#2FB882", store.current.accentHex)
+        assertEquals(32, store.current.safeGestureMarginDp)
+        store.resetAll()
+    }
+
+    @Test
+    fun sqliteRepositoryPersistsWatchProgressPlaylistsAndBackupRestore() {
+        val repo = YPlayDataRepository.get(context)
+        repo.clearWatchHistory()
+        repo.clearSearchHistory()
+
+        repo.upsertWatchProgress(
+            WatchProgressRecord(
+                mediaId = "yt_test_1",
+                title = "Lofi beats to study",
+                subtitle = "YouTube • 18:40",
+                sourceUrl = "https://youtu.be/test1",
+                positionMs = 45_000L,
+                durationMs = 180_000L,
+                isLocal = false
+            )
+        )
+        assertEquals(45_000L, repo.getResumePositionMs("yt_test_1"))
+        assertEquals(0.25f, repo.watchProgress.value.first { it.mediaId == "yt_test_1" }.progressFraction, 0.01f)
+
+        val pl = repo.createPlaylist("Road Trip", "")
+        repo.addEntryToPlaylist(
+            pl.id,
+            PlaylistEntryRecord(
+                playlistId = pl.id,
+                position = 0,
+                mediaId = "yt_test_1",
+                title = "Lofi beats to study",
+                subtitle = "YouTube",
+                sourceUrl = "https://youtu.be/test1"
+            )
+        )
+        assertEquals(1, repo.getPlaylistEntries(pl.id).size)
+
+        val backupJson = repo.exportBackupJson(
+            includePlaylists = true,
+            includeHistory = true,
+            includeSettings = true
+        )
+        assertTrue(repo.lastBackupMs.value > 0L)
+
+        repo.clearWatchHistory()
+        repo.deletePlaylist(pl.id)
+        assertEquals(0L, repo.getResumePositionMs("yt_test_1"))
+
+        assertTrue(
+            repo.importBackupJson(
+                rawJson = backupJson,
+                includePlaylists = true,
+                includeHistory = true,
+                includeSettings = false
+            )
+        )
+        assertEquals(45_000L, repo.getResumePositionMs("yt_test_1"))
+        assertNotNull(repo.playlists.value.firstOrNull { it.id == pl.id })
+        assertEquals(1, repo.getPlaylistEntries(pl.id).size)
+
+        repo.deletePlaylist(pl.id)
+        repo.clearWatchHistory()
+    }
+
+    @Test
+    fun cookieStoreMatchesDomainAndClearsCleanly() {
+        val store = CookieStore.get(context)
+        store.clearAll()
+        store.setCookieHeader("x", "auth_token=abc123; ct0=xyz")
+        assertEquals("auth_token=abc123; ct0=xyz", store.cookieHeaderForUrl("https://x.com/user/status/1"))
+        assertEquals("auth_token=abc123; ct0=xyz", store.cookieHeaderForUrl("https://twitter.com/i/flow"))
+        assertNull(store.cookieHeaderForUrl("https://example.org/video.mp4"))
+        assertTrue(store.statuses.value.first { it.siteKey == "x" }.isSignedIn)
+
+        store.clearSite("x")
+        assertFalse(store.statuses.value.first { it.siteKey == "x" }.isSignedIn)
+        assertNull(store.cookieHeaderForUrl("https://x.com/user/status/1"))
+    }
+}

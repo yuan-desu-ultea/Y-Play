@@ -26,12 +26,42 @@ import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import com.yplay.player.extract.MediaCandidate
 import com.yplay.player.extract.MediaKind
-import com.yplay.player.extractor.OkHttpDownloader
+import com.yplay.player.extractor.SharedHttpClient
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import kotlin.math.roundToInt
 import kotlin.math.roundToLong
+
+data class PlaybackTimings(
+    val tapElapsedMs: Long = 0L,
+    val resolveMs: Long = 0L,
+    val playerReadyMs: Long = -1L,
+    val ttffMs: Long = -1L,
+    val cacheHit: Boolean = false,
+    val sourceLabel: String = ""
+)
+
+data class NativePlaybackSnapshot(
+    val isPlaying: Boolean = false,
+    val playbackState: Int = Player.STATE_IDLE,
+    val positionMs: Long = 0L,
+    val durationMs: Long = 0L,
+    val bufferedMs: Long = 0L,
+    val videoWidth: Int = 16,
+    val videoHeight: Int = 9,
+    val isLive: Boolean = false,
+    val playbackRate: Float = 1.0f,
+    val candidateIndex: Int = 0,
+    val candidateCount: Int = 0,
+    val activeLabel: String = "",
+    val activeCueText: String? = null,
+    val timings: PlaybackTimings = PlaybackTimings(),
+    val lastError: String? = null
+)
 
 /**
  * Process-wide bounded disk cache for direct Media3 HTTP/HLS/DASH byte-range reads.
@@ -104,9 +134,20 @@ class NativeMediaEngine(
     private val mainHandler = Handler(Looper.getMainLooper())
     private val cache: SimpleCache = NativeMediaCache.get(context)
 
-    private val player: ExoPlayer = buildWarmPlayer(context.applicationContext)
+    private var player: ExoPlayer = buildWarmPlayer(context.applicationContext)
+    private var standbyPlayer: ExoPlayer? = null
+    private var standbyPrimaryUrl: String? = null
     private var fallback: CandidateFallback? = null
     private var candidates: List<MediaCandidate> = emptyList()
+
+    private val _snapshot = MutableStateFlow(NativePlaybackSnapshot())
+    val snapshot: StateFlow<NativePlaybackSnapshot> = _snapshot.asStateFlow()
+
+    @Volatile
+    private var subtitleCues: List<SubtitleCue> = emptyList()
+    @Volatile
+    private var subtitleOffsetMs: Long = 0L
+    private var lastCueText: String? = null
 
     private var equalizer: Equalizer? = null
     private var bassBoost: BassBoost? = null
@@ -114,6 +155,7 @@ class NativeMediaEngine(
     private var eqBassPct = 0
     private var eqBandsDb = intArrayOf(0, 0, 0, 0, 0, 0)
 
+    private var hostContainer: FrameLayout = stageContainer
     private var fitMode = "contain"
     private var videoWidth = 16
     private var videoHeight = 9
@@ -125,7 +167,12 @@ class NativeMediaEngine(
     private var stageVisible = false
 
     private var playStartElapsedMs = 0L
+    private var resolveDurationMs = 0L
+    private var resolveCacheHit = false
+    private var resolveSourceLabel = ""
+    private var playerReadyMs = -1L
     private var ttffMs = -1L
+    private var lastErrorMsg: String? = null
     private var activeSessionId = 0L
     private var activeCandidateIndex = 0
     private var parkedWarm = true
@@ -134,7 +181,8 @@ class NativeMediaEngine(
         override fun run() {
             if (!parkedWarm && player.isPlaying) {
                 emitEvent("timeupdate")
-                mainHandler.postDelayed(this, 250L)
+                val intervalMs = if (subtitleCues.isNotEmpty()) 120L else 250L
+                mainHandler.postDelayed(this, intervalMs)
             }
         }
     }
@@ -173,6 +221,56 @@ class NativeMediaEngine(
 
     fun isPlaying(): Boolean = !parkedWarm && player.isPlaying
 
+    fun getLastTimings(): PlaybackTimings = _snapshot.value.timings
+
+    fun loadSubtitlesFromText(rawText: String) {
+        subtitleCues = SubtitleParser.parse(rawText)
+        lastCueText = null
+        runOnMain { emitEvent("cue") }
+    }
+
+    fun loadSubtitlesFromUrl(url: String, headers: Map<String, String> = emptyMap()) {
+        val target = url.trim()
+        if (target.isBlank()) return
+        Thread({
+            val parsed = SubtitleFetcher.fetchAndParse(target, headers)
+            subtitleCues = parsed
+            lastCueText = null
+            runOnMain { emitEvent("cue") }
+        }, "YPlay-SubFetch").apply {
+            isDaemon = true
+            start()
+        }
+    }
+
+    fun clearSubtitles() {
+        subtitleCues = emptyList()
+        lastCueText = null
+        runOnMain { emitEvent("cue") }
+    }
+
+    fun setSubtitleOffsetMs(offsetMs: Long) {
+        subtitleOffsetMs = offsetMs.coerceIn(-15_000L, 15_000L)
+        lastCueText = null
+        runOnMain { emitEvent("cue") }
+    }
+
+    /** Prepares one standby warm ExoPlayer with the next pre-resolved candidate for instant transitions. */
+    fun prewarmNextCandidates(nextCandidates: List<MediaCandidate>) {
+        val primary = nextCandidates.firstOrNull() ?: return
+        runOnMain {
+            if (standbyPrimaryUrl == primary.url && standbyPlayer != null) return@runOnMain
+            standbyPrimaryUrl = primary.url
+            val warm = standbyPlayer ?: buildWarmPlayer(context.applicationContext).also {
+                standbyPlayer = it
+            }
+            SharedHttpClient.instance.preconnectHost(primary.url)
+            warm.playWhenReady = false
+            warm.setMediaSource(primary.toMediaSource(cache, context.applicationContext))
+            warm.prepare()
+        }
+    }
+
     fun playFromSpecJson(specJson: String) {
         runOnMain {
             val obj = runCatching { JSONObject(specJson) }.getOrElse { return@runOnMain }
@@ -181,37 +279,114 @@ class NativeMediaEngine(
                 emitError("No playable candidate supplied", fatal = true)
                 return@runOnMain
             }
-
-            activeSessionId++
-            val session = activeSessionId
-            parkedWarm = false
-            candidates = parsedCandidates
-            activeCandidateIndex = obj.optInt("initialIndex", 0).coerceIn(0, candidates.lastIndex)
             val startPosMs = obj.optLong("startPositionMs", 0L).coerceAtLeast(0L)
-            audioOnly = obj.optBoolean("audioOnly", false)
-            isLiveStream = obj.optBoolean("isLive", false)
-            fitMode = obj.optString("fitMode", fitMode).ifBlank { "contain" }
-            currentRate = obj.optDouble("playbackRate", 1.0).toFloat().coerceIn(0.25f, 3.0f)
-            currentMuted = obj.optBoolean("muted", false)
-            currentVolume = obj.optDouble("volume", 1.0).toFloat().coerceIn(0f, 1f)
+            resolveDurationMs = obj.optLong("resolveMs", 0L).coerceAtLeast(0L)
+            resolveCacheHit = obj.optBoolean("cachedHit", false)
+            resolveSourceLabel = obj.optSafeString("extractor")
+            playCandidatesInternal(
+                parsedCandidates = parsedCandidates,
+                initialIndex = obj.optInt("initialIndex", 0),
+                startPositionMs = startPosMs,
+                isAudioOnly = obj.optBoolean("audioOnly", false),
+                live = obj.optBoolean("isLive", false),
+                desiredFit = obj.optString("fitMode", fitMode),
+                rate = obj.optDouble("playbackRate", 1.0).toFloat(),
+                muted = obj.optBoolean("muted", false),
+                vol = obj.optDouble("volume", 1.0).toFloat()
+            )
+        }
+    }
 
-            playStartElapsedMs = SystemClock.elapsedRealtime()
-            ttffMs = -1L
+    fun playCandidatesDirect(
+        parsedCandidates: List<MediaCandidate>,
+        initialIndex: Int = 0,
+        startPositionMs: Long = 0L,
+        isAudioOnly: Boolean = false,
+        live: Boolean = false,
+        resolveMs: Long = 0L,
+        cachedHit: Boolean = false,
+        sourceLabel: String = ""
+    ) {
+        runOnMain {
+            resolveDurationMs = resolveMs.coerceAtLeast(0L)
+            resolveCacheHit = cachedHit
+            resolveSourceLabel = sourceLabel
+            playCandidatesInternal(
+                parsedCandidates = parsedCandidates,
+                initialIndex = initialIndex,
+                startPositionMs = startPositionMs,
+                isAudioOnly = isAudioOnly,
+                live = live,
+                desiredFit = fitMode,
+                rate = currentRate,
+                muted = currentMuted,
+                vol = currentVolume
+            )
+        }
+    }
 
-            // Preconnect host TLS before MediaSource opens socket
-            OkHttpDownloader.instance.preconnectHost(candidates[activeCandidateIndex].url)
+    private fun playCandidatesInternal(
+        parsedCandidates: List<MediaCandidate>,
+        initialIndex: Int,
+        startPositionMs: Long,
+        isAudioOnly: Boolean,
+        live: Boolean,
+        desiredFit: String,
+        rate: Float,
+        muted: Boolean,
+        vol: Float
+    ) {
+        activeSessionId++
+        val session = activeSessionId
+        parkedWarm = false
+        candidates = parsedCandidates
+        activeCandidateIndex = initialIndex.coerceIn(0, candidates.lastIndex)
+        audioOnly = isAudioOnly
+        isLiveStream = live
+        fitMode = desiredFit.ifBlank { "contain" }
+        currentRate = rate.coerceIn(0.25f, 3.0f)
+        currentMuted = muted
+        currentVolume = vol.coerceIn(0f, 1f)
 
-            fallback?.detach()
+        playStartElapsedMs = SystemClock.elapsedRealtime()
+        playerReadyMs = -1L
+        ttffMs = -1L
+        lastErrorMsg = null
+        lastCueText = null
+
+        val primaryUrl = candidates[activeCandidateIndex].url
+        // Instant swap if standby warm player already buffered this track cleanly.
+        val readyStandby = standbyPlayer
+        val matchedWarmSwap = (readyStandby != null && standbyPrimaryUrl == primaryUrl && startPositionMs == 0L)
+
+        // Preconnect host TLS before MediaSource opens socket
+        SharedHttpClient.instance.preconnectHost(primaryUrl)
+
+        fallback?.detach()
+        if (matchedWarmSwap) {
+            val oldPlayer = player
+            oldPlayer.removeListener(this)
+            oldPlayer.setVideoTextureView(null)
+            oldPlayer.playWhenReady = false
+            oldPlayer.stop()
+            oldPlayer.clearMediaItems()
+
+            player = readyStandby
+            standbyPlayer = oldPlayer
+            standbyPrimaryUrl = null
+
+            player.addListener(this)
+            player.setVideoTextureView(textureView)
             fallback = CandidateFallback(
                 player = player,
                 candidates = candidates,
                 cache = cache,
                 context = context.applicationContext,
-                startPositionMs = if (startPosMs > 0L) startPosMs else C.TIME_UNSET,
+                startPositionMs = C.TIME_UNSET,
                 onCandidateActive = { idx, cand, fallbackErr ->
                     if (session != activeSessionId) return@CandidateFallback
                     activeCandidateIndex = idx
-                    OkHttpDownloader.instance.preconnectHost(cand.url)
+                    SharedHttpClient.instance.preconnectHost(cand.url)
                     emitCandidateEvent(idx, cand, fallbackErr)
                 },
                 onExhausted = { err ->
@@ -219,13 +394,46 @@ class NativeMediaEngine(
                     emitError(err, fatal = true)
                 }
             )
-
             player.playbackParameters = PlaybackParameters(currentRate)
             player.volume = if (currentMuted) 0f else currentVolume
             updateTextureLayout()
-            fallback?.start(activeCandidateIndex)
+            emitCandidateEvent(activeCandidateIndex, candidates[activeCandidateIndex], null)
+            player.playWhenReady = true
+            player.play()
+            if (player.playbackState == Player.STATE_READY) {
+                playerReadyMs = (SystemClock.elapsedRealtime() - playStartElapsedMs).coerceAtLeast(1L)
+                if (ttffMs < 0L) {
+                    ttffMs = playerReadyMs
+                }
+                Log.i("YPlayPerf", "Warm swap TTFF=${ttffMs}ms resolve=${resolveDurationMs}ms cache=$resolveCacheHit")
+            }
             emitEvent("state")
+            return
         }
+
+        fallback = CandidateFallback(
+            player = player,
+            candidates = candidates,
+            cache = cache,
+            context = context.applicationContext,
+            startPositionMs = if (startPositionMs > 0L) startPositionMs else C.TIME_UNSET,
+            onCandidateActive = { idx, cand, fallbackErr ->
+                if (session != activeSessionId) return@CandidateFallback
+                activeCandidateIndex = idx
+                SharedHttpClient.instance.preconnectHost(cand.url)
+                emitCandidateEvent(idx, cand, fallbackErr)
+            },
+            onExhausted = { err ->
+                if (session != activeSessionId) return@CandidateFallback
+                emitError(err, fatal = true)
+            }
+        )
+
+        player.playbackParameters = PlaybackParameters(currentRate)
+        player.volume = if (currentMuted) 0f else currentVolume
+        updateTextureLayout()
+        fallback?.start(activeCandidateIndex)
+        emitEvent("state")
     }
 
     fun selectCandidate(index: Int) {
@@ -249,6 +457,50 @@ class NativeMediaEngine(
             switched = true
         }
         return switched
+    }
+
+    fun captureFrameBitmap(): android.graphics.Bitmap? {
+        if (!textureView.isAvailable) return null
+        return runCatching { textureView.bitmap }.getOrNull()
+    }
+
+    /** Moves the single hardware TextureView cleanly into a Compose AndroidView container with zero surface flicker. */
+    fun attachHostContainer(target: FrameLayout?) {
+        runOnMain {
+            val nextHost = target ?: stageContainer
+            val previousParent = textureView.parent as? ViewGroup
+            if (previousParent !== nextHost) {
+                previousParent?.removeView(textureView)
+                nextHost.clipChildren = true
+                nextHost.clipToPadding = true
+                nextHost.addView(
+                    textureView,
+                    FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        Gravity.CENTER
+                    )
+                )
+            }
+            hostContainer = nextHost
+            stageVisible = true
+            nextHost.visibility = View.VISIBLE
+            player.setVideoTextureView(textureView)
+            nextHost.post { updateTextureLayout(nextHost.width, nextHost.height) }
+        }
+    }
+
+    fun updateEqualizerDirect(enabled: Boolean, bassPct: Int, bandsDb: List<Int>) {
+        runOnMain {
+            eqEnabled = enabled
+            eqBassPct = bassPct.coerceIn(0, 100)
+            val next = IntArray(6)
+            for (i in 0 until minOf(6, bandsDb.size)) {
+                next[i] = bandsDb[i].coerceIn(-12, 12)
+            }
+            eqBandsDb = next
+            applyAudioEffects()
+        }
     }
 
     fun updateStageRect(leftDp: Float, topDp: Float, widthDp: Float, heightDp: Float, visible: Boolean) {
@@ -391,21 +643,31 @@ class NativeMediaEngine(
             player.removeListener(this)
             player.release()
         }
+        runCatching {
+            standbyPlayer?.release()
+        }
+        standbyPlayer = null
+        standbyPrimaryUrl = null
     }
 
     override fun onRenderedFirstFrame() {
         if (!parkedWarm && ttffMs < 0L && playStartElapsedMs > 0L) {
             ttffMs = (SystemClock.elapsedRealtime() - playStartElapsedMs).coerceAtLeast(1L)
-            Log.i("YPlayPerf", "Native TTFF first frame=${ttffMs}ms candidate=$activeCandidateIndex")
+            Log.i("YPlayPerf", "Native TTFF first frame=${ttffMs}ms ready=${playerReadyMs}ms resolve=${resolveDurationMs}ms candidate=$activeCandidateIndex")
             emitEvent("state")
         }
     }
 
     override fun onPlaybackStateChanged(playbackState: Int) {
         if (parkedWarm) return
-        if (playbackState == Player.STATE_READY && audioOnly && ttffMs < 0L && playStartElapsedMs > 0L) {
-            ttffMs = (SystemClock.elapsedRealtime() - playStartElapsedMs).coerceAtLeast(1L)
-            Log.i("YPlayPerf", "Native audio-only TTFF=${ttffMs}ms candidate=$activeCandidateIndex")
+        if (playbackState == Player.STATE_READY) {
+            if (playerReadyMs < 0L && playStartElapsedMs > 0L) {
+                playerReadyMs = (SystemClock.elapsedRealtime() - playStartElapsedMs).coerceAtLeast(1L)
+            }
+            if (audioOnly && ttffMs < 0L && playStartElapsedMs > 0L) {
+                ttffMs = (SystemClock.elapsedRealtime() - playStartElapsedMs).coerceAtLeast(1L)
+                Log.i("YPlayPerf", "Native audio-only TTFF=${ttffMs}ms candidate=$activeCandidateIndex")
+            }
         }
         emitEvent(if (playbackState == Player.STATE_ENDED) "ended" else "state")
         updateTicker()
@@ -445,7 +707,11 @@ class NativeMediaEngine(
         }
     }
 
-    private fun updateTextureLayout(containerW: Int = stageContainer.width, containerH: Int = stageContainer.height) {
+    fun relayoutSurface(w: Int = hostContainer.width, h: Int = hostContainer.height) {
+        updateTextureLayout(w, h)
+    }
+
+    private fun updateTextureLayout(containerW: Int = hostContainer.width, containerH: Int = hostContainer.height) {
         if (containerW <= 0 || containerH <= 0) return
         val vw = videoWidth.coerceAtLeast(1)
         val vh = videoHeight.coerceAtLeast(1)
@@ -527,6 +793,42 @@ class NativeMediaEngine(
         val durMs = player.duration.takeIf { it != C.TIME_UNSET && it > 0L } ?: 0L
         val posMs = player.currentPosition.coerceAtLeast(0L)
         val bufMs = player.bufferedPosition.coerceAtLeast(0L)
+        val cue = if (subtitleCues.isNotEmpty()) {
+            CueIndex.findActiveCue(subtitleCues, posMs, subtitleOffsetMs)?.text
+        } else null
+        lastCueText = cue
+
+        val cand = candidates.getOrNull(activeCandidateIndex)
+        val candLabel = cand?.qualityLabel?.ifBlank {
+            if ((cand.height) > 0) "${cand.height}p" else cand.kind.name
+        }.orEmpty()
+
+        val timings = PlaybackTimings(
+            tapElapsedMs = playStartElapsedMs,
+            resolveMs = resolveDurationMs,
+            playerReadyMs = playerReadyMs,
+            ttffMs = ttffMs,
+            cacheHit = resolveCacheHit,
+            sourceLabel = resolveSourceLabel
+        )
+        _snapshot.value = NativePlaybackSnapshot(
+            isPlaying = !parkedWarm && player.isPlaying,
+            playbackState = player.playbackState,
+            positionMs = posMs,
+            durationMs = durMs,
+            bufferedMs = bufMs,
+            videoWidth = videoWidth,
+            videoHeight = videoHeight,
+            isLive = isLiveStream || player.isCurrentMediaItemLive,
+            playbackRate = currentRate,
+            candidateIndex = activeCandidateIndex,
+            candidateCount = candidates.size,
+            activeLabel = candLabel,
+            activeCueText = cue,
+            timings = timings,
+            lastError = lastErrorMsg
+        )
+
         val json = JSONObject().apply {
             put("type", type)
             put("playbackState", player.playbackState)
@@ -541,8 +843,11 @@ class NativeMediaEngine(
             put("playbackRate", currentRate.toDouble())
             put("candidateIndex", activeCandidateIndex)
             put("candidateCount", candidates.size)
+            put("resolveMs", resolveDurationMs)
+            put("readyMs", playerReadyMs)
             put("ttffMs", ttffMs)
             put("engine", "media3")
+            if (cue != null) put("activeCue", cue)
         }.toString()
         onEventJson(json)
     }
@@ -562,6 +867,10 @@ class NativeMediaEngine(
     }
 
     private fun emitError(message: String, fatal: Boolean) {
+        if (fatal) {
+            lastErrorMsg = message
+            _snapshot.value = _snapshot.value.copy(lastError = message)
+        }
         val json = JSONObject().apply {
             put("type", "error")
             put("message", message)

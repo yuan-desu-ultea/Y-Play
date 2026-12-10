@@ -252,7 +252,7 @@ object StreamPicker {
             }
         }
         if (out.keys.none { it.equals("User-Agent", ignoreCase = true) }) {
-            out["User-Agent"] = OkHttpDownloader.DEFAULT_USER_AGENT
+            out["User-Agent"] = SharedHttpClient.DEFAULT_USER_AGENT
         }
         if (!pageUrl.isNullOrBlank() && out.keys.none { it.equals("Referer", ignoreCase = true) }) {
             val host = runCatching { URI(pageUrl).host?.lowercase().orEmpty() }.getOrElse { "" }
@@ -520,8 +520,9 @@ object StreamPicker {
 
     fun pickBestSubtitle(subtitles: List<SubtitleCandidate>): SubtitleChoice? {
         if (subtitles.isEmpty()) return null
+        val supportedExts = setOf("vtt", "srt", "json3", "ttml", "srv3", "xml")
         val supported = subtitles.filter {
-            it.url.isNotBlank() && (it.ext.equals("vtt", true) || it.ext.equals("srt", true))
+            it.url.isNotBlank() && it.ext.lowercase() in supportedExts
         }
         val pool = if (supported.isNotEmpty()) supported else return null
 
@@ -537,7 +538,16 @@ object StreamPicker {
                         else -> 10
                     }
                 },
-                { if (it.ext.equals("vtt", true)) 0 else 1 }
+                {
+                    when (it.ext.lowercase()) {
+                        "vtt" -> 0
+                        "srt" -> 1
+                        "json3" -> 2
+                        "srv3" -> 3
+                        "ttml" -> 4
+                        else -> 5
+                    }
+                }
             )
         )
         val winner = ranked.first()

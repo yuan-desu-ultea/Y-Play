@@ -1,0 +1,1270 @@
+package com.yplay.player.ui.state
+
+import android.content.ContentValues
+import android.content.Context
+import android.graphics.Bitmap
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import android.net.Uri
+import android.os.Environment
+import android.provider.MediaStore
+import androidx.compose.runtime.Immutable
+import com.yplay.player.data.CookieStore
+import com.yplay.player.data.DownloadJobState
+import com.yplay.player.data.DownloadRepository
+import com.yplay.player.data.ExtensionRepoRecord
+import com.yplay.player.data.MediaItemRecord
+import com.yplay.player.data.PlaylistEntryRecord
+import com.yplay.player.data.PlaylistRecord
+import com.yplay.player.data.RecentStreamRecord
+import com.yplay.player.data.SettingsStore
+import com.yplay.player.data.SiteCookieStatus
+import com.yplay.player.data.WatchProgressRecord
+import com.yplay.player.data.YPlayDataRepository
+import com.yplay.player.data.YPlaySettings
+import com.yplay.player.extract.LinkRouter
+import com.yplay.player.extract.MediaCandidate
+import com.yplay.player.extract.MediaKind
+import com.yplay.player.extract.YouTubePlaylistImporter
+import com.yplay.player.extractor.QualityChoice
+import com.yplay.player.extractor.ResolvedStreamPayload
+import com.yplay.player.extractor.ResolverHealth
+import com.yplay.player.extractor.SharedHttpClient
+import com.yplay.player.extractor.StreamPicker
+import com.yplay.player.extractor.StreamResolver
+import com.yplay.player.extractor.toMediaCandidates
+import com.yplay.player.media.DeviceMediaScanner
+import com.yplay.player.media.DeviceVideoEntry
+import com.yplay.player.media.DownloadRequestSpec
+import com.yplay.player.playback.NativeMediaCache
+import com.yplay.player.playback.NativeMediaEngine
+import com.yplay.player.playback.NativePlaybackSnapshot
+import com.yplay.player.playback.YPlayPlaybackService
+import com.yplay.player.ui.icons.AbLoopPhase
+import com.yplay.player.ui.icons.LinkStatusPhase
+import com.yplay.player.ui.icons.MainNavTab
+import com.yplay.player.update.AppUpdateManager
+import com.yplay.player.update.UpdateState
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import okhttp3.Request
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.ByteArrayOutputStream
+import java.util.UUID
+
+enum class SettingsSubPage(val title: String) {
+    ROOT("Settings"),
+    APPEARANCE("Appearance"),
+    STREAMING("Streaming and quality"),
+    GESTURES("Gestures & margins"),
+    SPEED("Speed and cache"),
+    SUBTITLES("Subtitles"),
+    AUDIO("Audio and equalizer"),
+    SOURCES("Sources and extractors"),
+    LOGIN("Login and cookies"),
+    DOWNLOADS("Downloads"),
+    NOTIFICATIONS("Notifications"),
+    LANGUAGE("Language and region"),
+    PRIVACY("Privacy"),
+    BACKUP("Backup and restore"),
+    DEVELOPER("Developer")
+}
+
+enum class SubScreen {
+    NONE,
+    LIBRARY,
+    PLAYLISTS,
+    PLAYLIST_DETAIL,
+    SEARCH
+}
+
+enum class LibraryFilterTab { ALL, RECENT, FOLDERS }
+enum class SearchFilterTab { VIDEOS, STREAMS, PLAYLISTS }
+
+@Immutable
+data class PlayerQueueItem(
+    val id: String,
+    val title: String,
+    val subtitle: String,
+    val sourceUrl: String,
+    val thumbUrl: String = "",
+    val durationSec: Long = 0L,
+    val isLocal: Boolean = false,
+    val isLive: Boolean = false,
+    val localUri: Uri? = null,
+    val resolvedPayload: ResolvedStreamPayload? = null
+)
+
+@Immutable
+data class NativeUiState(
+    val navTab: MainNavTab = MainNavTab.STREAM,
+    val subScreen: SubScreen = SubScreen.NONE,
+    val activePlaylistId: String? = null,
+    val settingsSubPage: SettingsSubPage = SettingsSubPage.ROOT,
+    val libraryTab: LibraryFilterTab = LibraryFilterTab.ALL,
+    val libraryGridView: Boolean = false,
+    val selectedFolder: String? = null,
+    val searchQuery: String = "",
+    val searchTab: SearchFilterTab = SearchFilterTab.VIDEOS,
+
+    // Link analyzer state machine (Idle -> Analyzing -> Found / Failed)
+    val linkInput: String = "",
+    val linkPhase: LinkStatusPhase = LinkStatusPhase.IDLE,
+    val linkStageLabel: String = "",
+    val linkErrorReason: String = "",
+    val linkPayload: ResolvedStreamPayload? = null,
+
+    // Device videos
+    val deviceVideos: List<DeviceVideoEntry> = emptyList(),
+    val loadingLocalVideos: Boolean = false,
+    val hasMediaPermission: Boolean = false,
+
+    // Active Player & Queue
+    val queue: List<PlayerQueueItem> = emptyList(),
+    val queueIndex: Int = -1,
+    val isPlayerOpen: Boolean = false,
+    val isPipMode: Boolean = false,
+    val isFullscreen: Boolean = false,
+    val hudLocked: Boolean = false,
+    val audioOnly: Boolean = false,
+    val selectedQualityId: String = "auto",
+    val availableQualities: List<QualityChoice> = emptyList(),
+    val hasSubtitlesTrack: Boolean = false,
+    val aspectMode: String = "contain",
+    val orientationMode: String = "auto",
+    val abPhase: AbLoopPhase = AbLoopPhase.OFF,
+    val abStartMs: Long = 0L,
+    val abEndMs: Long = 0L,
+    val sleepTotalMs: Long = 0L,
+    val sleepRemainingMs: Long = 0L,
+
+    // Modal Sheets & Dialogs
+    val pendingShareUrl: String? = null,
+    val pendingSharePayload: ResolvedStreamPayload? = null,
+    val shareAnalyzing: Boolean = false,
+    val showPlaylistPickerFor: PlayerQueueItem? = null,
+    val showQualitySheet: Boolean = false,
+    val showAudioEqSheet: Boolean = false,
+    val showSubtitlesSheet: Boolean = false,
+    val showAboutDialog: Boolean = false,
+    val playlistImportBusy: Boolean = false,
+    val resolverHealth: ResolverHealth? = null,
+    val extractorTestOutput: String = "",
+    val extractorTesting: Boolean = false,
+    val nativeCacheBytes: Long = 0L,
+    val streamCacheEntries: Int = 0,
+    val ytdlpStatusMessage: String = "",
+    val toastMessage: String? = null
+) {
+    val activeItem: PlayerQueueItem?
+        get() = queue.getOrNull(queueIndex)
+}
+
+interface HostActivityCallbacks {
+    fun requestMediaPermission()
+    fun pickLocalVideos()
+    fun pickLocalFolder()
+    fun pickSubtitleFile()
+    fun pickDownloadFolder()
+    fun applySystemBars(isDark: Boolean)
+    fun applyFullscreen(fullscreen: Boolean, orientationMode: String)
+    fun enterPip(playing: Boolean, width: Int, height: Int)
+    fun updatePipParams(inPlayer: Boolean, playing: Boolean, width: Int, height: Int)
+    fun setBackgroundPlay(enabled: Boolean)
+    fun setAudioOnlyFlag(enabled: Boolean)
+    fun openExternalUrl(url: String, preferredPackage: String = ""): Boolean
+    fun shareTextLink(title: String, url: String)
+    fun copyText(label: String, text: String)
+}
+
+class YPlayController(
+    private val appContext: Context,
+    private val streamResolver: StreamResolver,
+    private val mediaEngine: NativeMediaEngine,
+    private val host: HostActivityCallbacks
+) {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    val settingsStore = SettingsStore.get(appContext)
+    val dataRepo = YPlayDataRepository.get(appContext)
+    val downloadRepo = DownloadRepository.get(appContext)
+    val cookieStore = CookieStore.get(appContext)
+    val updateManager = AppUpdateManager.get(appContext)
+
+    val settings: StateFlow<YPlaySettings> = settingsStore.settings
+    val watchProgress: StateFlow<List<WatchProgressRecord>> = dataRepo.watchProgress
+    val recentStreams: StateFlow<List<RecentStreamRecord>> = dataRepo.recentStreams
+    val savedStreams: StateFlow<List<MediaItemRecord>> = dataRepo.savedStreams
+    val playlists: StateFlow<List<PlaylistRecord>> = dataRepo.playlists
+    val searchHistory: StateFlow<List<String>> = dataRepo.searchHistory
+    val repos: StateFlow<List<ExtensionRepoRecord>> = dataRepo.repos
+    val lastBackupMs: StateFlow<Long> = dataRepo.lastBackupMs
+    val downloadJobs: StateFlow<List<DownloadJobState>> = downloadRepo.jobs
+    val cookieStatuses: StateFlow<List<SiteCookieStatus>> = cookieStore.statuses
+    val updateState: StateFlow<UpdateState> = updateManager.state
+    val playbackSnapshot: StateFlow<NativePlaybackSnapshot> = mediaEngine.snapshot
+
+    private val _ui = MutableStateFlow(NativeUiState())
+    val ui: StateFlow<NativeUiState> = _ui.asStateFlow()
+
+    private var analyzeJob: Job? = null
+    private var shareAnalyzeJob: Job? = null
+    private var sleepTimerJob: Job? = null
+    private var lastSavedPosMs: Long = -1L
+    private var serviceStarted = false
+
+    init {
+        refreshResolverAndCacheStats()
+        observePlaybackLoopAndService()
+    }
+
+    fun selectMainTab(tab: MainNavTab) {
+        _ui.update {
+            it.copy(
+                navTab = tab,
+                subScreen = SubScreen.NONE,
+                settingsSubPage = if (tab == MainNavTab.SETTINGS) SettingsSubPage.ROOT else it.settingsSubPage
+            )
+        }
+    }
+
+    fun openSubScreen(screen: SubScreen, playlistId: String? = null) {
+        _ui.update {
+            it.copy(
+                subScreen = screen,
+                activePlaylistId = playlistId ?: it.activePlaylistId
+            )
+        }
+        if (screen == SubScreen.LIBRARY && _ui.value.deviceVideos.isEmpty()) {
+            refreshLocalVideos()
+        }
+    }
+
+    fun openSettingsSubPage(sub: SettingsSubPage) {
+        _ui.update {
+            it.copy(
+                navTab = MainNavTab.SETTINGS,
+                subScreen = SubScreen.NONE,
+                settingsSubPage = sub
+            )
+        }
+        if (sub == SettingsSubPage.DEVELOPER || sub == SettingsSubPage.SPEED) {
+            refreshResolverAndCacheStats()
+        }
+    }
+
+    fun handleBackPressed(): Boolean {
+        val st = _ui.value
+        if (st.showQualitySheet || st.showAudioEqSheet || st.showSubtitlesSheet || st.showAboutDialog || st.showPlaylistPickerFor != null) {
+            _ui.update {
+                it.copy(
+                    showQualitySheet = false,
+                    showAudioEqSheet = false,
+                    showSubtitlesSheet = false,
+                    showAboutDialog = false,
+                    showPlaylistPickerFor = null
+                )
+            }
+            return true
+        }
+        if (st.isPlayerOpen) {
+            minimizePlayer()
+            return true
+        }
+        if (st.subScreen == SubScreen.PLAYLIST_DETAIL) {
+            _ui.update { it.copy(subScreen = SubScreen.PLAYLISTS) }
+            return true
+        }
+        if (st.subScreen != SubScreen.NONE) {
+            _ui.update { it.copy(subScreen = SubScreen.NONE) }
+            return true
+        }
+        if (st.navTab == MainNavTab.SETTINGS && st.settingsSubPage != SettingsSubPage.ROOT) {
+            _ui.update { it.copy(settingsSubPage = SettingsSubPage.ROOT) }
+            return true
+        }
+        if (st.navTab != MainNavTab.STREAM) {
+            _ui.update { it.copy(navTab = MainNavTab.STREAM) }
+            return true
+        }
+        return false
+    }
+
+    fun setHasMediaPermission(granted: Boolean) {
+        _ui.update { it.copy(hasMediaPermission = granted) }
+        if (granted) refreshLocalVideos()
+    }
+
+    fun refreshLocalVideos() {
+        _ui.update { it.copy(loadingLocalVideos = true) }
+        scope.launch(Dispatchers.IO) {
+            val found = runCatching { DeviceMediaScanner.scanAllVideos(appContext) }.getOrDefault(emptyList())
+            _ui.update { it.copy(deviceVideos = found, loadingLocalVideos = false) }
+        }
+    }
+
+    fun onSafVideosPicked(entries: List<DeviceVideoEntry>) {
+        if (entries.isEmpty()) return
+        refreshLocalVideos()
+        if (entries.size == 1) {
+            playLocalVideo(entries.first())
+        } else {
+            showToast("Added ${entries.size} videos to library")
+        }
+    }
+
+    fun onLocalSubtitleLoaded(name: String, rawText: String) {
+        mediaEngine.loadSubtitlesFromText(rawText)
+        settingsStore.update { it.copy(subtitlesEnabled = true) }
+        _ui.update { it.copy(hasSubtitlesTrack = true) }
+        showToast("Loaded subtitles: $name")
+    }
+
+    fun onLinkTextEdited(newText: String) {
+        analyzeJob?.cancel()
+        _ui.update {
+            it.copy(
+                linkInput = newText,
+                linkPhase = LinkStatusPhase.IDLE,
+                linkStageLabel = "",
+                linkErrorReason = "",
+                linkPayload = null
+            )
+        }
+    }
+
+    fun analyzeAndOptionallyPlay(autoPlay: Boolean) {
+        val raw = _ui.value.linkInput.trim()
+        if (raw.isBlank()) {
+            _ui.update {
+                it.copy(
+                    linkPhase = LinkStatusPhase.FAILED,
+                    linkErrorReason = "Paste a valid http:// or https:// video link.",
+                    linkPayload = null
+                )
+            }
+            return
+        }
+        val already = _ui.value.linkPayload
+        if (autoPlay && already != null && already.sourceUrl == raw) {
+            playStreamPayload(already)
+            return
+        }
+
+        analyzeJob?.cancel()
+        analyzeJob = scope.launch {
+            _ui.update {
+                it.copy(
+                    linkPhase = LinkStatusPhase.ANALYZING,
+                    linkStageLabel = "Site found, finding stream...",
+                    linkErrorReason = "",
+                    linkPayload = null
+                )
+            }
+            val stageHintJob = launch {
+                delay(1200)
+                if (_ui.value.linkPhase == LinkStatusPhase.ANALYZING) {
+                    _ui.update { it.copy(linkStageLabel = "Checking playable qualities...") }
+                }
+            }
+            try {
+                val st = settingsStore.current
+                val payload = withContext(Dispatchers.IO) {
+                    streamResolver.resolve(
+                        rawUrl = raw,
+                        forceRefresh = false,
+                        preferredClient = "auto",
+                        serverMode = st.serverMode,
+                        serverUrl = st.customServerUrl
+                    )
+                }
+                stageHintJob.cancel()
+                val errMsg = payloadErrorIfEmpty(raw, payload)
+                if (errMsg != null) {
+                    _ui.update {
+                        it.copy(
+                            linkPhase = LinkStatusPhase.FAILED,
+                            linkStageLabel = "",
+                            linkErrorReason = errMsg,
+                            linkPayload = null
+                        )
+                    }
+                } else {
+                    _ui.update {
+                        it.copy(
+                            linkPhase = LinkStatusPhase.FOUND,
+                            linkStageLabel = "",
+                            linkErrorReason = "",
+                            linkPayload = payload
+                        )
+                    }
+                    if (autoPlay) {
+                        playStreamPayload(payload)
+                    }
+                }
+            } catch (ce: CancellationException) {
+                stageHintJob.cancel()
+                throw ce
+            } catch (t: Throwable) {
+                stageHintJob.cancel()
+                val msg = t.message?.takeIf { it.isNotBlank() } ?: "Unable to resolve link"
+                _ui.update {
+                    it.copy(
+                        linkPhase = LinkStatusPhase.FAILED,
+                        linkStageLabel = "",
+                        linkErrorReason = msg,
+                        linkPayload = null
+                    )
+                }
+            }
+        }
+    }
+
+    private fun payloadErrorIfEmpty(rawUrl: String, payload: ResolvedStreamPayload): String? {
+        if (payload.qualities.isNotEmpty() || payload.audioTracks.isNotEmpty()) return null
+        if (!StreamPicker.isHttpUrl(rawUrl)) return "Invalid link"
+        val reason = LinkRouter.classifyFailure(payload.attempts)
+        return when (reason) {
+            com.yplay.player.extract.ExtractFailureReason.NO_VIDEO_FOUND -> "No video found on this link"
+            com.yplay.player.extract.ExtractFailureReason.SITE_BLOCKED -> "Site blocked extraction"
+            com.yplay.player.extract.ExtractFailureReason.NEEDS_SIGN_IN -> "Needs sign-in (Settings > Login & cookies)"
+            com.yplay.player.extract.ExtractFailureReason.NETWORK -> "Network connection failed"
+            com.yplay.player.extract.ExtractFailureReason.INVALID_URL -> "Paste a valid http:// or https:// link"
+        }
+    }
+
+    fun saveFoundLinkToLibrary() {
+        val p = _ui.value.linkPayload ?: return
+        dataRepo.saveStreamItem(
+            MediaItemRecord(
+                id = "st_" + p.sourceUrl.hashCode().toString(16),
+                title = p.title,
+                subtitle = "${p.extractor} • ${p.uploader}",
+                sourceUrl = p.sourceUrl,
+                resolvedUrl = p.qualities.firstOrNull()?.url.orEmpty(),
+                thumbUrl = p.thumbnail,
+                durationSec = p.duration,
+                isLocal = false
+            )
+        )
+        showToast("Saved stream to Library")
+    }
+
+    fun playLocalVideo(entry: DeviceVideoEntry, allEntries: List<DeviceVideoEntry> = _ui.value.deviceVideos) {
+        val list = if (allEntries.isEmpty()) listOf(entry) else allEntries
+        val queue = list.map {
+            PlayerQueueItem(
+                id = it.id,
+                title = it.title,
+                subtitle = it.channel,
+                sourceUrl = it.uri.toString(),
+                durationSec = it.durationSec,
+                isLocal = true,
+                localUri = it.uri
+            )
+        }
+        val idx = list.indexOfFirst { it.id == entry.id }.coerceAtLeast(0)
+        startQueuePlayback(queue, idx)
+    }
+
+    fun playStreamUrl(url: String, titleHint: String = "") {
+        val clean = url.trim()
+        if (clean.isBlank()) return
+        onLinkTextEdited(clean)
+        _ui.update { it.copy(navTab = MainNavTab.STREAM, linkStageLabel = titleHint) }
+        analyzeAndOptionallyPlay(autoPlay = true)
+    }
+
+    fun playStreamPayload(
+        payload: ResolvedStreamPayload,
+        queueItems: List<PlayerQueueItem>? = null,
+        initialIndex: Int = 0
+    ) {
+        val item = PlayerQueueItem(
+            id = "st_" + payload.sourceUrl.hashCode().toString(16),
+            title = payload.title.ifBlank { "Stream" },
+            subtitle = "${payload.extractor} • ${payload.uploader}".trim(' ', '•'),
+            sourceUrl = payload.sourceUrl,
+            thumbUrl = payload.thumbnail,
+            durationSec = payload.duration,
+            isLocal = false,
+            isLive = payload.isLive,
+            resolvedPayload = payload
+        )
+        val q = queueItems ?: listOf(item)
+        startQueuePlayback(q, initialIndex.coerceIn(0, q.lastIndex))
+    }
+
+    fun startQueuePlayback(queue: List<PlayerQueueItem>, index: Int) {
+        if (queue.isEmpty() || index !in queue.indices) return
+        val item = queue[index]
+        val s = settingsStore.current
+        val resumeMs = if (s.autoResume && !item.isLive) dataRepo.getResumePositionMs(item.id) else 0L
+
+        _ui.update {
+            it.copy(
+                queue = queue,
+                queueIndex = index,
+                isPlayerOpen = true,
+                hudLocked = false,
+                abPhase = AbLoopPhase.OFF,
+                abStartMs = 0L,
+                abEndMs = 0L,
+                orientationMode = s.orientationMode,
+                aspectMode = when (s.aspectMode) {
+                    "fill" -> "cover"
+                    "stretch" -> "fill"
+                    else -> "contain"
+                }
+            )
+        }
+
+        host.setBackgroundPlay(s.backgroundPlay)
+        mediaEngine.control("set_rate", s.defaultSpeed.toString())
+        mediaEngine.control("set_fit", _ui.value.aspectMode)
+        mediaEngine.updateEqualizerDirect(s.eqEnabled, s.bassBoostPct, s.eqBandsDb)
+
+        if (item.isLocal) {
+            val uriStr = item.localUri?.toString() ?: item.sourceUrl
+            val cand = MediaCandidate(
+                url = uriStr,
+                kind = MediaKind.VIDEO,
+                mime = "video/*",
+                score = 100,
+                headers = emptyMap(),
+                qualityLabel = "Local"
+            )
+            _ui.update { it.copy(availableQualities = emptyList(), selectedQualityId = "auto", hasSubtitlesTrack = false) }
+            mediaEngine.playCandidatesDirect(
+                parsedCandidates = listOf(cand),
+                initialIndex = 0,
+                startPositionMs = resumeMs,
+                isAudioOnly = false,
+                live = false,
+                resolveMs = 0L,
+                cachedHit = true,
+                sourceLabel = "Local"
+            )
+            recordHistoryIfAllowed(item, "Local")
+            schedulePreResolveAndWarm(queue, index)
+            return
+        }
+
+        val payload = item.resolvedPayload
+        if (payload != null) {
+            val audioOnly = s.audioOnlyOnMobileData && isMeteredConnection()
+            val cands = payload.toMediaCandidates(audioOnly = audioOnly)
+            if (cands.isNotEmpty()) {
+                val chosen = choosePreferredCandidateIndex(payload, s)
+                _ui.update {
+                    it.copy(
+                        audioOnly = audioOnly,
+                        availableQualities = payload.qualities,
+                        selectedQualityId = if (s.defaultQuality == "auto") "auto" else payload.qualities.getOrNull(chosen)?.id ?: "auto",
+                        hasSubtitlesTrack = payload.subtitle != null
+                    )
+                }
+                host.setAudioOnlyFlag(audioOnly)
+                mediaEngine.playCandidatesDirect(
+                    parsedCandidates = cands,
+                    initialIndex = chosen,
+                    startPositionMs = resumeMs,
+                    isAudioOnly = audioOnly,
+                    live = payload.isLive,
+                    resolveMs = payload.resolveLatencyMs,
+                    cachedHit = payload.cachedHit,
+                    sourceLabel = payload.extractor
+                )
+                payload.subtitle?.takeIf { s.subtitlesEnabled }?.let { sub ->
+                    mediaEngine.loadSubtitlesFromUrl(sub.url, sub.headers)
+                } ?: mediaEngine.clearSubtitles()
+                mediaEngine.setSubtitleOffsetMs(s.captionDelayMs)
+                recordHistoryIfAllowed(item, payload.extractor)
+                schedulePreResolveAndWarm(queue, index)
+                return
+            }
+        }
+
+        // Lazy resolve target queue item on IO
+        scope.launch {
+            val resolved = withContext(Dispatchers.IO) {
+                streamResolver.resolve(
+                    rawUrl = item.sourceUrl,
+                    forceRefresh = false,
+                    preferredClient = "auto",
+                    serverMode = s.serverMode,
+                    serverUrl = s.customServerUrl
+                )
+            }
+            val updated = item.copy(
+                title = resolved.title.ifBlank { item.title },
+                subtitle = "${resolved.extractor} • ${resolved.uploader}".trim(' ', '•'),
+                thumbUrl = resolved.thumbnail.ifBlank { item.thumbUrl },
+                durationSec = resolved.duration.takeIf { it > 0 } ?: item.durationSec,
+                isLive = resolved.isLive,
+                resolvedPayload = resolved
+            )
+            val newQueue = _ui.value.queue.toMutableList()
+            if (index in newQueue.indices) newQueue[index] = updated
+            if (_ui.value.queueIndex == index) {
+                playStreamPayload(resolved, newQueue, index)
+            }
+        }
+    }
+
+    private fun choosePreferredCandidateIndex(payload: ResolvedStreamPayload, s: YPlaySettings): Int {
+        if (payload.qualities.isEmpty()) return 0
+        val effectiveCap = when {
+            s.dataSaverMax480p && isMeteredConnection() -> 480
+            s.defaultQuality.toIntOrNull() != null -> s.defaultQuality.toIntOrNull()!!
+            else -> return 0
+        }
+        val bestIdx = payload.qualities.indexOfFirst { it.height in 1..effectiveCap }
+        return if (bestIdx >= 0) bestIdx else 0
+    }
+
+    private fun schedulePreResolveAndWarm(queue: List<PlayerQueueItem>, currentIndex: Int) {
+        val st = settingsStore.current
+        val count = st.preResolveCount.coerceIn(0, 3)
+        if (count <= 0) return
+        if (st.preResolveWifiOnly && isMeteredConnection()) return
+
+        val nextItems = ((currentIndex + 1)..minOf(queue.lastIndex, currentIndex + count)).map { queue[it] }
+        val httpUrls = nextItems.filter { !it.isLocal && it.resolvedPayload == null }.map { it.sourceUrl }
+        if (httpUrls.isNotEmpty()) {
+            streamResolver.preResolveQueue.enqueueNext(httpUrls, st.serverMode, st.customServerUrl)
+        }
+        val nextFirst = nextItems.firstOrNull() ?: return
+        if (st.warmPlayerEnabled) {
+            if (nextFirst.isLocal) {
+                val u = nextFirst.localUri?.toString() ?: nextFirst.sourceUrl
+                mediaEngine.prewarmNextCandidates(
+                    listOf(MediaCandidate(u, MediaKind.VIDEO, "video/*", 100, emptyMap(), "Local"))
+                )
+            } else {
+                nextFirst.resolvedPayload?.toMediaCandidates(false)?.let { cands ->
+                    if (cands.isNotEmpty()) mediaEngine.prewarmNextCandidates(cands)
+                }
+            }
+        }
+    }
+
+    fun selectQuality(choiceId: String) {
+        val payload = _ui.value.activeItem?.resolvedPayload ?: return
+        if (choiceId == "audio") {
+            val audioCands = payload.toMediaCandidates(audioOnly = true)
+            if (audioCands.isNotEmpty()) {
+                val pos = playbackSnapshot.value.positionMs
+                _ui.update { it.copy(audioOnly = true, selectedQualityId = "audio") }
+                host.setAudioOnlyFlag(true)
+                mediaEngine.playCandidatesDirect(audioCands, 0, pos, true, payload.isLive, 0L, true, payload.extractor)
+            }
+            return
+        }
+        val cands = payload.toMediaCandidates(audioOnly = false)
+        val idx = if (choiceId == "auto") 0 else payload.qualities.indexOfFirst { it.id == choiceId }.coerceAtLeast(0)
+        val pos = playbackSnapshot.value.positionMs
+        _ui.update { it.copy(audioOnly = false, selectedQualityId = choiceId) }
+        host.setAudioOnlyFlag(false)
+        mediaEngine.selectCandidate(idx.coerceIn(0, (cands.size - 1).coerceAtLeast(0)))
+        if (pos > 1000L) mediaEngine.control("seek_ms", pos.toString())
+    }
+
+    fun toggleAudioOnly() {
+        val next = !_ui.value.audioOnly
+        val payload = _ui.value.activeItem?.resolvedPayload
+        if (payload != null) {
+            val cands = payload.toMediaCandidates(audioOnly = next)
+            if (cands.isNotEmpty()) {
+                val pos = playbackSnapshot.value.positionMs
+                _ui.update { it.copy(audioOnly = next) }
+                host.setAudioOnlyFlag(next)
+                mediaEngine.playCandidatesDirect(cands, 0, pos, next, payload.isLive, 0L, true, payload.extractor)
+                return
+            }
+        }
+        _ui.update { it.copy(audioOnly = next) }
+        host.setAudioOnlyFlag(next)
+        mediaEngine.control("set_audio_only", next.toString())
+    }
+
+    fun cycleAspectMode() {
+        val next = when (_ui.value.aspectMode) {
+            "contain" -> "cover"
+            "cover" -> "fill"
+            else -> "contain"
+        }
+        _ui.update { it.copy(aspectMode = next) }
+        mediaEngine.control("set_fit", next)
+    }
+
+    fun toggleFullscreen() {
+        val next = !_ui.value.isFullscreen
+        _ui.update { it.copy(isFullscreen = next) }
+        val mode = if (next) "landscape" else _ui.value.orientationMode
+        host.applyFullscreen(next, mode)
+    }
+
+    fun cycleAbLoop() {
+        val curPos = playbackSnapshot.value.positionMs
+        when (_ui.value.abPhase) {
+            AbLoopPhase.OFF -> {
+                _ui.update { it.copy(abPhase = AbLoopPhase.A_SET, abStartMs = curPos, abEndMs = 0L) }
+                showToast("Loop point A set at ${formatMsBrief(curPos)}")
+            }
+            AbLoopPhase.A_SET -> {
+                val a = _ui.value.abStartMs
+                if (curPos <= a + 500L) {
+                    showToast("Move past A to set loop point B")
+                    return
+                }
+                _ui.update { it.copy(abPhase = AbLoopPhase.LOOP_ACTIVE, abEndMs = curPos) }
+                showToast("A-B loop active")
+            }
+            AbLoopPhase.LOOP_ACTIVE -> {
+                _ui.update { it.copy(abPhase = AbLoopPhase.OFF, abStartMs = 0L, abEndMs = 0L) }
+                showToast("A-B loop cleared")
+            }
+        }
+    }
+
+    fun toggleSleepTimer(minutes: Int? = null) {
+        val active = _ui.value.sleepRemainingMs > 0L
+        if (minutes == null && active) {
+            sleepTimerJob?.cancel()
+            _ui.update { it.copy(sleepTotalMs = 0L, sleepRemainingMs = 0L) }
+            showToast("Sleep timer off")
+            return
+        }
+        val mins = minutes ?: 15
+        val totalMs = mins * 60_000L
+        sleepTimerJob?.cancel()
+        _ui.update { it.copy(sleepTotalMs = totalMs, sleepRemainingMs = totalMs) }
+        showToast("Sleep timer set for $mins min")
+        sleepTimerJob = scope.launch {
+            var rem = totalMs
+            while (rem > 0L && isActive) {
+                delay(1000L)
+                rem = (rem - 1000L).coerceAtLeast(0L)
+                _ui.update { it.copy(sleepRemainingMs = rem) }
+            }
+            if (isActive && rem == 0L) {
+                mediaEngine.control("pause")
+                _ui.update { it.copy(sleepTotalMs = 0L, sleepRemainingMs = 0L) }
+                showToast("Paused by sleep timer")
+            }
+        }
+    }
+
+    fun handlePlaybackCommand(cmd: String) {
+        when (cmd.lowercase()) {
+            "play" -> mediaEngine.control("play")
+            "pause" -> mediaEngine.control("pause")
+            "toggle" -> mediaEngine.control("toggle")
+            "seek_back" -> mediaEngine.control("seek_by", "-${settingsStore.current.doubleTapSkipSec}")
+            "seek_fwd" -> mediaEngine.control("seek_by", settingsStore.current.doubleTapSkipSec.toString())
+            "next" -> playNextInQueue()
+            "prev" -> playPrevInQueue()
+            "close" -> closePlayerCompletely()
+        }
+    }
+
+    fun playNextInQueue() {
+        val nextIdx = _ui.value.queueIndex + 1
+        if (nextIdx in _ui.value.queue.indices) {
+            startQueuePlayback(_ui.value.queue, nextIdx)
+        }
+    }
+
+    fun playPrevInQueue() {
+        val prevIdx = _ui.value.queueIndex - 1
+        if (prevIdx in _ui.value.queue.indices) {
+            startQueuePlayback(_ui.value.queue, prevIdx)
+        } else {
+            mediaEngine.control("seek_ms", "0")
+        }
+    }
+
+    fun reopenMinimizedPlayer() {
+        if (_ui.value.activeItem == null) return
+        _ui.update { it.copy(isPlayerOpen = true) }
+    }
+
+    fun minimizePlayer() {
+        saveCurrentWatchProgress()
+        _ui.update { it.copy(isPlayerOpen = false, isFullscreen = false) }
+        host.applyFullscreen(false, "auto")
+    }
+
+    fun closePlayerCompletely() {
+        saveCurrentWatchProgress()
+        sleepTimerJob?.cancel()
+        mediaEngine.stopAndParkWarm()
+        YPlayPlaybackService.stop(appContext)
+        _ui.update {
+            it.copy(
+                isPlayerOpen = false,
+                isFullscreen = false,
+                queue = emptyList(),
+                queueIndex = -1,
+                abPhase = AbLoopPhase.OFF,
+                sleepTotalMs = 0L,
+                sleepRemainingMs = 0L
+            )
+        }
+        host.applyFullscreen(false, "auto")
+        host.updatePipParams(false, false, 16, 9)
+    }
+
+    fun onPipModeChanged(inPip: Boolean) {
+        _ui.update { it.copy(isPipMode = inPip) }
+    }
+
+    fun captureCurrentFrameToGallery() {
+        val bmp = mediaEngine.captureFrameBitmap()
+        if (bmp == null) {
+            showToast("Play a video frame first to capture")
+            return
+        }
+        val title = _ui.value.activeItem?.title ?: "YPlay"
+        scope.launch(Dispatchers.IO) {
+            val savedPath = saveBitmapToPictures(bmp, title)
+            withContext(Dispatchers.Main.immediate) {
+                showToast(savedPath?.let { "Saved frame to $it" } ?: "Unable to save frame")
+            }
+        }
+    }
+
+    fun downloadActiveOrItem(item: PlayerQueueItem, modeOverride: String? = null) {
+        val st = settingsStore.current
+        val isAudio = (modeOverride ?: st.downloadFormat) in setOf("mp3", "opus", "m4a", "audio")
+        val fmt = when (modeOverride ?: st.downloadFormat) {
+            "mp3" -> "mp3"
+            "opus" -> "opus"
+            "m4a", "audio" -> "m4a"
+            else -> "mp4"
+        }
+        scope.launch(Dispatchers.IO) {
+            val payload = item.resolvedPayload ?: runCatching {
+                streamResolver.resolve(item.sourceUrl, serverMode = st.serverMode, serverUrl = st.customServerUrl)
+            }.getOrNull()
+            if (payload == null) {
+                withContext(Dispatchers.Main.immediate) { showToast("Resolve stream before downloading") }
+                return@launch
+            }
+            val q = payload.qualities.firstOrNull()
+            val a = payload.audioTracks.firstOrNull()
+            val vUrl = q?.url ?: a?.url
+            if (vUrl.isNullOrBlank()) {
+                withContext(Dispatchers.Main.immediate) { showToast("No downloadable stream URL found") }
+                return@launch
+            }
+            downloadRepo.enqueue(
+                DownloadRequestSpec(
+                    id = item.id,
+                    mode = if (isAudio) "audio" else "video",
+                    format = fmt,
+                    audioBitrateKbps = st.downloadAudioBitrateKbps,
+                    videoUrl = vUrl,
+                    audioUrl = q?.audioUrl ?: a?.url,
+                    isHls = (q?.type == "hls"),
+                    fileName = payload.title.ifBlank { item.title },
+                    saveTarget = st.downloadSaveTarget,
+                    customTreeUri = st.customDownloadTreeUri.takeIf { it.isNotBlank() },
+                    embedCover = st.embedCoverArt,
+                    thumbnailUrl = payload.thumbnail.ifBlank { item.thumbUrl },
+                    metadataTitle = payload.title.ifBlank { item.title },
+                    metadataArtist = payload.uploader
+                )
+            )
+            withContext(Dispatchers.Main.immediate) { showToast("Download queued (${fmt.uppercase()})") }
+        }
+    }
+
+    fun importYouTubePlaylist(playlistUrl: String) {
+        val clean = playlistUrl.trim()
+        if (clean.isBlank()) return
+        _ui.update { it.copy(playlistImportBusy = true) }
+        scope.launch(Dispatchers.IO) {
+            try {
+                val page = YouTubePlaylistImporter.fetchPage(clean, limit = 30)
+                val pl = dataRepo.createPlaylist(page.playlistTitle, page.playlistUrl)
+                val entries = page.items.mapIndexed { idx, t ->
+                    PlaylistEntryRecord(
+                        playlistId = pl.id,
+                        position = idx,
+                        mediaId = "ytp_" + t.url.hashCode().toString(16),
+                        title = t.title,
+                        subtitle = t.uploader,
+                        sourceUrl = t.url,
+                        thumbUrl = t.thumbnailUrl,
+                        durationSec = t.durationSec,
+                        isLocal = false
+                    )
+                }
+                dataRepo.replacePlaylistEntries(pl.id, entries)
+                withContext(Dispatchers.Main.immediate) {
+                    _ui.update { it.copy(playlistImportBusy = false) }
+                    showToast("Imported '${page.playlistTitle}' (${entries.size} tracks)")
+                }
+            } catch (t: Throwable) {
+                withContext(Dispatchers.Main.immediate) {
+                    _ui.update { it.copy(playlistImportBusy = false) }
+                    showToast("Playlist import failed: ${t.message ?: "error"}")
+                }
+            }
+        }
+    }
+
+    fun handleIncomingShareOrView(url: String?, localEntry: DeviceVideoEntry?) {
+        if (localEntry != null) {
+            playLocalVideo(localEntry)
+            return
+        }
+        val clean = url?.trim().orEmpty()
+        if (!StreamPicker.isHttpUrl(clean)) return
+        _ui.update {
+            it.copy(
+                pendingShareUrl = clean,
+                pendingSharePayload = null,
+                shareAnalyzing = true
+            )
+        }
+        shareAnalyzeJob?.cancel()
+        shareAnalyzeJob = scope.launch(Dispatchers.IO) {
+            val st = settingsStore.current
+            val payload = runCatching {
+                streamResolver.resolve(clean, serverMode = st.serverMode, serverUrl = st.customServerUrl)
+            }.getOrNull()
+            withContext(Dispatchers.Main.immediate) {
+                _ui.update { it.copy(pendingSharePayload = payload, shareAnalyzing = false) }
+            }
+        }
+    }
+
+    fun dismissShareSheet() {
+        shareAnalyzeJob?.cancel()
+        _ui.update { it.copy(pendingShareUrl = null, pendingSharePayload = null, shareAnalyzing = false) }
+    }
+
+    fun syncExtensionRepo(rawUrl: String) {
+        val url = rawUrl.trim()
+        if (!StreamPicker.isHttpUrl(url)) return
+        scope.launch(Dispatchers.IO) {
+            val fetched = SharedHttpClient.instance.fetchTextFollowingRedirects(url)?.second.orEmpty()
+            val itemsArr = JSONArray()
+            var repoName = Uri.parse(url).host ?: "Repo"
+            if (fetched.trim().startsWith("{")) {
+                runCatching {
+                    val obj = JSONObject(fetched)
+                    repoName = obj.optString("name", repoName).ifBlank { repoName }
+                    val arr = obj.optJSONArray("streams") ?: obj.optJSONArray("items") ?: obj.optJSONArray("entries")
+                    if (arr != null) {
+                        for (i in 0 until arr.length()) itemsArr.put(arr.get(i))
+                    }
+                }
+            } else if (fetched.contains("#EXTM3U", ignoreCase = true)) {
+                repoName = "M3U List"
+                var lastName = "Stream"
+                fetched.lineSequence().forEach { line ->
+                    val tr = line.trim()
+                    if (tr.startsWith("#EXTINF", true)) {
+                        lastName = tr.substringAfter(',', "Stream").trim()
+                    } else if (StreamPicker.isHttpUrl(tr)) {
+                        itemsArr.put(JSONObject().apply {
+                            put("title", lastName)
+                            put("url", tr)
+                        })
+                    }
+                }
+            }
+            dataRepo.upsertRepo(
+                ExtensionRepoRecord(
+                    url = url,
+                    name = repoName,
+                    enabled = true,
+                    itemsJson = itemsArr.toString(),
+                    syncedAt = System.currentTimeMillis()
+                )
+            )
+            withContext(Dispatchers.Main.immediate) {
+                showToast("Synced $repoName (${itemsArr.length()} items)")
+            }
+        }
+    }
+
+    fun runDeveloperExtractorTest(testUrl: String) {
+        val url = testUrl.trim()
+        if (url.isBlank()) return
+        _ui.update { it.copy(extractorTesting = true, extractorTestOutput = "Resolving $url...") }
+        scope.launch(Dispatchers.IO) {
+            val t0 = System.currentTimeMillis()
+            val st = settingsStore.current
+            val out = runCatching {
+                val p = streamResolver.resolve(url, forceRefresh = true, serverMode = st.serverMode, serverUrl = st.customServerUrl)
+                val dt = System.currentTimeMillis() - t0
+                buildString {
+                    appendLine("Title: ${p.title}")
+                    appendLine("Extractor: ${p.extractor} (${dt}ms)")
+                    appendLine("Qualities (${p.qualities.size}): ${p.qualities.take(4).joinToString { it.label }}")
+                    appendLine("Audio (${p.audioTracks.size}): ${p.audioTracks.take(3).joinToString { it.label }}")
+                    appendLine("Subtitles: ${p.subtitle?.lang ?: "none"}")
+                    if (p.attempts.isNotEmpty()) {
+                        appendLine("Attempts:")
+                        p.attempts.forEach { a -> appendLine(" - ${a.plugin}: ok=${a.ok} ${a.elapsedMs}ms ${a.reason}") }
+                    }
+                }
+            }.getOrElse { "Error: ${it.message}" }
+            _ui.update { it.copy(extractorTesting = false, extractorTestOutput = out) }
+            refreshResolverAndCacheStats()
+        }
+    }
+
+    fun clearAllCaches() {
+        scope.launch(Dispatchers.IO) {
+            streamResolver.clearStreamCaches()
+            NativeMediaCache.clear(appContext)
+            SharedHttpClient.instance.clearHttpCache()
+            DeviceMediaScanner.clearThumbCache()
+            refreshResolverAndCacheStats()
+            withContext(Dispatchers.Main.immediate) { showToast("Cleared media & stream caches") }
+        }
+    }
+
+    fun refreshResolverAndCacheStats() {
+        scope.launch(Dispatchers.IO) {
+            val health = streamResolver.getHealth()
+            val nativeBytes = NativeMediaCache.getStats(appContext).optLong("bytes", 0L)
+            val streamEntries = streamResolver.getStreamCacheStats().entryCount
+            _ui.update {
+                it.copy(
+                    resolverHealth = health,
+                    nativeCacheBytes = nativeBytes,
+                    streamCacheEntries = streamEntries
+                )
+            }
+        }
+    }
+
+    fun checkYtdlpEngine() {
+        _ui.update { it.copy(ytdlpStatusMessage = "Updating extractor binary...") }
+        scope.launch(Dispatchers.IO) {
+            val msg = runCatching {
+                val (status, ver) = streamResolver.updateYtDlp()
+                "yt-dlp $status ($ver)"
+            }.getOrElse { "Update skipped: ${it.message}" }
+            _ui.update { it.copy(ytdlpStatusMessage = msg) }
+            refreshResolverAndCacheStats()
+        }
+    }
+
+    fun setLibraryTab(tab: LibraryFilterTab) {
+        _ui.update { it.copy(libraryTab = tab, selectedFolder = null) }
+    }
+
+    fun toggleLibraryGridView() {
+        _ui.update { it.copy(libraryGridView = !it.libraryGridView) }
+    }
+
+    fun setSelectedFolder(folder: String?) {
+        _ui.update { it.copy(selectedFolder = folder) }
+    }
+
+    fun setSearchQuery(q: String) {
+        _ui.update { it.copy(searchQuery = q) }
+    }
+
+    fun setSearchTab(t: SearchFilterTab) {
+        _ui.update { it.copy(searchTab = t) }
+    }
+
+    fun setHudLocked(locked: Boolean) {
+        _ui.update { it.copy(hudLocked = locked) }
+    }
+
+    fun setOrientationMode(mode: String) {
+        _ui.update { it.copy(orientationMode = mode) }
+        settingsStore.update { it.copy(orientationMode = mode) }
+        if (_ui.value.isFullscreen || mode != "auto") {
+            host.applyFullscreen(_ui.value.isFullscreen, mode)
+        }
+    }
+
+    fun setShowQualitySheet(open: Boolean) {
+        _ui.update { it.copy(showQualitySheet = open) }
+    }
+
+    fun setShowAudioEqSheet(open: Boolean) {
+        _ui.update { it.copy(showAudioEqSheet = open) }
+    }
+
+    fun setShowSubtitlesSheet(open: Boolean) {
+        _ui.update { it.copy(showSubtitlesSheet = open) }
+    }
+
+    fun setShowAboutDialog(open: Boolean) {
+        _ui.update { it.copy(showAboutDialog = open) }
+    }
+
+    fun setPlaylistPickerFor(item: PlayerQueueItem?) {
+        _ui.update { it.copy(showPlaylistPickerFor = item) }
+    }
+
+    fun requestMediaPermission() = host.requestMediaPermission()
+    fun launchVideoPicker() = host.pickLocalVideos()
+    fun launchFolderPicker() = host.pickLocalFolder()
+    fun launchSubtitlePicker() = host.pickSubtitleFile()
+    fun launchDownloadFolderPicker() = host.pickDownloadFolder()
+    fun enterPipMode() {
+        val snap = playbackSnapshot.value
+        host.enterPip(snap.isPlaying, snap.videoWidth, snap.videoHeight)
+    }
+    fun copyText(label: String, text: String) {
+        host.copyText(label, text)
+        showToast("Copied $label")
+    }
+    fun shareItemLink(item: PlayerQueueItem) = host.shareTextLink(item.title, item.sourceUrl)
+    fun openExternalLink(url: String, preferredPackage: String = "") = host.openExternalUrl(url, preferredPackage)
+
+    fun setThemeMode(mode: String) {
+        settingsStore.update { it.copy(themeMode = mode) }
+    }
+
+    fun showToast(msg: String) {
+        _ui.update { it.copy(toastMessage = msg) }
+        scope.launch {
+            delay(2600)
+            if (_ui.value.toastMessage == msg) _ui.update { it.copy(toastMessage = null) }
+        }
+    }
+
+    fun dismissToast() {
+        _ui.update { it.copy(toastMessage = null) }
+    }
+
+    private fun observePlaybackLoopAndService() {
+        scope.launch {
+            playbackSnapshot.collectLatest { snap ->
+                val active = _ui.value.activeItem
+                val s = settingsStore.current
+                // Handle A-B loop repeat
+                if (_ui.value.abPhase == AbLoopPhase.LOOP_ACTIVE && snap.isPlaying) {
+                    val endMs = _ui.value.abEndMs
+                    if (endMs > 0L && snap.positionMs >= endMs) {
+                        mediaEngine.control("seek_ms", _ui.value.abStartMs.toString())
+                    }
+                }
+                // Update PiP & foreground media notification if playing
+                if (active != null) {
+                    host.updatePipParams(_ui.value.isPlayerOpen || snap.isPlaying, snap.isPlaying, snap.videoWidth, snap.videoHeight)
+                    if (s.notifPlaybackControls && (snap.isPlaying || serviceStarted)) {
+                        serviceStarted = true
+                        YPlayPlaybackService.update(
+                            context = appContext,
+                            title = active.title,
+                            subtitle = active.subtitle,
+                            playing = snap.isPlaying,
+                            posMs = snap.positionMs,
+                            durMs = snap.durationMs
+                        )
+                    }
+                    // Throttled progress save every 3s
+                    if (snap.positionMs > 2000L && kotlin.math.abs(snap.positionMs - lastSavedPosMs) >= 3000L) {
+                        lastSavedPosMs = snap.positionMs
+                        saveCurrentWatchProgress(snap)
+                    }
+                    // Auto-next when playback ends
+                    if (snap.playbackState == androidx.media3.common.Player.STATE_ENDED &&
+                        s.autoNext &&
+                        _ui.value.queueIndex + 1 in _ui.value.queue.indices
+                    ) {
+                        playNextInQueue()
+                    }
+                }
+            }
+        }
+    }
+
+    private fun saveCurrentWatchProgress(snap: NativePlaybackSnapshot = playbackSnapshot.value) {
+        val active = _ui.value.activeItem ?: return
+        val s = settingsStore.current
+        if (s.incognitoMode || s.pauseWatchHistory || active.isLive) return
+        val dur = snap.durationMs.takeIf { it > 0L } ?: (active.durationSec * 1000L)
+        dataRepo.upsertWatchProgress(
+            WatchProgressRecord(
+                mediaId = active.id,
+                title = active.title,
+                subtitle = active.subtitle,
+                sourceUrl = active.sourceUrl,
+                thumbUrl = active.thumbUrl,
+                positionMs = snap.positionMs,
+                durationMs = dur,
+                isLocal = active.isLocal,
+                isLive = active.isLive
+            )
+        )
+    }
+
+    private fun recordHistoryIfAllowed(item: PlayerQueueItem, extractorName: String) {
+        val s = settingsStore.current
+        if (s.incognitoMode || s.pauseWatchHistory) return
+        if (!item.isLocal) {
+            dataRepo.recordStreamPlay(
+                RecentStreamRecord(
+                    id = item.id,
+                    title = item.title,
+                    sourceUrl = item.sourceUrl,
+                    extractorName = extractorName,
+                    thumbUrl = item.thumbUrl,
+                    durationSec = item.durationSec,
+                    isLive = item.isLive
+                )
+            )
+        }
+    }
+
+    private fun isMeteredConnection(): Boolean {
+        val cm = appContext.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return false
+        val caps = cm.getNetworkCapabilities(cm.activeNetwork ?: return false) ?: return false
+        return !caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
+    }
+
+    private fun saveBitmapToPictures(bmp: Bitmap, rawTitle: String): String? {
+        return runCatching {
+            val safe = rawTitle.replace(Regex("""[^a-zA-Z0-9._-]+"""), "_").trim('_').take(40).ifBlank { "YPlay" }
+            val filename = "${safe}_${System.currentTimeMillis()}.png"
+            val values = ContentValues().apply {
+                put(MediaStore.Images.Media.DISPLAY_NAME, filename)
+                put(MediaStore.Images.Media.MIME_TYPE, "image/png")
+                put(MediaStore.Images.Media.RELATIVE_PATH, "${Environment.DIRECTORY_PICTURES}/YPlay")
+                put(MediaStore.Images.Media.IS_PENDING, 1)
+            }
+            val resolver = appContext.contentResolver
+            val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: return null
+            val baos = ByteArrayOutputStream()
+            bmp.compress(Bitmap.CompressFormat.PNG, 100, baos)
+            resolver.openOutputStream(uri)?.use { it.write(baos.toByteArray()) }
+            values.clear()
+            values.put(MediaStore.Images.Media.IS_PENDING, 0)
+            resolver.update(uri, values, null, null)
+            "Pictures/YPlay/$filename"
+        }.getOrNull()
+    }
+
+    private fun formatMsBrief(ms: Long): String {
+        val sec = (ms / 1000L).coerceAtLeast(0L)
+        return "%d:%02d".format(sec / 60L, sec % 60L)
+    }
+}

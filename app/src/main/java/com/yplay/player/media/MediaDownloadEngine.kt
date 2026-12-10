@@ -11,7 +11,7 @@ import android.provider.MediaStore
 import android.util.Base64
 import android.util.Log
 import com.yausername.ffmpeg.FFmpeg
-import com.yplay.player.extractor.OkHttpDownloader
+import com.yplay.player.extractor.SharedHttpClient
 import com.yplay.player.extractor.StreamPicker
 import okhttp3.Request
 import java.io.ByteArrayOutputStream
@@ -463,7 +463,7 @@ object MediaDownloadEngine {
         onPercent: (Int) -> Unit
     ) {
         val req = Request.Builder().url(url).get().build()
-        OkHttpDownloader.instance.client.newCall(req).execute().use { resp ->
+        SharedHttpClient.instance.client.newCall(req).execute().use { resp ->
             if (!resp.isSuccessful) {
                 throw IllegalStateException("HTTP ${resp.code} while downloading stream.")
             }
@@ -501,7 +501,7 @@ object MediaDownloadEngine {
                 Base64.decode(b64, Base64.DEFAULT)
             } else if (StreamPicker.isHttpUrl(thumbnailUrl)) {
                 val req = Request.Builder().url(thumbnailUrl).get().build()
-                OkHttpDownloader.instance.client.newCall(req).execute().use { resp ->
+                SharedHttpClient.instance.client.newCall(req).execute().use { resp ->
                     if (!resp.isSuccessful) return null
                     resp.body?.bytes() ?: return null
                 }
