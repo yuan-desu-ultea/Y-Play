@@ -36,6 +36,8 @@ import com.yplay.player.extractor.toMediaCandidates
 import com.yplay.player.media.DeviceMediaScanner
 import com.yplay.player.media.DeviceVideoEntry
 import com.yplay.player.media.DownloadRequestSpec
+import com.yplay.player.media.MediaDownloadHelpers
+import com.yplay.player.media.WebpThumbnailCache
 import com.yplay.player.playback.NativeMediaCache
 import com.yplay.player.playback.NativeMediaEngine
 import com.yplay.player.playback.NativePlaybackSnapshot
@@ -80,6 +82,7 @@ enum class SettingsSubPage(val title: String) {
     LANGUAGE("Language and region"),
     PRIVACY("Privacy"),
     BACKUP("Backup and restore"),
+    DOCS("How to Use Y Play"),
     DEVELOPER("Developer")
 }
 
@@ -88,6 +91,7 @@ enum class SubScreen {
     LIBRARY,
     PLAYLISTS,
     PLAYLIST_DETAIL,
+    DOWNLOADS,
     SEARCH
 }
 
@@ -136,6 +140,8 @@ data class NativeUiState(
     val queue: List<PlayerQueueItem> = emptyList(),
     val queueIndex: Int = -1,
     val isPlayerOpen: Boolean = false,
+    val resolvingStream: Boolean = false,
+    val resolvingError: String = "",
     val isPipMode: Boolean = false,
     val isFullscreen: Boolean = false,
     val hudLocked: Boolean = false,
@@ -155,6 +161,8 @@ data class NativeUiState(
     val pendingShareUrl: String? = null,
     val pendingSharePayload: ResolvedStreamPayload? = null,
     val shareAnalyzing: Boolean = false,
+    val showDownloadSheetFor: PlayerQueueItem? = null,
+    val showServerPickerSheet: Boolean = false,
     val showPlaylistPickerFor: PlayerQueueItem? = null,
     val showQualitySheet: Boolean = false,
     val showAudioEqSheet: Boolean = false,
@@ -224,6 +232,10 @@ class YPlayController(
     private var sleepTimerJob: Job? = null
     private var lastSavedPosMs: Long = -1L
     private var serviceStarted = false
+    private var lastPipState: String = ""
+    private var lastServiceSyncState: String = ""
+    private var lastServiceSyncElapsedMs: Long = 0L
+    private var handledEndedSessionId: Long = -1L
 
     init {
         refreshResolverAndCacheStats()
@@ -267,14 +279,19 @@ class YPlayController(
 
     fun handleBackPressed(): Boolean {
         val st = _ui.value
-        if (st.showQualitySheet || st.showAudioEqSheet || st.showSubtitlesSheet || st.showAboutDialog || st.showPlaylistPickerFor != null) {
+        if (st.showQualitySheet || st.showAudioEqSheet || st.showSubtitlesSheet ||
+            st.showAboutDialog || st.showPlaylistPickerFor != null ||
+            st.showDownloadSheetFor != null || st.showServerPickerSheet
+        ) {
             _ui.update {
                 it.copy(
                     showQualitySheet = false,
                     showAudioEqSheet = false,
                     showSubtitlesSheet = false,
                     showAboutDialog = false,
-                    showPlaylistPickerFor = null
+                    showPlaylistPickerFor = null,
+                    showDownloadSheetFor = null,
+                    showServerPickerSheet = false
                 )
             }
             return true
@@ -512,12 +529,15 @@ class YPlayController(
         val item = queue[index]
         val s = settingsStore.current
         val resumeMs = if (s.autoResume && !item.isLive) dataRepo.getResumePositionMs(item.id) else 0L
+        mediaEngine.cancelPendingQualitySwitch()
 
         _ui.update {
             it.copy(
                 queue = queue,
                 queueIndex = index,
                 isPlayerOpen = true,
+                resolvingStream = !item.isLocal && item.resolvedPayload == null,
+                resolvingError = "",
                 hudLocked = false,
                 abPhase = AbLoopPhase.OFF,
                 abStartMs = 0L,
@@ -537,6 +557,7 @@ class YPlayController(
         mediaEngine.updateEqualizerDirect(s.eqEnabled, s.bassBoostPct, s.eqBandsDb)
 
         if (item.isLocal) {
+            _ui.update { it.copy(resolvingStream = false, resolvingError = "") }
             val uriStr = item.localUri?.toString() ?: item.sourceUrl
             val cand = MediaCandidate(
                 url = uriStr,
@@ -597,29 +618,38 @@ class YPlayController(
             }
         }
 
-        // Lazy resolve target queue item on IO
+        // Lazy resolve target queue item on IO with loading overlay (never black blank screen)
         scope.launch {
-            val resolved = withContext(Dispatchers.IO) {
-                streamResolver.resolve(
-                    rawUrl = item.sourceUrl,
-                    forceRefresh = false,
-                    preferredClient = "auto",
-                    serverMode = s.serverMode,
-                    serverUrl = s.customServerUrl
+            try {
+                val resolved = withContext(Dispatchers.IO) {
+                    streamResolver.resolve(
+                        rawUrl = item.sourceUrl,
+                        forceRefresh = false,
+                        preferredClient = "auto",
+                        serverMode = s.serverMode,
+                        serverUrl = s.customServerUrl
+                    )
+                }
+                val updated = item.copy(
+                    title = resolved.title.ifBlank { item.title },
+                    subtitle = "${resolved.extractor} • ${resolved.uploader}".trim(' ', '•'),
+                    thumbUrl = resolved.thumbnail.ifBlank { item.thumbUrl },
+                    durationSec = resolved.duration.takeIf { it > 0 } ?: item.durationSec,
+                    isLive = resolved.isLive,
+                    resolvedPayload = resolved
                 )
-            }
-            val updated = item.copy(
-                title = resolved.title.ifBlank { item.title },
-                subtitle = "${resolved.extractor} • ${resolved.uploader}".trim(' ', '•'),
-                thumbUrl = resolved.thumbnail.ifBlank { item.thumbUrl },
-                durationSec = resolved.duration.takeIf { it > 0 } ?: item.durationSec,
-                isLive = resolved.isLive,
-                resolvedPayload = resolved
-            )
-            val newQueue = _ui.value.queue.toMutableList()
-            if (index in newQueue.indices) newQueue[index] = updated
-            if (_ui.value.queueIndex == index) {
-                playStreamPayload(resolved, newQueue, index)
+                val newQueue = _ui.value.queue.toMutableList()
+                if (index in newQueue.indices) newQueue[index] = updated
+                if (_ui.value.queueIndex == index) {
+                    _ui.update { it.copy(resolvingStream = false, resolvingError = "") }
+                    playStreamPayload(resolved, newQueue, index)
+                }
+            } catch (t: Throwable) {
+                if (_ui.value.queueIndex == index) {
+                    val reason = t.message?.ifBlank { "Unable to resolve stream" } ?: "Unable to resolve stream"
+                    _ui.update { it.copy(resolvingStream = false, resolvingError = reason) }
+                    showToast(reason)
+                }
             }
         }
     }
@@ -666,20 +696,45 @@ class YPlayController(
         if (choiceId == "audio") {
             val audioCands = payload.toMediaCandidates(audioOnly = true)
             if (audioCands.isNotEmpty()) {
-                val pos = playbackSnapshot.value.positionMs
                 _ui.update { it.copy(audioOnly = true, selectedQualityId = "audio") }
                 host.setAudioOnlyFlag(true)
-                mediaEngine.playCandidatesDirect(audioCands, 0, pos, true, payload.isLive, 0L, true, payload.extractor)
+                mediaEngine.switchCandidatesSeamlessly(
+                    newCandidates = audioCands,
+                    targetIndex = 0,
+                    label = "Audio",
+                    isAudioOnly = true
+                ) { ok, err ->
+                    if (!ok && !err.isNullOrBlank()) showToast("Audio switch failed: $err")
+                }
             }
             return
         }
         val cands = payload.toMediaCandidates(audioOnly = false)
-        val idx = if (choiceId == "auto") 0 else payload.qualities.indexOfFirst { it.id == choiceId }.coerceAtLeast(0)
-        val pos = playbackSnapshot.value.positionMs
-        _ui.update { it.copy(audioOnly = false, selectedQualityId = choiceId) }
-        host.setAudioOnlyFlag(false)
-        mediaEngine.selectCandidate(idx.coerceIn(0, (cands.size - 1).coerceAtLeast(0)))
-        if (pos > 1000L) mediaEngine.control("seek_ms", pos.toString())
+        if (cands.isEmpty()) return
+        val chosenQuality = if (choiceId == "auto") {
+            payload.qualities.getOrNull(payload.defaultQualityIndex.coerceIn(0, (payload.qualities.size - 1).coerceAtLeast(0)))
+        } else {
+            payload.qualities.firstOrNull { it.id == choiceId }
+        }
+        val candIdx = if (chosenQuality == null) {
+            0
+        } else {
+            cands.indexOfFirst { it.url == chosenQuality.url }.takeIf { it >= 0 } ?: 0
+        }
+        val targetLabel = chosenQuality?.label ?: "Auto"
+        mediaEngine.switchCandidatesSeamlessly(
+            newCandidates = cands,
+            targetIndex = candIdx,
+            label = targetLabel,
+            isAudioOnly = false
+        ) { ok, err ->
+            if (ok) {
+                _ui.update { it.copy(audioOnly = false, selectedQualityId = choiceId) }
+                host.setAudioOnlyFlag(false)
+            } else if (!err.isNullOrBlank()) {
+                showToast("Quality switch skipped: $err")
+            }
+        }
     }
 
     fun toggleAudioOnly() {
@@ -688,10 +743,14 @@ class YPlayController(
         if (payload != null) {
             val cands = payload.toMediaCandidates(audioOnly = next)
             if (cands.isNotEmpty()) {
-                val pos = playbackSnapshot.value.positionMs
                 _ui.update { it.copy(audioOnly = next) }
                 host.setAudioOnlyFlag(next)
-                mediaEngine.playCandidatesDirect(cands, 0, pos, next, payload.isLive, 0L, true, payload.extractor)
+                mediaEngine.switchCandidatesSeamlessly(
+                    newCandidates = cands,
+                    targetIndex = 0,
+                    label = if (next) "Audio" else (cands.firstOrNull()?.qualityLabel ?: "Video"),
+                    isAudioOnly = next
+                ) { _, _ -> }
                 return
             }
         }
@@ -847,15 +906,54 @@ class YPlayController(
         }
     }
 
-    fun downloadActiveOrItem(item: PlayerQueueItem, modeOverride: String? = null) {
+    fun openDownloadSheet(item: PlayerQueueItem) {
+        _ui.update { it.copy(showDownloadSheetFor = item) }
+        if (!item.isLocal && item.resolvedPayload == null) {
+            val st = settingsStore.current
+            scope.launch(Dispatchers.IO) {
+                val resolved = runCatching {
+                    streamResolver.resolve(item.sourceUrl, serverMode = st.serverMode, serverUrl = st.customServerUrl)
+                }.getOrNull() ?: return@launch
+                withContext(Dispatchers.Main.immediate) {
+                    val current = _ui.value.showDownloadSheetFor
+                    if (current != null && current.id == item.id && current.resolvedPayload == null) {
+                        _ui.update { it.copy(showDownloadSheetFor = current.copy(resolvedPayload = resolved)) }
+                    }
+                }
+            }
+        }
+    }
+
+    fun dismissDownloadSheet() {
+        _ui.update { it.copy(showDownloadSheetFor = null) }
+    }
+
+    fun setShowServerPickerSheet(open: Boolean) {
+        _ui.update { it.copy(showServerPickerSheet = open) }
+    }
+
+    fun startConfiguredDownload(
+        item: PlayerQueueItem,
+        formatOverride: String? = null,
+        bitrateKbpsOverride: Int? = null,
+        selectedQualityUrl: String? = null,
+        selectedQualityAudioUrl: String? = null,
+        selectedQualityIsHls: Boolean? = null,
+        customFileName: String? = null,
+        saveTargetOverride: String? = null,
+        embedCoverOverride: Boolean? = null
+    ) {
         val st = settingsStore.current
-        val isAudio = (modeOverride ?: st.downloadFormat) in setOf("mp3", "opus", "m4a", "audio")
-        val fmt = when (modeOverride ?: st.downloadFormat) {
+        val fmt = when (formatOverride ?: st.downloadFormat) {
             "mp3" -> "mp3"
             "opus" -> "opus"
             "m4a", "audio" -> "m4a"
             else -> "mp4"
         }
+        val isAudio = fmt != "mp4"
+        val bitrate = bitrateKbpsOverride ?: st.downloadAudioBitrateKbps
+        val saveTarget = saveTargetOverride ?: st.downloadSaveTarget
+        val embedCover = embedCoverOverride ?: st.embedCoverArt
         scope.launch(Dispatchers.IO) {
             val payload = item.resolvedPayload ?: runCatching {
                 streamResolver.resolve(item.sourceUrl, serverMode = st.serverMode, serverUrl = st.customServerUrl)
@@ -864,32 +962,47 @@ class YPlayController(
                 withContext(Dispatchers.Main.immediate) { showToast("Resolve stream before downloading") }
                 return@launch
             }
-            val q = payload.qualities.firstOrNull()
+            val q = if (!selectedQualityUrl.isNullOrBlank()) {
+                payload.qualities.firstOrNull { it.url == selectedQualityUrl }
+            } else null
+            val chosenQ = q ?: payload.qualities.firstOrNull()
             val a = payload.audioTracks.firstOrNull()
-            val vUrl = q?.url ?: a?.url
+            val vUrl = selectedQualityUrl?.ifBlank { null } ?: chosenQ?.url ?: a?.url
             if (vUrl.isNullOrBlank()) {
                 withContext(Dispatchers.Main.immediate) { showToast("No downloadable stream URL found") }
                 return@launch
             }
+            val finalName = MediaDownloadHelpers.sanitizeFileName(
+                customFileName?.takeIf { it.isNotBlank() } ?: payload.title.ifBlank { item.title }
+            )
             downloadRepo.enqueue(
-                DownloadRequestSpec(
+                spec = DownloadRequestSpec(
                     id = item.id,
                     mode = if (isAudio) "audio" else "video",
                     format = fmt,
-                    audioBitrateKbps = st.downloadAudioBitrateKbps,
+                    audioBitrateKbps = bitrate,
                     videoUrl = vUrl,
-                    audioUrl = q?.audioUrl ?: a?.url,
-                    isHls = (q?.type == "hls"),
-                    fileName = payload.title.ifBlank { item.title },
-                    saveTarget = st.downloadSaveTarget,
+                    audioUrl = selectedQualityAudioUrl ?: chosenQ?.audioUrl ?: a?.url,
+                    isHls = selectedQualityIsHls ?: (chosenQ?.type == "hls"),
+                    fileName = finalName,
+                    saveTarget = saveTarget,
                     customTreeUri = st.customDownloadTreeUri.takeIf { it.isNotBlank() },
-                    embedCover = st.embedCoverArt,
+                    embedCover = embedCover,
                     thumbnailUrl = payload.thumbnail.ifBlank { item.thumbUrl },
-                    metadataTitle = payload.title.ifBlank { item.title },
+                    metadataTitle = finalName,
                     metadataArtist = payload.uploader
-                )
+                ),
+                sourceUrl = item.sourceUrl
             )
             withContext(Dispatchers.Main.immediate) { showToast("Download queued (${fmt.uppercase()})") }
+        }
+    }
+
+    fun downloadActiveOrItem(item: PlayerQueueItem, modeOverride: String? = null) {
+        if (modeOverride != null) {
+            startConfiguredDownload(item, formatOverride = modeOverride)
+        } else {
+            openDownloadSheet(item)
         }
     }
 
@@ -1038,8 +1151,9 @@ class YPlayController(
             NativeMediaCache.clear(appContext)
             SharedHttpClient.instance.clearHttpCache()
             DeviceMediaScanner.clearThumbCache()
+            WebpThumbnailCache.clear(appContext)
             refreshResolverAndCacheStats()
-            withContext(Dispatchers.Main.immediate) { showToast("Cleared media & stream caches") }
+            withContext(Dispatchers.Main.immediate) { showToast("Cleared media, WebP thumbnail & stream caches") }
         }
     }
 
@@ -1166,30 +1280,44 @@ class YPlayController(
                         mediaEngine.control("seek_ms", _ui.value.abStartMs.toString())
                     }
                 }
-                // Update PiP & foreground media notification if playing
+                // Update PiP & foreground media notification only on real transitions (minimizes Binder IPC / CPU)
                 if (active != null) {
-                    host.updatePipParams(_ui.value.isPlayerOpen || snap.isPlaying, snap.isPlaying, snap.videoWidth, snap.videoHeight)
+                    val inPlayer = _ui.value.isPlayerOpen || snap.isPlaying
+                    val pipKey = "$inPlayer|${snap.isPlaying}|${snap.videoWidth}|${snap.videoHeight}"
+                    if (pipKey != lastPipState) {
+                        lastPipState = pipKey
+                        host.updatePipParams(inPlayer, snap.isPlaying, snap.videoWidth, snap.videoHeight)
+                    }
                     if (s.notifPlaybackControls && (snap.isPlaying || serviceStarted)) {
-                        serviceStarted = true
-                        YPlayPlaybackService.update(
-                            context = appContext,
-                            title = active.title,
-                            subtitle = active.subtitle,
-                            playing = snap.isPlaying,
-                            posMs = snap.positionMs,
-                            durMs = snap.durationMs
-                        )
+                        val nowElapsed = android.os.SystemClock.elapsedRealtime()
+                        val svcKey = "${active.id}|${snap.isPlaying}|${snap.durationMs}"
+                        if (svcKey != lastServiceSyncState || (nowElapsed - lastServiceSyncElapsedMs) >= 5000L) {
+                            lastServiceSyncState = svcKey
+                            lastServiceSyncElapsedMs = nowElapsed
+                            serviceStarted = true
+                            YPlayPlaybackService.update(
+                                context = appContext,
+                                title = active.title,
+                                subtitle = active.subtitle,
+                                playing = snap.isPlaying,
+                                posMs = snap.positionMs,
+                                durMs = snap.durationMs
+                            )
+                        }
                     }
                     // Throttled progress save every 3s
                     if (snap.positionMs > 2000L && kotlin.math.abs(snap.positionMs - lastSavedPosMs) >= 3000L) {
                         lastSavedPosMs = snap.positionMs
                         saveCurrentWatchProgress(snap)
                     }
-                    // Auto-next when playback ends
+                    // Auto-next when playback ends (guarded by session ID so prior clip's STATE_ENDED never double-skips)
                     if (snap.playbackState == androidx.media3.common.Player.STATE_ENDED &&
+                        snap.playbackSessionId > 0L &&
+                        snap.playbackSessionId != handledEndedSessionId &&
                         s.autoNext &&
                         _ui.value.queueIndex + 1 in _ui.value.queue.indices
                     ) {
+                        handledEndedSessionId = snap.playbackSessionId
                         playNextInQueue()
                     }
                 }

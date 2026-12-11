@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="yplay_bg">#000000</color>
-    <color name="yplay_surface">#101013</color>
-    <color name="yplay_accent">#C61826</color>
-    <color name="yplay_icon_bg">#000000</color>
+    <color name="yplay_bg">#070709</color>
+    <color name="yplay_accent">#FB0B18</color>
+    <color name="yplay_accent_deep">#C40812</color>
+    <color name="yplay_surface">#121316</color>
+    <color name="ic_launcher_background">#121316</color>
 </resources>

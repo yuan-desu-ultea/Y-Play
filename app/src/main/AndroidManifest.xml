@@ -39,6 +39,7 @@
     <application
         android:name=".YPlayApplication"
         android:allowBackup="true"
+        android:enableOnBackInvokedCallback="true"
         android:extractNativeLibs="true"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
@@ -46,7 +47,7 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.YPlay"
         android:usesCleartextTraffic="true"
-        tools:targetApi="35">
+        tools:targetApi="36">
 
         <activity
             android:name=".MainActivity"

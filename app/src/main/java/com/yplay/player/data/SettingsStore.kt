@@ -26,8 +26,8 @@ data class YPlaySettings(
     val preferredCodec: String = "auto", // "auto" | "vp9" | "av1" | "h264"
     val dataSaverMax480p: Boolean = false,
     val audioOnlyOnMobileData: Boolean = false,
-    val startBufferMs: Int = 250,
-    val maxBufferSec: Int = 40,
+    val startBufferMs: Int = 1250,
+    val maxBufferSec: Int = 60,
     val serverMode: String = "native", // "native" | "piped" | "invidious" | "cobalt" | "custom"
     val customServerUrl: String = "",
 
@@ -70,7 +70,7 @@ data class YPlaySettings(
     val preResolveCount: Int = 2,
     val preResolveWifiOnly: Boolean = false,
     val warmPlayerEnabled: Boolean = true,
-    val cacheLimitMb: Int = 1024,
+    val cacheLimitMb: Int = 512,
 
     // Downloads
     val downloadSaveTarget: String = "movies", // "movies" | "music" | "downloads" | "custom"
@@ -138,6 +138,16 @@ data class YPlaySettings(
 
     fun enabledSitesCount(): Int =
         listOf(enableYouTube, enableX, enableTikTok, enablePinterest, enableReddit, enableInstagram).count { it }
+
+    fun effectiveCountryCode(): String {
+        return if (useDeviceRegion) {
+            java.util.Locale.getDefault().country.trim().uppercase().ifBlank {
+                youtubeRegion.trim().uppercase().ifBlank { "US" }
+            }
+        } else {
+            youtubeRegion.trim().uppercase().ifBlank { "US" }
+        }
+    }
 
     companion object {
         const val DEFAULT_ACCENT_HEX = "#C61826"

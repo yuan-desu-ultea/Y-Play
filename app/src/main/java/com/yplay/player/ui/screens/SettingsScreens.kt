@@ -36,6 +36,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -57,6 +58,7 @@ import com.yplay.player.data.CookieStore
 import com.yplay.player.data.SiteCookieStatus
 import com.yplay.player.data.YPlaySettings
 import com.yplay.player.playback.NativePlaybackSnapshot
+import com.yplay.player.ui.components.ServerBackendSelectorBlock
 import com.yplay.player.ui.components.YAccentButton
 import com.yplay.player.ui.components.YDivider
 import com.yplay.player.ui.components.YMatteCard
@@ -65,6 +67,7 @@ import com.yplay.player.ui.components.YSectionLabel
 import com.yplay.player.ui.components.YSegmentedPills
 import com.yplay.player.ui.components.YSettingsNavRow
 import com.yplay.player.ui.components.YToggleRow
+import com.yplay.player.ui.icons.ChevronIcon
 import com.yplay.player.ui.icons.EqualizerIcon
 import com.yplay.player.ui.icons.SearchCloseIcon
 import com.yplay.player.ui.state.NativeUiState
@@ -124,9 +127,10 @@ fun SettingsScreen(
     val appRows = listOf(
         Triple(SettingsSubPage.APPEARANCE, "Appearance", settings.themeMode.replaceFirstChar { it.uppercase() }),
         Triple(SettingsSubPage.NOTIFICATIONS, "Notifications", if (settings.notifPlaybackControls) "On" else "Off"),
-        Triple(SettingsSubPage.LANGUAGE, "Language and region", settings.youtubeRegion),
+        Triple(SettingsSubPage.LANGUAGE, "Language and region", settings.effectiveCountryCode()),
         Triple(SettingsSubPage.PRIVACY, "Privacy", if (settings.incognitoMode) "Incognito" else "Standard"),
         Triple(SettingsSubPage.BACKUP, "Backup and restore", if (lastBackupMs > 0L) "Saved" else "Never"),
+        Triple(SettingsSubPage.DOCS, "How to Use Y Play", "User guide"),
         Triple(SettingsSubPage.DEVELOPER, "Developer", "Timings & test")
     )
 
@@ -192,7 +196,7 @@ fun SettingsScreen(
                             Text("Playback", color = p.textPrimary, style = MaterialTheme.typography.titleMedium)
                             Text("Quality, gestures, cache, EQ, cookies, downloads", color = p.textSecondary, style = MaterialTheme.typography.bodyMedium)
                         }
-                        Text(if (playbackOpen || forceExpand) "▾" else "›", color = p.textMuted, fontSize = 18.sp)
+                        ChevronIcon(down = playbackOpen || forceExpand, tint = p.textMuted)
                     }
                     AnimatedVisibility(visible = playbackOpen || forceExpand) {
                         Column(modifier = Modifier.padding(top = 6.dp)) {
@@ -224,9 +228,9 @@ fun SettingsScreen(
                     ) {
                         Column {
                             Text("App", color = p.textPrimary, style = MaterialTheme.typography.titleMedium)
-                            Text("Theme, notifications, region, privacy, backup, dev", color = p.textSecondary, style = MaterialTheme.typography.bodyMedium)
+                            Text("Theme, region, privacy, backup, docs, dev", color = p.textSecondary, style = MaterialTheme.typography.bodyMedium)
                         }
-                        Text(if (appOpen || forceExpand) "▾" else "›", color = p.textMuted, fontSize = 18.sp)
+                        ChevronIcon(down = appOpen || forceExpand, tint = p.textMuted)
                     }
                     AnimatedVisibility(visible = appOpen || forceExpand) {
                         Column(modifier = Modifier.padding(top = 6.dp)) {
@@ -276,7 +280,14 @@ fun SettingsScreen(
                 )
                 YDivider()
                 YSettingsNavRow(
-                    title = "About Y Play & Help",
+                    title = "How to Use Y Play (Docs)",
+                    subtitle = "Complete walkthrough: streaming servers, gestures, downloads, repos & shortcuts",
+                    valueBadge = "Guide",
+                    onClick = { controller.openSettingsSubPage(SettingsSubPage.DOCS) }
+                )
+                YDivider()
+                YSettingsNavRow(
+                    title = "About Y Play & Links",
                     subtitle = "Developer YUAN XIENG • v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
                     onClick = { controller.setShowAboutDialog(true) }
                 )
@@ -380,21 +391,11 @@ private fun SettingsSubPageHost(
                             onCheckedChange = { c -> controller.settingsStore.update { it.copy(prefer60fps = c) } }
                         )
                         YSectionLabel("Server backend")
-                        YSegmentedPills(
-                            options = listOf("native" to "Native", "piped" to "Piped", "invidious" to "Invidious", "cobalt" to "Cobalt", "custom" to "Custom"),
-                            selectedKey = settings.serverMode,
-                            onSelect = { m -> controller.settingsStore.update { it.copy(serverMode = m) } }
+                        ServerBackendSelectorBlock(
+                            settings = settings,
+                            onSelectMode = { m -> controller.settingsStore.update { it.copy(serverMode = m) } },
+                            onUpdateUrl = { u -> controller.settingsStore.update { it.copy(customServerUrl = u) } }
                         )
-                        if (settings.serverMode == "custom") {
-                            Spacer(Modifier.height(8.dp))
-                            OutlinedTextField(
-                                value = settings.customServerUrl,
-                                onValueChange = { u -> controller.settingsStore.update { it.copy(customServerUrl = u) } },
-                                singleLine = true,
-                                label = { Text("Custom instance URL") },
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                        }
                         YDivider()
                         YToggleRow(
                             title = "Data saver on mobile",
@@ -536,11 +537,13 @@ private fun SettingsSubPageHost(
                                 )
                             }
                         }
-                        Text("Bass boost: ${settings.bassBoostPct}%", color = p.textPrimary)
+                        var bassSlider by remember(settings.bassBoostPct) { mutableFloatStateOf(settings.bassBoostPct.toFloat()) }
+                        Text("Bass boost: ${bassSlider.roundToInt()}%", color = p.textPrimary)
                         Slider(
-                            value = settings.bassBoostPct.toFloat(),
+                            value = bassSlider,
                             valueRange = 0f..100f,
-                            onValueChange = { v -> controller.settingsStore.update { it.copy(bassBoostPct = v.roundToInt()) } }
+                            onValueChange = { v -> bassSlider = v },
+                            onValueChangeFinished = { controller.settingsStore.update { it.copy(bassBoostPct = bassSlider.roundToInt()) } }
                         )
                     }
                 }
@@ -679,14 +682,46 @@ private fun SettingsSubPageHost(
                 }
 
                 SettingsSubPage.LANGUAGE -> {
+                    val activeCode = settings.effectiveCountryCode()
+                    val deviceCountry = androidx.compose.ui.platform.LocalLocale.current.platformLocale.country.ifBlank { "US" }
                     YMatteCard {
-                        YToggleRow("Use device region automatically", settings.useDeviceRegion, { v -> controller.settingsStore.update { it.copy(useDeviceRegion = v) } })
-                        YSectionLabel("YouTube content region")
-                        YSegmentedPills(
-                            options = listOf("IN" to "India", "US" to "United States", "GB" to "UK", "JP" to "Japan"),
-                            selectedKey = settings.youtubeRegion,
-                            onSelect = { r -> controller.settingsStore.update { it.copy(youtubeRegion = r) } }
+                        YToggleRow(
+                            title = "Use device region automatically",
+                            subtitle = "Detected system region: $deviceCountry",
+                            checked = settings.useDeviceRegion,
+                            onCheckedChange = { v ->
+                                controller.settingsStore.update { it.copy(useDeviceRegion = v) }
+                                controller.showToast("Content region updated (${controller.settingsStore.current.effectiveCountryCode()})")
+                            }
                         )
+                        Spacer(Modifier.height(8.dp))
+                        YSectionLabel("YouTube & Extractor Region (Active: $activeCode)")
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            listOf(
+                                "IN" to "India (IN)",
+                                "US" to "United States (US)",
+                                "GB" to "UK (GB)",
+                                "JP" to "Japan (JP)",
+                                "DE" to "Germany (DE)",
+                                "KR" to "Korea (KR)",
+                                "CA" to "Canada (CA)",
+                                "BR" to "Brazil (BR)"
+                            ).forEach { (code, label) ->
+                                YSecondaryPill(
+                                    text = label,
+                                    selected = activeCode.equals(code, ignoreCase = true) && !settings.useDeviceRegion,
+                                    onClick = {
+                                        controller.settingsStore.update {
+                                            it.copy(useDeviceRegion = false, youtubeRegion = code)
+                                        }
+                                        controller.showToast("Region set to $code (applies to next resolve)")
+                                    }
+                                )
+                            }
+                        }
                     }
                 }
 
@@ -802,6 +837,38 @@ private fun SettingsSubPageHost(
                     }
                 }
 
+                SettingsSubPage.DOCS -> {
+                    YMatteCard {
+                        YSectionLabel("1. Playing Links & Local Videos")
+                        Text(
+                            text = "• Stream tab: Paste any YouTube video/live/playlist, X, TikTok, Instagram, Reddit, Pinterest, Vimeo, Dailymotion, Twitch, or direct MP4/HLS link and tap Play.\n• Share sheet: Share a video link from another app directly into Y Play to open in the in-app player without leaving for a browser.\n• Library & Folders: Browse all device videos with WebP thumbnails in Library, create custom playlists, or leave Home clean with only Continue Watching.",
+                            color = p.textPrimary,
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                        YDivider()
+                        YSectionLabel("2. Server Backends & Region")
+                        Text(
+                            text = "• Native: Fast on-device extraction via NewPipeExtractor, yt-dlp, and Y Play's MediaSniffer.\n• Piped / Invidious / Cobalt / Custom: Route YouTube or social extraction through an optional relay instance URL (set in Streaming or quick Server picker).\n• Region & Login: Set your country under Language & Region to change YouTube localization, or sign in under Login & Cookies for age/private web feeds.",
+                            color = p.textPrimary,
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                        YDivider()
+                        YSectionLabel("3. Player HUD, Gestures & Seamless Quality")
+                        Text(
+                            text = "• Tap anywhere inside the video frame to toggle the HUD overlay. Double-tap left/right to skip.\n• Drag vertically on the left edge for Brightness and right edge for Volume, or drag horizontally across the center to seek. Side Safe Margin in Gestures prevents accidental Android back swipes.\n• Quality & Fit: Pick a resolution (Auto, 2160p, 1080p, 720p, Audio) and Y Play keeps current video playing seamlessly until the new quality is ready. Toggle Fit / Fill / Stretch anytime.\n• Toolstrip: Open Captions (load .srt/.vtt and adjust sync delay), 6-Band Equalizer + Bass Boost, A-B Loop markers, Sleep Timer, or Picture-in-Picture.",
+                            color = p.textPrimary,
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                        YDivider()
+                        YSectionLabel("4. Downloads, Cache & Updates")
+                        Text(
+                            text = "• Tap Download on any stream to rename the file, pick MP4 resolution or MP3 / Opus / M4A (96–320 kbps), toggle embedded cover art, and choose Music, Movies, Downloads, or a custom SAF folder.\n• Persistent Cache: Media3 caches segments up to your configured MB cap alongside WebP thumbnails for instant resume and smooth seek/pause.\n• Updates: Use Check for Updates in Settings (with optional Open Beta opt-in) for SHA-256 verified APK installs.",
+                            color = p.textPrimary,
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                    }
+                }
+
                 SettingsSubPage.ROOT -> Unit
             }
         }
@@ -911,10 +978,13 @@ private fun AboutAndHelpDialog(
                     )
                 }
                 YDivider()
-                Text(
-                    text = "Quick Help\n• Paste any YouTube, social, playlist, or direct URL on Stream to play directly.\n• Swipe left for brightness, right for volume, center to seek. Side edges preserve Android back swipe.\n• Use Open Beta in Settings for direct APK self-updates.",
-                    color = p.textSecondary,
-                    fontSize = 12.sp
+                YSecondaryPill(
+                    text = "Open Full User Guide (Docs)",
+                    modifier = Modifier.fillMaxWidth(),
+                    onClick = {
+                        onDismiss()
+                        controller.openSettingsSubPage(SettingsSubPage.DOCS)
+                    }
                 )
             }
         },

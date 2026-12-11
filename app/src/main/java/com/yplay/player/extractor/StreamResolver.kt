@@ -5,6 +5,7 @@ import android.util.Log
 import com.yausername.ffmpeg.FFmpeg
 import com.yausername.youtubedl_android.YoutubeDL
 import com.yausername.youtubedl_android.YoutubeDLRequest
+import com.yplay.player.data.SettingsStore
 import com.yplay.player.extract.ExtractorAttempt
 import com.yplay.player.extract.InstagramExtractor
 import com.yplay.player.extract.LinkRouter
@@ -17,8 +18,12 @@ import com.yplay.player.extract.PreResolveQueue
 import com.yplay.player.extract.RedditExtractor
 import com.yplay.player.extract.SniffResult
 import com.yplay.player.extract.TikTokExtractor
+import com.yplay.player.extract.WebVideoPlatformsExtractor
 import com.yplay.player.extract.WebViewNetworkSniffer
 import com.yplay.player.extract.XTwitterExtractor
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
 import org.schabi.newpipe.extractor.MediaFormat
@@ -31,6 +36,7 @@ import org.schabi.newpipe.extractor.stream.DeliveryMethod
 import org.schabi.newpipe.extractor.stream.StreamInfo
 import org.schabi.newpipe.extractor.stream.StreamType
 import java.io.File
+import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -148,9 +154,16 @@ class StreamResolver(private val appContext: Context) {
                 PinterestExtractor(appContext, ::ytdlpSniffFallback),
                 RedditExtractor(appContext, ::ytdlpSniffFallback),
                 InstagramExtractor(appContext, ::ytdlpSniffFallback),
+                WebVideoPlatformsExtractor(appContext, ::ytdlpSniffFallback),
                 MediaSniffer(),
                 ytdlpFallbackPlugin,
-                WebViewNetworkSniffer(appContext)
+                object : MediaExtractor {
+                    private val delegate = WebViewNetworkSniffer(appContext)
+                    override val name: String = delegate.name
+                    override fun canHandle(url: String): Boolean =
+                        SettingsStore.get(appContext).current.webViewSnifferEnabled && delegate.canHandle(url)
+                    override suspend fun extract(url: String): SniffResult? = delegate.extract(url)
+                }
             )
         )
     }
@@ -235,10 +248,12 @@ class StreamResolver(private val appContext: Context) {
         }
 
         val startMs = System.currentTimeMillis()
+        val settings = SettingsStore.get(appContext).current
+        val (effectiveRegion, effectiveLang) = resolveRegionAndLang(settings.useDeviceRegion, settings.youtubeRegion, settings.contentLanguage)
         val clientKey = preferredClient.trim().lowercase().ifBlank { "auto" }
         val srvMode = serverMode.trim().lowercase().ifBlank { "native" }
         val srvUrl = serverUrl.trim().trimEnd('/')
-        val cacheKey = "$cleanUrl|$clientKey|$srvMode|$srvUrl"
+        val cacheKey = "$cleanUrl|$clientKey|$srvMode|$srvUrl|$effectiveRegion|$effectiveLang"
         if (forceRefresh) {
             cache.keys.filter { it.startsWith("$cleanUrl|") || it.startsWith("$trimmedUrl|") }
                 .forEach { cache.remove(it) }
@@ -266,17 +281,24 @@ class StreamResolver(private val appContext: Context) {
         }
 
         val rawPayload = when {
+            srvMode == "cobalt" && StreamPicker.isHttpUrl(srvUrl) -> {
+                runCatching { resolveViaCobalt(cleanUrl, srvUrl) }
+                    .getOrElse {
+                        if (StreamPicker.isYouTubeUrl(cleanUrl)) resolveYouTubeWithFallback(cleanUrl, clientKey, effectiveRegion, effectiveLang)
+                        else resolveViaLinkRouter(cleanUrl, srvMode, effectiveRegion)
+                    }
+            }
             srvMode == "piped" && StreamPicker.isYouTubeUrl(cleanUrl) && StreamPicker.isHttpUrl(srvUrl) -> {
-                runCatching { resolveViaPiped(cleanUrl, srvUrl) }
-                    .getOrElse { resolveYouTubeWithFallback(cleanUrl, clientKey) }
+                runCatching { resolveViaPiped(cleanUrl, srvUrl, effectiveRegion) }
+                    .getOrElse { resolveYouTubeWithFallback(cleanUrl, clientKey, effectiveRegion, effectiveLang) }
             }
             srvMode == "invidious" && StreamPicker.isYouTubeUrl(cleanUrl) && StreamPicker.isHttpUrl(srvUrl) -> {
-                runCatching { resolveViaInvidious(cleanUrl, srvUrl) }
-                    .getOrElse { resolveYouTubeWithFallback(cleanUrl, clientKey) }
+                runCatching { resolveViaInvidious(cleanUrl, srvUrl, effectiveRegion) }
+                    .getOrElse { resolveYouTubeWithFallback(cleanUrl, clientKey, effectiveRegion, effectiveLang) }
             }
-            srvMode == "ytdlp_only" -> resolveViaYtDlp(cleanUrl)
-            StreamPicker.isYouTubeUrl(cleanUrl) -> resolveYouTubeWithFallback(cleanUrl, clientKey)
-            else -> resolveViaLinkRouter(cleanUrl, srvMode)
+            srvMode == "ytdlp_only" -> resolveViaYtDlp(cleanUrl, countryCode = effectiveRegion)
+            StreamPicker.isYouTubeUrl(cleanUrl) -> resolveYouTubeWithFallback(cleanUrl, clientKey, effectiveRegion, effectiveLang)
+            else -> resolveViaLinkRouter(cleanUrl, srvMode, effectiveRegion)
         }
 
         val elapsed = (System.currentTimeMillis() - startMs).coerceAtLeast(1L)
@@ -299,8 +321,8 @@ class StreamResolver(private val appContext: Context) {
         return payload
     }
 
-    private fun resolveViaLinkRouter(cleanUrl: String, srvMode: String): ResolvedStreamPayload {
-        if (srvMode == "ytdlp_only") return resolveViaYtDlp(cleanUrl)
+    private fun resolveViaLinkRouter(cleanUrl: String, srvMode: String, region: String = "US"): ResolvedStreamPayload {
+        if (srvMode == "ytdlp_only") return resolveViaYtDlp(cleanUrl, countryCode = region)
         val outcome = linkRouter.routeBlocking(cleanUrl)
         val result = outcome.result
             ?: throw IllegalStateException(
@@ -308,6 +330,81 @@ class StreamResolver(private val appContext: Context) {
                     ?: outcome.userMessage()
             )
         return sniffResultToPayload(cleanUrl, result, outcome.attempts)
+    }
+
+    private fun resolveViaCobalt(url: String, cobaltBase: String): ResolvedStreamPayload {
+        val bodyJson = JSONObject().apply {
+            put("url", url)
+        }.toString()
+        val req = Request.Builder()
+            .url("${cobaltBase.trimEnd('/')}/")
+            .post(bodyJson.toRequestBody("application/json; charset=utf-8".toMediaType()))
+            .header("Accept", "application/json")
+            .header("Content-Type", "application/json")
+            .header("User-Agent", SharedHttpClient.DEFAULT_USER_AGENT)
+            .build()
+        val raw = SharedHttpClient.instance.client.newCall(req).execute().use { resp ->
+            val txt = resp.body?.string().orEmpty()
+            if (!resp.isSuccessful) throw IllegalStateException("Cobalt returned HTTP ${resp.code}")
+            txt
+        }
+        val root = JSONObject(raw)
+        val status = root.optString("status").lowercase()
+        if (status == "error") {
+            throw IllegalStateException(root.optJSONObject("error")?.optString("code") ?: "Cobalt failed")
+        }
+        val headers = StreamPicker.sanitizeStreamHeaders(null, url)
+        val qualities = ArrayList<QualityChoice>()
+        when (status) {
+            "redirect", "tunnel", "stream" -> {
+                val mediaUrl = root.optString("url")
+                if (StreamPicker.isHttpUrl(mediaUrl)) {
+                    qualities += QualityChoice(
+                        id = "cobalt-0",
+                        label = "Cobalt Stream",
+                        height = 1080,
+                        type = if (mediaUrl.contains(".m3u8", true)) "hls" else "video",
+                        ext = if (mediaUrl.contains(".m3u8", true)) "m3u8" else "mp4",
+                        url = mediaUrl,
+                        hasAudio = true,
+                        headers = headers
+                    )
+                }
+            }
+            "picker" -> {
+                val picker = root.optJSONArray("picker")
+                if (picker != null) {
+                    for (i in 0 until picker.length()) {
+                        val obj = picker.optJSONObject(i) ?: continue
+                        val pUrl = obj.optString("url")
+                        if (!StreamPicker.isHttpUrl(pUrl)) continue
+                        qualities += QualityChoice(
+                            id = "cobalt-$i",
+                            label = "Cobalt #${i + 1}",
+                            height = 720,
+                            type = "video",
+                            ext = "mp4",
+                            url = pUrl,
+                            hasAudio = true,
+                            headers = headers
+                        )
+                    }
+                }
+            }
+        }
+        if (qualities.isEmpty()) throw IllegalStateException("Cobalt returned no playable stream URL")
+        return ResolvedStreamPayload(
+            sourceUrl = url,
+            title = root.optString("filename").substringBeforeLast('.').ifBlank { "Cobalt Stream" },
+            uploader = "Cobalt",
+            duration = 0L,
+            thumbnail = "",
+            extractor = "Cobalt",
+            qualities = qualities,
+            defaultQualityIndex = 0,
+            audioTracks = emptyList(),
+            subtitle = null
+        )
     }
 
     private fun ytdlpSniffFallback(url: String, referer: String?): SniffResult? {
@@ -402,9 +499,9 @@ class StreamResolver(private val appContext: Context) {
         ).find(url)?.groupValues?.getOrNull(1)
     }
 
-    private fun resolveViaPiped(url: String, pipedBase: String): ResolvedStreamPayload {
+    private fun resolveViaPiped(url: String, pipedBase: String, region: String = "US"): ResolvedStreamPayload {
         val vidId = extractYouTubeId(url) ?: throw IllegalStateException("Invalid YouTube URL")
-        val fetched = SharedHttpClient.instance.fetchTextFollowingRedirects("$pipedBase/streams/$vidId")
+        val fetched = SharedHttpClient.instance.fetchTextFollowingRedirects("$pipedBase/streams/$vidId?region=$region")
             ?: throw IllegalStateException("Piped server unreachable")
         val root = JSONObject(fetched.second)
         if (root.has("error") && !root.has("title")) {
@@ -489,9 +586,9 @@ class StreamResolver(private val appContext: Context) {
         )
     }
 
-    private fun resolveViaInvidious(url: String, invBase: String): ResolvedStreamPayload {
+    private fun resolveViaInvidious(url: String, invBase: String, region: String = "US"): ResolvedStreamPayload {
         val vidId = extractYouTubeId(url) ?: throw IllegalStateException("Invalid YouTube URL")
-        val fetched = SharedHttpClient.instance.fetchTextFollowingRedirects("$invBase/api/v1/videos/$vidId")
+        val fetched = SharedHttpClient.instance.fetchTextFollowingRedirects("$invBase/api/v1/videos/$vidId?region=$region")
             ?: throw IllegalStateException("Invidious server unreachable")
         val root = JSONObject(fetched.second)
         if (root.has("error")) {
@@ -627,12 +724,17 @@ class StreamResolver(private val appContext: Context) {
         )
     }
 
-    private fun resolveYouTubeWithFallback(url: String, preferredClient: String): ResolvedStreamPayload {
+    private fun resolveYouTubeWithFallback(
+        url: String,
+        preferredClient: String,
+        region: String = "US",
+        lang: String = "en"
+    ): ResolvedStreamPayload {
         val errors = ArrayList<String>()
 
         if (preferredClient == "android_vr") {
             try {
-                val vrPayload = resolveViaYtDlp(url, "youtube:player_client=android_vr,mweb,web")
+                val vrPayload = resolveViaYtDlp(url, "youtube:player_client=android_vr,mweb,web", countryCode = region)
                 if (vrPayload.qualities.isNotEmpty() || vrPayload.audioTracks.isNotEmpty()) {
                     return vrPayload.copy(extractor = "yt-dlp:AndroidVR")
                 }
@@ -642,7 +744,7 @@ class StreamResolver(private val appContext: Context) {
         }
 
         try {
-            val payload = resolveViaNewPipe(url)
+            val payload = resolveViaNewPipe(url, region, lang)
             if (payload.qualities.isNotEmpty() || payload.audioTracks.isNotEmpty()) {
                 return payload
             }
@@ -653,7 +755,7 @@ class StreamResolver(private val appContext: Context) {
 
         if (preferredClient != "android_vr") {
             try {
-                val vrPayload = resolveViaYtDlp(url, "youtube:player_client=android_vr,mweb")
+                val vrPayload = resolveViaYtDlp(url, "youtube:player_client=android_vr,mweb", countryCode = region)
                 if (vrPayload.qualities.isNotEmpty() || vrPayload.audioTracks.isNotEmpty()) {
                     return vrPayload.copy(extractor = "yt-dlp:AndroidVR")
                 }
@@ -663,7 +765,7 @@ class StreamResolver(private val appContext: Context) {
         }
 
         return try {
-            resolveViaYtDlp(url, "youtube:player_client=ios,tv")
+            resolveViaYtDlp(url, "youtube:player_client=ios,tv", countryCode = region)
         } catch (ytErr: Throwable) {
             errors += "yt-dlp: ${ytErr.message ?: ytErr.javaClass.simpleName}"
             throw IllegalStateException(
@@ -673,8 +775,9 @@ class StreamResolver(private val appContext: Context) {
         }
     }
 
-    private fun resolveViaNewPipe(url: String): ResolvedStreamPayload {
+    private fun resolveViaNewPipe(url: String, region: String = "US", lang: String = "en"): ResolvedStreamPayload {
         check(ensureNewPipeInitialized()) { "NewPipe extractor initialization failed." }
+        syncNewPipeLocale(lang, region)
         val info = StreamInfo.getInfo(ServiceList.YouTube, url)
         val isLive = info.streamType == StreamType.LIVE_STREAM ||
             info.streamType == StreamType.AUDIO_LIVE_STREAM ||
@@ -819,7 +922,8 @@ class StreamResolver(private val appContext: Context) {
     private fun resolveViaYtDlp(
         url: String,
         extractorArgs: String? = null,
-        referer: String? = null
+        referer: String? = null,
+        countryCode: String? = null
     ): ResolvedStreamPayload {
         ensureYtDlpInitialized()
         if (!ytdlpInitialized.get()) {
@@ -835,6 +939,9 @@ class StreamResolver(private val appContext: Context) {
             .addOption("--no-check-certificates")
             .addOption("--socket-timeout", "20")
             .addOption("--user-agent", SharedHttpClient.DEFAULT_USER_AGENT)
+        if (!countryCode.isNullOrBlank()) {
+            request.addOption("--geo-bypass-country", countryCode)
+        }
         if (!referer.isNullOrBlank()) {
             request.addOption("--referer", referer)
         }
@@ -990,16 +1097,45 @@ class StreamResolver(private val appContext: Context) {
         return StreamPicker.sanitizeStreamHeaders(raw, pageUrl)
     }
 
+    private fun resolveRegionAndLang(useDeviceRegion: Boolean, configuredRegion: String, configuredLang: String): Pair<String, String> {
+        val rawRegion = if (useDeviceRegion) {
+            Locale.getDefault().country.ifBlank { configuredRegion }
+        } else {
+            configuredRegion
+        }
+        val cleanRegion = rawRegion.trim().uppercase(Locale.US).take(2).ifBlank { "US" }
+        val cleanLang = configuredLang.trim().lowercase(Locale.US).take(5).ifBlank { "en" }
+        return cleanRegion to cleanLang
+    }
+
+    @Volatile
+    private var appliedRegionLang: Pair<String, String>? = null
+
+    private fun syncNewPipeLocale(lang: String, region: String) {
+        val target = lang to region
+        if (appliedRegionLang == target) return
+        synchronized(this) {
+            if (appliedRegionLang == target) return
+            runCatching {
+                NewPipe.setupLocalization(Localization(lang, region), ContentCountry(region))
+                appliedRegionLang = target
+            }
+        }
+    }
+
     private fun ensureNewPipeInitialized(): Boolean {
         if (newPipeInitialized.get()) return true
         return synchronized(this) {
             if (newPipeInitialized.get()) return@synchronized true
             try {
+                val st = SettingsStore.get(appContext).current
+                val (region, lang) = resolveRegionAndLang(st.useDeviceRegion, st.youtubeRegion, st.contentLanguage)
                 NewPipe.init(
                     SharedHttpClient.instance,
-                    Localization.DEFAULT,
-                    ContentCountry.DEFAULT
+                    Localization(lang, region),
+                    ContentCountry(region)
                 )
+                appliedRegionLang = lang to region
                 newPipeInitialized.set(true)
                 true
             } catch (t: Throwable) {

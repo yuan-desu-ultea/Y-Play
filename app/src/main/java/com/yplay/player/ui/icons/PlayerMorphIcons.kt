@@ -424,9 +424,16 @@ fun CaptionsIcon(
 fun QualityBadgeIcon(
     displayLabel: String,
     modifier: Modifier = Modifier,
+    containerColor: Color? = null,
+    contentColor: Color? = null,
+    borderColor: Color? = null,
     onClick: (() -> Unit)? = null
 ) {
     val palette = LocalYPlayPalette.current
+    val resolvedBg = containerColor
+        ?: if (palette.isDark) Color.White.copy(alpha = 0.14f) else Color.Black.copy(alpha = 0.10f)
+    val resolvedFg = contentColor ?: palette.textPrimary
+    val resolvedBorder = borderColor ?: palette.border
     val haptic = LocalHapticFeedback.current
     var firstRender by remember { mutableIntStateOf(0) }
     LaunchedEffect(displayLabel) {
@@ -447,8 +454,8 @@ fun QualityBadgeIcon(
             modifier = Modifier
                 .height(34.dp)
                 .clip(shape)
-                .background(if (palette.isDark) Color.White.copy(alpha = 0.14f) else Color.Black.copy(alpha = 0.08f))
-                .border(1.dp, palette.border, shape)
+                .background(resolvedBg)
+                .border(1.dp, resolvedBorder, shape)
                 .padding(horizontal = 12.dp),
             contentAlignment = Alignment.Center
         ) {
@@ -469,7 +476,7 @@ fun QualityBadgeIcon(
             ) { label ->
                 Text(
                     text = label,
-                    color = palette.textPrimary,
+                    color = resolvedFg,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Bold,
                     maxLines = 1

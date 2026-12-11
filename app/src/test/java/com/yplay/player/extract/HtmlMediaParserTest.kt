@@ -36,4 +36,20 @@ class HtmlMediaParserTest {
         val urls = HtmlMediaParser.parse(html, base).candidates.map { it.url }
         assertEquals(listOf("https://cdn.example/main.mp4"), urls)
     }
+
+    @Test
+    fun parsesSocialAndWebHydrationJsonAcrossPlatforms() {
+        val samples = listOf(
+            "https://www.tiktok.com/@demo/video/1" to """{"playAddr":"https:\/\/v16.tiktokcdn.com\/video\/clip_720p.mp4"}""",
+            "https://www.instagram.com/reel/abc/" to """{"video_url":"https:\/\/scontent.cdninstagram.com\/v\/reel.mp4"}""",
+            "https://x.com/user/status/42" to """{"playbackUrl":"https:\/\/video.twimg.com\/ext_tw_video\/42\/pu\/pl\/master.m3u8"}""",
+            "https://www.facebook.com/watch/?v=99" to """{"browser_native_hd_url":"https:\/\/video.fbcdn.net\/hd.mp4"}""",
+            "https://www.pinterest.com/pin/123/" to """{"contentUrl":"https:\/\/v1.pinimg.com\/videos\/mc\/hls\/pin.m3u8"}""",
+            "https://vimeo.com/76979871" to """{"hlsUrl":"https:\/\/vod-adaptive.akamaized.net\/master.m3u8"}"""
+        )
+        for ((pageUrl, html) in samples) {
+            val parsed = HtmlMediaParser.parse(html, pageUrl)
+            assertEquals("Expected media candidate for $pageUrl", 1, parsed.candidates.size)
+        }
+    }
 }

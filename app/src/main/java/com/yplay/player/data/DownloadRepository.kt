@@ -5,15 +5,19 @@ import android.app.NotificationManager
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
+import android.net.Uri
 import android.os.Build
+import android.util.Log
 import androidx.compose.runtime.Immutable
 import androidx.core.app.NotificationCompat
 import com.yplay.player.R
 import com.yplay.player.media.DownloadRequestSpec
 import com.yplay.player.media.MediaDownloadEngine
 import com.yplay.player.ui.icons.DownloadMorphPhase
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -21,6 +25,10 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+import java.util.concurrent.ConcurrentHashMap
 
 @Immutable
 data class DownloadJobState(
@@ -33,6 +41,12 @@ data class DownloadJobState(
     val statusText: String,
     val outputName: String = "",
     val outputFolder: String = "",
+    val savedUri: String = "",
+    val thumbUrl: String = "",
+    val sourceUrl: String = "",
+    val bitrateKbps: Int = 0,
+    val fileSizeBytes: Long = 0L,
+    val createdAtMs: Long = System.currentTimeMillis(),
     val errorText: String = ""
 ) {
     val morphFraction: Float
@@ -49,16 +63,33 @@ class DownloadRepository private constructor(private val appContext: Context) {
     private val _jobs = MutableStateFlow<List<DownloadJobState>>(emptyList())
     val jobs: StateFlow<List<DownloadJobState>> = _jobs.asStateFlow()
 
+    private val runningJobs = ConcurrentHashMap<String, Job>()
+    private val storedSpecs = ConcurrentHashMap<String, DownloadRequestSpec>()
+    private val storeFile = File(appContext.filesDir, "yplay_downloads.json")
+
     @Volatile
     private var maxConcurrentCached = 2
 
     @Volatile
     private var semaphore = Semaphore(2)
 
+    init {
+        loadPersistedJobs()
+    }
+
     fun jobForMedia(id: String): DownloadJobState? = _jobs.value.firstOrNull { it.id == id }
 
-    fun enqueue(spec: DownloadRequestSpec): DownloadJobState? {
+    fun enqueue(
+        spec: DownloadRequestSpec,
+        sourceUrl: String = spec.videoUrl
+    ): DownloadJobState {
+        storedSpecs[spec.id] = spec
+        runningJobs.remove(spec.id)?.cancel()
+
         val settings = SettingsStore.get(appContext).current
+        val existingCreated = _jobs.value.firstOrNull { it.id == spec.id }?.createdAtMs ?: System.currentTimeMillis()
+        val thumb = spec.thumbnailUrl.orEmpty()
+
         if (settings.downloadWifiOnly && !isUnmeteredWifi()) {
             val blocked = DownloadJobState(
                 id = spec.id,
@@ -67,10 +98,14 @@ class DownloadRepository private constructor(private val appContext: Context) {
                 format = spec.format,
                 phase = DownloadMorphPhase.READY,
                 progressPct = 0,
-                statusText = "Waiting for Wi-Fi (Wi-Fi only download rule active)",
+                statusText = "Waiting for Wi-Fi (Wi-Fi only rule enabled)",
+                thumbUrl = thumb,
+                sourceUrl = sourceUrl,
+                bitrateKbps = if (spec.mode == "audio") spec.audioBitrateKbps else 0,
+                createdAtMs = existingCreated,
                 errorText = "Connect to Wi-Fi or turn off 'Wi-Fi only' in Download settings."
             )
-            upsertJob(blocked)
+            upsertJob(blocked, persist = true)
             return blocked
         }
 
@@ -86,70 +121,228 @@ class DownloadRepository private constructor(private val appContext: Context) {
             format = spec.format,
             phase = DownloadMorphPhase.DOWNLOADING,
             progressPct = 0,
-            statusText = "Queued..."
+            statusText = "Queued...",
+            thumbUrl = thumb,
+            sourceUrl = sourceUrl,
+            bitrateKbps = if (spec.mode == "audio") spec.audioBitrateKbps else 0,
+            createdAtMs = existingCreated
         )
-        upsertJob(queued)
+        upsertJob(queued, persist = true)
 
-        scope.launch {
-            semaphore.withPermit {
-                val res = MediaDownloadEngine.executeDownload(appContext, spec) { _, pct, msg ->
-                    upsertJob(
-                        DownloadJobState(
-                            id = spec.id,
-                            title = spec.metadataTitle,
-                            mode = spec.mode,
-                            format = spec.format,
-                            phase = DownloadMorphPhase.DOWNLOADING,
-                            progressPct = pct.coerceIn(0, 100),
-                            statusText = msg
+        val job = scope.launch {
+            try {
+                semaphore.withPermit {
+                    val res = MediaDownloadEngine.executeDownload(appContext, spec) { _, pct, msg ->
+                        upsertJob(
+                            DownloadJobState(
+                                id = spec.id,
+                                title = spec.metadataTitle,
+                                mode = spec.mode,
+                                format = spec.format,
+                                phase = DownloadMorphPhase.DOWNLOADING,
+                                progressPct = pct.coerceIn(0, 100),
+                                statusText = msg,
+                                thumbUrl = thumb,
+                                sourceUrl = sourceUrl,
+                                bitrateKbps = if (spec.mode == "audio") spec.audioBitrateKbps else 0,
+                                createdAtMs = existingCreated
+                            ),
+                            persist = false
                         )
-                    )
-                }
-                if (res.ok) {
-                    val doneState = DownloadJobState(
-                        id = spec.id,
-                        title = spec.metadataTitle,
-                        mode = spec.mode,
-                        format = res.format.ifBlank { spec.format },
-                        phase = DownloadMorphPhase.DONE,
-                        progressPct = 100,
-                        statusText = "Saved to ${res.folder}",
-                        outputName = res.name,
-                        outputFolder = res.folder
-                    )
-                    upsertJob(doneState)
-                    if (SettingsStore.get(appContext).current.notifDownloads) {
-                        postDownloadCompleteNotification(spec.metadataTitle, res.name, res.folder)
                     }
-                } else {
-                    upsertJob(
-                        DownloadJobState(
+                    if (res.ok) {
+                        val doneState = DownloadJobState(
                             id = spec.id,
                             title = spec.metadataTitle,
                             mode = spec.mode,
-                            format = spec.format,
+                            format = res.format.ifBlank { spec.format },
+                            phase = DownloadMorphPhase.DONE,
+                            progressPct = 100,
+                            statusText = "Saved to ${res.folder}",
+                            outputName = res.name,
+                            outputFolder = res.folder,
+                            savedUri = res.savedUri,
+                            thumbUrl = thumb,
+                            sourceUrl = sourceUrl,
+                            bitrateKbps = if (spec.mode == "audio") spec.audioBitrateKbps else 0,
+                            fileSizeBytes = res.fileSizeBytes,
+                            createdAtMs = existingCreated
+                        )
+                        upsertJob(doneState, persist = true)
+                        if (SettingsStore.get(appContext).current.notifDownloads) {
+                            postDownloadCompleteNotification(spec.metadataTitle, res.name, res.folder)
+                        }
+                    } else {
+                        upsertJob(
+                            DownloadJobState(
+                                id = spec.id,
+                                title = spec.metadataTitle,
+                                mode = spec.mode,
+                                format = spec.format,
+                                phase = DownloadMorphPhase.READY,
+                                progressPct = 0,
+                                statusText = "Download failed",
+                                thumbUrl = thumb,
+                                sourceUrl = sourceUrl,
+                                bitrateKbps = if (spec.mode == "audio") spec.audioBitrateKbps else 0,
+                                createdAtMs = existingCreated,
+                                errorText = res.error.ifBlank { "Unable to save file" }
+                            ),
+                            persist = true
+                        )
+                    }
+                }
+            } catch (_: CancellationException) {
+                val cur = _jobs.value.firstOrNull { it.id == spec.id }
+                if (cur != null && cur.phase == DownloadMorphPhase.DOWNLOADING) {
+                    upsertJob(
+                        cur.copy(
                             phase = DownloadMorphPhase.READY,
                             progressPct = 0,
-                            statusText = "Download failed",
-                            errorText = res.error.ifBlank { "Unable to save file" }
-                        )
+                            statusText = "Download cancelled",
+                            errorText = "Cancelled"
+                        ),
+                        persist = true
                     )
                 }
+            } finally {
+                runningJobs.remove(spec.id)
             }
         }
+        runningJobs[spec.id] = job
         return queued
     }
 
+    fun cancelJob(id: String) {
+        runningJobs.remove(id)?.cancel()
+        val cur = _jobs.value.firstOrNull { it.id == id } ?: return
+        upsertJob(
+            cur.copy(
+                phase = DownloadMorphPhase.READY,
+                progressPct = 0,
+                statusText = "Download cancelled",
+                errorText = "Cancelled"
+            ),
+            persist = true
+        )
+    }
+
+    fun retryJob(id: String): Boolean {
+        val spec = storedSpecs[id] ?: return false
+        val src = _jobs.value.firstOrNull { it.id == id }?.sourceUrl?.ifBlank { spec.videoUrl } ?: spec.videoUrl
+        enqueue(spec, src)
+        return true
+    }
+
+    fun removeJob(id: String, deleteSavedFile: Boolean = false) {
+        runningJobs.remove(id)?.cancel()
+        val removed = _jobs.value.firstOrNull { it.id == id }
+        if (deleteSavedFile && !removed?.savedUri.isNullOrBlank()) {
+            runCatching {
+                appContext.contentResolver.delete(Uri.parse(removed!!.savedUri), null, null)
+            }
+        }
+        storedSpecs.remove(id)
+        synchronized(this) {
+            _jobs.value = _jobs.value.filterNot { it.id == id }
+            persistLocked()
+        }
+    }
+
     fun clearCompleted() {
-        _jobs.value = _jobs.value.filter { it.phase == DownloadMorphPhase.DOWNLOADING }
+        synchronized(this) {
+            _jobs.value = _jobs.value.filter { it.phase == DownloadMorphPhase.DOWNLOADING }
+            persistLocked()
+        }
     }
 
     @Synchronized
-    private fun upsertJob(state: DownloadJobState) {
+    private fun upsertJob(state: DownloadJobState, persist: Boolean) {
         val list = _jobs.value.toMutableList()
         val idx = list.indexOfFirst { it.id == state.id }
         if (idx >= 0) list[idx] = state else list.add(0, state)
         _jobs.value = list
+        if (persist) persistLocked()
+    }
+
+    private fun loadPersistedJobs() {
+        if (!storeFile.exists()) return
+        runCatching {
+            val raw = storeFile.readText()
+            if (raw.isBlank()) return
+            val arr = JSONArray(raw)
+            val restored = ArrayList<DownloadJobState>(arr.length())
+            for (i in 0 until arr.length()) {
+                val obj = arr.optJSONObject(i) ?: continue
+                val id = obj.optString("id").ifBlank { continue }
+                val phaseStr = obj.optString("phase", "READY")
+                val phase = runCatching { DownloadMorphPhase.valueOf(phaseStr) }.getOrDefault(DownloadMorphPhase.READY)
+                // Any interrupted in-progress download at cold launch transitions cleanly to failed/retryable.
+                val effectivePhase = if (phase == DownloadMorphPhase.DOWNLOADING) DownloadMorphPhase.READY else phase
+                val effectiveStatus = if (phase == DownloadMorphPhase.DOWNLOADING) {
+                    "Interrupted before completion"
+                } else {
+                    obj.optString("statusText")
+                }
+                restored += DownloadJobState(
+                    id = id,
+                    title = obj.optString("title", "Media"),
+                    mode = obj.optString("mode", "video"),
+                    format = obj.optString("format", "mp4"),
+                    phase = effectivePhase,
+                    progressPct = if (effectivePhase == DownloadMorphPhase.DONE) 100 else 0,
+                    statusText = effectiveStatus,
+                    outputName = obj.optString("outputName"),
+                    outputFolder = obj.optString("outputFolder"),
+                    savedUri = obj.optString("savedUri"),
+                    thumbUrl = obj.optString("thumbUrl"),
+                    sourceUrl = obj.optString("sourceUrl"),
+                    bitrateKbps = obj.optInt("bitrateKbps", 0),
+                    fileSizeBytes = obj.optLong("fileSizeBytes", 0L),
+                    createdAtMs = obj.optLong("createdAtMs", System.currentTimeMillis()),
+                    errorText = obj.optString("errorText")
+                )
+            }
+            _jobs.value = restored
+        }.onFailure {
+            Log.w(TAG, "Failed loading downloads history", it)
+        }
+    }
+
+    private fun persistLocked() {
+        runCatching {
+            val arr = JSONArray()
+            for (job in _jobs.value.take(120)) {
+                arr.put(
+                    JSONObject().apply {
+                        put("id", job.id)
+                        put("title", job.title)
+                        put("mode", job.mode)
+                        put("format", job.format)
+                        put("phase", job.phase.name)
+                        put("progressPct", job.progressPct)
+                        put("statusText", job.statusText)
+                        put("outputName", job.outputName)
+                        put("outputFolder", job.outputFolder)
+                        put("savedUri", job.savedUri)
+                        put("thumbUrl", job.thumbUrl)
+                        put("sourceUrl", job.sourceUrl)
+                        put("bitrateKbps", job.bitrateKbps)
+                        put("fileSizeBytes", job.fileSizeBytes)
+                        put("createdAtMs", job.createdAtMs)
+                        put("errorText", job.errorText)
+                    }
+                )
+            }
+            val tmp = File(appContext.filesDir, "yplay_downloads.json.tmp")
+            tmp.writeText(arr.toString())
+            if (!tmp.renameTo(storeFile)) {
+                storeFile.writeText(arr.toString())
+                tmp.delete()
+            }
+        }.onFailure {
+            Log.w(TAG, "Failed persisting downloads history", it)
+        }
     }
 
     private fun isUnmeteredWifi(): Boolean {
@@ -180,6 +373,7 @@ class DownloadRepository private constructor(private val appContext: Context) {
     }
 
     companion object {
+        private const val TAG = "DownloadRepo"
         private const val CHANNEL_DOWNLOADS = "yplay_downloads"
 
         @Volatile

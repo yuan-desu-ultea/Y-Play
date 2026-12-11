@@ -59,10 +59,12 @@ import com.yplay.player.ui.components.YMediaThumbBadge
 import com.yplay.player.ui.components.YSecondaryPill
 import com.yplay.player.ui.components.YSectionLabel
 import com.yplay.player.ui.components.formatDurationSec
+import com.yplay.player.ui.icons.ChevronIcon
 import com.yplay.player.ui.icons.DownloadIcon
 import com.yplay.player.ui.icons.DownloadMorphPhase
 import com.yplay.player.ui.icons.LinkStatusIcon
 import com.yplay.player.ui.icons.LinkStatusPhase
+import com.yplay.player.ui.icons.PlayTriangleIcon
 import com.yplay.player.ui.state.NativeUiState
 import com.yplay.player.ui.state.PlayerQueueItem
 import com.yplay.player.ui.state.SettingsSubPage
@@ -121,14 +123,18 @@ fun StreamScreen(
                             .clip(CircleShape)
                             .background(p.surfaceSolid.copy(alpha = 0.88f))
                             .border(1.dp, p.accent.copy(alpha = 0.45f), CircleShape)
+                            .clickable { controller.setShowServerPickerSheet(true) }
                             .padding(horizontal = 10.dp, vertical = 3.dp)
                     ) {
-                        Text(
-                            text = serverBadgeLabel(settings.serverMode),
-                            color = p.accentText,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.SemiBold
-                        )
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(
+                                text = serverBadgeLabel(settings.serverMode),
+                                color = p.accentText,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            ChevronIcon(down = true, size = 12.dp, tint = p.accentText)
+                        }
                     }
                 }
                 Spacer(Modifier.height(10.dp))
@@ -224,8 +230,9 @@ fun StreamScreen(
                     YSecondaryPill(text = "Playlist Import", onClick = { showPlaylistImportDialog = true })
                     YSecondaryPill(
                         text = "Server: ${serverBadgeLabel(settings.serverMode)}",
-                        onClick = { controller.openSettingsSubPage(SettingsSubPage.STREAMING) }
+                        onClick = { controller.setShowServerPickerSheet(true) }
                     )
+                    YSecondaryPill(text = "Downloads", onClick = { controller.openSubScreen(SubScreen.DOWNLOADS) })
                     YSecondaryPill(text = "Local Files", onClick = { controller.openSubScreen(SubScreen.LIBRARY) })
                 }
 
@@ -317,7 +324,7 @@ fun StreamScreen(
                                                     progress = job?.morphFraction ?: 0f,
                                                     tint = p.textPrimary,
                                                     onClick = {
-                                                        controller.downloadActiveOrItem(
+                                                        controller.openDownloadSheet(
                                                             PlayerQueueItem(
                                                                 id = dlId,
                                                                 title = found.title,
@@ -368,8 +375,11 @@ fun StreamScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        YSectionLabel("Downloads")
-                        YSecondaryPill(text = "Clear done", onClick = { controller.downloadRepo.clearCompleted() })
+                        YSectionLabel("Downloads (${downloadJobs.size})")
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            YSecondaryPill(text = "Manage", onClick = { controller.openSubScreen(SubScreen.DOWNLOADS) })
+                            YSecondaryPill(text = "Clear done", onClick = { controller.downloadRepo.clearCompleted() })
+                        }
                     }
                     downloadJobs.take(4).forEachIndexed { idx, job ->
                         if (idx > 0) YDivider()
@@ -472,7 +482,10 @@ fun StreamScreen(
                             durationSec = item.durationSec,
                             isLive = item.isLive,
                             progress = 0f,
-                            badgeText = item.extractorName.take(12)
+                            badgeText = item.extractorName.take(12),
+                            sourceUrl = item.sourceUrl,
+                            thumbUrl = item.thumbUrl,
+                            isLocal = false
                         )
                         Spacer(Modifier.width(12.dp))
                         Column(modifier = Modifier.weight(1f)) {
@@ -592,7 +605,7 @@ private fun RepoSummaryBlock(
                     .padding(vertical = 6.dp, horizontal = 4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("▶", color = p.accentText, fontSize = 12.sp)
+                PlayTriangleIcon(size = 14.dp, tint = p.accentText, contentDescription = null)
                 Spacer(Modifier.width(8.dp))
                 Text(title, color = p.textPrimary, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }

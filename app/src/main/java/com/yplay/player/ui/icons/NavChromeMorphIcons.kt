@@ -35,6 +35,7 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
@@ -149,15 +150,22 @@ fun NavPillBar(
     val weights = listOf(p0, p1, p2)
 
     val outerShape = RoundedCornerShape(32.dp)
+    val rimBrush = Brush.verticalGradient(
+        colors = listOf(
+            palette.navBorder,
+            palette.navBorder.copy(alpha = if (palette.isDark) 0.45f else 0.55f),
+            palette.accent.copy(alpha = if (palette.isDark) 0.24f else 0.14f)
+        )
+    )
     Box(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 24.dp)
             .height(64.dp)
-            .shadow(elevation = if (palette.isDark) 16.dp else 10.dp, shape = outerShape)
+            .shadow(elevation = if (palette.isDark) 18.dp else 12.dp, shape = outerShape)
             .clip(outerShape)
             .background(palette.navOuter)
-            .border(1.dp, palette.navBorder, outerShape)
+            .border(1.dp, rimBrush, outerShape)
             .padding(8.dp)
     ) {
         Row(
@@ -261,31 +269,88 @@ private fun NavTabCanvasIcon(
     }
 }
 
-/** Brand Y Play mark matching Logo.dc.html & UpdateSheet.dc.html geometry. */
+/** Brand Y Play squircle emblem matching docs/yplay-logo.svg & ic_launcher_foreground.xml. */
 @Composable
 fun YPlayBrandMark(
     modifier: Modifier = Modifier,
-    accent: Color = LocalYPlayPalette.current.accent,
-    triangleColor: Color = Color.White
+    accent: Color = Color(0xFFFB0B18),
+    triangleColor: Color = Color.White,
+    showBadgeBackdrop: Boolean = true
 ) {
     Canvas(modifier = modifier) {
-        val s = size.minDimension / 100f
-        val stroke = Stroke(width = 15f * s, cap = StrokeCap.Round, join = StrokeJoin.Round)
-        val yPath = Path().apply {
-            moveTo(22f * s, 20f * s)
-            lineTo(50f * s, 54f * s)
-            lineTo(78f * s, 20f * s)
-            moveTo(50f * s, 54f * s)
-            lineTo(50f * s, 84f * s)
+        val w = size.minDimension
+        val s = w / 108f
+        if (showBadgeBackdrop) {
+            drawRoundRect(
+                brush = Brush.radialGradient(
+                    colors = listOf(Color(0xFF292B30), Color(0xFF15161A), Color(0xFF070709)),
+                    center = Offset(24f * s, 20f * s),
+                    radius = 104f * s
+                ),
+                cornerRadius = CornerRadius(26f * s, 26f * s)
+            )
+            drawRoundRect(
+                color = Color.White.copy(alpha = 0.14f),
+                cornerRadius = CornerRadius(26f * s, 26f * s),
+                style = Stroke(width = 1.5f * s)
+            )
         }
-        drawPath(yPath, color = accent, style = stroke)
-
-        val tri = Path().apply {
-            moveTo(43f * s, 18f * s)
-            lineTo(43f * s, 32f * s)
-            lineTo(57f * s, 25f * s)
+        val whiteArmStem = Path().apply {
+            moveTo(28.6f * s, 28.0f * s)
+            lineTo(40.2f * s, 28.0f * s)
+            quadraticTo(42.8f * s, 28.0f * s, 44.3f * s, 30.2f * s)
+            lineTo(55.4f * s, 45.6f * s)
+            quadraticTo(56.8f * s, 44.4f * s, 58.2f * s, 45.2f * s)
+            lineTo(62.4f * s, 49.8f * s)
+            quadraticTo(63.9f * s, 51.6f * s, 62.6f * s, 53.8f * s)
+            lineTo(61.5f * s, 55.8f * s)
+            lineTo(61.5f * s, 77.6f * s)
+            quadraticTo(61.5f * s, 81.0f * s, 58.0f * s, 81.0f * s)
+            lineTo(50.4f * s, 81.0f * s)
+            quadraticTo(46.9f * s, 81.0f * s, 46.9f * s, 77.6f * s)
+            lineTo(46.9f * s, 56.8f * s)
+            lineTo(26.4f * s, 32.2f * s)
+            quadraticTo(24.7f * s, 28.0f * s, 28.6f * s, 28.0f * s)
             close()
         }
-        drawPath(tri, color = triangleColor)
+        drawPath(
+            whiteArmStem,
+            brush = Brush.linearGradient(
+                colors = listOf(triangleColor, triangleColor.copy(alpha = 0.90f)),
+                start = Offset(28f * s, 28f * s),
+                end = Offset(62f * s, 81f * s)
+            )
+        )
+
+        val redTriTop = Color(
+            red = (accent.red * 1.05f).coerceIn(0f, 1f),
+            green = (accent.green + 0.16f).coerceIn(0f, 1f),
+            blue = (accent.blue + 0.14f).coerceIn(0f, 1f),
+            alpha = accent.alpha
+        )
+        val redTriBot = Color(
+            red = (accent.red * 0.82f).coerceIn(0f, 1f),
+            green = (accent.green * 0.65f).coerceIn(0f, 1f),
+            blue = (accent.blue * 0.75f).coerceIn(0f, 1f),
+            alpha = accent.alpha
+        )
+        val tri = Path().apply {
+            moveTo(54.8f * s, 28.0f * s)
+            lineTo(79.6f * s, 28.0f * s)
+            quadraticTo(83.2f * s, 28.0f * s, 81.4f * s, 31.3f * s)
+            lineTo(69.4f * s, 49.1f * s)
+            quadraticTo(67.2f * s, 52.0f * s, 64.9f * s, 49.1f * s)
+            lineTo(53.0f * s, 31.3f * s)
+            quadraticTo(51.2f * s, 28.0f * s, 54.8f * s, 28.0f * s)
+            close()
+        }
+        drawPath(
+            tri,
+            brush = Brush.verticalGradient(
+                colors = listOf(redTriTop, accent, redTriBot),
+                startY = 28f * s,
+                endY = 51f * s
+            )
+        )
     }
 }

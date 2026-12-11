@@ -70,7 +70,7 @@ internal object HtmlMediaParser {
     private val TAG = Regex("""<(meta|video|audio|source|iframe)\b[^>]*>""", RegexOption.IGNORE_CASE)
     private val ATTR = Regex("""([a-zA-Z_:][-a-zA-Z0-9_:.]*)\s*=\s*(?:"([^"]*)"|'([^']*)')""")
     private val TITLE = Regex("""<title[^>]*>([^<]{1,300})</title>""", RegexOption.IGNORE_CASE)
-    private val LD_URL = Regex("\"contentUrl\"\\s*:\\s*\"([^\"]+)\"")
+    private val LD_URL = Regex("""\"(?:contentUrl|embedUrl|video_url|videoUrl|mp4_url|hlsUrl|hls_url|manifestUrl|manifest_url|playAddr|downloadAddr|browser_native_hd_url|browser_native_sd_url|playable_url_quality_hd|playable_url)\"\s*:\s*\"([^\"]+)\"""")
     private val RAW_URL = Regex(
         """(?:https?:)?//[^\s"'<>\\()]+?\.(?:m3u8|mpd|mp4|webm|m4v|mov|mp3|m4a|aac|ogg|opus|flac)(?![A-Za-z0-9_.-])(?:\?[^\s"'<>\\()]*)?""",
         RegexOption.IGNORE_CASE
@@ -95,6 +95,17 @@ internal object HtmlMediaParser {
             val c = RawCandidate(url, kind, mime, score(low, kind, bonus))
             val old = found[url]
             if (old == null || old.score < c.score) found[url] = c
+        }
+
+        fun addJsonMedia(rawUrl: String?, bonus: Int) {
+            val resolved = resolve(baseUrl, rawUrl) ?: return
+            val fallback = when {
+                resolved.contains(".m3u8", true) || resolved.contains("m3u8", true) -> MediaKind.HLS
+                resolved.contains(".mpd", true) -> MediaKind.DASH
+                resolved.contains(".mp3", true) || resolved.contains(".m4a", true) -> MediaKind.AUDIO
+                else -> MediaKind.VIDEO
+            }
+            add(resolved, null, bonus, fallback)
         }
 
         fun embed(candidate: String?) {
@@ -128,7 +139,7 @@ internal object HtmlMediaParser {
                 "iframe" -> embed(a["src"] ?: a["data-src"])
             }
         }
-        LD_URL.findAll(html).forEach { add(it.groupValues[1], null, 20) }
+        LD_URL.findAll(html).forEach { addJsonMedia(it.groupValues[1], 24) }
         RAW_URL.findAll(html).forEach { add(it.value, null, 0) }
         if (title == null) title = TITLE.find(html)?.groupValues?.get(1)?.trim()
 
@@ -164,6 +175,8 @@ internal object HtmlMediaParser {
         .replace("\\u002f", "/")
         .replace("\\u003D", "=")
         .replace("\\u003d", "=")
+        .replace("\\u003C", "<")
+        .replace("\\u003E", ">")
         .replace("&amp;", "&")
 
     private fun resolve(base: String, raw: String?): String? {
@@ -258,16 +271,18 @@ class MediaSniffer(
                 .sortedByDescending { it.score }
         }
 
-    /** true = valid media, false = not media, null = inconclusive (timeout, 401, 403, 429). */
+    /** true = valid media, false = definitely not media, null = inconclusive (CDN rejects Range/bot check). */
     private fun probe(c: RawCandidate, headers: Map<String, String>): Boolean? {
         val builder = Request.Builder().url(c.url).get()
         headers.forEach { (k, v) -> builder.header(k, v) }
-        builder.header("Range", "bytes=0-1023")
+        if (c.kind != MediaKind.HLS && c.kind != MediaKind.DASH) {
+            builder.header("Range", "bytes=0-1023")
+        }
         return try {
             SharedHttpClient.instance.client.newCall(builder.build()).execute().use { resp ->
                 val code = resp.code
                 if (code !in 200..299) {
-                    return if (code == 401 || code == 403 || code == 429) null else false
+                    return if (code in setOf(400, 401, 403, 405, 416, 429)) null else false
                 }
                 val type = resp.header("Content-Type")?.substringBefore(';')?.trim()?.lowercase().orEmpty()
                 if (type.contains("html")) return false

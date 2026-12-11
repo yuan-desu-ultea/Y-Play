@@ -2,15 +2,15 @@
   <img src="docs/yplay-logo.svg" alt="Y Play logo" width="88" height="88" />
 </p>
 
-<h1 align="center">Y Play (<code>v1.2.12-beta</code>)</h1>
+<h1 align="center">Y Play (<code>v1.1.13-BETA</code>)</h1>
 
 <p align="center">
   Native Android video and audio player built with Jetpack Compose, Media3 (ExoPlayer), NewPipeExtractor, and bundled FFmpeg.
 </p>
 
 <p align="center">
-  <strong>Android 10–15</strong> (<code>minSdk 29</code>, <code>targetSdk 35</code>) &nbsp;•&nbsp;
-  <strong>Build <code>6</code></strong> &nbsp;•&nbsp;
+  <strong>Android 10–16</strong> (<code>minSdk 29</code>, <code>targetSdk 36</code>) &nbsp;•&nbsp;
+  <strong>Build <code>7</code></strong> &nbsp;•&nbsp;
   <a href="CHANGELOG.md">Changelog</a> &nbsp;•&nbsp;
   <a href="#screenshots">Screenshots</a> &nbsp;•&nbsp;
   <a href="#downloads-open-beta">Downloads</a> &nbsp;•&nbsp;
@@ -18,7 +18,7 @@
 </p>
 
 > [!NOTE]
-> **Open Beta (`v1.2.12-beta`):** Release APK binaries are signed with Android's default debug keystore (signer SHA-256 below) so testers can verify builds and test the in-app updater end-to-end. Re-sign with a private release keystore before distributing outside Open Beta.
+> **Open Beta (`v1.1.13-BETA`):** Release APK binaries are signed with Android's default debug keystore (signer SHA-256 below) so testers can install in-place beta upgrades and verify SHA-256 checksums end-to-end. Re-sign with a private release keystore before public store distribution.
 
 ---
 
@@ -57,13 +57,13 @@
 
 ---
 
-## What's New in `v1.2.12-beta`
+## What's New in `v1.1.13-BETA`
 
-- **100% Native Jetpack Compose UI:** Replaces the WebView shell and embedded loopback proxy (`LocalHttpServer`) with direct Compose screens, nested navigation, SQLite persistence (`YPlayDatabaseHelper`), and live Dark / Light themes with customizable accents.
-- **Physics-Driven Icon System:** 17 custom Canvas-drawn icons driven by spring state machines (`YSpring` — Play/Pause, Volume, Brightness, Skip 10s, Captions, Quality badge, Fullscreen, PiP, Gesture lock, Speed, A-B loop, Sleep timer, Link status, Download ring, 6-band Equalizer, Search/Close, and expanding Nav Pill).
-- **Direct Media3 Playback Engine:** Streams and local files play through hardware Media3 with warm standby player handoff, a 200 MB LRU media cache (`SimpleCache`), binary-searched VTT/SRT subtitle sync, audio-only mode, Picture-in-Picture, and live stream detection.
-- **In-App Self-Updater & Open Beta Toggle:** Checks release feeds, verifies downloaded APK SHA-256 hashes and signing certificates before launching Android's package installer, and lets testers opt into Open Beta builds directly from Settings.
-- **Gesture Safe-Margin Controls:** Configurable left/right back-swipe guard (`Off` / `12 dp` / `20 dp` / `32 dp`), vertical edge strip width (`72 dp` / `92 dp` / `116 dp`), double-tap skip intervals, and an optional live zone overlay inside the player.
+- **Android 10–16 Support (`minSdk 29`, `targetSdk 36`):** Full edge-to-edge system bar handling (`enableEdgeToEdge()`), API 30+ `LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS`, API 33+ `TaskDescription.Builder`, predictive back opt-in (`enableOnBackInvokedCallback`), and adaptive PiP across Android 10 through Android 16.
+- **Zero-Pause Quality Switching & `TextureView` Surface Fix:** Keeps the active stream playing continuously until the target resolution (`2160p`/`1080p`/`720p`/Audio) buffers its first frame cleanly, and eliminates black-frame/surface recreation stalls by keeping standby player containers bound without detaching `SurfaceTexture`.
+- **Thermal & CPU Efficiency + 120fps Vector Icons:** Static cached aurora gradient (`Modifier.drawWithCache`), throttled Binder IPC / progress polling, settled zero-overhead `YSpring` Canvas morph icons (`1.8dp` vector chrome with zero emojis), and a bottom navigation scrim with brushed border contrast.
+- **Full Downloads Manager & Configurator:** Persistent offline download queue with file renaming, `MP4` resolution or `MP3` / `Opus` / `M4A` (`96–320 kbps`) bitrate selection, video thumbnail cover embedding, WebP card thumbnails, and MediaStore / custom SAF folder output.
+- **Clean Home, Dedicated Library, Docs & Server Picker:** Home focuses on Continue Watching and top-level navigation shortcuts; Library holds full WebP-thumbnailed streams and device folders; Stream provides an interactive server info picker (`Native`, `Piped`, `Invidious`, `Cobalt`, `Custom`); Settings includes a single search bar, clarified header title, and a built-in 4-section user guide.
 
 Full change history is in [CHANGELOG.md](CHANGELOG.md).
 
@@ -81,15 +81,15 @@ Full change history is in [CHANGELOG.md](CHANGELOG.md).
 
 ## Downloads (Open Beta)
 
-Signed R8-minified APK packages for `v1.2.12-beta` (`versionCode 6`):
+Signed R8-minified APK packages for `v1.1.13-BETA` (`versionCode 7`):
 
 | Variant | Filename | Size | SHA-256 |
 | --- | --- | --- | --- |
-| **ARM64 (Recommended)** | `yplay-v1.2.12-beta-arm64-v8a-release-signed.apk` | `64,349,586 B` (`~61.4 MB`) | `4372ed2e88b030a2a00f37ad1fb5702433a9a871663c3f04ba365e1dde39812f` |
-| **ARMv7 (32-bit)** | `yplay-v1.2.12-beta-armeabi-v7a-release-signed.apk` | `57,697,696 B` (`~55.0 MB`) | `6ad561c1d8f6ab99f39c49a50b1755324dbcfb7165fa35e192900a6231c565f4` |
-| **x86_64** | `yplay-v1.2.12-beta-x86_64-release-signed.apk` | `67,343,741 B` (`~64.2 MB`) | `a67ad3fcf9ffca22cd4ae462ab09a9dc683642934a5e94fabe3236d554217610` |
-| **x86** | `yplay-v1.2.12-beta-x86-release-signed.apk` | `62,936,424 B` (`~60.0 MB`) | `6d2528d80edcc252f25dab613719f0cab974abf8b703a021e726fe859343d8ff` |
-| **Universal (All ABIs)** | `yplay-v1.2.12-beta-universal-release-signed.apk` | `209,734,539 B` (`~200.0 MB`) | `480d7f9308aef79c15b6f91890785d9a14c9eb8efbb424108422ca79f1d1bcb9` |
+| **ARM64 (Recommended)** | `yplay-v1.1.13-BETA-arm64-v8a-release-signed.apk` | `64,448,058 B` (`~61.5 MB`) | `387375b9fac727edb32e67404fe6302a34c681ab64d9e41cc3e55379efff4363` |
+| **ARMv7 (32-bit)** | `yplay-v1.1.13-BETA-armeabi-v7a-release-signed.apk` | `57,796,168 B` (`~55.1 MB`) | `140713dcd9f5b936e021ac816eae3966291d8a322a42f8c86ac7a47f20bbdc50` |
+| **x86_64** | `yplay-v1.1.13-BETA-x86_64-release-signed.apk` | `67,442,213 B` (`~64.3 MB`) | `25fe308070102fab0548b75c4213e5023d00895b2a223fd25690f3104e84df8d` |
+| **x86** | `yplay-v1.1.13-BETA-x86-release-signed.apk` | `63,038,992 B` (`~60.1 MB`) | `27459b0a0d1ff27c446bc3f1e2c348b66dbe252b35a86b255506abf7339f3873` |
+| **Universal (All ABIs)** | `yplay-v1.1.13-BETA-universal-release-signed.apk` | `209,837,107 B` (`~200.1 MB`) | `733a02b6180d0ba6ee6787549319519d119ae975404fe7ecb015f46f254dfb34` |
 
 **Test Signer Certificate SHA-256:** `b2e3577912185891b625ac09dc24ac7d02121d853cb76511c35da0fba09a624b`
 
@@ -102,7 +102,7 @@ Signed R8-minified APK packages for `v1.2.12-beta` (`versionCode 6`):
 
 ### Requirements
 - JDK 17
-- Android SDK (compile SDK `36`, target SDK `35`, minimum SDK `29`)
+- Android SDK (compile SDK `36`, target SDK `36`, minimum SDK `29`)
 - Gradle wrapper included in repository (`gradlew.bat` / `./gradlew`)
 
 ### Commands (Windows PowerShell)

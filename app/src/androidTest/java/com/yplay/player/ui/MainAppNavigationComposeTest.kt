@@ -3,10 +3,14 @@ package com.yplay.player.ui
 import android.graphics.Bitmap
 import android.net.Uri
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -14,6 +18,8 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.click
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.yplay.player.MainActivity
 import com.yplay.player.playback.synthesizePlayableMp4
@@ -33,26 +39,53 @@ class MainAppNavigationComposeTest {
 
     @Test
     fun mainNavigationAndThemeToggleWorkCleanlyAcrossAllTabs() {
-        val qaDir = File(rule.activity.getExternalFilesDir(null), "qa_compose").apply { mkdirs() }
-        fun snap(name: String) {
+        val qaDir = File(rule.activity.filesDir, "qa_compose").apply { mkdirs() }
+        fun snap(name: String, isDialogSheet: Boolean = false) {
             rule.waitForIdle()
-            val bmp = rule.onRoot().captureToImage().asAndroidBitmap()
+            val bmp = if (isDialogSheet) {
+                rule.onAllNodes(isDialog()).onFirst().captureToImage().asAndroidBitmap()
+            } else {
+                rule.onRoot().captureToImage().asAndroidBitmap()
+            }
             FileOutputStream(File(qaDir, "$name.png")).use { out ->
                 bmp.compress(Bitmap.CompressFormat.PNG, 92, out)
             }
         }
 
-        // 1. Stream tab renders natively in Dark + Light modes
+        // 1. Stream tab renders natively in Dark + Light modes (theme switch lives cleanly in More options menu)
         rule.waitUntil(5_000) {
             rule.onAllNodesWithText("What do you want to play?").fetchSemanticsNodes().isNotEmpty()
         }
         rule.onNodeWithText("What do you want to play?").assertIsDisplayed()
+        rule.onAllNodesWithContentDescription("Switch to light theme").assertCountEquals(0)
         snap("qa_stream_dark")
-        rule.onNodeWithContentDescription("Switch to light theme").performClick()
+
+        rule.onNodeWithContentDescription("More options").performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText("Switch to Light theme").performClick()
         rule.waitForIdle()
         snap("qa_stream_light")
-        rule.onNodeWithContentDescription("Switch to dark theme").performClick()
+
+        rule.onNodeWithContentDescription("More options").performClick()
         rule.waitForIdle()
+        rule.onNodeWithText("Switch to Dark theme").performClick()
+        rule.waitForIdle()
+
+        // Verify Server picker sheet opens with server descriptions & Cobalt support
+        rule.onNodeWithText("Server: Native").performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText("Streaming Backend Server").assertIsDisplayed()
+        snap("qa_server_picker", isDialogSheet = true)
+        rule.onNodeWithText("Cobalt").performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText("Done").performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText("Server: Cobalt").performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText("Native").performClick()
+        rule.onNodeWithText("Done").performClick()
+        rule.waitForIdle()
+
         rule.onNodeWithText("Extension Repos", ignoreCase = true).performScrollTo().assertIsDisplayed()
         rule.onNodeWithContentDescription("Stream, selected").assertIsDisplayed()
 
@@ -61,7 +94,7 @@ class MainAppNavigationComposeTest {
         rule.waitForIdle()
         rule.onNodeWithText("Analyze").assertIsDisplayed()
 
-        // 3. Switch to Home tab -> Library -> back
+        // 3. Switch to Home tab -> Library -> Downloads -> back
         rule.onNodeWithContentDescription("Home").performClick()
         rule.waitForIdle()
         rule.onNodeWithText("Your videos & folders").assertIsDisplayed()
@@ -69,10 +102,17 @@ class MainAppNavigationComposeTest {
         rule.onNodeWithText("Library").performClick()
         rule.waitForIdle()
         rule.onNodeWithText("Folders").assertIsDisplayed()
-        rule.onNodeWithText("‹ Back").performClick()
+        snap("qa_library_dark")
+        rule.onNodeWithText("Back").performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText("Downloads").performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText("Offline Media & Audio").assertIsDisplayed()
+        snap("qa_downloads_dark")
+        rule.onNodeWithText("Back").performClick()
         rule.waitForIdle()
 
-        // 4. Open native portrait Player with real clip + subtitle + HUD morph icons -> capture Player screenshot -> minimize back
+        // 4. Open native portrait Player with real clip + subtitle + HUD -> capture Player screenshot -> close
         val sampleMp4 = File(rule.activity.cacheDir, "qa_preview_clip.mp4")
         synthesizePlayableMp4(sampleMp4, durationSec = 3)
         rule.runOnUiThread {
@@ -108,17 +148,88 @@ class MainAppNavigationComposeTest {
         }
         rule.runOnUiThread { rule.activity.composeController.dismissToast() }
         snap("qa_player_dark")
-        rule.onNodeWithText("‹ Back").performClick()
-        rule.waitForIdle()
-        rule.runOnUiThread {
-            rule.activity.composeController.closePlayerCompletely()
-            sampleMp4.delete()
-        }
 
-        // 5. Switch to Settings -> expand Playback -> Gestures -> verify safe margin preview
+        // Verify tap-to-toggle HUD works cleanly without blocking taps
+        rule.onNodeWithContentDescription("Controls unlocked").assertIsDisplayed()
+        rule.onNodeWithTag("playerVideoStage").performTouchInput { click(topLeft + androidx.compose.ui.geometry.Offset(48f, 48f)) }
+        rule.waitUntil(3_000) {
+            rule.onAllNodesWithContentDescription("Controls unlocked").fetchSemanticsNodes().isEmpty()
+        }
+        rule.onNodeWithTag("playerVideoStage").performTouchInput { click(topLeft + androidx.compose.ui.geometry.Offset(48f, 48f)) }
+        rule.waitUntil(3_000) {
+            rule.onAllNodesWithContentDescription("Controls unlocked").fetchSemanticsNodes().isNotEmpty()
+        }
+        rule.onNodeWithContentDescription("Controls unlocked").assertIsDisplayed()
+
+        // Verify Fit -> Fill -> Stretch -> Fit aspect cycle works interactively
+        rule.onNodeWithText("Fit").performScrollTo().performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText("Fill").assertIsDisplayed().performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText("Stretch").assertIsDisplayed().performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText("Fit").assertIsDisplayed()
+
+        // Verify EQ and Subs toolstrip actions open interactive sheets cleanly
+        rule.onNodeWithText("EQ").performScrollTo().performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText("Equalizer").assertIsDisplayed()
+        rule.onNodeWithText("Enable Equalizer & Bass Boost").assertIsDisplayed()
+        rule.runOnUiThread { rule.activity.composeController.setShowAudioEqSheet(false) }
+        rule.waitForIdle()
+
+        rule.onNodeWithText("Subs").performScrollTo().performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText("Subtitles & Sync").assertIsDisplayed()
+        rule.runOnUiThread { rule.activity.composeController.setShowSubtitlesSheet(false) }
+        rule.waitForIdle()
+
+        // Verify Download Options configurator sheet (MP4, MP3, Opus, M4A + cover art)
+        rule.runOnUiThread {
+            val netDemo = PlayerQueueItem(
+                id = "net_demo_dl",
+                title = "Sample Network Clip",
+                subtitle = "Stream • 1080p",
+                sourceUrl = "https://example.com/video/sample.mp4",
+                durationSec = 120L,
+                isLocal = false
+            )
+            rule.activity.composeController.openDownloadSheet(netDemo)
+        }
+        rule.waitForIdle()
+        rule.onNodeWithText("Download Options").assertIsDisplayed()
+        rule.onNodeWithText("Video MP4").assertIsDisplayed()
+        rule.onNodeWithText("MP3").assertIsDisplayed().performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText("Embed video thumbnail cover art").assertIsDisplayed()
+        rule.runOnUiThread { rule.activity.composeController.dismissDownloadSheet() }
+        rule.waitForIdle()
+
+        // Minimize Player -> verify YMiniPlayerBar typography & controls -> capture & close
+        rule.onNodeWithText("Back").performClick()
+        rule.waitForIdle()
+        rule.onNodeWithContentDescription("Close mini player").assertIsDisplayed()
+        snap("qa_miniplayer_dark")
+        rule.onNodeWithContentDescription("Close mini player").performClick()
+        rule.waitForIdle()
+        rule.runOnUiThread { sampleMp4.delete() }
+
+        // 5. Switch to Settings -> verify "Settings" title, single search icon -> expand Playback -> Gestures + Docs
         rule.onNodeWithContentDescription("Settings").performClick()
         rule.waitForIdle()
+        rule.onAllNodesWithText("Settings").assertCountEquals(2)
+        rule.onNodeWithText("Search settings").assertIsDisplayed()
+        rule.onAllNodesWithContentDescription("Search").assertCountEquals(1)
         snap("qa_settings_dark")
+
+        rule.onNodeWithContentDescription("More options").performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText("How to use Y Play (Docs)").performClick()
+        rule.waitForIdle()
+        snap("qa_docs_dark")
+        rule.onNodeWithText("Back").performClick()
+        rule.waitForIdle()
+
         rule.onNodeWithText("Join Open Beta").performScrollTo().assertIsDisplayed()
         rule.onNodeWithText("Playback").performClick()
         rule.waitForIdle()
@@ -126,16 +237,19 @@ class MainAppNavigationComposeTest {
         rule.waitForIdle()
         rule.onNodeWithText("Safe edge 20 dp (system back gesture)").performScrollTo().assertIsDisplayed()
 
-        // 6. Toggle Dark -> Light theme via top chrome button and return back to Dark
-        rule.onNodeWithContentDescription("Switch to light theme").performClick()
+        // 6. Toggle Dark -> Light theme via More options menu and return back to Dark
+        rule.onNodeWithContentDescription("More options").performClick()
         rule.waitForIdle()
-        rule.onNodeWithContentDescription("Switch to dark theme").assertIsDisplayed()
+        rule.onNodeWithText("Switch to Light theme").performClick()
+        rule.waitForIdle()
         snap("qa_gestures_light")
-        rule.onNodeWithContentDescription("Switch to dark theme").performClick()
+        rule.onNodeWithContentDescription("More options").performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText("Switch to Dark theme").performClick()
         rule.waitForIdle()
 
-        // 7. Verify all 6 screenshots written cleanly
-        for (f in listOf("qa_stream_dark", "qa_stream_light", "qa_home_dark", "qa_player_dark", "qa_settings_dark", "qa_gestures_light")) {
+        // 7. Verify all screenshots written cleanly
+        for (f in listOf("qa_stream_dark", "qa_stream_light", "qa_server_picker", "qa_home_dark", "qa_library_dark", "qa_downloads_dark", "qa_player_dark", "qa_miniplayer_dark", "qa_settings_dark", "qa_docs_dark", "qa_gestures_light")) {
             assertTrue("Expected non-empty $f.png", File(qaDir, "$f.png").length() > 1024L)
         }
     }

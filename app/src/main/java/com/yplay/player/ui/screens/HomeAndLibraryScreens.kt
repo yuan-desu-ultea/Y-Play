@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -43,6 +44,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.yplay.player.data.DownloadJobState
 import com.yplay.player.data.MediaItemRecord
 import com.yplay.player.data.PlaylistRecord
 import com.yplay.player.data.RecentStreamRecord
@@ -58,6 +60,11 @@ import com.yplay.player.ui.components.YSectionLabel
 import com.yplay.player.ui.components.YSegmentedPills
 import com.yplay.player.ui.components.formatDurationMs
 import com.yplay.player.ui.components.formatDurationSec
+import com.yplay.player.ui.icons.BackArrowIcon
+import com.yplay.player.ui.icons.ChevronIcon
+import com.yplay.player.ui.icons.DownloadBadgeIcon
+import com.yplay.player.ui.icons.LibraryStackIcon
+import com.yplay.player.ui.icons.PlaylistQueueIcon
 import com.yplay.player.ui.icons.SearchCloseIcon
 import com.yplay.player.ui.state.LibraryFilterTab
 import com.yplay.player.ui.state.NativeUiState
@@ -71,8 +78,8 @@ import com.yplay.player.ui.theme.LocalYPlayPalette
 fun HomeScreen(
     ui: NativeUiState,
     watchProgress: List<WatchProgressRecord>,
-    savedStreams: List<MediaItemRecord>,
     playlists: List<PlaylistRecord>,
+    downloadJobs: List<DownloadJobState>,
     controller: YPlayController,
     bottomPadding: PaddingValues,
     modifier: Modifier = Modifier
@@ -110,7 +117,7 @@ fun HomeScreen(
                 )
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    text = "Play device files directly in hardware ExoPlayer or organize custom folders and playlists.",
+                    text = "Open Library for all device & saved video thumbnails, organize playlists, or manage offline downloads.",
                     color = p.textSecondary,
                     style = MaterialTheme.typography.bodyMedium
                 )
@@ -128,34 +135,67 @@ fun HomeScreen(
             }
         }
 
-        // Quick Library & Playlists navigation cards matching design board hierarchy
+        // Quick Library, Playlists & Downloads hub cards (videos stay cleanly inside Library)
         item("home_shortcuts") {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                YMatteCard(
-                    modifier = Modifier.weight(1f),
-                    contentPadding = PaddingValues(14.dp),
-                    onClick = { controller.openSubScreen(SubScreen.LIBRARY) }
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Text("Library", color = p.textPrimary, style = MaterialTheme.typography.titleMedium)
-                    Spacer(Modifier.height(2.dp))
-                    Text("${videos.size} device videos", color = p.textSecondary, style = MaterialTheme.typography.bodyMedium)
+                    YMatteCard(
+                        modifier = Modifier.weight(1f),
+                        contentPadding = PaddingValues(14.dp),
+                        onClick = { controller.openSubScreen(SubScreen.LIBRARY) }
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            LibraryStackIcon(tint = p.accentText, size = 18.dp)
+                            Text("Library", color = p.textPrimary, style = MaterialTheme.typography.titleMedium)
+                        }
+                        Spacer(Modifier.height(4.dp))
+                        Text("${videos.size} device videos", color = p.textSecondary, style = MaterialTheme.typography.bodyMedium)
+                    }
+                    YMatteCard(
+                        modifier = Modifier.weight(1f),
+                        contentPadding = PaddingValues(14.dp),
+                        onClick = { controller.openSubScreen(SubScreen.PLAYLISTS) }
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            PlaylistQueueIcon(tint = p.accentText, size = 18.dp)
+                            Text("Playlists", color = p.textPrimary, style = MaterialTheme.typography.titleMedium)
+                        }
+                        Spacer(Modifier.height(4.dp))
+                        Text("${playlists.size} lists", color = p.textSecondary, style = MaterialTheme.typography.bodyMedium)
+                    }
                 }
                 YMatteCard(
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.fillMaxWidth(),
                     contentPadding = PaddingValues(14.dp),
-                    onClick = { controller.openSubScreen(SubScreen.PLAYLISTS) }
+                    onClick = { controller.openSubScreen(SubScreen.DOWNLOADS) }
                 ) {
-                    Text("Playlists", color = p.textPrimary, style = MaterialTheme.typography.titleMedium)
-                    Spacer(Modifier.height(2.dp))
-                    Text("${playlists.size} lists", color = p.textSecondary, style = MaterialTheme.typography.bodyMedium)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            DownloadBadgeIcon(tint = p.accentText, size = 20.dp)
+                            Column {
+                                Text("Downloads", color = p.textPrimary, style = MaterialTheme.typography.titleMedium)
+                                Text(
+                                    text = if (downloadJobs.isEmpty()) "Save MP4 video or MP3 / Opus / M4A audio"
+                                    else "${downloadJobs.size} items in manager",
+                                    color = p.textSecondary,
+                                    style = MaterialTheme.typography.bodyMedium
+                                )
+                            }
+                        }
+                        ChevronIcon(tint = p.textMuted)
+                    }
                 }
             }
         }
 
-        // Continue Watching (shows both local videos and YT/social streams!)
+        // Continue Watching ONLY on Home (video gallery lives in Library)
         if (watchProgress.isNotEmpty()) {
             item("continue_header") {
                 Row(
@@ -210,8 +250,11 @@ fun HomeScreen(
                                 durationSec = w.durationMs / 1000L,
                                 isLive = w.isLive,
                                 progress = w.progressFraction,
-                                badgeText = if (w.isLocal) "Local" else "Stream",
-                                modifier = Modifier.fillMaxWidth().height(92.dp)
+                                badgeText = if (w.isLocal) null else "Stream",
+                                sourceUrl = w.sourceUrl,
+                                thumbUrl = w.thumbUrl,
+                                isLocal = w.isLocal,
+                                modifier = Modifier.fillMaxWidth().height(96.dp)
                             )
                             Spacer(Modifier.height(8.dp))
                             Text(
@@ -232,63 +275,23 @@ fun HomeScreen(
                     }
                 }
             }
-        }
-
-        // Saved Streams Preview
-        if (savedStreams.isNotEmpty()) {
-            item("saved_header") { YSectionLabel("Saved Streams") }
-            items(savedStreams.take(4), key = { "saved_" + it.id }) { m ->
-                YMatteCard(
-                    contentPadding = PaddingValues(12.dp),
-                    onClick = { controller.playStreamUrl(m.sourceUrl, m.title) }
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        YMediaThumbBadge(
-                            durationSec = m.durationSec,
-                            isLive = false,
-                            progress = 0f,
-                            badgeText = "Saved"
-                        )
-                        Spacer(Modifier.width(12.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(m.title, color = p.textPrimary, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(m.subtitle.ifBlank { m.sourceUrl }, color = p.textSecondary, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                    }
+        } else {
+            item("continue_empty") {
+                YMatteCard {
+                    Text("No video in progress", color = p.textPrimary, style = MaterialTheme.typography.titleMedium)
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = "Your active Continue Watching progress stays here. Browse all device videos & saved streams in Library.",
+                        color = p.textSecondary,
+                        style = MaterialTheme.typography.bodyMedium
+                    )
                 }
-            }
-        }
-
-        // Device Videos Preview
-        item("videos_preview_header") {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                YSectionLabel("Your Videos (${videos.size})")
-                YSecondaryPill(
-                    text = "See All",
-                    onClick = { controller.openSubScreen(SubScreen.LIBRARY) }
-                )
             }
         }
 
         if (!ui.hasMediaPermission && videos.isEmpty()) {
             item("perm_prompt") {
                 PermissionLibraryCard(controller = controller)
-            }
-        } else if (videos.isEmpty()) {
-            item("empty_local") {
-                YMatteCard {
-                    Text("No device videos found yet", color = p.textPrimary, style = MaterialTheme.typography.titleMedium)
-                    Spacer(Modifier.height(4.dp))
-                    Text("Tap Add Videos or Open Folder above to pick files cleanly via Android storage.", color = p.textSecondary, style = MaterialTheme.typography.bodyMedium)
-                }
-            }
-        } else {
-            items(videos.take(8), key = { "hv_" + it.id }) { vid ->
-                LocalVideoRowCard(video = vid, allVideos = videos, controller = controller)
             }
         }
     }
@@ -297,6 +300,7 @@ fun HomeScreen(
 @Composable
 fun LibraryScreen(
     ui: NativeUiState,
+    savedStreams: List<MediaItemRecord>,
     controller: YPlayController,
     bottomPadding: PaddingValues,
     modifier: Modifier = Modifier
@@ -352,6 +356,35 @@ fun LibraryScreen(
             item("lib_perm") { PermissionLibraryCard(controller = controller) }
         }
 
+        if (savedStreams.isNotEmpty() && ui.libraryTab != LibraryFilterTab.FOLDERS) {
+            item("lib_saved_header") {
+                YSectionLabel("Saved Streams (${savedStreams.size})")
+            }
+            items(savedStreams, key = { "lib_saved_" + it.id }) { m ->
+                YMatteCard(
+                    contentPadding = PaddingValues(12.dp),
+                    onClick = { controller.playStreamUrl(m.sourceUrl, m.title) }
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        YMediaThumbBadge(
+                            durationSec = m.durationSec,
+                            isLive = false,
+                            progress = 0f,
+                            badgeText = "Saved",
+                            sourceUrl = m.sourceUrl,
+                            thumbUrl = m.thumbUrl,
+                            isLocal = false
+                        )
+                        Spacer(Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(m.title, color = p.textPrimary, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(m.subtitle.ifBlank { m.sourceUrl }, color = p.textSecondary, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                }
+            }
+        }
+
         if (ui.libraryTab == LibraryFilterTab.FOLDERS && ui.selectedFolder == null) {
             items(folders, key = { "fld_" + it.first }) { (name, itemsInFolder) ->
                 YMatteCard(
@@ -367,15 +400,34 @@ fun LibraryScreen(
                             Text(name, color = p.textPrimary, style = MaterialTheme.typography.titleMedium)
                             Text("${itemsInFolder.size} videos", color = p.textSecondary, style = MaterialTheme.typography.bodyMedium)
                         }
-                        Text("›", color = p.textMuted, fontSize = 20.sp)
+                        ChevronIcon(tint = p.textMuted)
                     }
                 }
             }
         } else {
+            if (ui.libraryTab != LibraryFilterTab.FOLDERS && displayedVideos.isNotEmpty()) {
+                item("lib_videos_header") {
+                    YSectionLabel("Device Videos (${displayedVideos.size})")
+                }
+            }
             if (ui.libraryTab == LibraryFilterTab.FOLDERS && ui.selectedFolder != null) {
                 item("fld_back") {
                     Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        YSecondaryPill(text = "‹ All Folders", onClick = { controller.setSelectedFolder(null) })
+                        Box(
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 36.dp)
+                                .clip(CircleShape)
+                                .background(p.pill)
+                                .border(1.dp, p.border, CircleShape)
+                                .clickable { controller.setSelectedFolder(null) }
+                                .padding(horizontal = 12.dp, vertical = 6.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                BackArrowIcon(size = 14.dp, tint = p.textPrimary, contentDescription = null)
+                                Text("All Folders", color = p.textPrimary, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                            }
+                        }
                         Spacer(Modifier.width(10.dp))
                         Text(ui.selectedFolder, color = p.textPrimary, style = MaterialTheme.typography.titleMedium)
                     }
@@ -490,7 +542,10 @@ fun PlaylistsScreen(
                                 durationSec = entry.durationSec,
                                 isLive = false,
                                 progress = 0f,
-                                badgeText = if (entry.isLocal) "Local" else "Stream"
+                                badgeText = if (entry.isLocal) null else "Stream",
+                                sourceUrl = entry.sourceUrl,
+                                thumbUrl = entry.thumbUrl,
+                                isLocal = entry.isLocal
                             )
                             Spacer(Modifier.width(12.dp))
                             Column(modifier = Modifier.weight(1f)) {
@@ -569,7 +624,7 @@ fun PlaylistsScreen(
                         Text(pl.name, color = p.textPrimary, style = MaterialTheme.typography.titleMedium)
                         Text("${pl.itemCount} videos", color = p.textSecondary, style = MaterialTheme.typography.bodyMedium)
                     }
-                    Text("›", color = p.textMuted, fontSize = 20.sp)
+                    ChevronIcon(tint = p.textMuted)
                 }
             }
         }
@@ -729,7 +784,15 @@ fun SearchScreen(
                         }
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            YMediaThumbBadge(st.durationSec, st.isLive, 0f, badgeText = st.extractorName.take(10))
+                            YMediaThumbBadge(
+                                durationSec = st.durationSec,
+                                isLive = st.isLive,
+                                progress = 0f,
+                                badgeText = st.extractorName.take(10),
+                                sourceUrl = st.sourceUrl,
+                                thumbUrl = st.thumbUrl,
+                                isLocal = false
+                            )
                             Spacer(Modifier.width(12.dp))
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(st.title, color = p.textPrimary, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -798,7 +861,10 @@ private fun LocalVideoRowCard(
                 durationSec = video.durationSec,
                 isLive = false,
                 progress = 0f,
-                badgeText = if (video.height >= 2160) "4K" else if (video.height >= 1080) "1080p" else null
+                badgeText = if (video.height >= 2160) "4K" else if (video.height >= 1080) "1080p" else null,
+                sourceUrl = video.uri.toString(),
+                thumbUrl = "",
+                isLocal = true
             )
             Spacer(Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {

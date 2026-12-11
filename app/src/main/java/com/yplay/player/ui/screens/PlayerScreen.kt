@@ -14,6 +14,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -41,6 +42,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -54,9 +56,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.media3.common.Player
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -67,6 +72,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -85,6 +91,8 @@ import com.yplay.player.ui.components.YSectionLabel
 import com.yplay.player.ui.components.YToggleRow
 import com.yplay.player.ui.components.formatDurationMs
 import com.yplay.player.ui.icons.AbLoopIcon
+import com.yplay.player.ui.icons.AspectFitIcon
+import com.yplay.player.ui.icons.BackArrowIcon
 import com.yplay.player.ui.icons.BrightnessIcon
 import com.yplay.player.ui.icons.CaptionsIcon
 import com.yplay.player.ui.icons.DownloadIcon
@@ -92,10 +100,12 @@ import com.yplay.player.ui.icons.DownloadMorphPhase
 import com.yplay.player.ui.icons.EqualizerIcon
 import com.yplay.player.ui.icons.FullscreenIcon
 import com.yplay.player.ui.icons.GestureLockIcon
+import com.yplay.player.ui.icons.HeadphonesIcon
 import com.yplay.player.ui.icons.PipIcon
 import com.yplay.player.ui.icons.PlayPauseIcon
 import com.yplay.player.ui.icons.QualityBadgeIcon
 import com.yplay.player.ui.icons.Skip10Icon
+import com.yplay.player.ui.icons.SkipTrackIcon
 import com.yplay.player.ui.icons.SleepTimerIcon
 import com.yplay.player.ui.icons.SpeedIcon
 import com.yplay.player.ui.icons.VolumeIcon
@@ -150,6 +160,9 @@ fun PlayerScreen(
     val isLive = activeItem.isLive || snap.isLive
     val durMs = snap.durationMs.coerceAtLeast(0L)
     val posMs = snap.positionMs.coerceAtLeast(0L)
+    val latestDurMs by rememberUpdatedState(durMs)
+    val latestPosMs by rememberUpdatedState(posMs)
+    val latestIsLive by rememberUpdatedState(isLive)
 
     // Auto-hide HUD timer when playing and unlocked
     LaunchedEffect(hudVisible, snap.isPlaying, lastHudInteractionMs, ui.hudLocked) {
@@ -209,7 +222,19 @@ fun PlayerScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                YSecondaryPill(text = "‹ Back", onClick = { controller.minimizePlayer() })
+                Box(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(p.pill)
+                        .border(1.dp, p.border, CircleShape)
+                        .clickable { controller.minimizePlayer() }
+                        .padding(horizontal = 12.dp, vertical = 7.dp)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        BackArrowIcon(size = 15.dp, tint = p.textPrimary, contentDescription = null)
+                        Text("Back", color = p.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                    }
+                }
                 Text(
                     text = if (isLive) "LIVE STREAM" else "Y PLAY",
                     color = if (isLive) p.accentText else p.textSecondary,
@@ -218,11 +243,39 @@ fun PlayerScreen(
                     letterSpacing = 1.sp
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    YSecondaryPill(
-                        text = if (ui.audioOnly) "Audio On" else "Audio",
-                        selected = ui.audioOnly,
-                        onClick = { controller.toggleAudioOnly() }
-                    )
+                    Box(
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 36.dp)
+                            .clip(CircleShape)
+                            .background(if (ui.audioOnly) p.accentSoft else p.pill)
+                            .border(
+                                1.dp,
+                                if (ui.audioOnly) p.accent.copy(alpha = 0.42f) else p.border,
+                                CircleShape
+                            )
+                            .clickable { controller.toggleAudioOnly() }
+                            .padding(horizontal = 12.dp, vertical = 7.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            HeadphonesIcon(
+                                active = ui.audioOnly,
+                                size = 16.dp,
+                                tint = if (ui.audioOnly) p.accentText else p.textPrimary,
+                                contentDescription = null
+                            )
+                            Text(
+                                text = if (ui.audioOnly) "Audio On" else "Audio",
+                                color = if (ui.audioOnly) p.accentText else p.textPrimary,
+                                fontSize = 13.sp,
+                                fontWeight = if (ui.audioOnly) FontWeight.Bold else FontWeight.Medium,
+                                maxLines = 1
+                            )
+                        }
+                    }
                     PipIcon(
                         expanded = ui.isPipMode,
                         tint = p.textPrimary,
@@ -270,14 +323,81 @@ fun PlayerScreen(
                     }
                 },
                 update = { host ->
-                    mediaEngine.attachHostContainer(host)
+                    if (host.childCount == 0) {
+                        mediaEngine.attachHostContainer(host)
+                    }
                 },
                 modifier = Modifier.fillMaxSize()
             )
 
             DisposableEffect(Unit) {
                 onDispose {
-                    // Detach cleanly if closed completely
+                    // Surface lifecycle retained while minimized so audio/PiP stays uninterrupted
+                }
+            }
+
+            // Loading / Resolving / Buffering stage overlay (replaces black screen during cold start or rebuffer)
+            val showLoadingStage = !ui.audioOnly && (
+                ui.resolvingStream ||
+                    snap.playbackState == Player.STATE_BUFFERING ||
+                    (snap.playbackState == Player.STATE_IDLE && snap.lastError == null && ui.resolvingError.isBlank()) ||
+                    (snap.timings.ttffMs < 0L && snap.playbackState != Player.STATE_READY && snap.lastError == null && ui.resolvingError.isBlank())
+                )
+            if (ui.resolvingError.isNotBlank() || !snap.lastError.isNullOrBlank()) {
+                val errText = ui.resolvingError.ifBlank { snap.lastError.orEmpty() }
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(Color.Black.copy(alpha = 0.72f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(20.dp)) {
+                        Text(errText, color = Color.White, fontSize = 13.sp, textAlign = TextAlign.Center, maxLines = 3)
+                        Spacer(Modifier.height(10.dp))
+                        YSecondaryPill(
+                            text = "Retry",
+                            onClick = { controller.startQueuePlayback(ui.queue, ui.queueIndex) }
+                        )
+                    }
+                }
+            } else if (showLoadingStage) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(Color.Black.copy(alpha = 0.52f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        CircularProgressIndicator(
+                            color = p.accent,
+                            strokeWidth = 3.dp,
+                            modifier = Modifier.size(34.dp)
+                        )
+                        Text(
+                            text = if (ui.resolvingStream) "Resolving stream..." else "Loading video...",
+                            color = Color.White.copy(alpha = 0.9f),
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium
+                        )
+                    }
+                }
+            }
+
+            // Non-blocking background quality preparation pill while current stream keeps playing
+            snap.switchingQualityLabel?.takeIf { it.isNotBlank() }?.let { nextQ ->
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .padding(top = 56.dp)
+                        .clip(CircleShape)
+                        .background(Color.Black.copy(alpha = 0.78f))
+                        .border(1.dp, p.accent.copy(alpha = 0.55f), CircleShape)
+                        .padding(horizontal = 12.dp, vertical = 5.dp)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        CircularProgressIndicator(color = p.accent, strokeWidth = 2.dp, modifier = Modifier.size(12.dp))
+                        Text("Switching to $nextQ...", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                    }
                 }
             }
 
@@ -328,7 +448,8 @@ fun PlayerScreen(
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .pointerInput(settings, ui.hudLocked, durMs, posMs) {
+                        .testTag("playerVideoStage")
+                        .pointerInput(settings, ui.hudLocked, stageWPx) {
                             detectTapGestures(
                                 onTap = {
                                     hudVisible = !hudVisible
@@ -344,12 +465,12 @@ fun PlayerScreen(
                                 }
                             )
                         }
-                        .pointerInput(settings, ui.hudLocked, durMs) {
+                        .pointerInput(settings, ui.hudLocked, stageWPx, stageHPx) {
                             if (!settings.edgeGestures && !settings.swipeSeek) return@pointerInput
                             var startPos = Offset.Zero
                             var baseBrightness = liveBrightness
                             var baseVol = audioMgr.getStreamVolume(AudioManager.STREAM_MUSIC)
-                            var baseSeekMs = posMs
+                            var baseSeekMs = latestPosMs
 
                             detectDragGestures(
                                 onDragStart = { offset ->
@@ -363,19 +484,22 @@ fun PlayerScreen(
                                     }
                                     baseBrightness = liveBrightness
                                     baseVol = audioMgr.getStreamVolume(AudioManager.STREAM_MUSIC)
-                                    baseSeekMs = snap.positionMs
+                                    baseSeekMs = latestPosMs
+                                    val dMs = latestDurMs
+                                    val liveNow = latestIsLive
                                     gestureMode = when {
                                         settings.brightnessSwipe && offset.x <= safeMarginPx + stripWidthPx -> ActiveGestureMode.BRIGHTNESS
                                         settings.volumeSwipe && offset.x >= stageWPx - safeMarginPx - stripWidthPx -> ActiveGestureMode.VOLUME
-                                        settings.swipeSeek && !isLive && durMs > 0L -> ActiveGestureMode.SEEK
+                                        settings.swipeSeek && !liveNow && dMs > 0L -> ActiveGestureMode.SEEK
                                         else -> ActiveGestureMode.NONE
                                     }
                                 },
-                                onDrag = { change, dragAmount ->
+                                onDrag = { change, _ ->
                                     if (gestureMode == ActiveGestureMode.NONE) return@detectDragGestures
                                     change.consume()
                                     val totalDx = change.position.x - startPos.x
                                     val totalDy = startPos.y - change.position.y
+                                    val dMs = latestDurMs
                                     when (gestureMode) {
                                         ActiveGestureMode.BRIGHTNESS -> {
                                             if (abs(totalDy) > abs(totalDx)) {
@@ -400,7 +524,7 @@ fun PlayerScreen(
                                         }
                                         ActiveGestureMode.SEEK -> {
                                             val deltaMs = ((totalDx / stageWPx) * 60_000f).toLong()
-                                            val clamped = (baseSeekMs + deltaMs).coerceIn(0L, durMs)
+                                            val clamped = (baseSeekMs + deltaMs).coerceIn(0L, dMs)
                                             seekPreviewMs = clamped
                                             seekDeltaSec = ((clamped - baseSeekMs) / 1000L).toInt()
                                         }
@@ -408,7 +532,7 @@ fun PlayerScreen(
                                     }
                                 },
                                 onDragEnd = {
-                                    if (gestureMode == ActiveGestureMode.SEEK && durMs > 0L) {
+                                    if (gestureMode == ActiveGestureMode.SEEK && latestDurMs > 0L) {
                                         mediaEngine.control("seek_ms", seekPreviewMs.toString())
                                     }
                                     gestureMode = ActiveGestureMode.NONE
@@ -550,7 +674,16 @@ fun PlayerScreen(
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
                             if (ui.isFullscreen) {
-                                YSecondaryPill(text = "‹", onClick = { controller.toggleFullscreen() })
+                                Box(
+                                    modifier = Modifier
+                                        .defaultMinSize(minWidth = 40.dp, minHeight = 40.dp)
+                                        .clip(CircleShape)
+                                        .background(Color.Black.copy(alpha = 0.56f))
+                                        .clickable { controller.toggleFullscreen() },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    BackArrowIcon(size = 18.dp, tint = Color.White, contentDescription = "Exit fullscreen")
+                                }
                                 Spacer(Modifier.width(8.dp))
                                 Text(
                                     text = activeItem.title,
@@ -578,13 +711,28 @@ fun PlayerScreen(
                                     tint = Color.White,
                                     onClick = {
                                         touchBump()
-                                        controller.settingsStore.update { it.copy(subtitlesEnabled = !it.subtitlesEnabled) }
+                                        val nextEn = !settings.subtitlesEnabled
+                                        controller.settingsStore.update { it.copy(subtitlesEnabled = nextEn) }
+                                        if (nextEn) {
+                                            val builtInSub = activeItem.resolvedPayload?.subtitle
+                                            if (builtInSub != null) {
+                                                mediaEngine.loadSubtitlesFromUrl(builtInSub.url, builtInSub.headers)
+                                                controller.showToast("Captions enabled")
+                                            } else if (snap.activeCueText.isNullOrBlank()) {
+                                                controller.setShowSubtitlesSheet(true)
+                                            }
+                                        } else {
+                                            controller.showToast("Captions hidden")
+                                        }
                                     }
                                 )
                             }
                             if (settings.hudShowQuality && !activeItem.isLocal) {
                                 QualityBadgeIcon(
                                     displayLabel = qualityBadgeText,
+                                    containerColor = Color(0xBD0D1017),
+                                    contentColor = Color.White,
+                                    borderColor = Color.White.copy(alpha = 0.24f),
                                     onClick = {
                                         touchBump()
                                         controller.setShowQualitySheet(true)
@@ -609,13 +757,13 @@ fun PlayerScreen(
                             modifier = Modifier
                                 .defaultMinSize(44.dp, 44.dp)
                                 .clip(CircleShape)
-                                .background(Color.Black.copy(alpha = 0.45f))
+                                .background(Color.Black.copy(alpha = 0.56f))
                                 .clickable {
                                     touchBump()
                                     controller.playPrevInQueue()
                                 },
                             contentAlignment = Alignment.Center
-                        ) { Text("⏮", color = Color.White, fontSize = 16.sp) }
+                        ) { SkipTrackIcon(next = false, size = 20.dp, tint = Color.White) }
 
                         Box(
                             modifier = Modifier
@@ -645,13 +793,13 @@ fun PlayerScreen(
                             modifier = Modifier
                                 .defaultMinSize(44.dp, 44.dp)
                                 .clip(CircleShape)
-                                .background(Color.Black.copy(alpha = 0.45f))
+                                .background(Color.Black.copy(alpha = 0.56f))
                                 .clickable {
                                     touchBump()
                                     controller.playNextInQueue()
                                 },
                             contentAlignment = Alignment.Center
-                        ) { Text("⏭", color = Color.White, fontSize = 16.sp) }
+                        ) { SkipTrackIcon(next = true, size = 20.dp, tint = Color.White) }
                     }
 
                     // Bottom HUD Scrubber Bar (56dp portrait / adaptive landscape)
@@ -672,21 +820,25 @@ fun PlayerScreen(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .height(28.dp)
-                                    .pointerInput(durMs) {
+                                    .pointerInput(Unit) {
                                         detectTapGestures { off ->
+                                            val dMs = latestDurMs
+                                            if (dMs <= 0L) return@detectTapGestures
                                             touchBump()
                                             val f = (off.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
-                                            mediaEngine.control("seek_ms", (f * durMs).toLong().toString())
+                                            mediaEngine.control("seek_ms", (f * dMs).toLong().toString())
                                         }
                                     }
-                                    .pointerInput(durMs) {
+                                    .pointerInput(Unit) {
                                         detectDragGestures(
                                             onDragStart = { touchBump() },
                                             onDrag = { change, _ ->
+                                                val dMs = latestDurMs
+                                                if (dMs <= 0L) return@detectDragGestures
                                                 change.consume()
                                                 touchBump()
                                                 val f = (change.position.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
-                                                mediaEngine.control("seek_ms", (f * durMs).toLong().toString())
+                                                mediaEngine.control("seek_ms", (f * dMs).toLong().toString())
                                             }
                                         )
                                     },
@@ -826,20 +978,24 @@ fun PlayerScreen(
                     }
                 }
 
-                // Primary Action Pills Row
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                // Primary Action Pills Row (single-line menu strip)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
                     YSecondaryPill(text = "+ Playlist", onClick = { controller.setPlaylistPickerFor(activeItem) })
                     if (!activeItem.isLocal) {
                         val job = downloadJobs.firstOrNull { it.id == activeItem.id }
                         Row(
                             modifier = Modifier
+                                .defaultMinSize(minHeight = 44.dp)
                                 .clip(CircleShape)
                                 .background(p.pill)
                                 .border(1.dp, p.border, CircleShape)
-                                .clickable { controller.downloadActiveOrItem(activeItem) }
+                                .clickable { controller.openDownloadSheet(activeItem) }
                                 .padding(horizontal = 12.dp, vertical = 2.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
@@ -848,7 +1004,7 @@ fun PlayerScreen(
                                 progress = job?.morphFraction ?: 0f,
                                 tint = p.textPrimary
                             )
-                            Text("Download", color = p.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                            Text("Download", color = p.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1)
                         }
                     }
                     YSecondaryPill(
@@ -863,80 +1019,131 @@ fun PlayerScreen(
                     YSecondaryPill(text = "Close", destructive = true, onClick = { controller.closePlayerCompletely() })
                 }
 
-                // Morphing Toolstrip Card (Speed, EQ, Subtitles, A-B Loop, Sleep Timer, Fit, Quality)
-                YMatteCard(contentPadding = PaddingValues(12.dp)) {
-                    FlowRow(
+                // Morphing Toolstrip Card (Speed, EQ, Subtitles, A-B Loop, Sleep Timer, Fit)
+                YMatteCard(contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp)) {
+                    Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceEvenly,
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            SpeedIcon(
-                                speed = snap.playbackRate,
-                                tint = p.textPrimary,
-                                onClick = {
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable {
                                     val rates = listOf(0.5f, 1.0f, 1.5f, 2.0f, 3.0f)
                                     val curIdx = rates.indexOfFirst { abs(it - snap.playbackRate) < 0.1f }.let { if (it < 0) 1 else it }
                                     mediaEngine.control("set_rate", rates[(curIdx + 1) % rates.size].toString())
                                 }
+                                .padding(vertical = 4.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            SpeedIcon(
+                                speed = snap.playbackRate,
+                                tint = p.textPrimary,
+                                onClick = null
                             )
-                            Text("${snap.playbackRate}x", color = p.textSecondary, fontSize = 11.sp)
+                            Text("${snap.playbackRate}x", color = p.textSecondary, fontSize = 11.sp, maxLines = 1)
                         }
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable { controller.setShowAudioEqSheet(true) }
+                                .padding(vertical = 4.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
                             EqualizerIcon(
                                 bandLevelsNormalized = settings.eqBandsDb.map { ((it + 12) / 24f).coerceIn(0f, 1f) },
                                 presetLabel = settings.eqPreset,
                                 tint = p.textPrimary,
-                                onClick = { controller.setShowAudioEqSheet(true) }
+                                onClick = null
                             )
-                            Text("EQ", color = p.textSecondary, fontSize = 11.sp)
+                            Text("EQ", color = p.textSecondary, fontSize = 11.sp, maxLines = 1)
                         }
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable {
+                                    val nextEn = true
+                                    controller.settingsStore.update { it.copy(subtitlesEnabled = nextEn) }
+                                    activeItem.resolvedPayload?.subtitle?.let { sub ->
+                                        mediaEngine.loadSubtitlesFromUrl(sub.url, sub.headers)
+                                    }
+                                    controller.setShowSubtitlesSheet(true)
+                                }
+                                .padding(vertical = 4.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
                             CaptionsIcon(
                                 enabled = settings.subtitlesEnabled,
                                 tint = if (settings.subtitlesEnabled) p.accentText else p.textPrimary,
-                                onClick = { controller.setShowSubtitlesSheet(true) }
+                                onClick = null
                             )
-                            Text("Subs", color = p.textSecondary, fontSize = 11.sp)
+                            Text("Subs", color = p.textSecondary, fontSize = 11.sp, maxLines = 1)
                         }
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable { controller.cycleAbLoop() }
+                                .padding(vertical = 4.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
                             AbLoopIcon(
                                 phase = ui.abPhase,
                                 tint = if (ui.abPhase != com.yplay.player.ui.icons.AbLoopPhase.OFF) p.accentText else p.textPrimary,
-                                onClick = { controller.cycleAbLoop() }
+                                onClick = null
                             )
-                            Text("A-B Loop", color = p.textSecondary, fontSize = 11.sp)
+                            Text("A-B Loop", color = p.textSecondary, fontSize = 11.sp, maxLines = 1)
                         }
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable { controller.toggleSleepTimer() }
+                                .padding(vertical = 4.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
                             SleepTimerIcon(
                                 active = ui.sleepRemainingMs > 0L,
                                 remainingFraction = if (ui.sleepTotalMs > 0L) ui.sleepRemainingMs.toFloat() / ui.sleepTotalMs.toFloat() else 0f,
                                 minutesLeft = (ui.sleepRemainingMs / 60_000L).toInt().coerceAtLeast(1),
                                 tint = if (ui.sleepRemainingMs > 0L) p.accentText else p.textPrimary,
-                                onClick = { controller.toggleSleepTimer() }
+                                onClick = null
                             )
-                            Text(if (ui.sleepRemainingMs > 0L) "${ui.sleepRemainingMs / 60_000L + 1}m" else "Sleep", color = p.textSecondary, fontSize = 11.sp)
+                            Text(if (ui.sleepRemainingMs > 0L) "${ui.sleepRemainingMs / 60_000L + 1}m" else "Sleep", color = p.textSecondary, fontSize = 11.sp, maxLines = 1)
                         }
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable { controller.cycleAspectMode() }
+                                .padding(vertical = 4.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
                             Box(
-                                modifier = Modifier
-                                    .defaultMinSize(48.dp, 48.dp)
-                                    .clip(CircleShape)
-                                    .clickable { controller.cycleAspectMode() },
+                                modifier = Modifier.defaultMinSize(44.dp, 44.dp),
                                 contentAlignment = Alignment.Center
                             ) {
-                                Text(
-                                    text = when (ui.aspectMode) {
-                                        "cover" -> "Fill"
-                                        "fill" -> "Stretch"
-                                        else -> "Fit"
-                                    },
-                                    color = p.textPrimary,
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Bold
+                                AspectFitIcon(
+                                    mode = ui.aspectMode,
+                                    size = 22.dp,
+                                    tint = if (ui.aspectMode != "contain") p.accentText else p.textPrimary
                                 )
                             }
-                            Text("Aspect", color = p.textSecondary, fontSize = 11.sp)
+                            Text(
+                                text = when (ui.aspectMode) {
+                                    "cover" -> "Fill"
+                                    "fill" -> "Stretch"
+                                    else -> "Fit"
+                                },
+                                color = if (ui.aspectMode != "contain") p.accentText else p.textSecondary,
+                                fontSize = 11.sp,
+                                maxLines = 1,
+                                fontWeight = if (ui.aspectMode != "contain") FontWeight.SemiBold else FontWeight.Normal
+                            )
                         }
                     }
                 }
@@ -955,7 +1162,10 @@ fun PlayerScreen(
                                     durationSec = qItem.durationSec,
                                     isLive = qItem.isLive,
                                     progress = 0f,
-                                    badgeText = if (qItem.isLocal) "Local" else "Queue"
+                                    badgeText = if (qItem.isLocal) null else "Queue",
+                                    sourceUrl = qItem.sourceUrl,
+                                    thumbUrl = qItem.thumbUrl,
+                                    isLocal = qItem.isLocal
                                 )
                                 Spacer(Modifier.width(12.dp))
                                 Column(modifier = Modifier.weight(1f)) {
@@ -1073,29 +1283,52 @@ fun PlayerScreen(
                         )
                     }
                 }
-                Text("Bass boost: ${settings.bassBoostPct}%", color = p.textPrimary, fontWeight = FontWeight.Medium)
+                var bassSlider by remember(settings.bassBoostPct) { mutableFloatStateOf(settings.bassBoostPct.toFloat()) }
+                val bandSliders = remember(settings.eqBandsDb) {
+                    mutableStateListOf<Float>().apply {
+                        for (idx in 0 until 6) add(settings.eqBandsDb.getOrElse(idx) { 0 }.toFloat())
+                    }
+                }
+                Text("Bass boost: ${bassSlider.roundToInt()}%", color = p.textPrimary, fontWeight = FontWeight.Medium)
                 Slider(
-                    value = settings.bassBoostPct.toFloat(),
+                    value = bassSlider,
                     valueRange = 0f..100f,
                     onValueChange = { v ->
-                        val next = controller.settingsStore.update { it.copy(bassBoostPct = v.roundToInt()) }
+                        bassSlider = v
+                        mediaEngine.updateEqualizerDirect(
+                            settings.eqEnabled,
+                            v.roundToInt(),
+                            bandSliders.map { it.roundToInt() }
+                        )
+                    },
+                    onValueChangeFinished = {
+                        val bInt = bassSlider.roundToInt()
+                        val bandsInt = bandSliders.map { it.roundToInt() }
+                        val next = controller.settingsStore.update { it.copy(bassBoostPct = bInt, eqBandsDb = bandsInt) }
                         mediaEngine.updateEqualizerDirect(next.eqEnabled, next.bassBoostPct, next.eqBandsDb)
                     }
                 )
                 val bandFreqs = listOf("60 Hz", "150 Hz", "400 Hz", "1 kHz", "4 kHz", "14 kHz")
                 bandFreqs.forEachIndexed { i, freq ->
-                    val db = settings.eqBandsDb.getOrElse(i) { 0 }
+                    val sliderVal = bandSliders.getOrElse(i) { 0f }
+                    val db = sliderVal.roundToInt()
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(freq, color = p.textSecondary, modifier = Modifier.width(56.dp), fontSize = 12.sp)
                         Slider(
-                            value = db.toFloat(),
+                            value = sliderVal,
                             valueRange = -12f..12f,
                             modifier = Modifier.weight(1f),
                             onValueChange = { nv ->
-                                val list = settings.eqBandsDb.toMutableList()
-                                while (list.size < 6) list.add(0)
-                                list[i] = nv.roundToInt()
-                                val next = controller.settingsStore.update { it.copy(eqPreset = "custom", eqBandsDb = list) }
+                                if (i in bandSliders.indices) bandSliders[i] = nv
+                                mediaEngine.updateEqualizerDirect(
+                                    settings.eqEnabled,
+                                    bassSlider.roundToInt(),
+                                    bandSliders.map { it.roundToInt() }
+                                )
+                            },
+                            onValueChangeFinished = {
+                                val bandsInt = bandSliders.map { it.roundToInt() }
+                                val next = controller.settingsStore.update { it.copy(eqPreset = "custom", eqBandsDb = bandsInt) }
                                 mediaEngine.updateEqualizerDirect(next.eqEnabled, next.bassBoostPct, next.eqBandsDb)
                             }
                         )

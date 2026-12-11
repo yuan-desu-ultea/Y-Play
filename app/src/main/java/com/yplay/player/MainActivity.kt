@@ -25,7 +25,9 @@ import android.view.TextureView
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
@@ -144,10 +146,17 @@ class MainActivity : AppCompatActivity() {
         installSplashScreen()
         super.onCreate(savedInstanceState)
 
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT)
+        )
         WindowCompat.setDecorFitsSystemWindows(window, false)
         window.attributes = window.attributes.apply {
-            layoutInDisplayCutoutMode =
+            layoutInDisplayCutoutMode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+            } else {
                 android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+            }
         }
 
         nativeStageContainer = FrameLayout(this).apply {
@@ -314,13 +323,27 @@ class MainActivity : AppCompatActivity() {
 
     private fun applySystemBarTheme(isDark: Boolean) {
         lastIsDarkTheme = isDark
+        val barStyle = if (isDark) {
+            SystemBarStyle.dark(Color.TRANSPARENT)
+        } else {
+            SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
+        }
+        runCatching { enableEdgeToEdge(statusBarStyle = barStyle, navigationBarStyle = barStyle) }
         val controller = WindowInsetsControllerCompat(window, window.decorView)
         controller.isAppearanceLightStatusBars = !isDark
         controller.isAppearanceLightNavigationBars = !isDark
-        @Suppress("DEPRECATION")
         runCatching {
             val bgColor = Color.parseColor(if (isDark) "#000000" else "#F3F4F7")
-            setTaskDescription(android.app.ActivityManager.TaskDescription(null, null, bgColor))
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                setTaskDescription(
+                    android.app.ActivityManager.TaskDescription.Builder()
+                        .setPrimaryColor(bgColor)
+                        .build()
+                )
+            } else {
+                @Suppress("DEPRECATION")
+                setTaskDescription(android.app.ActivityManager.TaskDescription(null, null, bgColor))
+            }
         }
     }
 

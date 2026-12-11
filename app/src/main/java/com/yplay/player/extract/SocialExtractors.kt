@@ -2,6 +2,7 @@ package com.yplay.player.extract
 
 import android.content.Context
 import android.util.Log
+import com.yplay.player.data.CookieStore
 import com.yplay.player.extractor.SharedHttpClient
 import com.yplay.player.extractor.StreamPicker
 import kotlinx.coroutines.Dispatchers
@@ -88,11 +89,11 @@ object SiteRulesLoader {
     }
 }
 
-private fun siteHeaders(referer: String, origin: String, cookie: String? = null): Map<String, String> = buildMap {
+private fun siteHeaders(context: Context, targetUrl: String, referer: String, origin: String): Map<String, String> = buildMap {
     put("User-Agent", SharedHttpClient.DEFAULT_USER_AGENT)
     if (referer.isNotBlank()) put("Referer", referer)
     if (origin.isNotBlank()) put("Origin", origin)
-    if (!cookie.isNullOrBlank()) put("Cookie", cookie)
+    CookieStore.get(context).cookieHeaderForUrl(targetUrl)?.takeIf { it.isNotBlank() }?.let { put("Cookie", it) }
 }
 
 /** Extracts X / Twitter videos via public syndication/fxtwitter JSON API or optional yt-dlp fallback. */
@@ -111,7 +112,7 @@ class XTwitterExtractor(
 
     override suspend fun extract(url: String): SniffResult? = withContext(Dispatchers.IO) {
         val rule = SiteRulesLoader.getRule(context, "x")
-        val headers = siteHeaders(rule?.referer ?: "https://x.com/", rule?.origin ?: "https://x.com")
+        val headers = siteHeaders(context, url, rule?.referer ?: "https://x.com/", rule?.origin ?: "https://x.com")
         val resolvedUrl = if (url.contains("t.co/", ignoreCase = true)) {
             SharedHttpClient.instance.resolveFinalUrl(url, headers)
         } else url
@@ -218,7 +219,7 @@ class TikTokExtractor(
 
     override suspend fun extract(url: String): SniffResult? = withContext(Dispatchers.IO) {
         val rule = SiteRulesLoader.getRule(context, "tiktok")
-        val headers = siteHeaders(rule?.referer ?: "https://www.tiktok.com/", rule?.origin ?: "https://www.tiktok.com")
+        val headers = siteHeaders(context, url, rule?.referer ?: "https://www.tiktok.com/", rule?.origin ?: "https://www.tiktok.com")
         val finalUrl = SharedHttpClient.instance.resolveFinalUrl(url, headers)
 
         val fetched = SharedHttpClient.instance.fetchTextFollowingRedirects(finalUrl, headers)
@@ -268,7 +269,7 @@ class PinterestExtractor(
 
     override suspend fun extract(url: String): SniffResult? = withContext(Dispatchers.IO) {
         val rule = SiteRulesLoader.getRule(context, "pinterest")
-        val headers = siteHeaders(rule?.referer ?: "https://www.pinterest.com/", rule?.origin ?: "https://www.pinterest.com")
+        val headers = siteHeaders(context, url, rule?.referer ?: "https://www.pinterest.com/", rule?.origin ?: "https://www.pinterest.com")
         val finalUrl = if (url.contains("pin.it", ignoreCase = true)) {
             SharedHttpClient.instance.resolveFinalUrl(url, headers)
         } else url
@@ -323,7 +324,7 @@ class RedditExtractor(
 
     override suspend fun extract(url: String): SniffResult? = withContext(Dispatchers.IO) {
         val rule = SiteRulesLoader.getRule(context, "reddit")
-        val headers = siteHeaders(rule?.referer ?: "https://www.reddit.com/", rule?.origin ?: "https://www.reddit.com")
+        val headers = siteHeaders(context, url, rule?.referer ?: "https://www.reddit.com/", rule?.origin ?: "https://www.reddit.com")
         val finalUrl = SharedHttpClient.instance.resolveFinalUrl(url, headers)
         val cleanBase = finalUrl.substringBefore('?').trimEnd('/')
         val jsonUrl = if (cleanBase.endsWith(".json")) cleanBase else "$cleanBase.json?raw_json=1"
@@ -410,7 +411,7 @@ class InstagramExtractor(
     }
 
     override suspend fun extract(url: String): SniffResult? = withContext(Dispatchers.IO) {
-        val igHeaders = siteHeaders("https://www.instagram.com/", "https://www.instagram.com")
+        val igHeaders = siteHeaders(context, url, "https://www.instagram.com/", "https://www.instagram.com")
         var target = StreamPicker.normalizeInstagramUrl(url)
         if (target.contains("/share/", ignoreCase = true) || url.contains("instagr.am", ignoreCase = true)) {
             val redirected = SharedHttpClient.instance.resolveFinalUrl(url, igHeaders)
@@ -454,5 +455,134 @@ class InstagramExtractor(
         }
         Log.w("YPlaySocial", "Instagram extraction exhausted for $target")
         null
+    }
+}
+
+/**
+ * Handles Vimeo, Dailymotion, Facebook/Watch, and Twitch links via fast public metadata JSON / rule patterns
+ * before falling back to generic MediaSniffer / yt-dlp / WebViewSniffer.
+ */
+class WebVideoPlatformsExtractor(
+    private val context: Context,
+    private val fallbackResolver: (url: String, referer: String?) -> SniffResult?
+) : MediaExtractor {
+    override val name: String = "WebPlatforms"
+
+    private val vimeoHosts = setOf("vimeo.com", "player.vimeo.com")
+    private val dmHosts = setOf("dailymotion.com", "www.dailymotion.com", "dai.ly")
+    private val fbHosts = setOf("facebook.com", "www.facebook.com", "m.facebook.com", "web.facebook.com", "fb.watch")
+    private val twitchHosts = setOf("twitch.tv", "www.twitch.tv", "m.twitch.tv", "clips.twitch.tv")
+
+    override fun canHandle(url: String): Boolean {
+        return SiteRulesLoader.hostMatches(url, vimeoHosts) ||
+            SiteRulesLoader.hostMatches(url, dmHosts) ||
+            SiteRulesLoader.hostMatches(url, fbHosts) ||
+            SiteRulesLoader.hostMatches(url, twitchHosts)
+    }
+
+    override suspend fun extract(url: String): SniffResult? = withContext(Dispatchers.IO) {
+        val cleanUrl = url.trim()
+        when {
+            SiteRulesLoader.hostMatches(cleanUrl, vimeoHosts) -> extractVimeo(cleanUrl)
+            SiteRulesLoader.hostMatches(cleanUrl, dmHosts) -> extractDailymotion(cleanUrl)
+            SiteRulesLoader.hostMatches(cleanUrl, fbHosts) -> extractRuleAndHtml(cleanUrl, "facebook", "Facebook")
+            else -> extractRuleAndHtml(cleanUrl, "twitch", "Twitch")
+        } ?: runCatching { fallbackResolver(cleanUrl, cleanUrl) }.getOrNull()
+    }
+
+    private fun extractVimeo(url: String): SniffResult? {
+        val vidId = Regex("""vimeo\.com/(?:video/)?(\d+)""", RegexOption.IGNORE_CASE)
+            .find(url)?.groupValues?.getOrNull(1) ?: return extractRuleAndHtml(url, "vimeo", "Vimeo")
+        val headers = siteHeaders(context, url, "https://vimeo.com/", "https://vimeo.com")
+        val cfg = SharedHttpClient.instance.fetchTextFollowingRedirects("https://player.vimeo.com/video/$vidId/config", headers)
+            ?: return extractRuleAndHtml(url, "vimeo", "Vimeo")
+        val root = runCatching { JSONObject(cfg.second) }.getOrNull() ?: return null
+        val files = root.optJSONObject("request")?.optJSONObject("files") ?: return null
+        val candidates = ArrayList<MediaCandidate>()
+
+        val hls = files.optJSONObject("hls")
+        val defCdn = hls?.optString("default_cdn").orEmpty()
+        val hlsUrl = hls?.optJSONObject("cdns")?.optJSONObject(defCdn)?.optString("url").orEmpty()
+        if (StreamPicker.isHttpUrl(hlsUrl)) {
+            candidates += MediaCandidate(hlsUrl, MediaKind.HLS, "application/vnd.apple.mpegurl", 92, headers, "Auto HLS")
+        }
+        val prog = files.optJSONArray("progressive")
+        if (prog != null) {
+            for (i in 0 until prog.length()) {
+                val item = prog.optJSONObject(i) ?: continue
+                val pUrl = item.optString("url")
+                if (!StreamPicker.isHttpUrl(pUrl)) continue
+                val h = item.optInt("height", 0)
+                candidates += MediaCandidate(pUrl, MediaKind.VIDEO, "video/mp4", 70 + (h / 100), headers, if (h > 0) "${h}p" else "MP4", h)
+            }
+        }
+        val ranked = candidates.distinctBy { it.url }.sortedByDescending { it.score }
+        if (ranked.isEmpty()) return null
+        val video = root.optJSONObject("video")
+        val thumb = video?.optJSONObject("thumbs")?.optString("base").orEmpty().ifBlank { null }
+        return SniffResult(
+            pageUrl = url,
+            title = video?.optString("title")?.ifBlank { null } ?: "Vimeo Video",
+            thumbnail = thumb,
+            candidates = ranked,
+            uploader = video?.optJSONObject("owner")?.optString("name").orEmpty(),
+            durationSec = video?.optLong("duration", 0L) ?: 0L,
+            extractorName = "Vimeo"
+        )
+    }
+
+    private fun extractDailymotion(url: String): SniffResult? {
+        val resolved = if (url.contains("dai.ly", true)) SharedHttpClient.instance.resolveFinalUrl(url, emptyMap()) else url
+        val vidId = Regex("""(?:dailymotion\.com/video/|dai\.ly/)([A-Za-z0-9]+)""", RegexOption.IGNORE_CASE)
+            .find(resolved)?.groupValues?.getOrNull(1) ?: return extractRuleAndHtml(url, "dailymotion", "Dailymotion")
+        val headers = siteHeaders(context, resolved, "https://www.dailymotion.com/", "https://www.dailymotion.com")
+        val meta = SharedHttpClient.instance.fetchTextFollowingRedirects("https://www.dailymotion.com/player/metadata/video/$vidId", headers)
+            ?: return null
+        val root = runCatching { JSONObject(meta.second) }.getOrNull() ?: return null
+        val autoArr = root.optJSONObject("qualities")?.optJSONArray("auto") ?: return null
+        val m3uUrl = autoArr.optJSONObject(0)?.optString("url").orEmpty()
+        if (!StreamPicker.isHttpUrl(m3uUrl)) return null
+        val posters = root.optJSONObject("posters")
+        val thumb = listOf("720", "480", "360", "240").firstNotNullOfOrNull { k ->
+            posters?.optString(k)?.takeIf { StreamPicker.isHttpUrl(it) }
+        }
+        return SniffResult(
+            pageUrl = url,
+            title = root.optString("title").ifBlank { "Dailymotion Video" },
+            thumbnail = thumb,
+            candidates = listOf(MediaCandidate(m3uUrl, MediaKind.HLS, "application/vnd.apple.mpegurl", 90, headers, "Auto HLS")),
+            uploader = root.optJSONObject("owner")?.optString("screenname").orEmpty(),
+            durationSec = root.optLong("duration", 0L),
+            extractorName = "Dailymotion"
+        )
+    }
+
+    private fun extractRuleAndHtml(url: String, ruleKey: String, displayName: String): SniffResult? {
+        val rule = SiteRulesLoader.getRule(context, ruleKey)
+        val headers = siteHeaders(context, url, rule?.referer ?: url, rule?.origin.orEmpty())
+        val fetched = SharedHttpClient.instance.fetchTextFollowingRedirects(url, headers) ?: return null
+        val html = fetched.second
+        val unescaped = HtmlMediaParser.unescape(html)
+        val candidates = ArrayList<MediaCandidate>()
+        for (rx in rule?.jsonPatterns.orEmpty()) {
+            for (m in rx.findAll(unescaped)) {
+                val u = HtmlMediaParser.unescape(m.groupValues[1])
+                if (StreamPicker.isHttpUrl(u)) {
+                    val kind = kindOf(u, null) ?: MediaKind.VIDEO
+                    candidates += MediaCandidate(u, kind, null, if (kind == MediaKind.HLS) 86 else 80, headers)
+                }
+            }
+        }
+        val parsed = HtmlMediaParser.parse(html, fetched.first)
+        parsed.candidates.forEach { candidates += MediaCandidate(it.url, it.kind, it.mime, it.score, headers) }
+        val ranked = candidates.distinctBy { it.url }.sortedByDescending { it.score }
+        if (ranked.isEmpty()) return null
+        return SniffResult(
+            pageUrl = url,
+            title = parsed.title ?: "$displayName Video",
+            thumbnail = parsed.thumbnail,
+            candidates = ranked,
+            extractorName = displayName
+        )
     }
 }

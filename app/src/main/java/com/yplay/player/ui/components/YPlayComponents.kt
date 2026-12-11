@@ -5,7 +5,15 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.ui.layout.ContentScale
+import com.yplay.player.media.rememberWebpThumbnailState
+import com.yplay.player.ui.icons.BackArrowIcon
+import com.yplay.player.ui.icons.ChevronIcon
+import com.yplay.player.ui.icons.CloseIcon
+import com.yplay.player.ui.icons.DownloadBadgeIcon
+import com.yplay.player.ui.icons.MoreVertIcon
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -347,12 +355,7 @@ fun YSettingsNavRow(
                 modifier = Modifier.padding(end = 8.dp)
             )
         }
-        Text(
-            text = "›",
-            color = p.textMuted,
-            fontSize = 20.sp,
-            fontWeight = FontWeight.SemiBold
-        )
+        ChevronIcon(tint = p.textMuted)
     }
 }
 
@@ -413,9 +416,13 @@ fun YTopChromeBar(
     isDarkTheme: Boolean,
     onToggleTheme: () -> Unit,
     onOpenSearch: () -> Unit,
-    onOpenSettingsDeveloper: () -> Unit,
-    onCheckUpdates: () -> Unit,
     modifier: Modifier = Modifier,
+    onOpenDownloads: () -> Unit = {},
+    onOpenDocs: () -> Unit = {},
+    onOpenSettingsDeveloper: () -> Unit = {},
+    onCheckUpdates: () -> Unit = {},
+    showSearch: Boolean = true,
+    showLogoWhenRoot: Boolean = true,
     onBack: (() -> Unit)? = null
 ) {
     val p = LocalYPlayPalette.current
@@ -428,7 +435,21 @@ fun YTopChromeBar(
         verticalAlignment = Alignment.CenterVertically
     ) {
         if (onBack != null) {
-            YSecondaryPill(text = "‹ Back", onClick = onBack)
+            Box(
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 40.dp)
+                    .clip(CircleShape)
+                    .background(p.pill)
+                    .border(1.dp, p.border, CircleShape)
+                    .yPressScaleClickable(onClick = onBack)
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    BackArrowIcon(size = 16.dp, tint = p.textPrimary, contentDescription = null)
+                    Text("Back", color = p.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                }
+            }
             Spacer(Modifier.width(10.dp))
             Text(
                 text = title,
@@ -439,10 +460,16 @@ fun YTopChromeBar(
                 modifier = Modifier.weight(1f)
             )
         } else {
-            YPlayBrandMark(modifier = Modifier.size(28.dp), accent = p.accent)
-            Spacer(Modifier.width(8.dp))
+            if (showLogoWhenRoot) {
+                YPlayBrandMark(
+                    modifier = Modifier.size(30.dp),
+                    accent = p.accent,
+                    showBadgeBackdrop = true
+                )
+                Spacer(Modifier.width(9.dp))
+            }
             Text(
-                text = "Y Play",
+                text = title,
                 color = p.textPrimary,
                 style = MaterialTheme.typography.headlineSmall,
                 maxLines = 1,
@@ -450,33 +477,23 @@ fun YTopChromeBar(
             )
         }
 
-        // Theme quick toggle pill
-        Box(
-            modifier = Modifier
-                .defaultMinSize(minWidth = 44.dp, minHeight = 44.dp)
-                .clip(CircleShape)
-                .background(p.pill)
-                .border(1.dp, p.border, CircleShape)
-                .semantics { contentDescription = if (isDarkTheme) "Switch to light theme" else "Switch to dark theme" }
-                .yPressScaleClickable(onClick = onToggleTheme)
-                .padding(horizontal = 12.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            Text(
-                text = if (isDarkTheme) "Dark" else "Light",
-                color = p.textPrimary,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.SemiBold
-            )
-        }
-
-        if (onBack == null) {
-            Spacer(Modifier.width(6.dp))
+        if (showSearch) {
             SearchCloseIcon(
                 isCloseMode = false,
                 tint = p.textPrimary,
                 onClick = onOpenSearch
             )
+        }
+
+        Box(
+            modifier = Modifier
+                .defaultMinSize(minWidth = YIconDefaults.TouchTarget, minHeight = YIconDefaults.TouchTarget)
+                .clip(CircleShape)
+                .yPressScaleClickable(onClick = onOpenDownloads)
+                .semantics { contentDescription = "Open downloads" },
+            contentAlignment = Alignment.Center
+        ) {
+            DownloadBadgeIcon(tint = p.textPrimary, contentDescription = null)
         }
 
         Box {
@@ -488,12 +505,33 @@ fun YTopChromeBar(
                     .semantics { contentDescription = "More options" },
                 contentAlignment = Alignment.Center
             ) {
-                Text("•••", color = p.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                MoreVertIcon(tint = p.textPrimary, contentDescription = null)
             }
             DropdownMenu(
                 expanded = menuOpen,
                 onDismissRequest = { menuOpen = false }
             ) {
+                DropdownMenuItem(
+                    text = { Text(if (isDarkTheme) "Switch to Light theme" else "Switch to Dark theme") },
+                    onClick = {
+                        menuOpen = false
+                        onToggleTheme()
+                    }
+                )
+                DropdownMenuItem(
+                    text = { Text("Downloads manager") },
+                    onClick = {
+                        menuOpen = false
+                        onOpenDownloads()
+                    }
+                )
+                DropdownMenuItem(
+                    text = { Text("How to use Y Play (Docs)") },
+                    onClick = {
+                        menuOpen = false
+                        onOpenDocs()
+                    }
+                )
                 DropdownMenuItem(
                     text = { Text("Check for updates") },
                     onClick = {
@@ -519,21 +557,47 @@ fun YMediaThumbBadge(
     isLive: Boolean,
     progress: Float,
     modifier: Modifier = Modifier,
-    badgeText: String? = null
+    badgeText: String? = null,
+    sourceUrl: String = "",
+    thumbUrl: String = "",
+    isLocal: Boolean = false
 ) {
     val p = LocalYPlayPalette.current
     val shape = RoundedCornerShape(14.dp)
+    val thumbBitmap by rememberWebpThumbnailState(
+        sourceUrl = sourceUrl,
+        thumbUrl = thumbUrl,
+        isLocal = isLocal
+    )
+
     Box(
         modifier = modifier
-            .size(width = 96.dp, height = 56.dp)
+            .size(width = 100.dp, height = 58.dp)
             .clip(shape)
             .background(
                 Brush.linearGradient(
-                    listOf(p.heroStart.copy(alpha = 0.8f), p.surfaceSolid)
+                    listOf(p.heroStart.copy(alpha = 0.85f), p.surfaceSolid)
                 )
             )
             .border(1.dp, p.border, shape)
     ) {
+        if (thumbBitmap != null) {
+            Image(
+                bitmap = thumbBitmap!!,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(Color.Black.copy(alpha = 0.28f), Color.Transparent, Color.Black.copy(alpha = 0.45f))
+                        )
+                    )
+            )
+        }
         if (isLive) {
             Box(
                 modifier = Modifier
@@ -551,7 +615,7 @@ fun YMediaThumbBadge(
                     .align(Alignment.TopStart)
                     .padding(6.dp)
                     .clip(CircleShape)
-                    .background(Color.Black.copy(alpha = 0.55f))
+                    .background(Color.Black.copy(alpha = 0.62f))
                     .padding(horizontal = 6.dp, vertical = 2.dp)
             ) {
                 Text(badgeText, color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
@@ -563,7 +627,7 @@ fun YMediaThumbBadge(
                     .align(Alignment.BottomEnd)
                     .padding(6.dp)
                     .clip(RoundedCornerShape(6.dp))
-                    .background(Color.Black.copy(alpha = 0.65f))
+                    .background(Color.Black.copy(alpha = 0.68f))
                     .padding(horizontal = 5.dp, vertical = 1.dp)
             ) {
                 Text(
@@ -580,7 +644,7 @@ fun YMediaThumbBadge(
                     .align(Alignment.BottomStart)
                     .fillMaxWidth()
                     .height(3.dp)
-                    .background(Color.White.copy(alpha = 0.2f))
+                    .background(Color.White.copy(alpha = 0.22f))
             ) {
                 Box(
                     modifier = Modifier
@@ -602,10 +666,22 @@ fun YMiniPlayerBar(
     onOpenPlayer: () -> Unit,
     onTogglePlay: () -> Unit,
     onClose: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    sourceUrl: String = "",
+    thumbUrl: String = "",
+    isLocal: Boolean = false,
+    positionMs: Long = 0L,
+    durationMs: Long = 0L
 ) {
     val p = LocalYPlayPalette.current
-    val shape = RoundedCornerShape(22.dp)
+    val shape = RoundedCornerShape(20.dp)
+    val thumbBitmap by rememberWebpThumbnailState(
+        sourceUrl = sourceUrl,
+        thumbUrl = thumbUrl,
+        isLocal = isLocal
+    )
+    val fraction = if (!isLive && durationMs > 0L) (positionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f) else 0f
+
     Surface(
         modifier = modifier
             .fillMaxWidth()
@@ -616,49 +692,89 @@ fun YMiniPlayerBar(
         color = p.navOuter,
         shape = shape,
         border = BorderStroke(1.dp, p.navBorder),
-        shadowElevation = if (p.isDark) 0.dp else 8.dp
+        shadowElevation = if (p.isDark) 4.dp else 8.dp
     ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(width = 4.dp, height = 30.dp)
-                    .clip(CircleShape)
-                    .background(if (isLive) p.accent else p.accentText)
-            )
-            Spacer(Modifier.width(10.dp))
-            Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
-                Text(
-                    text = title,
-                    color = p.textPrimary,
-                    style = MaterialTheme.typography.titleMedium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    text = if (isLive) "LIVE • $subtitle" else "$subtitle • Now playing",
-                    color = if (isLive) p.accentText else p.textSecondary,
-                    style = MaterialTheme.typography.bodyMedium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-            PlayPauseIcon(
-                isPlaying = isPlaying,
-                tint = p.textPrimary,
-                onClick = onTogglePlay
-            )
-            Box(
-                modifier = Modifier
-                    .defaultMinSize(minWidth = 44.dp, minHeight = 44.dp)
-                    .clip(CircleShape)
-                    .clickable(onClick = onClose)
-                    .semantics { contentDescription = "Close mini player" },
-                contentAlignment = Alignment.Center
+        androidx.compose.foundation.layout.Column {
+            Row(
+                modifier = Modifier.padding(start = 10.dp, end = 6.dp, top = 8.dp, bottom = 7.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("✕", color = p.textSecondary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                Box(
+                    modifier = Modifier
+                        .size(width = 48.dp, height = 36.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(Brush.linearGradient(listOf(p.heroStart, p.surfaceSolid)))
+                        .border(1.dp, p.border, RoundedCornerShape(10.dp)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (thumbBitmap != null) {
+                        Image(
+                            bitmap = thumbBitmap!!,
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    } else {
+                        YPlayBrandMark(modifier = Modifier.size(18.dp), accent = p.accent)
+                    }
+                }
+                Spacer(Modifier.width(10.dp))
+                Column(modifier = Modifier.weight(1f).padding(end = 6.dp)) {
+                    Text(
+                        text = title,
+                        color = p.textPrimary,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontSize = 13.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Spacer(Modifier.height(1.dp))
+                    val subLabel = when {
+                        isLive -> "LIVE • $subtitle"
+                        durationMs > 0L -> "${formatDurationMs(positionMs)} / ${formatDurationMs(durationMs)} • $subtitle"
+                        else -> subtitle
+                    }
+                    Text(
+                        text = subLabel,
+                        color = if (isLive) p.accentText else p.textSecondary,
+                        style = MaterialTheme.typography.bodySmall,
+                        fontSize = 11.5.sp,
+                        fontWeight = if (isLive) FontWeight.Bold else FontWeight.Medium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                PlayPauseIcon(
+                    isPlaying = isPlaying,
+                    tint = p.textPrimary,
+                    onClick = onTogglePlay
+                )
+                Box(
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 44.dp, minHeight = 44.dp)
+                        .clip(CircleShape)
+                        .yPressScaleClickable(onClick = onClose)
+                        .semantics { contentDescription = "Close mini player" },
+                    contentAlignment = Alignment.Center
+                ) {
+                    CloseIcon(size = 16.dp, tint = p.textSecondary, contentDescription = null)
+                }
+            }
+            if (isLive || fraction > 0.005f) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(2.5.dp)
+                        .background(p.border.copy(alpha = 0.35f))
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(if (isLive) 1f else fraction)
+                            .height(2.5.dp)
+                            .background(p.accent)
+                    )
+                }
             }
         }
     }

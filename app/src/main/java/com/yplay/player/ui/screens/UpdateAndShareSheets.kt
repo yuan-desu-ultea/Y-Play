@@ -17,14 +17,23 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -36,9 +45,15 @@ import androidx.compose.ui.unit.sp
 import com.yplay.player.data.MediaItemRecord
 import com.yplay.player.data.PlaylistEntryRecord
 import com.yplay.player.data.PlaylistRecord
+import com.yplay.player.data.YPlaySettings
+import com.yplay.player.extractor.QualityChoice
+import com.yplay.player.media.MediaDownloadHelpers
 import com.yplay.player.ui.components.YAccentButton
 import com.yplay.player.ui.components.YDivider
 import com.yplay.player.ui.components.YSecondaryPill
+import com.yplay.player.ui.components.YSectionLabel
+import com.yplay.player.ui.components.YSegmentedPills
+import com.yplay.player.ui.components.YToggleRow
 import com.yplay.player.ui.components.formatDurationSec
 import com.yplay.player.ui.icons.DownloadIcon
 import com.yplay.player.ui.icons.DownloadMorphPhase
@@ -377,7 +392,7 @@ fun ShareSheetHost(
                             resolvedPayload = resolved
                         )
                         controller.dismissShareSheet()
-                        controller.downloadActiveOrItem(item)
+                        controller.openDownloadSheet(item)
                     }
                 )
             }
@@ -445,6 +460,195 @@ fun PlaylistPickerDialogHost(
             TextButton(onClick = { controller.setPlaylistPickerFor(null) }) { Text("Close") }
         }
     )
+}
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+fun DownloadConfigSheetHost(
+    ui: NativeUiState,
+    settings: YPlaySettings,
+    controller: YPlayController
+) {
+    val item = ui.showDownloadSheetFor ?: return
+    val p = LocalYPlayPalette.current
+
+    var format by remember(item.id) {
+        mutableStateOf(settings.downloadFormat.ifBlank { "mp4" })
+    }
+    var bitrateKbps by remember(item.id) {
+        mutableIntStateOf(settings.downloadAudioBitrateKbps)
+    }
+    var fileName by remember(item.id) {
+        mutableStateOf(MediaDownloadHelpers.sanitizeFileName(item.title))
+    }
+    var saveTarget by remember(item.id) {
+        mutableStateOf(settings.downloadSaveTarget)
+    }
+    var embedCover by remember(item.id) {
+        mutableStateOf(settings.embedCoverArt)
+    }
+    val payload = item.resolvedPayload
+    val qualities: List<QualityChoice> = payload?.qualities.orEmpty()
+    var selectedQualityUrl by remember(item.id, qualities) {
+        mutableStateOf(qualities.firstOrNull()?.url.orEmpty())
+    }
+    val selectedQuality = qualities.firstOrNull { it.url == selectedQualityUrl } ?: qualities.firstOrNull()
+
+    LaunchedEffect(item.id) {
+        if (payload != null && selectedQualityUrl.isBlank()) {
+            selectedQualityUrl = payload.qualities.firstOrNull()?.url.orEmpty()
+        }
+    }
+
+    val isAudio = format != "mp4"
+    ModalBottomSheet(
+        onDismissRequest = { controller.dismissDownloadSheet() },
+        containerColor = p.surfaceSolid
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp, vertical = 10.dp)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Text(
+                text = "Download Options",
+                color = p.textPrimary,
+                style = MaterialTheme.typography.headlineSmall
+            )
+            Text(
+                text = item.title,
+                color = p.textSecondary,
+                style = MaterialTheme.typography.bodyMedium,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+
+            OutlinedTextField(
+                value = fileName,
+                onValueChange = { fileName = it },
+                singleLine = true,
+                label = { Text("Save as file name") },
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            YSectionLabel("Format")
+            YSegmentedPills(
+                options = listOf(
+                    "mp4" to "Video MP4",
+                    "mp3" to "MP3",
+                    "opus" to "Opus",
+                    "m4a" to "M4A"
+                ),
+                selectedKey = format,
+                onSelect = { format = it }
+            )
+
+            if (!isAudio) {
+                YSectionLabel("Video Resolution")
+                if (qualities.isNotEmpty()) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        qualities.forEach { q ->
+                            YSecondaryPill(
+                                text = q.label,
+                                selected = q.url == selectedQuality?.url,
+                                onClick = { selectedQualityUrl = q.url }
+                            )
+                        }
+                    }
+                } else {
+                    Text(
+                        text = "Best available MP4 resolution will be chosen automatically after resolving.",
+                        color = p.textSecondary,
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                }
+            } else {
+                YSectionLabel("Audio Bitrate")
+                YSegmentedPills(
+                    options = listOf(
+                        "96" to "96 kbps",
+                        "128" to "128 kbps",
+                        "192" to "192 kbps",
+                        "256" to "256 kbps",
+                        "320" to "320 kbps"
+                    ),
+                    selectedKey = bitrateKbps.toString(),
+                    onSelect = { bitrateKbps = it.toIntOrNull() ?: 192 }
+                )
+                YToggleRow(
+                    title = "Embed video thumbnail cover art",
+                    subtitle = "Saves cover art into the ${format.uppercase()} audio metadata",
+                    checked = embedCover,
+                    onCheckedChange = { embedCover = it }
+                )
+            }
+
+            YSectionLabel("Save Location")
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                listOf(
+                    "auto" to "Auto (Music/Movies)",
+                    "downloads" to "Downloads",
+                    "movies" to "Movies",
+                    "music" to "Music",
+                    "custom" to (settings.customDownloadLabel.ifBlank { "Custom" })
+                ).forEach { (key, label) ->
+                    YSecondaryPill(
+                        text = label,
+                        selected = saveTarget == key,
+                        onClick = {
+                            if (key == "custom" && settings.customDownloadTreeUri.isBlank()) {
+                                controller.launchDownloadFolderPicker()
+                            } else {
+                                saveTarget = key
+                            }
+                        }
+                    )
+                }
+                YSecondaryPill(
+                    text = "Pick Folder...",
+                    onClick = { controller.launchDownloadFolderPicker() }
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                YSecondaryPill(
+                    text = "Cancel",
+                    onClick = { controller.dismissDownloadSheet() },
+                    modifier = Modifier.weight(1f)
+                )
+                YAccentButton(
+                    text = "Download ${format.uppercase()}",
+                    onClick = {
+                        controller.dismissDownloadSheet()
+                        controller.startConfiguredDownload(
+                            item = item,
+                            formatOverride = format,
+                            bitrateKbpsOverride = bitrateKbps,
+                            selectedQualityUrl = selectedQuality?.url,
+                            selectedQualityAudioUrl = selectedQuality?.audioUrl,
+                            selectedQualityIsHls = selectedQuality?.type == "hls",
+                            customFileName = fileName.trim(),
+                            saveTargetOverride = saveTarget,
+                            embedCoverOverride = embedCover
+                        )
+                    },
+                    modifier = Modifier.weight(1f)
+                )
+            }
+            Spacer(Modifier.height(16.dp))
+        }
+    }
 }
 
 private fun formatBytesMb(bytes: Long): String {

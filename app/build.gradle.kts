@@ -10,9 +10,9 @@ android {
     defaultConfig {
         applicationId = "com.yplay.player"
         minSdk = 29
-        targetSdk = 35
-        versionCode = 6
-        versionName = "1.2.12-beta"
+        targetSdk = 36
+        versionCode = 7
+        versionName = "1.1.13-BETA"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 

@@ -48,6 +48,8 @@ data class DownloadResult(
     val folder: String = "",
     val format: String = "",
     val audioOnly: Boolean = false,
+    val savedUri: String = "",
+    val fileSizeBytes: Long = 0L,
     val error: String = ""
 )
 
@@ -379,13 +381,14 @@ object MediaDownloadEngine {
             }
 
             onProgress("save", 94, "Saving $finalFileName...")
+            val outSizeBytes = outputTempFile.length()
             val mimeType = when (outExt) {
                 "mp3" -> "audio/mpeg"
                 "opus" -> "audio/opus"
                 "m4a" -> "audio/mp4"
                 else -> "video/mp4"
             }
-            val savedFolder = persistOutputFile(
+            val (savedFolder, savedUriStr) = persistOutputFile(
                 context = appCtx,
                 sourceFile = outputTempFile,
                 fileName = finalFileName,
@@ -402,7 +405,9 @@ object MediaDownloadEngine {
                 name = finalFileName,
                 folder = savedFolder,
                 format = outExt,
-                audioOnly = isAudio
+                audioOnly = isAudio,
+                savedUri = savedUriStr,
+                fileSizeBytes = outSizeBytes
             )
         } catch (t: Throwable) {
             Log.e(TAG, "Download error", t)
@@ -542,7 +547,7 @@ object MediaDownloadEngine {
         saveTarget: String,
         customTreeUri: String?,
         isAudio: Boolean
-    ): String {
+    ): Pair<String, String> {
         if (saveTarget == "custom" && !customTreeUri.isNullOrBlank()) {
             val treeUri = Uri.parse(customTreeUri)
             val treeDocId = DocumentsContract.getTreeDocumentId(treeUri)
@@ -566,7 +571,8 @@ object MediaDownloadEngine {
                 }
             } ?: throw IllegalStateException("Failed to open destination folder stream.")
 
-            return treeDocId.substringAfter(':').ifBlank { "Custom Folder" }
+            val label = treeDocId.substringAfter(':').ifBlank { "Custom Folder" }
+            return label to createdUri.toString()
         }
 
         val (collection, relDir, pendingKey, nameKey, mimeKey, pathKey) = when (saveTarget) {
@@ -643,7 +649,7 @@ object MediaDownloadEngine {
             throw t
         }
 
-        return relDir
+        return relDir to uri.toString()
     }
 
     private data class MediaStoreTarget(

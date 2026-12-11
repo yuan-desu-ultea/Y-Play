@@ -1,0 +1,350 @@
+package com.yplay.player.ui.icons
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.util.lerp
+
+/** Crisp 1.8dp stroke vector chrome & player transport icons replacing Unicode glyphs. */
+
+@Composable
+fun BackArrowIcon(
+    modifier: Modifier = Modifier,
+    size: Dp = 20.dp,
+    tint: Color = LocalContentColor.current,
+    contentDescription: String? = "Back"
+) {
+    Canvas(
+        modifier = modifier
+            .size(size)
+            .let { if (contentDescription != null) it.semantics { this.contentDescription = contentDescription } else it }
+    ) {
+        val s = this.size.minDimension / 24f
+        val stroke = Stroke(width = YIconDefaults.StrokeWidthDp * s, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        val chevron = Path().apply {
+            moveTo(15.2f * s, 5.5f * s)
+            lineTo(8.5f * s, 12f * s)
+            lineTo(15.2f * s, 18.5f * s)
+        }
+        drawPath(chevron, color = tint, style = stroke)
+    }
+}
+
+@Composable
+fun ChevronIcon(
+    modifier: Modifier = Modifier,
+    size: Dp = 16.dp,
+    down: Boolean = false,
+    tint: Color = LocalContentColor.current,
+    contentDescription: String? = null
+) {
+    val rot = rememberSpringFloat(if (down) 90f else 0f, YSpringFeel.Snappy)
+    Canvas(
+        modifier = modifier
+            .size(size)
+            .let { if (contentDescription != null) it.semantics { this.contentDescription = contentDescription } else it }
+    ) {
+        val s = this.size.minDimension / 24f
+        val stroke = Stroke(width = YIconDefaults.StrokeWidthDp * s, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        val path = Path().apply {
+            moveTo(9.2f * s, 6.5f * s)
+            lineTo(14.8f * s, 12f * s)
+            lineTo(9.2f * s, 17.5f * s)
+        }
+        rotate(degrees = rot, pivot = Offset(12f * s, 12f * s)) {
+            drawPath(path, color = tint, style = stroke)
+        }
+    }
+}
+
+@Composable
+fun SkipTrackIcon(
+    next: Boolean,
+    modifier: Modifier = Modifier,
+    size: Dp = 22.dp,
+    tint: Color = LocalContentColor.current
+) {
+    Canvas(
+        modifier = modifier
+            .size(size)
+            .semantics { contentDescription = if (next) "Next item" else "Previous item" }
+    ) {
+        val s = this.size.minDimension / 24f
+        val strokeW = YIconDefaults.StrokeWidthDp * s
+        val tri = Path().apply {
+            if (next) {
+                moveTo(5.2f * s, 5.6f * s)
+                lineTo(14.6f * s, 12f * s)
+                lineTo(5.2f * s, 18.4f * s)
+            } else {
+                moveTo(18.8f * s, 5.6f * s)
+                lineTo(9.4f * s, 12f * s)
+                lineTo(18.8f * s, 18.4f * s)
+            }
+            close()
+        }
+        drawPath(tri, color = tint)
+        val barX = if (next) 18.0f * s else 6.0f * s
+        drawLine(
+            color = tint,
+            start = Offset(barX, 5.8f * s),
+            end = Offset(barX, 18.2f * s),
+            strokeWidth = strokeW * 1.15f,
+            cap = StrokeCap.Round
+        )
+    }
+}
+
+@Composable
+fun MoreVertIcon(
+    modifier: Modifier = Modifier,
+    size: Dp = 20.dp,
+    tint: Color = LocalContentColor.current,
+    contentDescription: String? = "More options"
+) {
+    Canvas(
+        modifier = modifier
+            .size(size)
+            .let { if (contentDescription != null) it.semantics { this.contentDescription = contentDescription } else it }
+    ) {
+        val s = this.size.minDimension / 24f
+        val r = 1.65f * s
+        drawCircle(tint, radius = r, center = Offset(12f * s, 5.6f * s))
+        drawCircle(tint, radius = r, center = Offset(12f * s, 12f * s))
+        drawCircle(tint, radius = r, center = Offset(12f * s, 18.4f * s))
+    }
+}
+
+@Composable
+fun CloseIcon(
+    modifier: Modifier = Modifier,
+    size: Dp = 18.dp,
+    tint: Color = LocalContentColor.current,
+    contentDescription: String? = "Close"
+) {
+    Canvas(
+        modifier = modifier
+            .size(size)
+            .let { if (contentDescription != null) it.semantics { this.contentDescription = contentDescription } else it }
+    ) {
+        val s = this.size.minDimension / 24f
+        val sw = YIconDefaults.StrokeWidthDp * s
+        drawLine(tint, Offset(6.2f * s, 6.2f * s), Offset(17.8f * s, 17.8f * s), sw, StrokeCap.Round)
+        drawLine(tint, Offset(17.8f * s, 6.2f * s), Offset(6.2f * s, 17.8f * s), sw, StrokeCap.Round)
+    }
+}
+
+@Composable
+fun DownloadBadgeIcon(
+    modifier: Modifier = Modifier,
+    size: Dp = 20.dp,
+    tint: Color = LocalContentColor.current,
+    contentDescription: String? = "Downloads"
+) {
+    Canvas(
+        modifier = modifier
+            .size(size)
+            .let { if (contentDescription != null) it.semantics { this.contentDescription = contentDescription } else it }
+    ) {
+        val s = this.size.minDimension / 24f
+        val stroke = Stroke(width = YIconDefaults.StrokeWidthDp * s, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        drawLine(tint, Offset(12f * s, 4.5f * s), Offset(12f * s, 14.5f * s), stroke.width, StrokeCap.Round)
+        val head = Path().apply {
+            moveTo(7.5f * s, 10.6f * s)
+            lineTo(12f * s, 15.0f * s)
+            lineTo(16.5f * s, 10.6f * s)
+        }
+        drawPath(head, color = tint, style = stroke)
+        val tray = Path().apply {
+            moveTo(4.8f * s, 16.4f * s)
+            lineTo(4.8f * s, 19.2f * s)
+            lineTo(19.2f * s, 19.2f * s)
+            lineTo(19.2f * s, 16.4f * s)
+        }
+        drawPath(tray, color = tint, style = stroke)
+    }
+}
+
+@Composable
+fun AspectFitIcon(
+    modifier: Modifier = Modifier,
+    mode: String = "contain",
+    size: Dp = 20.dp,
+    tint: Color = LocalContentColor.current
+) {
+    val targetInsetX = when (mode.lowercase()) {
+        "fill", "stretch" -> 3.8f
+        "cover" -> 4.8f
+        else -> 7.0f
+    }
+    val targetInsetY = when (mode.lowercase()) {
+        "fill", "stretch" -> 5.6f
+        "cover" -> 6.4f
+        else -> 8.2f
+    }
+    val insetX = rememberSpringFloat(targetInsetX, YSpringFeel.Snappy)
+    val insetY = rememberSpringFloat(targetInsetY, YSpringFeel.Snappy)
+    Canvas(
+        modifier = modifier
+            .size(size)
+            .semantics { contentDescription = "Aspect ratio $mode" }
+    ) {
+        val s = this.size.minDimension / 24f
+        val stroke = Stroke(width = YIconDefaults.StrokeWidthDp * s, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        drawRoundRect(
+            color = tint,
+            topLeft = Offset(3.6f * s, 5.4f * s),
+            size = Size(16.8f * s, 13.2f * s),
+            cornerRadius = CornerRadius(2.6f * s, 2.6f * s),
+            style = stroke
+        )
+        drawRoundRect(
+            color = tint.copy(alpha = 0.78f),
+            topLeft = Offset(insetX * s, insetY * s),
+            size = Size((24f - insetX * 2f) * s, (24f - insetY * 2f) * s),
+            cornerRadius = CornerRadius(lerp(1.2f, 2.0f, (7.0f - insetX) / 3.2f) * s),
+            style = Stroke(width = 1.45f * s)
+        )
+    }
+}
+
+@Composable
+fun PlayTriangleIcon(
+    modifier: Modifier = Modifier,
+    size: Dp = 18.dp,
+    tint: Color = LocalContentColor.current,
+    contentDescription: String? = "Play"
+) {
+    Canvas(
+        modifier = modifier
+            .size(size)
+            .let { if (contentDescription != null) it.semantics { this.contentDescription = contentDescription } else it }
+    ) {
+        val s = this.size.minDimension / 24f
+        val path = Path().apply {
+            moveTo(7.0f * s, 5.2f * s)
+            lineTo(18.6f * s, 12f * s)
+            lineTo(7.0f * s, 18.8f * s)
+            close()
+        }
+        drawPath(path, color = tint)
+    }
+}
+
+@Composable
+fun LibraryStackIcon(
+    modifier: Modifier = Modifier,
+    size: Dp = 20.dp,
+    tint: Color = LocalContentColor.current
+) {
+    Canvas(
+        modifier = modifier
+            .size(size)
+            .semantics { contentDescription = "Library" }
+    ) {
+        val s = this.size.minDimension / 24f
+        val stroke = Stroke(width = YIconDefaults.StrokeWidthDp * s, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        drawRoundRect(
+            color = tint,
+            topLeft = Offset(4.2f * s, 7.4f * s),
+            size = Size(15.6f * s, 12.2f * s),
+            cornerRadius = CornerRadius(2.4f * s, 2.4f * s),
+            style = stroke
+        )
+        drawLine(tint.copy(alpha = 0.78f), Offset(6.8f * s, 4.6f * s), Offset(17.2f * s, 4.6f * s), stroke.width, StrokeCap.Round)
+        val play = Path().apply {
+            moveTo(10.2f * s, 10.6f * s)
+            lineTo(15.2f * s, 13.5f * s)
+            lineTo(10.2f * s, 16.4f * s)
+            close()
+        }
+        drawPath(play, color = tint)
+    }
+}
+
+@Composable
+fun PlaylistQueueIcon(
+    modifier: Modifier = Modifier,
+    size: Dp = 20.dp,
+    tint: Color = LocalContentColor.current
+) {
+    Canvas(
+        modifier = modifier
+            .size(size)
+            .semantics { contentDescription = "Playlists" }
+    ) {
+        val s = this.size.minDimension / 24f
+        val sw = YIconDefaults.StrokeWidthDp * s
+        drawLine(tint, Offset(4.5f * s, 7.2f * s), Offset(15.2f * s, 7.2f * s), sw, StrokeCap.Round)
+        drawLine(tint, Offset(4.5f * s, 12.0f * s), Offset(15.2f * s, 12.0f * s), sw, StrokeCap.Round)
+        drawLine(tint, Offset(4.5f * s, 16.8f * s), Offset(11.4f * s, 16.8f * s), sw, StrokeCap.Round)
+        val play = Path().apply {
+            moveTo(14.5f * s, 14.2f * s)
+            lineTo(20.0f * s, 17.2f * s)
+            lineTo(14.5f * s, 20.2f * s)
+            close()
+        }
+        drawPath(play, color = tint)
+    }
+}
+
+@Composable
+fun HeadphonesIcon(
+    modifier: Modifier = Modifier,
+    active: Boolean = false,
+    size: Dp = 18.dp,
+    tint: Color = LocalContentColor.current,
+    contentDescription: String? = null
+) {
+    val activeFill = rememberSpringFloat(if (active) 1f else 0f, YSpringFeel.Smooth)
+    Canvas(
+        modifier = modifier
+            .size(size)
+            .let { if (contentDescription != null) it.semantics { this.contentDescription = contentDescription } else it }
+    ) {
+        val s = this.size.minDimension / 24f
+        val stroke = Stroke(width = YIconDefaults.StrokeWidthDp * s, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        val band = Path().apply {
+            arcTo(
+                rect = Rect(4.2f * s, 4.4f * s, 19.8f * s, 20.0f * s),
+                startAngleDegrees = 180f,
+                sweepAngleDegrees = 180f,
+                forceMoveTo = true
+            )
+        }
+        drawPath(band, color = tint, style = stroke)
+        listOf(4.2f, 16.0f).forEach { leftX ->
+            if (activeFill > 0.02f) {
+                drawRoundRect(
+                    color = tint.copy(alpha = 0.28f * activeFill),
+                    topLeft = Offset(leftX * s, 12.2f * s),
+                    size = Size(3.8f * s, 6.8f * s),
+                    cornerRadius = CornerRadius(1.7f * s, 1.7f * s)
+                )
+            }
+            drawRoundRect(
+                color = tint,
+                topLeft = Offset(leftX * s, 12.2f * s),
+                size = Size(3.8f * s, 6.8f * s),
+                cornerRadius = CornerRadius(1.7f * s, 1.7f * s),
+                style = stroke
+            )
+        }
+    }
+}

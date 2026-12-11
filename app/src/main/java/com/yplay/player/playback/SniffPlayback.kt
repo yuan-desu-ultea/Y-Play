@@ -10,6 +10,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.cache.Cache
+import androidx.media3.datasource.cache.CacheDataSink
 import androidx.media3.datasource.cache.CacheDataSource
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
@@ -45,6 +46,11 @@ fun MediaCandidate.toMediaSource(cache: Cache? = null, context: Context? = null)
         CacheDataSource.Factory()
             .setCache(cache)
             .setUpstreamDataSourceFactory(http)
+            .setCacheWriteDataSinkFactory(
+                CacheDataSink.Factory()
+                    .setCache(cache)
+                    .setFragmentSize(2L * 1024L * 1024L)
+            )
             .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
     }
 
@@ -89,6 +95,43 @@ internal fun sanitizePairedAudioUrl(audioUrl: String?, mainUrl: String): String?
         trimmed.startsWith("content://", ignoreCase = true) ||
         trimmed.startsWith("/")
     return if (hasScheme) trimmed else null
+}
+
+/**
+ * Computes exact TextureView scale factors (`scaleX`, `scaleY`) relative to natural MATCH_PARENT stretching
+ * so Fit (`contain`), Fill (`cover`), and Stretch (`fill`) render reliably across API 29-35 drivers.
+ */
+internal fun computeAspectScale(
+    containerW: Int,
+    containerH: Int,
+    videoW: Int,
+    videoH: Int,
+    fitMode: String
+): Pair<Float, Float> {
+    if (containerW <= 0 || containerH <= 0 || videoW <= 0 || videoH <= 0) return 1f to 1f
+    val mode = fitMode.lowercase()
+    if (mode == "fill" || mode == "stretch") return 1f to 1f
+    val containerRatio = containerW.toFloat() / containerH.toFloat()
+    val videoRatio = videoW.toFloat() / videoH.toFloat()
+    if (!containerRatio.isFinite() || !videoRatio.isFinite() || containerRatio <= 0f || videoRatio <= 0f) {
+        return 1f to 1f
+    }
+    return when (mode) {
+        "cover" -> {
+            if (videoRatio > containerRatio) {
+                (videoRatio / containerRatio) to 1f
+            } else {
+                1f to (containerRatio / videoRatio)
+            }
+        }
+        else -> { // contain / fit
+            if (videoRatio > containerRatio) {
+                1f to (containerRatio / videoRatio)
+            } else {
+                (videoRatio / containerRatio) to 1f
+            }
+        }
+    }
 }
 
 /**

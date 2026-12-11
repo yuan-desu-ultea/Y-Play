@@ -77,20 +77,25 @@ class PlaybackAndUpdaterInstrumentedTest {
                 headers = emptyMap(),
                 qualityLabel = "Test MP4"
             )
-            // Warm standby player just like queue pre-warm, then swap play
+            // Wait up to 3.5s for standbyPlayer pre-warm (covers cold emulator Codec2 startup), then measure warm swap
+            fun pollAndSwap(attemptsLeft: Int) {
+                if (engine.isStandbyReady() || attemptsLeft <= 0) {
+                    engine.playCandidatesDirect(
+                        parsedCandidates = listOf(cand),
+                        initialIndex = 0,
+                        startPositionMs = 0L,
+                        isAudioOnly = false,
+                        live = false,
+                        resolveMs = 2L,
+                        cachedHit = true,
+                        sourceLabel = "Test"
+                    )
+                } else {
+                    activity.window.decorView.postDelayed({ pollAndSwap(attemptsLeft - 1) }, 50L)
+                }
+            }
             engine.prewarmNextCandidates(listOf(cand))
-            activity.window.decorView.postDelayed({
-                engine.playCandidatesDirect(
-                    parsedCandidates = listOf(cand),
-                    initialIndex = 0,
-                    startPositionMs = 0L,
-                    isAudioOnly = false,
-                    live = false,
-                    resolveMs = 2L,
-                    cachedHit = true,
-                    sourceLabel = "Test"
-                )
-            }, 350L)
+            activity.window.decorView.postDelayed({ pollAndSwap(70) }, 150L)
         }
 
         val deadline = System.currentTimeMillis() + 8000L

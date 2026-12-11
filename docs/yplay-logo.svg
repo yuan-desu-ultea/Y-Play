@@ -1,16 +1,23 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
   <defs>
-    <radialGradient id="yplayGlow" cx="72%" cy="18%" r="72%">
-      <stop offset="0%" stop-color="#C61826" stop-opacity="0.38"/>
-      <stop offset="100%" stop-color="#0B0B0E" stop-opacity="1"/>
+    <radialGradient id="yplaySquircleBg" cx="24%" cy="20%" r="86%">
+      <stop offset="0%" stop-color="#292B30"/>
+      <stop offset="48%" stop-color="#15161A"/>
+      <stop offset="100%" stop-color="#070709"/>
     </radialGradient>
-    <linearGradient id="yplayStroke" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#E2424F"/>
-      <stop offset="100%" stop-color="#C61826"/>
+    <linearGradient id="yplayWhiteStem" x1="0%" y1="0%" x2="80%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="70%" stop-color="#F2F4F7"/>
+      <stop offset="100%" stop-color="#D9DCE4"/>
+    </linearGradient>
+    <linearGradient id="yplayRedTri" x1="50%" y1="0%" x2="50%" y2="100%">
+      <stop offset="0%" stop-color="#FC3538"/>
+      <stop offset="55%" stop-color="#FB0B18"/>
+      <stop offset="100%" stop-color="#D10712"/>
     </linearGradient>
   </defs>
-  <rect width="128" height="128" rx="30" fill="url(#yplayGlow)"/>
-  <rect x="2" y="2" width="124" height="124" rx="28" fill="none" stroke="rgba(255,255,255,0.12)" stroke-width="2"/>
-  <path d="M30 28 L64 68 L98 28 M64 68 L64 103" fill="none" stroke="url(#yplayStroke)" stroke-width="17" stroke-linecap="round" stroke-linejoin="round"/>
-  <path d="M55 24 L55 43 L73 33.5 Z" fill="#FFFFFF"/>
+  <rect x="4" y="4" width="120" height="120" rx="34" fill="url(#yplaySquircleBg)"/>
+  <rect x="5" y="5" width="118" height="118" rx="33" fill="none" stroke="rgba(255,255,255,0.14)" stroke-width="1.5"/>
+  <path d="M36.5 36.2 L48.2 36.2 Q51.0 36.2 52.7 38.6 L63.8 54.0 Q65.2 52.8 66.8 53.7 L71.2 58.6 Q72.8 60.5 71.4 62.9 L70.2 65.0 L70.2 88.2 Q70.2 91.8 66.5 91.8 L58.6 91.8 Q54.9 91.8 54.9 88.2 L54.9 66.2 L34.1 40.6 Q32.2 36.2 36.5 36.2 Z" fill="url(#yplayWhiteStem)"/>
+  <path d="M63.4 36.2 L89.5 36.2 Q93.3 36.2 91.3 39.8 L78.8 58.2 Q76.5 61.3 74.1 58.2 L61.6 39.8 Q59.6 36.2 63.4 36.2 Z" fill="url(#yplayRedTri)"/>
 </svg>

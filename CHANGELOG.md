@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.1.13-BETA] — 2026-12-11 (`versionCode 7` — Android 10–16 Target, Zero-Pause Switching, Brand Refresh & Thermal Optimization)
+
+### Added
+- **Android 10 through Android 16 Compatibility (`minSdk 29`, `targetSdk 36`):** Enabled `enableEdgeToEdge()`, API 30–36 `LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS`, API 33–36 `TaskDescription.Builder`, predictive back navigation opt-in (`android:enableOnBackInvokedCallback="true"`), and responsive PiP params across Android 10–16.
+- **Full Downloads Manager & Configurator Sheet:** Added `DownloadsScreen` (`All` / `Active` / `Saved` filters, WebP thumbnails, Cancel / Play / Share / Retry / Remove actions), JSON disk queue persistence (`DownloadRepository`), and `DownloadConfigSheetHost` (custom filename, `MP4` resolution or `MP3` / `Opus` / `M4A` `96–320 kbps`, cover art embedding toggle, and custom SAF folder output).
+- **Updated Brand Iconography & Zero-Emoji Vector Chrome:** Replaced adaptive launcher icons, `YPlayBrandMark`, and docs logo (`docs/yplay-logo.svg` / `png`) with the matte obsidian squircle and crisp white-and-red mark; added `UiChromeIcons` (`1.8dp` Canvas stroke icons and spring-driven `ChevronIcon` / `AspectFitIcon` morphs) and removed all Unicode/emoji UI glyphs.
+- **Interactive Server Picker & Built-In User Guide:** Added `ServerBackendPickerSheet` (`Native`, `Piped`, `Invidious`, `Cobalt`, `Custom`) with per-backend explanations, expanded region country presets (`effectiveCountryCode`), and added a 4-section **How to Use Y Play** guide (`SettingsSubPage.DOCS`).
+
+### Changed & Fixed
+- **Zero-Pause Quality Switching & `TextureView` Surface Stability:** Replaced destructive quality switches with `switchCandidatesSeamlessly` (current resolution keeps playing until the new quality loads), kept standby `SurfaceTexture` attached via `View.INVISIBLE` instead of `View.GONE` to prevent Codec2 surface recreation stalls, tuned `DefaultLoadControl` (`20s–65s` buffer, `150ms` start, `30s` back-buffer), and reused parked surface-bound players when pre-warming.
+- **Player HUD Responsiveness, Light Contrast & Loading Stage:** Fixed `.pointerInput` gesture cancellation from position recomposition keys, expanded Player toolstrip buttons into full-tile targets on a single balanced horizontal row (`1.0x`, `EQ`, `Subs`, `A-B Loop`, `Sleep`, `Fit`), placed the primary action pills (`+ Playlist`, `Download`, `Autoplay`, `Frame Shot`, `Share`, `Close`) in a single-line horizontal strip, added a custom Canvas `HeadphonesIcon` to the top `Audio` pill, removed redundant `"Local"` corner overlays from thumbnails, fixed `QualityBadgeIcon` contrast on light surfaces, upgraded `Up Next` with WebP thumbnails, and added a player stage loading/error overlay without black screens.
+- **CPU / Thermal Load Reduction & Clean Navigation Chrome:** Replaced the continuous GPU aurora animation with `Modifier.drawWithCache`, coalesced `MainActivity.updatePipParams` and `YPlayPlaybackService` Binder IPC calls, throttled subtitle/progress polling (`250ms`/`400ms`), moved `Downloads` / `Themes` / `Docs` out of top corners into clean menus, removed Settings header search duplication, moved Saved Streams & Device Videos to `Library` so `Home` keeps Continue Watching clean, and added a bottom fade scrim + higher-opacity frosted obsidian `NavPillBar` to stop scrollable text bleed-through.
+
 ## [1.2.12-beta] — 2026-12-10 (`versionCode 6` — Native Jetpack Compose Remake & In-App Self-Updater)
 
 ### Added
