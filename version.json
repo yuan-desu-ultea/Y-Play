@@ -1,0 +1,16 @@
+{
+  "channel": "beta",
+  "versionName": "1.1.13-BETA",
+  "versionCode": 7,
+  "apkUrl": "https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.1.13-BETA/yplay-v1.1.13-BETA-universal-release-signed.apk",
+  "sha256": "733a02b6180d0ba6ee6787549319519d119ae975404fe7ecb015f46f254dfb34",
+  "sizeBytes": 209837107,
+  "minSdk": 29,
+  "mandatory": false,
+  "releasePageUrl": "https://github.com/yuan-desu-ultea/Y-Play/releases/tag/v1.1.13-BETA",
+  "notes": [
+    "Android 10-16 (minSdk 29, targetSdk 36) with edge-to-edge, cutout mode, and predictive back",
+    "Zero-pause quality switching, TextureView standby fix, and WebP thumbnails",
+    "Full Downloads Manager, 120fps zero-emoji Canvas icons, and built-in User Guide"
+  ]
+}
