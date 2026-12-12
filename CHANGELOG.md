@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.2.0-BETA] — 2026-12-12 (`versionCode 8` — Frosted Glass UI, Hybrid Stage, Xithru Recap & Auto Diagnostics)
+
+### Added
+- **Hidden-by-Default 3D Hologram Developer Card Overlay (`HoloDevCardOverlayHost`):** Stays collapsed (`0%` continuous CPU frames) until any `(i)` icon in the top bar or Developer Hub is pressed, then dims the viewport to dark black (`#000000` at 94% alpha), plays a radial Dot-Matrix wave intro into the double-sided card (`Flip` to view `What's New`, developer avatar, GitHub `@yuan-desu-ultea`, and IG DM), and reverses back out on close.
+- **On-Device Xithru Recap (`XithruAnalytics` / `yplay.db` v2):** Aggregates local watch/audio-only playtime, top platform source, daily activity streaks, and listening persona offline on SQLite (`xithru_stats`), surfaced through `XithruHomePill`, a 3-slide `XithruRecapSheetHost`, and native PNG share card export (`FileProvider`).
+- **Auto Crash Vault, Feature Failure Hooks & Searchable Help (`DiagnosticsManager` / `HelpQueryKnowledgeBase`):** Installs an `UncaughtExceptionHandler` (`last_crash.json`) and logs sanitized extractor, playback, and download failures to `yplay_diag` under a persistent random `YP-XXXX-XXXX` Bug Code (`https` query params, `Cookie`, and `Bearer` headers stripped). Added live query search (`HelpAndSupportDocsScreen`) plus pre-filled bug/query templates for Instagram Direct (`ig.me/m/yuanxieng`), GitHub Issues, `mailto:`, and `.json` export.
+- **Hybrid `SurfaceView` / `TextureView` Stage & Player Gestures:** Uses zero-copy hardware `SurfaceView` for standard `Fit`/`Fill` scanout and switches dynamically to `TextureView` for pinch-to-zoom (`1.0x–2.5x`), pan, and `Stretch` framing, paired with `PixelCopy` `Frame Shot`, `Hold 2x` speed boost, `Repeat` (`Off / All / One`), countdown Sleep timer presets (`15m`, `30m`, `60m`, `End of video`), locked-control tap hints, and `YHaptics` tactile feedback.
+- **Ahead-of-Time Baseline Profile & Worker Budgeting:** Added `baseline-prof.txt` with `androidx.profileinstaller` (`1.4.1`), capped background executors via `Dispatchers.IO.limitedParallelism(2)`, and lowered `PreResolveQueue` threads to `Thread.MIN_PRIORITY`.
+
+### Changed & Fixed
+- **Frosted Glass + Static Dot-Matrix Theme & Functional Icons:** Restyled Crimson Dark and Ice Frost Light screens (`AuroraBackground`, `YMatteCard`, `YHeroCard`) using `Modifier.drawWithCache` dot lattices (`0%` idle redraw frames) while keeping the Cinema `Player` HUD intact; added procedural 1.8dp Canvas icons (`InfoCircleIcon`, `RecapSparkIcon`, `HelpShieldIcon`, `CopyClipIcon`, `BugCodeIcon`) to chrome and Developer Hub actions and removed duplicate GitHub/control bars.
+- **Scrubber, `MediaSession` & Settings Parity:** Fixed `SettingsStore` coercion so `hudHideDelayMs <= 0L` persists cleanly (`Never`), switched timebar dragging to release-commit seeking, added async WebP artwork + `Next`/`Prev` actions and `notifLockScreen` visibility control to `YPlayPlaybackService`, prioritized manual captions over auto-generated tracks in `StreamPicker.pickBestSubtitle`, and wired `prefer60fps`, `preferredCodec`, `captionsLanguage`, `simultaneousDownloads`, and independent edge-swipe toggles.
+- **Cleanup:** Pruned unused legacy keys (`appLanguage`, `biometricLock`, `notifExtractorRules`) and removed Discord references from dialogs and manifest queries.
+
 ## [1.1.13-BETA] — 2026-12-11 (`versionCode 7` — Android 10–16 Target, Zero-Pause Switching, Brand Refresh & Thermal Optimization)
 
 ### Added

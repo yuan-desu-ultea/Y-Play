@@ -12,6 +12,9 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
@@ -59,6 +62,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.media3.common.Player
@@ -109,11 +113,14 @@ import com.yplay.player.ui.icons.SkipTrackIcon
 import com.yplay.player.ui.icons.SleepTimerIcon
 import com.yplay.player.ui.icons.SpeedIcon
 import com.yplay.player.ui.icons.VolumeIcon
+import com.yplay.player.ui.icons.rememberYHaptics
 import com.yplay.player.ui.state.NativeUiState
 import com.yplay.player.ui.state.PlayerQueueItem
+import com.yplay.player.ui.state.RepeatMode
 import com.yplay.player.ui.state.YPlayController
 import com.yplay.player.ui.theme.LocalYPlayPalette
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -135,9 +142,13 @@ fun PlayerScreen(
     val activity = ctx as? Activity
     val audioMgr = remember { ctx.getSystemService(Context.AUDIO_SERVICE) as AudioManager }
     val density = LocalDensity.current
+    val haptics = rememberYHaptics()
+    val gestureScope = rememberCoroutineScope()
 
     var hudVisible by remember { mutableStateOf(true) }
     var lastHudInteractionMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    var isMuted by remember { mutableStateOf(false) }
+    var showSleepPresetSheet by remember { mutableStateOf(false) }
 
     // Live gesture state
     var gestureMode by remember { mutableStateOf(ActiveGestureMode.NONE) }
@@ -155,6 +166,13 @@ fun PlayerScreen(
     var skipFeedbackForward by remember { mutableStateOf(true) }
     var skipFeedbackTaps by remember { mutableIntStateOf(0) }
     var skipFeedbackVisible by remember { mutableStateOf(false) }
+    var isHolding2x by remember { mutableStateOf(false) }
+    var priorRateForHold by remember { mutableFloatStateOf(1.0f) }
+    var zoomScale by remember { mutableFloatStateOf(1.0f) }
+    var zoomPanX by remember { mutableFloatStateOf(0f) }
+    var zoomPanY by remember { mutableFloatStateOf(0f) }
+    var lockedHintCount by remember { mutableIntStateOf(0) }
+    var lockedHintVisible by remember { mutableStateOf(false) }
 
     val activeItem = ui.activeItem ?: return
     val isLive = activeItem.isLive || snap.isLive
@@ -163,10 +181,18 @@ fun PlayerScreen(
     val latestDurMs by rememberUpdatedState(durMs)
     val latestPosMs by rememberUpdatedState(posMs)
     val latestIsLive by rememberUpdatedState(isLive)
+    val latestRate by rememberUpdatedState(snap.playbackRate)
 
-    // Auto-hide HUD timer when playing and unlocked
-    LaunchedEffect(hudVisible, snap.isPlaying, lastHudInteractionMs, ui.hudLocked) {
-        if (hudVisible && snap.isPlaying && !ui.hudLocked && gestureMode == ActiveGestureMode.NONE) {
+    LaunchedEffect(activeItem.id) {
+        zoomScale = 1.0f
+        zoomPanX = 0f
+        zoomPanY = 0f
+        mediaEngine.setInteractiveZoom(1.0f, 0f, 0f)
+    }
+
+    // Auto-hide HUD timer when playing and unlocked (0L == Never)
+    LaunchedEffect(hudVisible, snap.isPlaying, lastHudInteractionMs, ui.hudLocked, settings.hudHideDelayMs) {
+        if (settings.hudHideDelayMs > 0L && hudVisible && snap.isPlaying && !ui.hudLocked && gestureMode == ActiveGestureMode.NONE && !isHolding2x) {
             delay(settings.hudHideDelayMs)
             hudVisible = false
         }
@@ -177,6 +203,14 @@ fun PlayerScreen(
             skipFeedbackVisible = true
             delay(650)
             skipFeedbackVisible = false
+        }
+    }
+
+    LaunchedEffect(lockedHintCount) {
+        if (lockedHintCount > 0) {
+            lockedHintVisible = true
+            delay(1400)
+            lockedHintVisible = false
         }
     }
 
@@ -449,17 +483,80 @@ fun PlayerScreen(
                     modifier = Modifier
                         .fillMaxSize()
                         .testTag("playerVideoStage")
+                        // 2-finger pinch-to-zoom (1.0x–2.5x) & bounded pan
+                        .pointerInput(ui.hudLocked, stageWPx, stageHPx) {
+                            awaitEachGesture {
+                                while (true) {
+                                    val event = awaitPointerEvent()
+                                    val pressedCount = event.changes.count { it.pressed }
+                                    if (pressedCount >= 2) {
+                                        val zoomChange = event.calculateZoom()
+                                        val panChange = event.calculatePan()
+                                        if (abs(zoomChange - 1f) > 0.005f || panChange != Offset.Zero) {
+                                            val prevZoomed = zoomScale > 1.02f
+                                            val nextScale = (zoomScale * zoomChange).coerceIn(1.0f, 2.5f)
+                                            if (nextScale <= 1.02f) {
+                                                zoomScale = 1.0f
+                                                zoomPanX = 0f
+                                                zoomPanY = 0f
+                                                if (prevZoomed) haptics.tick()
+                                            } else {
+                                                val maxPanX = (stageWPx * (nextScale - 1f) * 0.5f).coerceAtLeast(0f)
+                                                val maxPanY = (stageHPx * (nextScale - 1f) * 0.5f).coerceAtLeast(0f)
+                                                zoomScale = nextScale
+                                                zoomPanX = (zoomPanX + panChange.x).coerceIn(-maxPanX, maxPanX)
+                                                zoomPanY = (zoomPanY + panChange.y).coerceIn(-maxPanY, maxPanY)
+                                            }
+                                            mediaEngine.setInteractiveZoom(zoomScale, zoomPanX, zoomPanY)
+                                            event.changes.forEach { it.consume() }
+                                        }
+                                    } else if (pressedCount == 0) {
+                                        break
+                                    }
+                                }
+                            }
+                        }
+                        // Tap, Double-Tap +/- skip, & Hold-to-2x Speed Boost
                         .pointerInput(settings, ui.hudLocked, stageWPx) {
                             detectTapGestures(
+                                onPress = { offset ->
+                                    val inSafeRegion = offset.x in safeMarginPx..(stageWPx - safeMarginPx) &&
+                                        offset.y in topHudGuardPx..(stageHPx - bottomHudGuardPx)
+                                    var triggeredHere = false
+                                    val holdJob = if (inSafeRegion) {
+                                        gestureScope.launch {
+                                            delay(340L)
+                                            if (gestureMode == ActiveGestureMode.NONE) {
+                                                priorRateForHold = latestRate
+                                                isHolding2x = true
+                                                triggeredHere = true
+                                                haptics.hold()
+                                                mediaEngine.control("set_rate", "2.0")
+                                            }
+                                        }
+                                    } else null
+                                    try {
+                                        tryAwaitRelease()
+                                    } finally {
+                                        holdJob?.cancel()
+                                        if (triggeredHere) {
+                                            isHolding2x = false
+                                            mediaEngine.control("set_rate", priorRateForHold.toString())
+                                        }
+                                    }
+                                },
                                 onTap = {
-                                    hudVisible = !hudVisible
-                                    if (hudVisible) lastHudInteractionMs = System.currentTimeMillis()
+                                    if (!isHolding2x) {
+                                        hudVisible = !hudVisible
+                                        if (hudVisible) lastHudInteractionMs = System.currentTimeMillis()
+                                    }
                                 },
                                 onDoubleTap = { offset ->
                                     if (offset.x < safeMarginPx || offset.x > stageWPx - safeMarginPx) return@detectTapGestures
                                     val forward = offset.x > stageWPx / 2f
                                     val delta = if (forward) settings.doubleTapSkipSec else -settings.doubleTapSkipSec
                                     mediaEngine.control("seek_by", delta.toString())
+                                    haptics.tick()
                                     skipFeedbackForward = forward
                                     skipFeedbackTaps++
                                 }
@@ -471,10 +568,15 @@ fun PlayerScreen(
                             var baseBrightness = liveBrightness
                             var baseVol = audioMgr.getStreamVolume(AudioManager.STREAM_MUSIC)
                             var baseSeekMs = latestPosMs
+                            var lastSeekStepBucket = 0
 
                             detectDragGestures(
                                 onDragStart = { offset ->
                                     startPos = offset
+                                    if (isHolding2x || zoomScale > 1.02f) {
+                                        gestureMode = ActiveGestureMode.NONE
+                                        return@detectDragGestures
+                                    }
                                     // Respect outer safe margins and top/bottom HUD guard bands
                                     if (offset.x < safeMarginPx || offset.x > stageWPx - safeMarginPx ||
                                         offset.y < topHudGuardPx || offset.y > stageHPx - bottomHudGuardPx
@@ -485,6 +587,7 @@ fun PlayerScreen(
                                     baseBrightness = liveBrightness
                                     baseVol = audioMgr.getStreamVolume(AudioManager.STREAM_MUSIC)
                                     baseSeekMs = latestPosMs
+                                    lastSeekStepBucket = (baseSeekMs / 5000L).toInt()
                                     val dMs = latestDurMs
                                     val liveNow = latestIsLive
                                     gestureMode = when {
@@ -527,6 +630,11 @@ fun PlayerScreen(
                                             val clamped = (baseSeekMs + deltaMs).coerceIn(0L, dMs)
                                             seekPreviewMs = clamped
                                             seekDeltaSec = ((clamped - baseSeekMs) / 1000L).toInt()
+                                            val bucket = (clamped / 5000L).toInt()
+                                            if (bucket != lastSeekStepBucket) {
+                                                lastSeekStepBucket = bucket
+                                                haptics.tick()
+                                            }
                                         }
                                         ActiveGestureMode.NONE -> Unit
                                     }
@@ -632,8 +740,74 @@ fun PlayerScreen(
                 }
             }
 
-            // Locked State HUD: only Lock button remains active
+            // 2.0x Hold Badge & Interactive Pinch Zoom Reset Badge
+            if (isHolding2x && !ui.isPipMode) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .padding(top = 14.dp)
+                        .clip(CircleShape)
+                        .background(p.accent.copy(alpha = 0.90f))
+                        .padding(horizontal = 12.dp, vertical = 5.dp)
+                ) {
+                    Text("2.0x Hold", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                }
+            } else if (zoomScale > 1.02f && !ui.isPipMode) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(top = 12.dp, start = 12.dp)
+                        .clip(CircleShape)
+                        .background(Color.Black.copy(alpha = 0.72f))
+                        .border(1.dp, Color.White.copy(alpha = 0.28f), CircleShape)
+                        .clickable {
+                            haptics.tick()
+                            zoomScale = 1.0f
+                            zoomPanX = 0f
+                            zoomPanY = 0f
+                            mediaEngine.setInteractiveZoom(1.0f, 0f, 0f)
+                        }
+                        .padding(horizontal = 11.dp, vertical = 5.dp)
+                ) {
+                    Text(
+                        text = "${"%.1f".format(zoomScale)}x · Reset",
+                        color = Color.White,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+            }
+
+            // Locked State HUD: full-stage tap catcher shows hint; only Lock icon accepts unlock touch
             if (ui.hudLocked && !ui.isPipMode) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null
+                        ) {
+                            haptics.reject()
+                            lockedHintCount++
+                        }
+                )
+                if (lockedHintVisible) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.Center)
+                            .clip(CircleShape)
+                            .background(Color.Black.copy(alpha = 0.76f))
+                            .border(1.dp, Color.White.copy(alpha = 0.22f), CircleShape)
+                            .padding(horizontal = 14.dp, vertical = 7.dp)
+                    ) {
+                        Text(
+                            text = "Controls locked — tap lock icon",
+                            color = Color.White,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
                 Box(
                     modifier = Modifier
                         .align(Alignment.TopEnd)
@@ -644,7 +818,10 @@ fun PlayerScreen(
                     GestureLockIcon(
                         locked = true,
                         tint = p.accent,
-                        onClick = { controller.setHudLocked(false) }
+                        onClick = {
+                            haptics.confirm()
+                            controller.setHudLocked(false)
+                        }
                     )
                 }
             }
@@ -711,6 +888,7 @@ fun PlayerScreen(
                                     tint = Color.White,
                                     onClick = {
                                         touchBump()
+                                        haptics.click()
                                         val nextEn = !settings.subtitlesEnabled
                                         controller.settingsStore.update { it.copy(subtitlesEnabled = nextEn) }
                                         if (nextEn) {
@@ -735,6 +913,7 @@ fun PlayerScreen(
                                     borderColor = Color.White.copy(alpha = 0.24f),
                                     onClick = {
                                         touchBump()
+                                        haptics.click()
                                         controller.setShowQualitySheet(true)
                                     }
                                 )
@@ -742,7 +921,10 @@ fun PlayerScreen(
                             GestureLockIcon(
                                 locked = false,
                                 tint = Color.White,
-                                onClick = { controller.setHudLocked(true) }
+                                onClick = {
+                                    haptics.hold()
+                                    controller.setHudLocked(true)
+                                }
                             )
                         }
                     }
@@ -802,121 +984,69 @@ fun PlayerScreen(
                         ) { SkipTrackIcon(next = true, size = 20.dp, tint = Color.White) }
                     }
 
-                    // Bottom HUD Scrubber Bar (56dp portrait / adaptive landscape)
-                    Column(
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .fillMaxWidth()
-                            .background(
-                                Brush.verticalGradient(
-                                    listOf(Color.Transparent, Color.Black.copy(alpha = hudBgAlpha))
-                                )
-                            )
-                            .padding(horizontal = 10.dp, vertical = 6.dp)
-                    ) {
-                        if (settings.hudShowProgress && !isLive && durMs > 0L) {
-                            val fraction = (posMs.toFloat() / durMs.toFloat()).coerceIn(0f, 1f)
-                            BoxWithConstraints(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(28.dp)
-                                    .pointerInput(Unit) {
-                                        detectTapGestures { off ->
-                                            val dMs = latestDurMs
-                                            if (dMs <= 0L) return@detectTapGestures
-                                            touchBump()
-                                            val f = (off.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
-                                            mediaEngine.control("seek_ms", (f * dMs).toLong().toString())
-                                        }
-                                    }
-                                    .pointerInput(Unit) {
-                                        detectDragGestures(
-                                            onDragStart = { touchBump() },
-                                            onDrag = { change, _ ->
-                                                val dMs = latestDurMs
-                                                if (dMs <= 0L) return@detectDragGestures
-                                                change.consume()
-                                                touchBump()
-                                                val f = (change.position.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
-                                                mediaEngine.control("seek_ms", (f * dMs).toLong().toString())
-                                            }
-                                        )
-                                    },
-                                contentAlignment = Alignment.CenterStart
-                            ) {
-                                val trackW = maxWidth
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(4.dp)
-                                        .clip(CircleShape)
-                                        .background(Color.White.copy(alpha = 0.28f))
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .fillMaxWidth(fraction)
-                                            .height(4.dp)
-                                            .clip(CircleShape)
-                                            .background(p.accent)
-                                    )
-                                }
-                                Box(
-                                    modifier = Modifier
-                                        .padding(start = ((trackW - 12.dp) * fraction).coerceAtLeast(0.dp))
-                                        .size(12.dp)
-                                        .clip(CircleShape)
-                                        .background(Color.White)
-                                        .border(2.dp, p.accent, CircleShape)
-                                )
+                    // Bottom HUD Scrubber Bar (isolated recomposition, zero-chop release commit)
+                    PlayerTimeAndScrubberBar(
+                        modifier = Modifier.align(Alignment.BottomCenter),
+                        hudBgAlpha = hudBgAlpha,
+                        accentColor = p.accent,
+                        showProgress = settings.hudShowProgress,
+                        showTime = settings.hudShowTime,
+                        isLive = isLive,
+                        posMs = posMs,
+                        durMs = durMs,
+                        isFullscreen = ui.isFullscreen,
+                        playbackRate = snap.playbackRate,
+                        abPhase = ui.abPhase,
+                        sleepTotalMs = ui.sleepTotalMs,
+                        sleepRemainingMs = ui.sleepRemainingMs,
+                        sleepEndOfVideo = ui.sleepEndOfVideo,
+                        aspectMode = ui.aspectMode,
+                        orientationMode = ui.orientationMode,
+                        volStep = volStep,
+                        isMuted = isMuted,
+                        volumePercent = liveVolumePct,
+                        onTouchBump = touchBump,
+                        onScrubTick = { haptics.tick() },
+                        onCommitSeek = { targetMs ->
+                            mediaEngine.control("seek_ms", targetMs.toString())
+                        },
+                        onCycleSpeed = {
+                            haptics.tick()
+                            val rates = listOf(0.5f, 1.0f, 1.5f, 2.0f, 3.0f)
+                            val curIdx = rates.indexOfFirst { abs(it - snap.playbackRate) < 0.1f }.let { if (it < 0) 1 else it }
+                            mediaEngine.control("set_rate", rates[(curIdx + 1) % rates.size].toString())
+                        },
+                        onCycleAb = {
+                            haptics.click()
+                            controller.cycleAbLoop()
+                        },
+                        onOpenSleepPresets = {
+                            haptics.click()
+                            showSleepPresetSheet = true
+                        },
+                        onCycleAspect = {
+                            haptics.click()
+                            controller.cycleAspectMode()
+                        },
+                        onToggleMute = {
+                            haptics.click()
+                            isMuted = !isMuted
+                            mediaEngine.control("set_muted", isMuted.toString())
+                        },
+                        onCycleOrientation = {
+                            haptics.click()
+                            val next = when (ui.orientationMode) {
+                                "landscape" -> "portrait"
+                                "portrait" -> "auto"
+                                else -> "landscape"
                             }
+                            controller.setOrientationMode(next)
+                        },
+                        onToggleFullscreen = {
+                            haptics.click()
+                            controller.toggleFullscreen()
                         }
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            if (settings.hudShowTime) {
-                                Text(
-                                    text = if (isLive) "LIVE" else "${formatDurationMs(posMs)} / ${formatDurationMs(durMs)}",
-                                    color = Color.White,
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Medium
-                                )
-                            } else {
-                                Spacer(Modifier.width(1.dp))
-                            }
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                if (ui.isFullscreen) {
-                                    SpeedIcon(
-                                        speed = snap.playbackRate,
-                                        tint = Color.White,
-                                        onClick = {
-                                            touchBump()
-                                            val rates = listOf(0.5f, 1.0f, 1.5f, 2.0f, 3.0f)
-                                            val curIdx = rates.indexOfFirst { abs(it - snap.playbackRate) < 0.1f }.let { if (it < 0) 1 else it }
-                                            mediaEngine.control("set_rate", rates[(curIdx + 1) % rates.size].toString())
-                                        }
-                                    )
-                                    AbLoopIcon(phase = ui.abPhase, tint = Color.White, onClick = { touchBump(); controller.cycleAbLoop() })
-                                    SleepTimerIcon(
-                                        active = ui.sleepRemainingMs > 0L,
-                                        remainingFraction = if (ui.sleepTotalMs > 0L) ui.sleepRemainingMs.toFloat() / ui.sleepTotalMs.toFloat() else 0f,
-                                        minutesLeft = (ui.sleepRemainingMs / 60_000L).toInt().coerceAtLeast(1),
-                                        tint = Color.White,
-                                        onClick = { touchBump(); controller.toggleSleepTimer() }
-                                    )
-                                }
-                                FullscreenIcon(
-                                    isFullscreen = ui.isFullscreen,
-                                    tint = Color.White,
-                                    onClick = {
-                                        touchBump()
-                                        controller.toggleFullscreen()
-                                    }
-                                )
-                            }
-                        }
-                    }
+                    )
                 }
             }
         }
@@ -945,16 +1075,30 @@ fun PlayerScreen(
                             overflow = TextOverflow.Ellipsis
                         )
                         Spacer(Modifier.height(4.dp))
+                        val cleanSub = activeItem.subtitle.trim().let {
+                            when {
+                                it.equals("Local", ignoreCase = true) -> "Device file"
+                                it.isBlank() -> if (activeItem.isLocal) "Device file" else "Stream"
+                                else -> it
+                            }
+                        }
+                        val qualStr = snap.activeLabel.ifBlank { qualityBadgeText }.let {
+                            if (activeItem.isLocal && it.equals("Local", ignoreCase = true)) {
+                                if (snap.videoHeight > 0) "${snap.videoHeight}p" else ""
+                            } else it
+                        }
                         Text(
-                            text = "${activeItem.subtitle.ifBlank { if (activeItem.isLocal) "Device file" else "Stream" }} • ${snap.activeLabel.ifBlank { qualityBadgeText }}",
+                            text = if (qualStr.isNotBlank()) "$cleanSub • $qualStr" else cleanSub,
                             color = p.textSecondary,
                             style = MaterialTheme.typography.bodyMedium
                         )
                     }
-                    YSecondaryPill(
-                        text = activeItem.subtitle.substringBefore(" •").ifBlank { "Media3" },
-                        onClick = { mediaEngine.control("next_candidate") }
-                    )
+                    if (!activeItem.isLocal && snap.candidateCount > 1) {
+                        YSecondaryPill(
+                            text = activeItem.subtitle.substringBefore(" •").ifBlank { "Media3" },
+                            onClick = { mediaEngine.control("next_candidate") }
+                        )
+                    }
                 }
 
                 // Developer latency HUD badge when enabled in Settings > Developer
@@ -1011,6 +1155,15 @@ fun PlayerScreen(
                         text = if (settings.autoNext) "Autoplay: On" else "Autoplay: Off",
                         selected = settings.autoNext,
                         onClick = { controller.settingsStore.update { it.copy(autoNext = !it.autoNext) } }
+                    )
+                    YSecondaryPill(
+                        text = when (ui.repeatMode) {
+                            RepeatMode.OFF -> "Repeat: Off"
+                            RepeatMode.ALL -> "Repeat: All"
+                            RepeatMode.ONE -> "Repeat: One"
+                        },
+                        selected = ui.repeatMode != RepeatMode.OFF,
+                        onClick = { controller.cycleRepeatMode() }
                     )
                     YSecondaryPill(text = "Frame Shot", onClick = { controller.captureCurrentFrameToGallery() })
                     if (!activeItem.isLocal) {
@@ -1102,18 +1255,30 @@ fun PlayerScreen(
                             modifier = Modifier
                                 .weight(1f)
                                 .clip(RoundedCornerShape(12.dp))
-                                .clickable { controller.toggleSleepTimer() }
+                                .clickable {
+                                    haptics.click()
+                                    showSleepPresetSheet = true
+                                }
                                 .padding(vertical = 4.dp),
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
                             SleepTimerIcon(
-                                active = ui.sleepRemainingMs > 0L,
+                                active = ui.sleepRemainingMs > 0L || ui.sleepEndOfVideo,
                                 remainingFraction = if (ui.sleepTotalMs > 0L) ui.sleepRemainingMs.toFloat() / ui.sleepTotalMs.toFloat() else 0f,
                                 minutesLeft = (ui.sleepRemainingMs / 60_000L).toInt().coerceAtLeast(1),
-                                tint = if (ui.sleepRemainingMs > 0L) p.accentText else p.textPrimary,
+                                tint = if (ui.sleepRemainingMs > 0L || ui.sleepEndOfVideo) p.accentText else p.textPrimary,
                                 onClick = null
                             )
-                            Text(if (ui.sleepRemainingMs > 0L) "${ui.sleepRemainingMs / 60_000L + 1}m" else "Sleep", color = p.textSecondary, fontSize = 11.sp, maxLines = 1)
+                            Text(
+                                text = when {
+                                    ui.sleepEndOfVideo -> "End"
+                                    ui.sleepRemainingMs > 0L -> "${ui.sleepRemainingMs / 60_000L + 1}m"
+                                    else -> "Sleep"
+                                },
+                                color = p.textSecondary,
+                                fontSize = 11.sp,
+                                maxLines = 1
+                            )
                         }
                         Column(
                             modifier = Modifier
@@ -1382,6 +1547,297 @@ fun PlayerScreen(
                     }
                 }
                 Spacer(Modifier.height(20.dp))
+            }
+        }
+    }
+
+    // Sleep Timer Presets Sheet
+    if (showSleepPresetSheet) {
+        ModalBottomSheet(
+            onDismissRequest = { showSleepPresetSheet = false },
+            containerColor = p.surfaceSolid
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text("Sleep Timer", color = p.textPrimary, style = MaterialTheme.typography.headlineSmall)
+                Text(
+                    text = when {
+                        ui.sleepEndOfVideo -> "Will pause cleanly at the end of current track"
+                        ui.sleepRemainingMs > 0L -> "${(ui.sleepRemainingMs / 60_000L + 1)} minutes remaining"
+                        else -> "Automatically pause playback after a duration"
+                    },
+                    color = p.textSecondary,
+                    style = MaterialTheme.typography.bodyMedium
+                )
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    YSecondaryPill(
+                        text = "Off",
+                        selected = !ui.sleepEndOfVideo && ui.sleepRemainingMs <= 0L,
+                        onClick = {
+                            controller.setSleepTimerPreset(null, endOfVideo = false)
+                            showSleepPresetSheet = false
+                        }
+                    )
+                    listOf(15, 30, 60).forEach { mins ->
+                        YSecondaryPill(
+                            text = "${mins}m",
+                            selected = ui.sleepTotalMs == mins * 60_000L && ui.sleepRemainingMs > 0L,
+                            onClick = {
+                                controller.setSleepTimerPreset(mins, endOfVideo = false)
+                                showSleepPresetSheet = false
+                            }
+                        )
+                    }
+                    YSecondaryPill(
+                        text = "End of video",
+                        selected = ui.sleepEndOfVideo,
+                        onClick = {
+                            controller.setSleepTimerPreset(null, endOfVideo = true)
+                            showSleepPresetSheet = false
+                        }
+                    )
+                }
+                Spacer(Modifier.height(20.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun PlayerTimeAndScrubberBar(
+    hudBgAlpha: Float,
+    accentColor: Color,
+    showProgress: Boolean,
+    showTime: Boolean,
+    isLive: Boolean,
+    posMs: Long,
+    durMs: Long,
+    isFullscreen: Boolean,
+    playbackRate: Float,
+    abPhase: com.yplay.player.ui.icons.AbLoopPhase,
+    sleepTotalMs: Long,
+    sleepRemainingMs: Long,
+    sleepEndOfVideo: Boolean,
+    aspectMode: String,
+    orientationMode: String,
+    volStep: Int,
+    isMuted: Boolean,
+    volumePercent: Int,
+    onTouchBump: () -> Unit,
+    onScrubTick: () -> Unit,
+    onCommitSeek: (Long) -> Unit,
+    onCycleSpeed: () -> Unit,
+    onCycleAb: () -> Unit,
+    onOpenSleepPresets: () -> Unit,
+    onCycleAspect: () -> Unit,
+    onToggleMute: () -> Unit,
+    onCycleOrientation: () -> Unit,
+    onToggleFullscreen: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    var isDragging by remember { mutableStateOf(false) }
+    var dragPreviewMs by remember { mutableLongStateOf(posMs) }
+    var lastDetentBucket by remember { mutableIntStateOf(0) }
+    val latestDurMs by rememberUpdatedState(durMs)
+    val latestPosMs by rememberUpdatedState(posMs)
+
+    val displayedMs = if (isDragging) dragPreviewMs else posMs
+
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .background(
+                Brush.verticalGradient(
+                    listOf(Color.Transparent, Color.Black.copy(alpha = hudBgAlpha))
+                )
+            )
+            .padding(horizontal = 10.dp, vertical = 6.dp)
+    ) {
+        if (showProgress && !isLive && durMs > 0L) {
+            val fraction = (displayedMs.toFloat() / durMs.toFloat()).coerceIn(0f, 1f)
+            BoxWithConstraints(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(28.dp)
+                    .pointerInput(Unit) {
+                        detectTapGestures { off ->
+                            val dMs = latestDurMs
+                            if (dMs <= 0L) return@detectTapGestures
+                            onTouchBump()
+                            onScrubTick()
+                            val f = (off.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
+                            onCommitSeek((f * dMs).toLong())
+                        }
+                    }
+                    .pointerInput(Unit) {
+                        detectDragGestures(
+                            onDragStart = { off ->
+                                onTouchBump()
+                                val dMs = latestDurMs
+                                isDragging = true
+                                val f = (off.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
+                                val startTarget = if (dMs > 0L) (f * dMs).toLong() else latestPosMs
+                                dragPreviewMs = startTarget
+                                lastDetentBucket = (startTarget / 5000L).toInt()
+                                onScrubTick()
+                            },
+                            onDrag = { change, _ ->
+                                val dMs = latestDurMs
+                                if (dMs <= 0L) return@detectDragGestures
+                                change.consume()
+                                onTouchBump()
+                                val f = (change.position.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
+                                val target = (f * dMs).toLong()
+                                dragPreviewMs = target
+                                val bucket = (target / 5000L).toInt()
+                                if (bucket != lastDetentBucket) {
+                                    lastDetentBucket = bucket
+                                    onScrubTick()
+                                }
+                            },
+                            onDragEnd = {
+                                if (latestDurMs > 0L) onCommitSeek(dragPreviewMs)
+                                isDragging = false
+                            },
+                            onDragCancel = {
+                                isDragging = false
+                            }
+                        )
+                    },
+                contentAlignment = Alignment.CenterStart
+            ) {
+                val trackW = maxWidth
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(4.dp)
+                        .clip(CircleShape)
+                        .background(Color.White.copy(alpha = 0.28f))
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(fraction)
+                            .height(4.dp)
+                            .clip(CircleShape)
+                            .background(accentColor)
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .padding(start = ((trackW - 12.dp) * fraction).coerceAtLeast(0.dp))
+                        .size(if (isDragging) 14.dp else 12.dp)
+                        .clip(CircleShape)
+                        .background(Color.White)
+                        .border(2.dp, accentColor, CircleShape)
+                )
+            }
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            if (showTime) {
+                Text(
+                    text = if (isLive) "LIVE" else "${formatDurationMs(displayedMs)} / ${formatDurationMs(durMs)}",
+                    color = if (isDragging) accentColor else Color.White,
+                    fontSize = 12.sp,
+                    fontWeight = if (isDragging) FontWeight.Bold else FontWeight.Medium
+                )
+            } else {
+                Spacer(Modifier.width(1.dp))
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (isFullscreen) {
+                    VolumeIcon(
+                        levelStep = volStep,
+                        muted = isMuted,
+                        volumePercent = volumePercent,
+                        isDragging = false,
+                        tint = if (isMuted) accentColor else Color.White,
+                        onClick = {
+                            onTouchBump()
+                            onToggleMute()
+                        }
+                    )
+                    SpeedIcon(
+                        speed = playbackRate,
+                        tint = Color.White,
+                        onClick = {
+                            onTouchBump()
+                            onCycleSpeed()
+                        }
+                    )
+                    AbLoopIcon(
+                        phase = abPhase,
+                        tint = Color.White,
+                        onClick = {
+                            onTouchBump()
+                            onCycleAb()
+                        }
+                    )
+                    SleepTimerIcon(
+                        active = sleepRemainingMs > 0L || sleepEndOfVideo,
+                        remainingFraction = if (sleepTotalMs > 0L) sleepRemainingMs.toFloat() / sleepTotalMs.toFloat() else 0f,
+                        minutesLeft = (sleepRemainingMs / 60_000L).toInt().coerceAtLeast(1),
+                        tint = if (sleepRemainingMs > 0L || sleepEndOfVideo) accentColor else Color.White,
+                        onClick = {
+                            onTouchBump()
+                            onOpenSleepPresets()
+                        }
+                    )
+                    Box(
+                        modifier = Modifier
+                            .defaultMinSize(44.dp, 44.dp)
+                            .clip(CircleShape)
+                            .clickable {
+                                onTouchBump()
+                                onCycleAspect()
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        AspectFitIcon(
+                            mode = aspectMode,
+                            size = 20.dp,
+                            tint = if (aspectMode != "contain") accentColor else Color.White
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 32.dp)
+                            .clip(CircleShape)
+                            .background(Color.White.copy(alpha = 0.14f))
+                            .clickable {
+                                onTouchBump()
+                                onCycleOrientation()
+                            }
+                            .padding(horizontal = 9.dp, vertical = 4.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = when (orientationMode) {
+                                "landscape" -> "Land"
+                                "portrait" -> "Port"
+                                else -> "Auto"
+                            },
+                            color = Color.White,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
+                FullscreenIcon(
+                    isFullscreen = isFullscreen,
+                    tint = Color.White,
+                    onClick = {
+                        onTouchBump()
+                        onToggleFullscreen()
+                    }
+                )
             }
         }
     }

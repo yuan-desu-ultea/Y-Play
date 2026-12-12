@@ -1,13 +1,16 @@
 package com.yplay.player.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -28,6 +31,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -37,17 +41,22 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.yplay.player.data.XithruAnalytics
 import com.yplay.player.playback.NativeMediaEngine
 import com.yplay.player.ui.components.ServerBackendPickerSheet
 import com.yplay.player.ui.components.YMiniPlayerBar
 import com.yplay.player.ui.components.YTopChromeBar
+import com.yplay.player.ui.icons.DownloadMorphPhase
 import com.yplay.player.ui.icons.LocalForceReducedMotion
+import com.yplay.player.ui.icons.LocalYPlayHapticsEnabled
+import com.yplay.player.ui.icons.LocalYPlayMotionMode
 import com.yplay.player.ui.icons.MainNavTab
 import com.yplay.player.ui.icons.NavPillBar
 import com.yplay.player.ui.icons.YSpring
 import com.yplay.player.ui.icons.YSpringFeel
 import com.yplay.player.ui.screens.DownloadConfigSheetHost
 import com.yplay.player.ui.screens.DownloadsScreen
+import com.yplay.player.ui.screens.HoloDevCardOverlayHost
 import com.yplay.player.ui.screens.HomeScreen
 import com.yplay.player.ui.screens.LibraryScreen
 import com.yplay.player.ui.screens.PlayerScreen
@@ -58,6 +67,7 @@ import com.yplay.player.ui.screens.SettingsScreen
 import com.yplay.player.ui.screens.ShareSheetHost
 import com.yplay.player.ui.screens.StreamScreen
 import com.yplay.player.ui.screens.UpdateSheetHost
+import com.yplay.player.ui.screens.XithruRecapSheetHost
 import com.yplay.player.ui.state.SettingsSubPage
 import com.yplay.player.ui.state.SubScreen
 import com.yplay.player.ui.state.YPlayController
@@ -80,11 +90,21 @@ fun MainComposeRoot(
     val playlists by controller.playlists.collectAsState()
     val searchHistory by controller.searchHistory.collectAsState()
     val repos by controller.repos.collectAsState()
+    val xithruBuckets by controller.xithruBuckets.collectAsState()
+    val diagnostics by controller.diagnostics.collectAsState()
     val downloadJobs by controller.downloadJobs.collectAsState()
     val cookieStatuses by controller.cookieStatuses.collectAsState()
     val lastBackupMs by controller.lastBackupMs.collectAsState()
     val updateState by controller.updateState.collectAsState()
     val snap by controller.playbackSnapshot.collectAsState()
+
+    val xithruSummary = remember(xithruBuckets, playlists.size, downloadJobs) {
+        XithruAnalytics.computeSummary(
+            buckets = xithruBuckets,
+            offlineVaultCount = downloadJobs.count { it.phase == DownloadMorphPhase.DONE },
+            playlistsCount = playlists.size
+        )
+    }
 
     val isDark = when (settings.themeMode) {
         "light" -> false
@@ -103,13 +123,18 @@ fun MainComposeRoot(
             (ui.navTab == MainNavTab.SETTINGS && ui.settingsSubPage != SettingsSubPage.ROOT) ||
             ui.navTab != MainNavTab.STREAM ||
             ui.showQualitySheet || ui.showAudioEqSheet || ui.showSubtitlesSheet ||
-            ui.showAboutDialog || ui.showPlaylistPickerFor != null ||
+            ui.showAboutDialog || ui.showXithruSheet || ui.showHoloDevOverlay ||
+            ui.showPlaylistPickerFor != null ||
             ui.showDownloadSheetFor != null || ui.showServerPickerSheet
     ) {
         controller.handleBackPressed()
     }
 
-    CompositionLocalProvider(LocalForceReducedMotion provides forceReduced) {
+    CompositionLocalProvider(
+        LocalForceReducedMotion provides forceReduced,
+        LocalYPlayMotionMode provides settings.motionMode,
+        LocalYPlayHapticsEnabled provides settings.hapticFeedback
+    ) {
         YPlayTheme(
             darkTheme = isDark,
             accentColor = settings.accentComposeColor()
@@ -149,7 +174,9 @@ fun MainComposeRoot(
                             onOpenDownloads = { controller.openSubScreen(SubScreen.DOWNLOADS) },
                             onOpenDocs = { controller.openSettingsSubPage(SettingsSubPage.DOCS) },
                             onOpenSettingsDeveloper = { controller.openSettingsSubPage(SettingsSubPage.DEVELOPER) },
+                            onOpenInfo = { controller.setShowHoloDevOverlay(true) },
                             onCheckUpdates = { controller.updateManager.checkManually() },
+                            showInfoButton = ui.navTab == MainNavTab.SETTINGS,
                             showSearch = !isSettingsRoot && ui.subScreen != SubScreen.SEARCH,
                             showLogoWhenRoot = !isSettingsRoot,
                             onBack = chromeBack
@@ -160,9 +187,26 @@ fun MainComposeRoot(
                         )
 
                         Box(modifier = Modifier.weight(1f)) {
-                            Crossfade(
+                            AnimatedContent(
                                 targetState = Triple(ui.navTab, ui.subScreen, ui.settingsSubPage),
-                                label = "mainScreenCrossfade"
+                                transitionSpec = {
+                                    if (forceReduced || settings.perfMode == "lite") {
+                                        fadeIn(snap()) togetherWith fadeOut(snap())
+                                    } else {
+                                        val dir = when {
+                                            targetState.second != initialState.second ->
+                                                if (targetState.second != SubScreen.NONE) 1 else -1
+                                            targetState.third != initialState.third ->
+                                                if (targetState.third != SettingsSubPage.ROOT) 1 else -1
+                                            else -> targetState.first.ordinal.compareTo(initialState.first.ordinal)
+                                        }.let { if (it == 0) 1 else it }
+                                        val slideSpec = YSpring.adaptiveSpec<IntOffset>(YSpringFeel.Smooth, settings.motionMode, forceReduced)
+                                        val fadeSpec = YSpring.adaptiveSpec<Float>(YSpringFeel.Smooth, settings.motionMode, forceReduced)
+                                        (slideInHorizontally(slideSpec) { w -> (w / 4) * dir } + fadeIn(fadeSpec)) togetherWith
+                                            (slideOutHorizontally(slideSpec) { w -> -(w / 5) * dir } + fadeOut(fadeSpec))
+                                    }
+                                },
+                                label = "mainScreenNav"
                             ) { (tab, sub, _) ->
                                 when (sub) {
                                     SubScreen.LIBRARY -> LibraryScreen(
@@ -197,6 +241,7 @@ fun MainComposeRoot(
                                             watchProgress = watchProgress,
                                             playlists = playlists,
                                             downloadJobs = downloadJobs,
+                                            xithruSummary = xithruSummary,
                                             controller = controller,
                                             bottomPadding = bottomPad
                                         )
@@ -216,6 +261,8 @@ fun MainComposeRoot(
                                             updateState = updateState,
                                             snap = snap,
                                             lastBackupMs = lastBackupMs,
+                                            xithruSummary = xithruSummary,
+                                            diagnostics = diagnostics,
                                             controller = controller,
                                             bottomPadding = bottomPad
                                         )
@@ -284,10 +331,12 @@ fun MainComposeRoot(
                     }
 
                     // Full Player Screen overlay
+                    val playerSlideSpec = YSpring.adaptiveSpec<IntOffset>(YSpringFeel.Smooth, settings.motionMode, forceReduced)
+                    val playerFadeSpec = YSpring.adaptiveSpec<Float>(YSpringFeel.Smooth, settings.motionMode, forceReduced)
                     AnimatedVisibility(
                         visible = ui.isPlayerOpen && ui.activeItem != null,
-                        enter = slideInVertically { it / 2 } + fadeIn(),
-                        exit = slideOutVertically { it / 2 } + fadeOut()
+                        enter = slideInVertically(playerSlideSpec) { it / 2 } + fadeIn(playerFadeSpec),
+                        exit = slideOutVertically(playerSlideSpec) { it / 2 } + fadeOut(playerFadeSpec)
                     ) {
                         PlayerScreen(
                             ui = ui,
@@ -327,6 +376,18 @@ fun MainComposeRoot(
                         ui = ui,
                         playlists = playlists,
                         controller = controller
+                    )
+                    XithruRecapSheetHost(
+                        visible = ui.showXithruSheet,
+                        summary = xithruSummary,
+                        bugCode = controller.diagnosticsManager.getDeviceBugCode(),
+                        onDismiss = { controller.setShowXithruSheet(false) }
+                    )
+                    HoloDevCardOverlayHost(
+                        visible = ui.showHoloDevOverlay,
+                        bugCode = controller.diagnosticsManager.getDeviceBugCode(),
+                        controller = controller,
+                        onDismiss = { controller.setShowHoloDevOverlay(false) }
                     )
 
                     // Floating Toast Pill

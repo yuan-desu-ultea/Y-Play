@@ -13,6 +13,7 @@ import com.yplay.player.ui.icons.BackArrowIcon
 import com.yplay.player.ui.icons.ChevronIcon
 import com.yplay.player.ui.icons.CloseIcon
 import com.yplay.player.ui.icons.DownloadBadgeIcon
+import com.yplay.player.ui.icons.InfoCircleIcon
 import com.yplay.player.ui.icons.MoreVertIcon
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -41,12 +42,14 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -55,6 +58,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -70,26 +74,32 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.yplay.player.ui.icons.LocalYPlayMotionMode
 import com.yplay.player.ui.icons.PlayPauseIcon
 import com.yplay.player.ui.icons.SearchCloseIcon
+import com.yplay.player.ui.icons.YHaptics
 import com.yplay.player.ui.icons.YIconDefaults
 import com.yplay.player.ui.icons.YPlayBrandMark
 import com.yplay.player.ui.icons.YSpring
 import com.yplay.player.ui.icons.YSpringFeel
 import com.yplay.player.ui.icons.rememberReducedMotion
+import com.yplay.player.ui.icons.rememberYHaptics
 import com.yplay.player.ui.theme.LocalYPlayPalette
 
-/** Applies the matte 0.965 press scale spec with reduced-motion safeguard. */
+/** Applies the matte 0.965 press scale spec + optional tactile click with reduced-motion safeguard. */
 fun Modifier.yPressScaleClickable(
     enabled: Boolean = true,
+    withHaptic: Boolean = true,
     onClick: () -> Unit
 ): Modifier = composed {
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val reduced = rememberReducedMotion()
+    val motionMode = LocalYPlayMotionMode.current
+    val haptics = rememberYHaptics()
     val scale by animateFloatAsState(
         targetValue = if (pressed && enabled && !reduced) 0.965f else 1f,
-        animationSpec = if (reduced) snap() else YSpring.spec(YSpringFeel.Snappy),
+        animationSpec = YSpring.adaptiveSpec(YSpringFeel.Snappy, motionMode, reduced),
         label = "pressScale"
     )
     this
@@ -97,9 +107,11 @@ fun Modifier.yPressScaleClickable(
         .clickable(
             interactionSource = interaction,
             indication = null,
-            enabled = enabled,
-            onClick = onClick
-        )
+            enabled = enabled
+        ) {
+            if (withHaptic) haptics.click()
+            onClick()
+        }
 }
 
 @Composable
@@ -112,13 +124,63 @@ fun YMatteCard(
 ) {
     val p = LocalYPlayPalette.current
     val shape = RoundedCornerShape(cornerRadius)
+    val rimBrush = Brush.verticalGradient(
+        colors = listOf(
+            Color.White.copy(alpha = if (p.isDark) 0.20f else 0.92f),
+            p.border,
+            if (p.isDark) p.accent.copy(alpha = 0.16f) else p.heroEnd.copy(alpha = 0.22f)
+        )
+    )
     val mod = modifier
         .fillMaxWidth()
         .widthIn(max = 520.dp)
-        .let { if (!p.isDark) it.shadow(elevation = 6.dp, shape = shape, clip = false) else it }
+        .shadow(
+            elevation = if (p.isDark) 8.dp else 10.dp,
+            shape = shape,
+            clip = false
+        )
         .clip(shape)
-        .background(p.surface)
-        .border(1.dp, p.border, shape)
+        .drawWithCache {
+            val aura = Brush.radialGradient(
+                colors = listOf(
+                    if (p.isDark) p.accent.copy(alpha = 0.11f) else p.heroEnd.copy(alpha = 0.16f),
+                    Color.Transparent
+                ),
+                center = Offset(size.width * 0.92f, size.height * 0.12f),
+                radius = size.maxDimension * 0.65f
+            )
+            val glassFill = Brush.verticalGradient(
+                colors = if (p.isDark) {
+                    listOf(Color(0xD2181820), Color(0xCC0F0F14))
+                } else {
+                    listOf(Color(0xF6FFFFFF), Color(0xE8EFF7FC))
+                }
+            )
+            val step = 11.dp.toPx().coerceAtLeast(10f)
+            val rad = 0.85.dp.toPx().coerceAtLeast(1f)
+            val dotTint = (if (p.isDark) Color.White else Color(0xFF0F233A)).copy(
+                alpha = if (p.isDark) 0.036f else 0.042f
+            )
+            val cornerDots = ArrayList<Offset>(28)
+            val startX = (size.width - step * 6.5f).coerceAtLeast(0f)
+            var yy = step
+            while (yy < step * 4.5f && yy < size.height) {
+                var xx = startX
+                while (xx < size.width - step * 0.6f) {
+                    cornerDots += Offset(xx, yy)
+                    xx += step
+                }
+                yy += step
+            }
+            onDrawBehind {
+                drawRect(glassFill)
+                drawRect(aura)
+                for (pt in cornerDots) {
+                    drawCircle(color = dotTint, radius = rad, center = pt)
+                }
+            }
+        }
+        .border(1.dp, rimBrush, shape)
         .let { if (onClick != null) it.yPressScaleClickable(onClick = onClick) else it }
         .padding(contentPadding)
 
@@ -126,8 +188,8 @@ fun YMatteCard(
 }
 
 /**
- * Hero card matching Main.dc.html / Stream.dc.html / Home.dc.html:
- * 28dp rounded surface + top-right soft carmine glow + two curved ribbon strokes.
+ * Hero card styled after the Obsidian-Crimson / Ice-Frost Dot Matrix SaaS card:
+ * 28dp frosted glass + specular border + static cached Dot-Matrix lattice + corner ribbons (0% idle CPU).
  */
 @Composable
 fun YHeroCard(
@@ -137,56 +199,99 @@ fun YHeroCard(
 ) {
     val p = LocalYPlayPalette.current
     val shape = RoundedCornerShape(28.dp)
+    val rimBrush = Brush.verticalGradient(
+        colors = listOf(
+            Color.White.copy(alpha = if (p.isDark) 0.24f else 0.96f),
+            p.border,
+            if (p.isDark) p.accent.copy(alpha = 0.28f) else p.heroEnd.copy(alpha = 0.35f)
+        )
+    )
     Box(
         modifier = modifier
             .fillMaxWidth()
             .widthIn(max = 520.dp)
-            .let { if (!p.isDark) it.shadow(elevation = 10.dp, shape = shape, clip = false) else it }
+            .shadow(elevation = if (p.isDark) 14.dp else 12.dp, shape = shape, clip = false)
             .clip(shape)
-            .background(if (p.isDark) p.surfaceSolid else p.surfaceSolid)
-            .border(1.dp, p.border, shape)
-    ) {
-        Canvas(modifier = Modifier.matchParentSize()) {
-            drawRect(
-                brush = Brush.radialGradient(
+            .border(1.dp, rimBrush, shape)
+            .drawWithCache {
+                val baseFill = Brush.linearGradient(
+                    colors = if (p.isDark) {
+                        listOf(Color(0xFF15151C), Color(0xFF0E0E13))
+                    } else {
+                        listOf(Color(0xFAFFFFFF), Color(0xF0E6F3FB))
+                    }
+                )
+                val primaryGlow = Brush.radialGradient(
                     colors = listOf(
-                        p.accent.copy(alpha = if (p.isDark) 0.24f else 0.14f),
+                        p.accent.copy(alpha = if (p.isDark) 0.28f else 0.14f),
                         Color.Transparent
                     ),
-                    center = Offset(size.width * 0.92f, size.height * 0.14f),
-                    radius = size.maxDimension * 0.72f
+                    center = Offset(size.width * 0.88f, size.height * 0.16f),
+                    radius = size.maxDimension * 0.78f
                 )
-            )
-            // Two subtle curved ribbon paths matching the HTML/board hero corner
-            val ribbon1 = Path().apply {
-                moveTo(size.width * 0.52f, -12f)
-                cubicTo(
-                    size.width * 0.68f, size.height * 0.14f,
-                    size.width * 0.78f, size.height * 0.28f,
-                    size.width * 1.04f, size.height * 0.20f
+                val bottomAura = Brush.radialGradient(
+                    colors = listOf(
+                        if (p.isDark) p.heroEnd.copy(alpha = 0.18f) else p.heroEnd.copy(alpha = 0.28f),
+                        Color.Transparent
+                    ),
+                    center = Offset(size.width * 0.72f, size.height * 0.98f),
+                    radius = size.maxDimension * 0.65f
                 )
+                val step = 10.dp.toPx().coerceAtLeast(10f)
+                val dotRad = 0.85.dp.toPx().coerceAtLeast(1f)
+                val dotColor = (if (p.isDark) Color.White else Color(0xFF0F233A)).copy(
+                    alpha = if (p.isDark) 0.055f else 0.06f
+                )
+                val dots = ArrayList<Offset>(220)
+                var dy = step * 0.9f
+                while (dy < size.height - step * 0.6f) {
+                    var dx = size.width * 0.38f
+                    while (dx < size.width - step * 0.6f) {
+                        dots += Offset(dx, dy)
+                        dx += step
+                    }
+                    dy += step
+                }
+                val ribbon1 = Path().apply {
+                    moveTo(size.width * 0.52f, -12f)
+                    cubicTo(
+                        size.width * 0.68f, size.height * 0.14f,
+                        size.width * 0.78f, size.height * 0.28f,
+                        size.width * 1.04f, size.height * 0.20f
+                    )
+                }
+                val ribbon2 = Path().apply {
+                    moveTo(size.width * 0.64f, -8f)
+                    cubicTo(
+                        size.width * 0.78f, size.height * 0.10f,
+                        size.width * 0.85f, size.height * 0.22f,
+                        size.width * 1.04f, size.height * 0.08f
+                    )
+                }
+                val rib1Brush = Brush.linearGradient(listOf(p.heroStart, p.heroEnd))
+                val rib2Brush = Brush.linearGradient(listOf(p.heroMid, p.heroEnd))
+                onDrawBehind {
+                    drawRect(baseFill)
+                    drawRect(bottomAura)
+                    drawRect(primaryGlow)
+                    for (pt in dots) {
+                        drawCircle(color = dotColor, radius = dotRad, center = pt)
+                    }
+                    drawPath(
+                        path = ribbon1,
+                        brush = rib1Brush,
+                        style = Stroke(width = 16f, cap = StrokeCap.Round),
+                        alpha = if (p.isDark) 0.34f else 0.22f
+                    )
+                    drawPath(
+                        path = ribbon2,
+                        brush = rib2Brush,
+                        style = Stroke(width = 7f, cap = StrokeCap.Round),
+                        alpha = if (p.isDark) 0.44f else 0.28f
+                    )
+                }
             }
-            val ribbon2 = Path().apply {
-                moveTo(size.width * 0.64f, -8f)
-                cubicTo(
-                    size.width * 0.78f, size.height * 0.10f,
-                    size.width * 0.85f, size.height * 0.22f,
-                    size.width * 1.04f, size.height * 0.08f
-                )
-            }
-            drawPath(
-                path = ribbon1,
-                brush = Brush.linearGradient(listOf(p.heroStart, p.heroEnd)),
-                style = Stroke(width = 16f, cap = StrokeCap.Round),
-                alpha = if (p.isDark) 0.36f else 0.24f
-            )
-            drawPath(
-                path = ribbon2,
-                brush = Brush.linearGradient(listOf(p.heroMid, p.heroEnd)),
-                style = Stroke(width = 7f, cap = StrokeCap.Round),
-                alpha = if (p.isDark) 0.45f else 0.30f
-            )
-        }
+    ) {
         Column(modifier = Modifier.fillMaxWidth().padding(contentPadding), content = content)
     }
 }
@@ -225,6 +330,7 @@ fun YSecondaryPill(
     modifier: Modifier = Modifier,
     selected: Boolean = false,
     destructive: Boolean = false,
+    leadingIcon: (@Composable () -> Unit)? = null,
     onClick: () -> Unit
 ) {
     val p = LocalYPlayPalette.current
@@ -250,17 +356,27 @@ fun YSecondaryPill(
             .background(bg)
             .border(1.dp, if (selected) p.accent.copy(alpha = 0.42f) else p.border, shape)
             .yPressScaleClickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 9.dp),
+            .padding(horizontal = 14.dp, vertical = 9.dp),
         contentAlignment = Alignment.Center
     ) {
-        Text(
-            text = text,
-            color = fg,
-            style = MaterialTheme.typography.labelLarge,
-            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(7.dp)
+        ) {
+            if (leadingIcon != null) {
+                CompositionLocalProvider(LocalContentColor provides fg) {
+                    leadingIcon()
+                }
+            }
+            Text(
+                text = text,
+                color = fg,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
     }
 }
 
@@ -312,11 +428,15 @@ fun YSettingsNavRow(
     onClick: () -> Unit
 ) {
     val p = LocalYPlayPalette.current
+    val haptics = rememberYHaptics()
     Row(
         modifier = modifier
             .fillMaxWidth()
             .defaultMinSize(minHeight = 52.dp)
-            .clickable(onClick = onClick)
+            .clickable {
+                haptics.click()
+                onClick()
+            }
             .padding(horizontal = 4.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -368,11 +488,15 @@ fun YToggleRow(
     subtitle: String? = null
 ) {
     val p = LocalYPlayPalette.current
+    val haptics = rememberYHaptics()
     Row(
         modifier = modifier
             .fillMaxWidth()
             .defaultMinSize(minHeight = 52.dp)
-            .clickable { onCheckedChange(!checked) }
+            .clickable {
+                haptics.tick()
+                onCheckedChange(!checked)
+            }
             .padding(horizontal = 4.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -393,7 +517,10 @@ fun YToggleRow(
         }
         Switch(
             checked = checked,
-            onCheckedChange = onCheckedChange,
+            onCheckedChange = { next ->
+                haptics.tick()
+                onCheckedChange(next)
+            },
             colors = SwitchDefaults.colors(
                 checkedThumbColor = Color.White,
                 checkedTrackColor = p.accent,
@@ -420,7 +547,9 @@ fun YTopChromeBar(
     onOpenDownloads: () -> Unit = {},
     onOpenDocs: () -> Unit = {},
     onOpenSettingsDeveloper: () -> Unit = {},
+    onOpenInfo: () -> Unit = {},
     onCheckUpdates: () -> Unit = {},
+    showInfoButton: Boolean = false,
     showSearch: Boolean = true,
     showLogoWhenRoot: Boolean = true,
     onBack: (() -> Unit)? = null
@@ -475,6 +604,19 @@ fun YTopChromeBar(
                 maxLines = 1,
                 modifier = Modifier.weight(1f)
             )
+        }
+
+        if (showInfoButton) {
+            Box(
+                modifier = Modifier
+                    .defaultMinSize(minWidth = YIconDefaults.TouchTarget, minHeight = YIconDefaults.TouchTarget)
+                    .clip(CircleShape)
+                    .yPressScaleClickable(onClick = onOpenInfo)
+                    .semantics { contentDescription = "Developer info" },
+                contentAlignment = Alignment.Center
+            ) {
+                InfoCircleIcon(tint = p.textPrimary, contentDescription = null)
+            }
         }
 
         if (showSearch) {

@@ -348,3 +348,142 @@ fun HeadphonesIcon(
         }
     }
 }
+
+@Composable
+fun InfoCircleIcon(
+    modifier: Modifier = Modifier,
+    size: Dp = 20.dp,
+    tint: Color = LocalContentColor.current,
+    contentDescription: String? = "Developer info"
+) {
+    Canvas(
+        modifier = modifier
+            .size(size)
+            .let { if (contentDescription != null) it.semantics { this.contentDescription = contentDescription } else it }
+    ) {
+        val s = this.size.minDimension / 24f
+        val stroke = Stroke(width = YIconDefaults.StrokeWidthDp * s, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        val c = Offset(12f * s, 12f * s)
+        drawCircle(color = tint, radius = 8.8f * s, center = c, style = stroke)
+        drawCircle(color = tint, radius = 1.15f * s, center = Offset(12f * s, 7.6f * s))
+        drawLine(
+            color = tint,
+            start = Offset(12f * s, 11.2f * s),
+            end = Offset(12f * s, 16.6f * s),
+            strokeWidth = stroke.width,
+            cap = StrokeCap.Round
+        )
+    }
+}
+
+@Composable
+fun RecapSparkIcon(
+    modifier: Modifier = Modifier,
+    size: Dp = 18.dp,
+    tint: Color = LocalContentColor.current,
+    contentDescription: String? = null
+) {
+    Canvas(
+        modifier = modifier
+            .size(size)
+            .let { if (contentDescription != null) it.semantics { this.contentDescription = contentDescription } else it }
+    ) {
+        val s = this.size.minDimension / 24f
+        val stroke = Stroke(width = YIconDefaults.StrokeWidthDp * s, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        drawCircle(color = tint.copy(alpha = 0.85f), radius = 8.6f * s, center = Offset(12f * s, 12f * s), style = stroke)
+        // Rising audio/watch pulse bars inside circle
+        drawLine(tint, Offset(8.4f * s, 14.5f * s), Offset(8.4f * s, 11.8f * s), stroke.width, StrokeCap.Round)
+        drawLine(tint, Offset(12.0f * s, 15.2f * s), Offset(12.0f * s, 8.6f * s), stroke.width, StrokeCap.Round)
+        drawLine(tint, Offset(15.6f * s, 14.5f * s), Offset(15.6f * s, 10.6f * s), stroke.width, StrokeCap.Round)
+    }
+}
+
+@Composable
+fun HelpShieldIcon(
+    modifier: Modifier = Modifier,
+    size: Dp = 18.dp,
+    tint: Color = LocalContentColor.current,
+    contentDescription: String? = null
+) {
+    Canvas(
+        modifier = modifier
+            .size(size)
+            .let { if (contentDescription != null) it.semantics { this.contentDescription = contentDescription } else it }
+    ) {
+        val s = this.size.minDimension / 24f
+        val stroke = Stroke(width = YIconDefaults.StrokeWidthDp * s, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        drawCircle(color = tint, radius = 8.8f * s, center = Offset(12f * s, 12f * s), style = stroke)
+        val q = Path().apply {
+            moveTo(9.6f * s, 9.5f * s)
+            cubicTo(9.6f * s, 7.2f * s, 14.4f * s, 7.2f * s, 14.4f * s, 9.6f * s)
+            cubicTo(14.4f * s, 11.4f * s, 12f * s, 11.6f * s, 12f * s, 13.5f * s)
+        }
+        drawPath(q, color = tint, style = stroke)
+        drawCircle(color = tint, radius = 1.05f * s, center = Offset(12f * s, 16.5f * s))
+    }
+}
+
+@Composable
+fun CopyClipIcon(
+    modifier: Modifier = Modifier,
+    size: Dp = 16.dp,
+    tint: Color = LocalContentColor.current,
+    contentDescription: String? = null
+) {
+    Canvas(
+        modifier = modifier
+            .size(size)
+            .let { if (contentDescription != null) it.semantics { this.contentDescription = contentDescription } else it }
+    ) {
+        val s = this.size.minDimension / 24f
+        val stroke = Stroke(width = YIconDefaults.StrokeWidthDp * s, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        drawRoundRect(
+            color = tint,
+            topLeft = Offset(8.6f * s, 8.6f * s),
+            size = Size(10.6f * s, 11.2f * s),
+            cornerRadius = CornerRadius(2.2f * s, 2.2f * s),
+            style = stroke
+        )
+        val backPath = Path().apply {
+            moveTo(6.2f * s, 15.2f * s)
+            lineTo(5.6f * s, 15.2f * s)
+            cubicTo(4.7f * s, 15.2f * s, 4.2f * s, 14.7f * s, 4.2f * s, 13.8f * s)
+            lineTo(4.2f * s, 5.8f * s)
+            cubicTo(4.2f * s, 4.9f * s, 4.7f * s, 4.2f * s, 5.6f * s, 4.2f * s)
+            lineTo(13.8f * s, 4.2f * s)
+            cubicTo(14.7f * s, 4.2f * s, 15.4f * s, 4.7f * s, 15.4f * s, 5.6f * s)
+            lineTo(15.4f * s, 6.2f * s)
+        }
+        drawPath(backPath, color = tint.copy(alpha = 0.78f), style = stroke)
+    }
+}
+
+@Composable
+fun BugCodeIcon(
+    modifier: Modifier = Modifier,
+    size: Dp = 16.dp,
+    tint: Color = LocalContentColor.current,
+    contentDescription: String? = null
+) {
+    Canvas(
+        modifier = modifier
+            .size(size)
+            .let { if (contentDescription != null) it.semantics { this.contentDescription = contentDescription } else it }
+    ) {
+        val s = this.size.minDimension / 24f
+        val stroke = Stroke(width = YIconDefaults.StrokeWidthDp * s, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        drawRoundRect(
+            color = tint,
+            topLeft = Offset(7.2f * s, 7.6f * s),
+            size = Size(9.6f * s, 11.2f * s),
+            cornerRadius = CornerRadius(4.5f * s, 4.5f * s),
+            style = stroke
+        )
+        drawLine(tint, Offset(9.2f * s, 5.0f * s), Offset(10.6f * s, 7.4f * s), stroke.width, StrokeCap.Round)
+        drawLine(tint, Offset(14.8f * s, 5.0f * s), Offset(13.4f * s, 7.4f * s), stroke.width, StrokeCap.Round)
+        drawLine(tint, Offset(4.4f * s, 11.4f * s), Offset(7.0f * s, 11.4f * s), stroke.width, StrokeCap.Round)
+        drawLine(tint, Offset(17.0f * s, 11.4f * s), Offset(19.6f * s, 11.4f * s), stroke.width, StrokeCap.Round)
+        drawLine(tint, Offset(4.8f * s, 15.8f * s), Offset(7.2f * s, 15.0f * s), stroke.width, StrokeCap.Round)
+        drawLine(tint, Offset(19.2f * s, 15.8f * s), Offset(16.8f * s, 15.0f * s), stroke.width, StrokeCap.Round)
+    }
+}

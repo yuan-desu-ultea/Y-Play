@@ -15,6 +15,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.printToLog
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
@@ -205,6 +206,21 @@ class MainAppNavigationComposeTest {
         rule.runOnUiThread { rule.activity.composeController.dismissDownloadSheet() }
         rule.waitForIdle()
 
+        // Verify Player portrait Repeat mode cycling (Off -> All -> One) & Lock icon toggle
+        rule.onNodeWithText("Repeat: Off").performScrollTo().performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText("Repeat: All").assertIsDisplayed().performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText("Repeat: One").assertIsDisplayed()
+
+        // Sleep timer presets modal ("Off", "15m", "End of video")
+        rule.onNodeWithContentDescription("Sleep timer off").performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText("15m").assertIsDisplayed()
+        rule.onNodeWithText("End of video").assertIsDisplayed()
+        rule.onNodeWithText("Off").performClick()
+        rule.waitForIdle()
+
         // Minimize Player -> verify YMiniPlayerBar typography & controls -> capture & close
         rule.onNodeWithText("Back").performClick()
         rule.waitForIdle()
@@ -214,13 +230,68 @@ class MainAppNavigationComposeTest {
         rule.waitForIdle()
         rule.runOnUiThread { sampleMp4.delete() }
 
-        // 5. Switch to Settings -> verify "Settings" title, single search icon -> expand Playback -> Gestures + Docs
+        // 5. Ensure Home tab is active -> Xithru pill opens swipeable Xithru sheet + capture screenshot
+        if (rule.onAllNodesWithContentDescription("Home").fetchSemanticsNodes().isNotEmpty()) {
+            rule.onNodeWithContentDescription("Home").performClick()
+            rule.waitForIdle()
+        }
+        rule.onNodeWithText("XITHRU RECAP").performScrollTo().assertIsDisplayed().performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText("Share Xithru Card").assertIsDisplayed()
+        snap("qa_xithru_dark", isDialogSheet = true)
+        rule.onNodeWithText("Done").performClick()
+        rule.waitForIdle()
+
+        // 6. Switch to Settings -> verify "Settings" title, single search icon, zero Discord refs -> Holo Dev Card + Docs
         rule.onNodeWithContentDescription("Settings").performClick()
         rule.waitForIdle()
         rule.onAllNodesWithText("Settings").assertCountEquals(2)
         rule.onNodeWithText("Search settings").assertIsDisplayed()
         rule.onAllNodesWithContentDescription("Search").assertCountEquals(1)
+        rule.onAllNodesWithText("Discord", substring = true, ignoreCase = true).assertCountEquals(0)
         snap("qa_settings_dark")
+
+        rule.onNodeWithText("Theme, region, privacy, backup, docs, dev").performScrollTo().performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText("Developer").performScrollTo().performClick()
+        rule.waitForIdle()
+        // Verify Holo Card is hidden by default & duplicate controls/GitHub row are gone
+        rule.onNodeWithText("Developer & Release Card").assertIsDisplayed()
+        rule.onAllNodesWithText("Flip").assertCountEquals(0)
+        rule.onAllNodesWithText("GitHub & Notes").assertCountEquals(0)
+        rule.onAllNodesWithText("Visit GitHub Profile").assertCountEquals(0)
+        snap("qa_dev_rest_dark")
+
+        // Tap (i) icon -> Dark-black backdrop Hologram overlay opens via Dot-Matrix wave
+        rule.onNodeWithContentDescription("Developer info").performClick()
+        rule.waitUntil(timeoutMillis = 5000L) {
+            rule.onAllNodesWithText("MATRIX FORMING...").fetchSemanticsNodes().isEmpty()
+        }
+        repeat(18) {
+            Thread.sleep(50L)
+            rule.waitForIdle()
+        }
+        rule.onNodeWithText("Flip").assertIsDisplayed()
+        snap("qa_dev_holo_dark")
+
+        rule.onNodeWithText("Flip").performClick()
+        rule.waitUntil(timeoutMillis = 3500L) {
+            rule.onAllNodesWithText("Visit GitHub (@yuan-desu-ultea)").fetchSemanticsNodes().isNotEmpty()
+        }
+        Thread.sleep(450L)
+        rule.waitForIdle()
+        rule.onNodeWithText("Visit GitHub (@yuan-desu-ultea)").assertIsDisplayed()
+        snap("qa_dev_holo_back_dark")
+
+        // Tap X -> Reverse Dot-Matrix outro closes overlay cleanly
+        rule.onNodeWithContentDescription("Close hologram card").performClick()
+        rule.waitUntil(timeoutMillis = 3500L) {
+            rule.onAllNodesWithText("Flip").fetchSemanticsNodes().isEmpty()
+        }
+        rule.waitForIdle()
+        rule.onNodeWithText("Developer & Release Card").assertIsDisplayed()
+        rule.onNodeWithText("Back").performClick()
+        rule.waitForIdle()
 
         rule.onNodeWithContentDescription("More options").performClick()
         rule.waitForIdle()
@@ -237,19 +308,32 @@ class MainAppNavigationComposeTest {
         rule.waitForIdle()
         rule.onNodeWithText("Safe edge 20 dp (system back gesture)").performScrollTo().assertIsDisplayed()
 
-        // 6. Toggle Dark -> Light theme via More options menu and return back to Dark
+        // 7. Toggle Dark -> Light theme via More options menu -> capture Gestures & Home Light -> return to Dark
         rule.onNodeWithContentDescription("More options").performClick()
         rule.waitForIdle()
         rule.onNodeWithText("Switch to Light theme").performClick()
         rule.waitForIdle()
         snap("qa_gestures_light")
+        rule.onNodeWithText("Back").performClick()
+        rule.waitForIdle()
+        rule.onNodeWithContentDescription("Home").performClick()
+        rule.waitForIdle()
+        snap("qa_home_light")
+        rule.onNodeWithContentDescription("Settings").performClick()
+        rule.waitForIdle()
         rule.onNodeWithContentDescription("More options").performClick()
         rule.waitForIdle()
         rule.onNodeWithText("Switch to Dark theme").performClick()
         rule.waitForIdle()
 
-        // 7. Verify all screenshots written cleanly
-        for (f in listOf("qa_stream_dark", "qa_stream_light", "qa_server_picker", "qa_home_dark", "qa_library_dark", "qa_downloads_dark", "qa_player_dark", "qa_miniplayer_dark", "qa_settings_dark", "qa_docs_dark", "qa_gestures_light")) {
+        // 8. Verify all screenshots written cleanly
+        for (f in listOf(
+            "qa_stream_dark", "qa_stream_light", "qa_server_picker",
+            "qa_home_dark", "qa_home_light", "qa_library_dark", "qa_downloads_dark",
+            "qa_xithru_dark", "qa_player_dark", "qa_miniplayer_dark",
+            "qa_settings_dark", "qa_dev_holo_dark", "qa_dev_holo_back_dark", "qa_dev_rest_dark",
+            "qa_docs_dark", "qa_gestures_light"
+        )) {
             assertTrue("Expected non-empty $f.png", File(qaDir, "$f.png").length() > 1024L)
         }
     }

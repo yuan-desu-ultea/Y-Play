@@ -124,4 +124,67 @@ class YPlayDataAndSettingsTest {
         assertFalse(store.statuses.value.first { it.siteKey == "x" }.isSignedIn)
         assertNull(store.cookieHeaderForUrl("https://x.com/user/status/1"))
     }
+
+    @Test
+    fun settingsStorePreservesNeverHudDelayHapticsAndIgnoresDeprecatedKeys() {
+        val store = SettingsStore.get(context)
+        store.resetAll()
+        val updated = store.update { it.copy(hudHideDelayMs = 0L, hapticFeedback = false) }
+        assertEquals(0L, updated.hudHideDelayMs)
+        assertFalse(updated.hapticFeedback)
+
+        val imported = store.importJson(
+            """{"hudHideDelayMs":0,"hapticFeedback":false,"motionMode":"snappy","appLanguage":"hi","biometricLock":true,"notifExtractorRules":false}"""
+        )
+        assertTrue(imported)
+        assertEquals(0L, store.settings.value.hudHideDelayMs)
+        assertFalse(store.settings.value.hapticFeedback)
+        assertEquals("snappy", store.settings.value.motionMode)
+
+        val exported = store.exportJson()
+        assertFalse(exported.contains("appLanguage"))
+        assertFalse(exported.contains("biometricLock"))
+        assertFalse(exported.contains("notifExtractorRules"))
+        store.resetAll()
+    }
+
+    @Test
+    fun yplayDatabaseV2PersistsXithruStatsAndDiagnosticsVault() {
+        val repo = YPlayDataRepository.get(context)
+        repo.clearWatchHistory()
+        repo.clearDiagnostics()
+
+        val todayKey = XithruAnalytics.dayKeyFromMs()
+        repo.recordXithruDelta(
+            dayKey = todayKey,
+            sourceDomain = "YouTube",
+            deltaWatchSec = 180L,
+            isAudioOnly = true,
+            sessionDelta = 1,
+            completedDelta = 1
+        )
+        val bucket = repo.xithruBuckets.value.firstOrNull { it.dayKey == todayKey && it.sourceDomain == "YouTube" }
+        assertNotNull(bucket)
+        assertEquals(180L, bucket!!.watchSeconds)
+        assertEquals(180L, bucket.audioSeconds)
+        assertEquals(1, bucket.sessionsCount)
+
+        repo.insertDiagnostic(
+            DiagnosticEntry(
+                id = "qa_diag_1",
+                bugCode = "YP-QA00-1234",
+                category = "FEATURE_FAIL",
+                featureArea = "Extractor",
+                summary = "Sample resolver failure",
+                detail = "HTTP 403 on CDN segment",
+                deviceJson = "{}",
+                createdAt = System.currentTimeMillis()
+            )
+        )
+        assertTrue(repo.diagnostics.value.any { it.id == "qa_diag_1" })
+
+        repo.clearDiagnostics()
+        assertTrue(repo.diagnostics.value.isEmpty())
+        repo.clearWatchHistory()
+    }
 }

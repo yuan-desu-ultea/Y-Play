@@ -9,7 +9,9 @@ import android.net.Uri
 import android.os.Environment
 import android.provider.MediaStore
 import androidx.compose.runtime.Immutable
+import com.yplay.player.YPlayApplication
 import com.yplay.player.data.CookieStore
+import com.yplay.player.data.DiagnosticEntry
 import com.yplay.player.data.DownloadJobState
 import com.yplay.player.data.DownloadRepository
 import com.yplay.player.data.ExtensionRepoRecord
@@ -20,8 +22,11 @@ import com.yplay.player.data.RecentStreamRecord
 import com.yplay.player.data.SettingsStore
 import com.yplay.player.data.SiteCookieStatus
 import com.yplay.player.data.WatchProgressRecord
+import com.yplay.player.data.XithruAnalytics
+import com.yplay.player.data.XithruStatBucket
 import com.yplay.player.data.YPlayDataRepository
 import com.yplay.player.data.YPlaySettings
+import com.yplay.player.diagnostics.DiagnosticsManager
 import com.yplay.player.extract.LinkRouter
 import com.yplay.player.extract.MediaCandidate
 import com.yplay.player.extract.MediaKind
@@ -97,6 +102,7 @@ enum class SubScreen {
 
 enum class LibraryFilterTab { ALL, RECENT, FOLDERS }
 enum class SearchFilterTab { VIDEOS, STREAMS, PLAYLISTS }
+enum class RepeatMode { OFF, ALL, ONE }
 
 @Immutable
 data class PlayerQueueItem(
@@ -156,8 +162,12 @@ data class NativeUiState(
     val abEndMs: Long = 0L,
     val sleepTotalMs: Long = 0L,
     val sleepRemainingMs: Long = 0L,
+    val sleepEndOfVideo: Boolean = false,
+    val repeatMode: RepeatMode = RepeatMode.OFF,
 
     // Modal Sheets & Dialogs
+    val showXithruSheet: Boolean = false,
+    val showHoloDevOverlay: Boolean = false,
     val pendingShareUrl: String? = null,
     val pendingSharePayload: ResolvedStreamPayload? = null,
     val shareAnalyzing: Boolean = false,
@@ -210,6 +220,7 @@ class YPlayController(
     val downloadRepo = DownloadRepository.get(appContext)
     val cookieStore = CookieStore.get(appContext)
     val updateManager = AppUpdateManager.get(appContext)
+    val diagnosticsManager = DiagnosticsManager.get(appContext)
 
     val settings: StateFlow<YPlaySettings> = settingsStore.settings
     val watchProgress: StateFlow<List<WatchProgressRecord>> = dataRepo.watchProgress
@@ -218,6 +229,8 @@ class YPlayController(
     val playlists: StateFlow<List<PlaylistRecord>> = dataRepo.playlists
     val searchHistory: StateFlow<List<String>> = dataRepo.searchHistory
     val repos: StateFlow<List<ExtensionRepoRecord>> = dataRepo.repos
+    val xithruBuckets: StateFlow<List<XithruStatBucket>> = dataRepo.xithruBuckets
+    val diagnostics: StateFlow<List<DiagnosticEntry>> = dataRepo.diagnostics
     val lastBackupMs: StateFlow<Long> = dataRepo.lastBackupMs
     val downloadJobs: StateFlow<List<DownloadJobState>> = downloadRepo.jobs
     val cookieStatuses: StateFlow<List<SiteCookieStatus>> = cookieStore.statuses
@@ -236,6 +249,9 @@ class YPlayController(
     private var lastServiceSyncState: String = ""
     private var lastServiceSyncElapsedMs: Long = 0L
     private var handledEndedSessionId: Long = -1L
+    private var xithruLastTickElapsedMs: Long = 0L
+    private var xithruAccumulatedMs: Long = 0L
+    private var xithruSessionStartedId: Long = -1L
 
     init {
         refreshResolverAndCacheStats()
@@ -280,7 +296,8 @@ class YPlayController(
     fun handleBackPressed(): Boolean {
         val st = _ui.value
         if (st.showQualitySheet || st.showAudioEqSheet || st.showSubtitlesSheet ||
-            st.showAboutDialog || st.showPlaylistPickerFor != null ||
+            st.showAboutDialog || st.showXithruSheet || st.showHoloDevOverlay ||
+            st.showPlaylistPickerFor != null ||
             st.showDownloadSheetFor != null || st.showServerPickerSheet
         ) {
             _ui.update {
@@ -289,6 +306,8 @@ class YPlayController(
                     showAudioEqSheet = false,
                     showSubtitlesSheet = false,
                     showAboutDialog = false,
+                    showXithruSheet = false,
+                    showHoloDevOverlay = false,
                     showPlaylistPickerFor = null,
                     showDownloadSheetFor = null,
                     showServerPickerSheet = false
@@ -326,7 +345,7 @@ class YPlayController(
 
     fun refreshLocalVideos() {
         _ui.update { it.copy(loadingLocalVideos = true) }
-        scope.launch(Dispatchers.IO) {
+        scope.launch(YPlayApplication.bgDispatcher) {
             val found = runCatching { DeviceMediaScanner.scanAllVideos(appContext) }.getOrDefault(emptyList())
             _ui.update { it.copy(deviceVideos = found, loadingLocalVideos = false) }
         }
@@ -621,7 +640,7 @@ class YPlayController(
         // Lazy resolve target queue item on IO with loading overlay (never black blank screen)
         scope.launch {
             try {
-                val resolved = withContext(Dispatchers.IO) {
+                val resolved = withContext(YPlayApplication.bgDispatcher) {
                     streamResolver.resolve(
                         rawUrl = item.sourceUrl,
                         forceRefresh = false,
@@ -659,10 +678,18 @@ class YPlayController(
         val effectiveCap = when {
             s.dataSaverMax480p && isMeteredConnection() -> 480
             s.defaultQuality.toIntOrNull() != null -> s.defaultQuality.toIntOrNull()!!
-            else -> return 0
+            else -> return payload.defaultQualityIndex.coerceIn(0, payload.qualities.lastIndex)
         }
-        val bestIdx = payload.qualities.indexOfFirst { it.height in 1..effectiveCap }
-        return if (bestIdx >= 0) bestIdx else 0
+        val underCap = payload.qualities.withIndex().filter { it.value.height in 1..effectiveCap }
+        if (underCap.isEmpty()) return 0
+        val targetCodec = s.preferredCodec.trim().lowercase()
+        return underCap.maxWithOrNull(
+            compareBy<IndexedValue<QualityChoice>>(
+                { if (targetCodec != "auto" && it.value.codec.contains(targetCodec, true)) 1 else 0 },
+                { if (s.prefer60fps && it.value.fps >= 50) 1 else 0 },
+                { it.value.height }
+            )
+        )?.index ?: 0
     }
 
     private fun schedulePreResolveAndWarm(queue: List<PlayerQueueItem>, currentIndex: Int) {
@@ -799,19 +826,40 @@ class YPlayController(
         }
     }
 
-    fun toggleSleepTimer(minutes: Int? = null) {
-        val active = _ui.value.sleepRemainingMs > 0L
-        if (minutes == null && active) {
+    fun cycleRepeatMode() {
+        val next = when (_ui.value.repeatMode) {
+            RepeatMode.OFF -> RepeatMode.ALL
+            RepeatMode.ALL -> RepeatMode.ONE
+            RepeatMode.ONE -> RepeatMode.OFF
+        }
+        _ui.update { it.copy(repeatMode = next) }
+        showToast(
+            when (next) {
+                RepeatMode.OFF -> "Repeat: Off"
+                RepeatMode.ALL -> "Repeat: All queued"
+                RepeatMode.ONE -> "Repeat: This track"
+            }
+        )
+    }
+
+    fun setSleepTimerPreset(minutes: Int?, endOfVideo: Boolean = false) {
+        if (endOfVideo) {
+            sleepTimerJob?.cancel()
+            _ui.update { it.copy(sleepTotalMs = 0L, sleepRemainingMs = 0L, sleepEndOfVideo = true) }
+            showToast("Pause after current video")
+            return
+        }
+        _ui.update { it.copy(sleepEndOfVideo = false) }
+        if (minutes == null || minutes <= 0) {
             sleepTimerJob?.cancel()
             _ui.update { it.copy(sleepTotalMs = 0L, sleepRemainingMs = 0L) }
             showToast("Sleep timer off")
             return
         }
-        val mins = minutes ?: 15
-        val totalMs = mins * 60_000L
+        val totalMs = minutes * 60_000L
         sleepTimerJob?.cancel()
         _ui.update { it.copy(sleepTotalMs = totalMs, sleepRemainingMs = totalMs) }
-        showToast("Sleep timer set for $mins min")
+        showToast("Sleep timer set for $minutes min")
         sleepTimerJob = scope.launch {
             var rem = totalMs
             while (rem > 0L && isActive) {
@@ -824,6 +872,15 @@ class YPlayController(
                 _ui.update { it.copy(sleepTotalMs = 0L, sleepRemainingMs = 0L) }
                 showToast("Paused by sleep timer")
             }
+        }
+    }
+
+    fun toggleSleepTimer(minutes: Int? = null) {
+        val active = _ui.value.sleepRemainingMs > 0L || _ui.value.sleepEndOfVideo
+        if (minutes == null && active) {
+            setSleepTimerPreset(null, endOfVideo = false)
+        } else {
+            setSleepTimerPreset(minutes ?: 15, endOfVideo = false)
         }
     }
 
@@ -892,16 +949,18 @@ class YPlayController(
     }
 
     fun captureCurrentFrameToGallery() {
-        val bmp = mediaEngine.captureFrameBitmap()
-        if (bmp == null) {
-            showToast("Play a video frame first to capture")
-            return
-        }
         val title = _ui.value.activeItem?.title ?: "YPlay"
-        scope.launch(Dispatchers.IO) {
-            val savedPath = saveBitmapToPictures(bmp, title)
-            withContext(Dispatchers.Main.immediate) {
-                showToast(savedPath?.let { "Saved frame to $it" } ?: "Unable to save frame")
+        mediaEngine.captureFrameBitmapAsync { bmp ->
+            if (bmp == null) {
+                showToast("Play a video frame first to capture")
+                return@captureFrameBitmapAsync
+            }
+            scope.launch(YPlayApplication.bgDispatcher) {
+                val savedPath = saveBitmapToPictures(bmp, title)
+                bmp.recycle()
+                withContext(Dispatchers.Main.immediate) {
+                    showToast(savedPath?.let { "Saved frame to $it" } ?: "Unable to save frame")
+                }
             }
         }
     }
@@ -1146,7 +1205,7 @@ class YPlayController(
     }
 
     fun clearAllCaches() {
-        scope.launch(Dispatchers.IO) {
+        scope.launch(YPlayApplication.bgDispatcher) {
             streamResolver.clearStreamCaches()
             NativeMediaCache.clear(appContext)
             SharedHttpClient.instance.clearHttpCache()
@@ -1158,7 +1217,7 @@ class YPlayController(
     }
 
     fun refreshResolverAndCacheStats() {
-        scope.launch(Dispatchers.IO) {
+        scope.launch(YPlayApplication.bgDispatcher) {
             val health = streamResolver.getHealth()
             val nativeBytes = NativeMediaCache.getStats(appContext).optLong("bytes", 0L)
             val streamEntries = streamResolver.getStreamCacheStats().entryCount
@@ -1232,6 +1291,14 @@ class YPlayController(
         _ui.update { it.copy(showAboutDialog = open) }
     }
 
+    fun setShowXithruSheet(open: Boolean) {
+        _ui.update { it.copy(showXithruSheet = open) }
+    }
+
+    fun setShowHoloDevOverlay(open: Boolean) {
+        _ui.update { it.copy(showHoloDevOverlay = open) }
+    }
+
     fun setPlaylistPickerFor(item: PlayerQueueItem?) {
         _ui.update { it.copy(showPlaylistPickerFor = item) }
     }
@@ -1280,17 +1347,57 @@ class YPlayController(
                         mediaEngine.control("seek_ms", _ui.value.abStartMs.toString())
                     }
                 }
-                // Update PiP & foreground media notification only on real transitions (minimizes Binder IPC / CPU)
+                // Update PiP, Xithru heartbeat, & foreground media notification on transitions
                 if (active != null) {
+                    val nowElapsed = android.os.SystemClock.elapsedRealtime()
+                    if (!s.incognitoMode && !s.pauseWatchHistory) {
+                        if (snap.isPlaying) {
+                            if (xithruLastTickElapsedMs > 0L) {
+                                val dt = (nowElapsed - xithruLastTickElapsedMs).coerceIn(0L, 5000L)
+                                xithruAccumulatedMs += dt
+                            }
+                            xithruLastTickElapsedMs = nowElapsed
+                            val sessionInc = if (snap.playbackSessionId > 0L && xithruSessionStartedId != snap.playbackSessionId) {
+                                xithruSessionStartedId = snap.playbackSessionId
+                                1
+                            } else 0
+                            if (xithruAccumulatedMs >= 15_000L || sessionInc > 0) {
+                                val sec = (xithruAccumulatedMs / 1000L).coerceAtLeast(0L)
+                                if (sec > 0L) xithruAccumulatedMs -= sec * 1000L
+                                val domain = XithruAnalytics.normalizeSourceLabel(
+                                    sourceUrl = active.sourceUrl,
+                                    extractorName = active.resolvedPayload?.extractor ?: snap.timings.sourceLabel,
+                                    isLocal = active.isLocal
+                                )
+                                val audioFlag = _ui.value.audioOnly
+                                scope.launch(YPlayApplication.bgDispatcher) {
+                                    dataRepo.recordXithruDelta(
+                                        dayKey = XithruAnalytics.dayKeyFromMs(),
+                                        sourceDomain = domain,
+                                        deltaWatchSec = sec,
+                                        isAudioOnly = audioFlag,
+                                        sessionDelta = sessionInc
+                                    )
+                                }
+                            }
+                        } else {
+                            xithruLastTickElapsedMs = 0L
+                        }
+                    } else {
+                        xithruLastTickElapsedMs = 0L
+                        xithruAccumulatedMs = 0L
+                    }
+
                     val inPlayer = _ui.value.isPlayerOpen || snap.isPlaying
                     val pipKey = "$inPlayer|${snap.isPlaying}|${snap.videoWidth}|${snap.videoHeight}"
                     if (pipKey != lastPipState) {
                         lastPipState = pipKey
                         host.updatePipParams(inPlayer, snap.isPlaying, snap.videoWidth, snap.videoHeight)
                     }
+                    val hasNextQueue = _ui.value.queueIndex + 1 in _ui.value.queue.indices
+                    val hasPrevQueue = _ui.value.queueIndex - 1 in _ui.value.queue.indices
                     if (s.notifPlaybackControls && (snap.isPlaying || serviceStarted)) {
-                        val nowElapsed = android.os.SystemClock.elapsedRealtime()
-                        val svcKey = "${active.id}|${snap.isPlaying}|${snap.durationMs}"
+                        val svcKey = "${active.id}|${snap.isPlaying}|${snap.durationMs}|$hasNextQueue|$hasPrevQueue|${s.notifLockScreen}"
                         if (svcKey != lastServiceSyncState || (nowElapsed - lastServiceSyncElapsedMs) >= 5000L) {
                             lastServiceSyncState = svcKey
                             lastServiceSyncElapsedMs = nowElapsed
@@ -1301,7 +1408,13 @@ class YPlayController(
                                 subtitle = active.subtitle,
                                 playing = snap.isPlaying,
                                 posMs = snap.positionMs,
-                                durMs = snap.durationMs
+                                durMs = snap.durationMs,
+                                thumbUrl = active.thumbUrl,
+                                sourceUrl = active.sourceUrl,
+                                isLocal = active.isLocal,
+                                hasNext = hasNextQueue,
+                                hasPrev = hasPrevQueue,
+                                allowLockScreen = s.notifLockScreen
                             )
                         }
                     }
@@ -1310,15 +1423,49 @@ class YPlayController(
                         lastSavedPosMs = snap.positionMs
                         saveCurrentWatchProgress(snap)
                     }
-                    // Auto-next when playback ends (guarded by session ID so prior clip's STATE_ENDED never double-skips)
+                    // Handle Repeat-One, Sleep-at-End, Auto-Next & Repeat-All cleanly
                     if (snap.playbackState == androidx.media3.common.Player.STATE_ENDED &&
                         snap.playbackSessionId > 0L &&
-                        snap.playbackSessionId != handledEndedSessionId &&
-                        s.autoNext &&
-                        _ui.value.queueIndex + 1 in _ui.value.queue.indices
+                        snap.playbackSessionId != handledEndedSessionId
                     ) {
                         handledEndedSessionId = snap.playbackSessionId
-                        playNextInQueue()
+                        if (!s.incognitoMode && !s.pauseWatchHistory) {
+                            val domain = XithruAnalytics.normalizeSourceLabel(
+                                sourceUrl = active.sourceUrl,
+                                extractorName = active.resolvedPayload?.extractor ?: snap.timings.sourceLabel,
+                                isLocal = active.isLocal
+                            )
+                            val remSec = (xithruAccumulatedMs / 1000L).coerceAtLeast(0L)
+                            xithruAccumulatedMs = 0L
+                            xithruLastTickElapsedMs = 0L
+                            val audioFlag = _ui.value.audioOnly
+                            scope.launch(YPlayApplication.bgDispatcher) {
+                                dataRepo.recordXithruDelta(
+                                    dayKey = XithruAnalytics.dayKeyFromMs(),
+                                    sourceDomain = domain,
+                                    deltaWatchSec = remSec,
+                                    isAudioOnly = audioFlag,
+                                    completedDelta = 1
+                                )
+                            }
+                        }
+                        when {
+                            _ui.value.repeatMode == RepeatMode.ONE -> {
+                                mediaEngine.control("seek_ms", "0")
+                                mediaEngine.control("play")
+                            }
+                            _ui.value.sleepEndOfVideo -> {
+                                _ui.update { it.copy(sleepEndOfVideo = false) }
+                                mediaEngine.control("pause")
+                                showToast("Paused at end of video")
+                            }
+                            s.autoNext && hasNextQueue -> {
+                                playNextInQueue()
+                            }
+                            _ui.value.repeatMode == RepeatMode.ALL && _ui.value.queue.isNotEmpty() -> {
+                                startQueuePlayback(_ui.value.queue, 0)
+                            }
+                        }
                     }
                 }
             }

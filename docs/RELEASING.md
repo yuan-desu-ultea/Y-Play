@@ -22,17 +22,17 @@ Follow these exact steps in order so self-updating builds remain verifiable and 
    ```json
    {
      "channel": "beta",
-     "versionName": "1.1.13-BETA",
-     "versionCode": 7,
-     "apkUrl": "https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.1.13-BETA/yplay-v1.1.13-BETA-universal-release-signed.apk",
+     "versionName": "1.2.0-BETA",
+     "versionCode": 8,
+     "apkUrl": "https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.2.0-BETA/yplay-v1.2.0-BETA-universal-release-signed.apk",
      "sha256": "<64-char-hex-sha256>",
-     "sizeBytes": 209833011,
+     "sizeBytes": 210037867,
      "minSdk": 29,
      "mandatory": false,
      "notes": [
-       "Android 10-16 targetSdk 36 support with edge-to-edge and predictive back",
-       "Zero-pause quality switching, TextureView standby fix, and WebP thumbnails",
-       "Full Downloads Manager, 120fps zero-emoji Canvas icons, and built-in User Guide"
+       "Frosted glass + cached dot-matrix UI, hidden (i) Hologram Dev card overlay, and Baseline Profile AOT",
+       "Hybrid SurfaceView/TextureView stage with pinch zoom (1.0x-2.5x), Hold 2x, Repeat-One, Sleep presets & YHaptics",
+       "On-device Xithru usage recap, sanitized auto crash/failure Bug Code vault, and searchable Help Docs"
      ]
    }
    ```

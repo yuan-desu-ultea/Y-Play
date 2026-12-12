@@ -11,8 +11,8 @@ android {
         applicationId = "com.yplay.player"
         minSdk = 29
         targetSdk = 36
-        versionCode = 7
-        versionName = "1.1.13-BETA"
+        versionCode = 8
+        versionName = "1.2.0-BETA"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -102,6 +102,7 @@ dependencies {
     implementation(libs.androidx.compose.foundation)
     implementation(libs.androidx.compose.material3)
     implementation(libs.androidx.graphics.shapes)
+    implementation(libs.androidx.profileinstaller)
     implementation(libs.androidx.work.runtime.ktx)
     implementation(libs.androidx.media3.exoplayer)
     implementation(libs.androidx.media3.exoplayer.hls)

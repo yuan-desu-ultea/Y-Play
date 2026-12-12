@@ -49,6 +49,7 @@ import com.yplay.player.data.MediaItemRecord
 import com.yplay.player.data.PlaylistRecord
 import com.yplay.player.data.RecentStreamRecord
 import com.yplay.player.data.WatchProgressRecord
+import com.yplay.player.data.XithruSummary
 import com.yplay.player.media.DeviceVideoEntry
 import com.yplay.player.ui.components.YAccentButton
 import com.yplay.player.ui.components.YDivider
@@ -80,6 +81,7 @@ fun HomeScreen(
     watchProgress: List<WatchProgressRecord>,
     playlists: List<PlaylistRecord>,
     downloadJobs: List<DownloadJobState>,
+    xithruSummary: XithruSummary,
     controller: YPlayController,
     bottomPadding: PaddingValues,
     modifier: Modifier = Modifier
@@ -133,6 +135,14 @@ fun HomeScreen(
                     )
                 }
             }
+        }
+
+        // Compact live Xithru Wrapped pill (0% continuous CPU loop)
+        item("home_xithru") {
+            XithruHomePill(
+                summary = xithruSummary,
+                onOpenRecap = { controller.setShowXithruSheet(true) }
+            )
         }
 
         // Quick Library, Playlists & Downloads hub cards (videos stay cleanly inside Library)

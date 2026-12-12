@@ -135,12 +135,14 @@ fun NavPillBar(
     modifier: Modifier = Modifier
 ) {
     val palette = LocalYPlayPalette.current
-    val haptic = LocalHapticFeedback.current
+    val haptics = rememberYHaptics()
+    val motionMode = LocalYPlayMotionMode.current
+    val reduced = rememberReducedMotion()
     var prevTab by remember { mutableIntStateOf(selectedTab.ordinal) }
     LaunchedEffect(selectedTab) {
         if (selectedTab.ordinal != prevTab) {
             prevTab = selectedTab.ordinal
-            performIconTick(haptic, heavy = false)
+            haptics.tick()
         }
     }
 
@@ -196,19 +198,12 @@ fun NavPillBar(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.Center
                 ) {
-                    val reduced = rememberReducedMotion()
                     AnimatedVisibility(
                         visible = isSelected,
-                        enter = if (reduced) {
-                            expandHorizontally(snap()) + fadeIn(snap())
-                        } else {
-                            expandHorizontally(YSpring.spec(YSpringFeel.Smooth)) + fadeIn(YSpring.spec(YSpringFeel.Smooth))
-                        },
-                        exit = if (reduced) {
-                            shrinkHorizontally(snap()) + fadeOut(snap())
-                        } else {
-                            shrinkHorizontally(YSpring.spec(YSpringFeel.Smooth)) + fadeOut(YSpring.spec(YSpringFeel.Smooth))
-                        }
+                        enter = expandHorizontally(YSpring.adaptiveSpec(YSpringFeel.Smooth, motionMode, reduced)) +
+                            fadeIn(YSpring.adaptiveSpec(YSpringFeel.Smooth, motionMode, reduced)),
+                        exit = shrinkHorizontally(YSpring.adaptiveSpec(YSpringFeel.Smooth, motionMode, reduced)) +
+                            fadeOut(YSpring.adaptiveSpec(YSpringFeel.Smooth, motionMode, reduced))
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             NavTabCanvasIcon(tab = tab, tint = fgColor, modifier = Modifier.size(20.dp))

@@ -21,6 +21,7 @@ import android.os.Bundle
 import android.provider.DocumentsContract
 import android.provider.OpenableColumns
 import android.util.Rational
+import android.view.SurfaceView
 import android.view.TextureView
 import android.view.View
 import android.view.ViewGroup
@@ -50,6 +51,7 @@ import java.nio.charset.StandardCharsets
 class MainActivity : AppCompatActivity() {
 
     private lateinit var nativeStageContainer: FrameLayout
+    private lateinit var nativeSurfaceView: SurfaceView
     private lateinit var nativeTextureView: TextureView
     private lateinit var nativeMediaEngine: NativeMediaEngine
     lateinit var composeController: YPlayController
@@ -169,18 +171,27 @@ class MainActivity : AppCompatActivity() {
             clipChildren = true
             clipToPadding = true
         }
-        nativeTextureView = TextureView(this).apply {
+        nativeSurfaceView = SurfaceView(this).apply {
             layoutParams = FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT
             )
         }
+        nativeTextureView = TextureView(this).apply {
+            layoutParams = FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
+            visibility = View.INVISIBLE
+        }
+        nativeStageContainer.addView(nativeSurfaceView)
         nativeStageContainer.addView(nativeTextureView)
 
         nativeMediaEngine = NativeMediaEngine(
             context = this,
             stageContainer = nativeStageContainer,
-            textureView = nativeTextureView
+            textureView = nativeTextureView,
+            surfaceView = nativeSurfaceView
         ) { }
 
         val app = application as YPlayApplication
@@ -500,7 +511,11 @@ class MainActivity : AppCompatActivity() {
         if (target.isBlank()) return false
         val uri = runCatching { Uri.parse(target) }.getOrNull() ?: return false
         val scheme = uri.scheme?.lowercase().orEmpty()
-        if (scheme !in setOf("https", "http", "instagram", "discord")) return false
+        if (scheme == "mailto") {
+            val mailIntent = Intent(Intent.ACTION_SENDTO, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            return runCatching { startActivity(mailIntent) }.isSuccess
+        }
+        if (scheme !in setOf("https", "http", "instagram")) return false
         if (preferredPackage.isNotBlank()) {
             val targeted = Intent(Intent.ACTION_VIEW, uri).apply {
                 setPackage(preferredPackage)

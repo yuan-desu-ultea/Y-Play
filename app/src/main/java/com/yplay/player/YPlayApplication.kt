@@ -3,26 +3,33 @@ package com.yplay.player
 import android.app.Application
 import com.yplay.player.data.CookieStore
 import com.yplay.player.data.SettingsStore
+import com.yplay.player.diagnostics.DiagnosticsManager
 import com.yplay.player.extractor.SharedHttpClient
 import com.yplay.player.extractor.StreamResolver
 import com.yplay.player.playback.NativeMediaCache
 import com.yplay.player.update.AppUpdateManager
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class YPlayApplication : Application() {
 
-    private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val appScope = CoroutineScope(SupervisorJob() + bgDispatcher)
 
     val settingsStore: SettingsStore by lazy { SettingsStore.get(applicationContext) }
     val streamResolver: StreamResolver by lazy { StreamResolver(applicationContext) }
 
     override fun onCreate() {
         super.onCreate()
-        // Move disk cache creation, cookie plumbing, and lightweight NewPipe init off the main UI thread.
+        val diagnostics = DiagnosticsManager.get(applicationContext)
+        diagnostics.installUncaughtHandler()
+        // Move crash ingestion, disk cache creation, and lightweight NewPipe init off the main thread.
         appScope.launch {
+            diagnostics.ingestPendingCrashIfAny()
             val cookieStore = CookieStore.get(applicationContext)
             SharedHttpClient.instance.cookieHeaderProvider = cookieStore::cookieHeaderForUrl
             SharedHttpClient.instance.initCache(applicationContext.cacheDir)
@@ -34,5 +41,10 @@ class YPlayApplication : Application() {
     override fun onTerminate() {
         runCatching { NativeMediaCache.release() }
         super.onTerminate()
+    }
+
+    companion object {
+        // Bounded 2-worker IO pool leaves 4+ CPU cores free for hardware playback & UI render.
+        val bgDispatcher: CoroutineDispatcher = Dispatchers.IO.limitedParallelism(2)
     }
 }

@@ -49,7 +49,10 @@ class PreResolveQueue(
         TimeUnit.SECONDS,
         LinkedBlockingQueue(8),
         ThreadFactory { r ->
-            Thread(r, "YPlay-PreResolve-${workerSeq.getAndIncrement()}").apply { isDaemon = true }
+            Thread(r, "YPlay-PreResolve-${workerSeq.getAndIncrement()}").apply {
+                isDaemon = true
+                priority = Thread.MIN_PRIORITY
+            }
         },
         ThreadPoolExecutor.DiscardOldestPolicy()
     )

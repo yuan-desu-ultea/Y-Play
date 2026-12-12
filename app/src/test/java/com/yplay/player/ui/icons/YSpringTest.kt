@@ -1,5 +1,7 @@
 package com.yplay.player.ui.icons
 
+import androidx.compose.animation.core.SnapSpec
+import androidx.compose.animation.core.SpringSpec
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -52,5 +54,16 @@ class YSpringTest {
         repeat(180) { solver.step(0.016f) }
         assertTrue(solver.isSettled)
         assertEquals(target, solver.value, 0.001f)
+    }
+
+    @Test
+    fun resolveFeelAndAdaptiveSpecHonorMotionMode() {
+        assertEquals(YSpringFeel.Snappy, YSpring.resolveFeel(YSpringFeel.Smooth, "snappy"))
+        assertEquals(YSpringFeel.Smooth, YSpring.resolveFeel(YSpringFeel.Smooth, "smooth"))
+        assertEquals(YSpringFeel.Bouncy, YSpring.resolveFeel(YSpringFeel.Bouncy, "snappy"))
+
+        assertTrue(YSpring.adaptiveSpec<Float>(YSpringFeel.Smooth, motionMode = "off") is SnapSpec)
+        assertTrue(YSpring.adaptiveSpec<Float>(YSpringFeel.Smooth, motionMode = "smooth", reduced = true) is SnapSpec)
+        assertTrue(YSpring.adaptiveSpec<Float>(YSpringFeel.Smooth, motionMode = "snappy", reduced = false) is SpringSpec)
     }
 }

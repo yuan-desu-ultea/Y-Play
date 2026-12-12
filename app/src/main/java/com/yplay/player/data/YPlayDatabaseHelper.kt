@@ -195,6 +195,36 @@ class YPlayDatabaseHelper(context: Context) : SQLiteOpenHelper(
             )
             """.trimIndent()
         )
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS xithru_stats (
+                day_key TEXT NOT NULL,
+                source_domain TEXT NOT NULL,
+                watch_seconds INTEGER NOT NULL DEFAULT 0,
+                audio_seconds INTEGER NOT NULL DEFAULT 0,
+                video_seconds INTEGER NOT NULL DEFAULT 0,
+                sessions_count INTEGER NOT NULL DEFAULT 0,
+                completed_count INTEGER NOT NULL DEFAULT 0,
+                peak_hour INTEGER NOT NULL DEFAULT 0,
+                updated_at INTEGER NOT NULL DEFAULT 0,
+                PRIMARY KEY (day_key, source_domain)
+            )
+            """.trimIndent()
+        )
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS yplay_diag (
+                id TEXT PRIMARY KEY,
+                bug_code TEXT NOT NULL,
+                category TEXT NOT NULL,
+                feature_area TEXT NOT NULL,
+                summary TEXT NOT NULL,
+                detail TEXT NOT NULL DEFAULT '',
+                device_json TEXT NOT NULL DEFAULT '{}',
+                created_at INTEGER NOT NULL DEFAULT 0
+            )
+            """.trimIndent()
+        )
         seedDefaultPlaylistsIfEmpty(db)
     }
 
@@ -223,7 +253,7 @@ class YPlayDatabaseHelper(context: Context) : SQLiteOpenHelper(
 
     companion object {
         const val DATABASE_NAME = "yplay.db"
-        const val DATABASE_VERSION = 1
+        const val DATABASE_VERSION = 2
     }
 }
 
@@ -250,6 +280,12 @@ class YPlayDataRepository private constructor(private val appContext: Context) {
     private val _repos = MutableStateFlow<List<ExtensionRepoRecord>>(emptyList())
     val repos: StateFlow<List<ExtensionRepoRecord>> = _repos.asStateFlow()
 
+    private val _xithruBuckets = MutableStateFlow<List<XithruStatBucket>>(emptyList())
+    val xithruBuckets: StateFlow<List<XithruStatBucket>> = _xithruBuckets.asStateFlow()
+
+    private val _diagnostics = MutableStateFlow<List<DiagnosticEntry>>(emptyList())
+    val diagnostics: StateFlow<List<DiagnosticEntry>> = _diagnostics.asStateFlow()
+
     private val _lastBackupMs = MutableStateFlow(prefs.getLong(KEY_LAST_BACKUP_MS, 0L))
     val lastBackupMs: StateFlow<Long> = _lastBackupMs.asStateFlow()
 
@@ -265,6 +301,8 @@ class YPlayDataRepository private constructor(private val appContext: Context) {
         _playlists.value = queryPlaylists()
         _searchHistory.value = querySearchHistory()
         _repos.value = queryRepos()
+        _xithruBuckets.value = queryXithruStats()
+        _diagnostics.value = queryDiagnostics()
     }
 
     fun getResumePositionMs(mediaId: String): Long {
@@ -295,8 +333,80 @@ class YPlayDataRepository private constructor(private val appContext: Context) {
         val db = dbHelper.writableDatabase
         db.delete("watch_progress", null, null)
         db.delete("recent_streams", null, null)
+        db.delete("xithru_stats", null, null)
         _watchProgress.value = emptyList()
         _recentStreams.value = emptyList()
+        _xithruBuckets.value = emptyList()
+    }
+
+    @Synchronized
+    fun recordXithruDelta(
+        dayKey: String,
+        sourceDomain: String,
+        deltaWatchSec: Long,
+        isAudioOnly: Boolean,
+        sessionDelta: Int = 0,
+        completedDelta: Int = 0,
+        peakHour: Int = XithruAnalytics.hourOfDayFromMs()
+    ) {
+        val cleanDomain = sourceDomain.ifBlank { "Web Stream" }
+        val db = dbHelper.writableDatabase
+        val now = System.currentTimeMillis()
+        db.execSQL(
+            "INSERT OR IGNORE INTO xithru_stats (day_key, source_domain, watch_seconds, audio_seconds, video_seconds, sessions_count, completed_count, peak_hour, updated_at) VALUES (?, ?, 0, 0, 0, 0, 0, ?, ?)",
+            arrayOf<Any>(dayKey, cleanDomain, peakHour, now)
+        )
+        val audioInc = if (isAudioOnly) deltaWatchSec.coerceAtLeast(0L) else 0L
+        val videoInc = if (!isAudioOnly) deltaWatchSec.coerceAtLeast(0L) else 0L
+        db.execSQL(
+            """
+            UPDATE xithru_stats
+            SET watch_seconds = watch_seconds + ?,
+                audio_seconds = audio_seconds + ?,
+                video_seconds = video_seconds + ?,
+                sessions_count = sessions_count + ?,
+                completed_count = completed_count + ?,
+                peak_hour = ?,
+                updated_at = ?
+            WHERE day_key = ? AND source_domain = ?
+            """.trimIndent(),
+            arrayOf<Any>(
+                deltaWatchSec.coerceAtLeast(0L),
+                audioInc,
+                videoInc,
+                sessionDelta.coerceAtLeast(0),
+                completedDelta.coerceAtLeast(0),
+                peakHour,
+                now,
+                dayKey,
+                cleanDomain
+            )
+        )
+        _xithruBuckets.value = queryXithruStats()
+    }
+
+    @Synchronized
+    fun insertDiagnostic(entry: DiagnosticEntry) {
+        val cv = ContentValues().apply {
+            put("id", entry.id)
+            put("bug_code", entry.bugCode)
+            put("category", entry.category)
+            put("feature_area", entry.featureArea)
+            put("summary", entry.summary)
+            put("detail", entry.detail)
+            put("device_json", entry.deviceJson)
+            put("created_at", entry.createdAt)
+        }
+        val db = dbHelper.writableDatabase
+        db.insertWithOnConflict("yplay_diag", null, cv, SQLiteDatabase.CONFLICT_REPLACE)
+        db.execSQL("DELETE FROM yplay_diag WHERE id NOT IN (SELECT id FROM yplay_diag ORDER BY created_at DESC LIMIT 40)")
+        _diagnostics.value = queryDiagnostics()
+    }
+
+    @Synchronized
+    fun clearDiagnostics() {
+        dbHelper.writableDatabase.delete("yplay_diag", null, null)
+        _diagnostics.value = emptyList()
     }
 
     @Synchronized
@@ -789,6 +899,51 @@ class YPlayDataRepository private constructor(private val appContext: Context) {
                     enabled = c.getInt(3) != 0,
                     itemsJson = c.getString(4),
                     syncedAt = c.getLong(5)
+                )
+            }
+        }
+        return out
+    }
+
+    private fun queryXithruStats(): List<XithruStatBucket> {
+        val out = ArrayList<XithruStatBucket>()
+        dbHelper.readableDatabase.rawQuery(
+            "SELECT day_key, source_domain, watch_seconds, audio_seconds, video_seconds, sessions_count, completed_count, peak_hour, updated_at FROM xithru_stats ORDER BY day_key DESC LIMIT 180",
+            null
+        ).use { c ->
+            while (c.moveToNext()) {
+                out += XithruStatBucket(
+                    dayKey = c.getString(0),
+                    sourceDomain = c.getString(1),
+                    watchSeconds = c.getLong(2),
+                    audioSeconds = c.getLong(3),
+                    videoSeconds = c.getLong(4),
+                    sessionsCount = c.getInt(5),
+                    completedCount = c.getInt(6),
+                    peakHour = c.getInt(7),
+                    updatedAt = c.getLong(8)
+                )
+            }
+        }
+        return out
+    }
+
+    private fun queryDiagnostics(): List<DiagnosticEntry> {
+        val out = ArrayList<DiagnosticEntry>()
+        dbHelper.readableDatabase.rawQuery(
+            "SELECT id, bug_code, category, feature_area, summary, detail, device_json, created_at FROM yplay_diag ORDER BY created_at DESC LIMIT 40",
+            null
+        ).use { c ->
+            while (c.moveToNext()) {
+                out += DiagnosticEntry(
+                    id = c.getString(0),
+                    bugCode = c.getString(1),
+                    category = c.getString(2),
+                    featureArea = c.getString(3),
+                    summary = c.getString(4),
+                    detail = c.getString(5),
+                    deviceJson = c.getString(6),
+                    createdAt = c.getLong(7)
                 )
             }
         }

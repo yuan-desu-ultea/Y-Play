@@ -1,6 +1,7 @@
 package com.yplay.player.playback
 
 import android.content.Context
+import android.graphics.Bitmap
 import android.graphics.Matrix
 import android.media.audiofx.BassBoost
 import android.media.audiofx.Equalizer
@@ -9,6 +10,8 @@ import android.os.Looper
 import android.os.SystemClock
 import android.util.Log
 import android.view.Gravity
+import android.view.PixelCopy
+import android.view.SurfaceView
 import android.view.TextureView
 import android.view.View
 import android.view.ViewGroup
@@ -27,6 +30,8 @@ import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.SeekParameters
+import com.yplay.player.data.SettingsStore
+import com.yplay.player.diagnostics.DiagnosticsManager
 import com.yplay.player.extract.MediaCandidate
 import com.yplay.player.extract.MediaKind
 import com.yplay.player.extractor.SharedHttpClient
@@ -138,6 +143,7 @@ class NativeMediaEngine(
     private val context: Context,
     private val stageContainer: FrameLayout,
     private val textureView: TextureView,
+    private val surfaceView: SurfaceView = SurfaceView(context),
     private val onEventJson: (String) -> Unit
 ) : Player.Listener {
 
@@ -171,6 +177,10 @@ class NativeMediaEngine(
 
     private var hostContainer: FrameLayout = stageContainer
     private var fitMode = "contain"
+    private var zoomScale = 1f
+    private var panOffsetX = 0f
+    private var panOffsetY = 0f
+    private var usingTextureStage = false
     private var videoWidth = 16
     private var videoHeight = 9
     private var audioOnly = false
@@ -179,7 +189,8 @@ class NativeMediaEngine(
     private var currentMuted = false
     private var currentRate = 1.0f
     private var stageVisible = false
-    private var boundTexturePlayer: ExoPlayer? = null
+    private var boundStagePlayer: ExoPlayer? = null
+    private var boundModeTexture: Boolean? = null
 
     private var playStartElapsedMs = 0L
     private var resolveDurationMs = 0L
@@ -206,21 +217,65 @@ class NativeMediaEngine(
         stageContainer.clipChildren = true
         stageContainer.clipToPadding = true
         stageContainer.visibility = View.INVISIBLE
+        surfaceView.visibility = View.VISIBLE
+        textureView.visibility = View.INVISIBLE
         player.addListener(this)
-        player.setVideoTextureView(textureView)
-        boundTexturePlayer = player
+        bindStageToActivePlayer(force = true)
         player.prepare()
     }
 
+    private fun shouldUseTextureMode(): Boolean = zoomScale > 1.02f || fitMode == "fill"
+
+    private fun bindStageToPlayer(target: ExoPlayer, force: Boolean = false) {
+        val wantTexture = shouldUseTextureMode()
+        if (!force && boundStagePlayer === target && boundModeTexture == wantTexture) return
+        if (wantTexture) {
+            surfaceView.visibility = View.INVISIBLE
+            textureView.visibility = View.VISIBLE
+            target.setVideoSurfaceView(null)
+            target.setVideoTextureView(textureView)
+        } else {
+            textureView.visibility = View.INVISIBLE
+            surfaceView.visibility = View.VISIBLE
+            target.setVideoTextureView(null)
+            target.setVideoSurfaceView(surfaceView)
+        }
+        usingTextureStage = wantTexture
+        boundStagePlayer = target
+        boundModeTexture = wantTexture
+    }
+
+    private fun bindStageToActivePlayer(force: Boolean = false) = bindStageToPlayer(player, force)
+
+    private fun unbindPlayerSurface(p: ExoPlayer?) {
+        if (p == null) return
+        p.setVideoTextureView(null)
+        p.setVideoSurfaceView(null)
+        if (boundStagePlayer === p) {
+            boundStagePlayer = null
+            boundModeTexture = null
+        }
+    }
+
     private fun buildWarmPlayer(appCtx: Context): ExoPlayer {
+        val s = SettingsStore.get(appCtx).current
+        val maxBufMs = if (s.lowRamBuffer) {
+            minOf(s.maxBufferSec * 1000, 28_000).coerceAtLeast(12_000)
+        } else {
+            (s.maxBufferSec * 1000).coerceIn(15_000, 120_000)
+        }
+        val minBufMs = minOf(maxBufMs, maxOf(10_000, maxBufMs / 3))
+        val rebufferMs = s.startBufferMs.coerceIn(500, 5000)
+        val playStartMs = minOf(rebufferMs, 350).coerceAtLeast(100)
+
         val loadControl = DefaultLoadControl.Builder()
             .setBufferDurationsMs(
-                20_000, // minBufferMs -> keeps smooth buffer cushion
-                65_000, // maxBufferMs -> holds generous ahead buffer across pauses
-                150,    // bufferForPlaybackMs -> instant warm/local start (<300ms)
-                1_200   // bufferForPlaybackAfterRebufferMs -> recovers cleanly before resuming
+                minBufMs,
+                maxBufMs,
+                playStartMs,
+                rebufferMs
             )
-            .setBackBuffer(30_000, true)
+            .setBackBuffer(if (s.lowRamBuffer) 15_000 else 30_000, true)
             .setPrioritizeTimeOverSizeThresholds(true)
             .build()
 
@@ -296,10 +351,7 @@ class NativeMediaEngine(
                 }
                 parkedPrewarmUrl = primary.url
                 player.playWhenReady = false
-                if (boundTexturePlayer !== player) {
-                    player.setVideoTextureView(textureView)
-                    boundTexturePlayer = player
-                }
+                bindStageToActivePlayer()
                 player.setMediaSource(primary.toMediaSource(cache, context.applicationContext))
                 player.prepare()
                 return@runOnMain
@@ -388,6 +440,9 @@ class NativeMediaEngine(
         audioOnly = isAudioOnly
         isLiveStream = live
         fitMode = desiredFit.ifBlank { "contain" }
+        zoomScale = 1f
+        panOffsetX = 0f
+        panOffsetY = 0f
         currentRate = rate.coerceIn(0.25f, 3.0f)
         currentMuted = muted
         currentVolume = vol.coerceIn(0f, 1f)
@@ -423,10 +478,7 @@ class NativeMediaEngine(
             if (kotlin.math.abs(player.volume - desiredVol) > 0.001f) {
                 player.volume = desiredVol
             }
-            if (boundTexturePlayer !== player) {
-                player.setVideoTextureView(textureView)
-                boundTexturePlayer = player
-            }
+            bindStageToActivePlayer()
             player.playWhenReady = true
             player.play()
             if (player.playbackState == Player.STATE_READY) {
@@ -463,7 +515,7 @@ class NativeMediaEngine(
         if (matchedWarmSwap) {
             val oldPlayer = player
             oldPlayer.removeListener(this)
-            oldPlayer.setVideoTextureView(null)
+            unbindPlayerSurface(oldPlayer)
 
             player = readyStandby
             standbyPlayer = oldPlayer
@@ -472,8 +524,7 @@ class NativeMediaEngine(
             player.addListener(this)
             player.playbackParameters = PlaybackParameters(currentRate)
             player.volume = if (currentMuted) 0f else currentVolume
-            player.setVideoTextureView(textureView)
-            boundTexturePlayer = player
+            bindStageToActivePlayer(force = true)
             player.playWhenReady = true
             player.play()
 
@@ -615,7 +666,7 @@ class NativeMediaEngine(
                         val wasPlaying = player.isPlaying || player.playWhenReady
                         val oldPlayer = player
                         oldPlayer.removeListener(this@NativeMediaEngine)
-                        oldPlayer.setVideoTextureView(null)
+                        unbindPlayerSurface(oldPlayer)
                         fallback?.detach()
 
                         candidates = newCandidates
@@ -632,10 +683,9 @@ class NativeMediaEngine(
 
                         player.addListener(this@NativeMediaEngine)
                         if (!isAudioOnly) {
-                            player.setVideoTextureView(textureView)
-                            boundTexturePlayer = player
+                            bindStageToActivePlayer(force = true)
                         } else {
-                            boundTexturePlayer = null
+                            unbindPlayerSurface(player)
                         }
                         player.playbackParameters = PlaybackParameters(currentRate)
                         player.volume = if (currentMuted) 0f else currentVolume
@@ -727,27 +777,77 @@ class NativeMediaEngine(
         return switched
     }
 
-    fun captureFrameBitmap(): android.graphics.Bitmap? {
+    fun captureFrameBitmap(): Bitmap? {
         if (!textureView.isAvailable) return null
         return runCatching { textureView.bitmap }.getOrNull()
     }
 
-    /** Moves the single hardware TextureView cleanly into a Compose AndroidView container without rebinding every tick. */
+    fun captureFrameBitmapAsync(onResult: (Bitmap?) -> Unit) {
+        runOnMain {
+            if (!usingTextureStage && surfaceView.holder.surface.isValid && surfaceView.width > 0 && surfaceView.height > 0) {
+                val targetW = surfaceView.width.coerceIn(1, 1920)
+                val targetH = surfaceView.height.coerceIn(1, 1920)
+                val bmp = Bitmap.createBitmap(targetW, targetH, Bitmap.Config.ARGB_8888)
+                runCatching {
+                    PixelCopy.request(surfaceView, bmp, { status ->
+                        mainHandler.post {
+                            if (status == PixelCopy.SUCCESS) {
+                                onResult(bmp)
+                            } else {
+                                bmp.recycle()
+                                onResult(null)
+                            }
+                        }
+                    }, mainHandler)
+                }.onFailure {
+                    bmp.recycle()
+                    onResult(captureFrameBitmap())
+                }
+            } else {
+                onResult(captureFrameBitmap())
+            }
+        }
+    }
+
+    fun setInteractiveZoom(scale: Float, panX: Float = 0f, panY: Float = 0f) {
+        runOnMain {
+            val clampedScale = scale.coerceIn(1.0f, 2.5f)
+            zoomScale = clampedScale
+            panOffsetX = if (clampedScale <= 1.02f) 0f else panX
+            panOffsetY = if (clampedScale <= 1.02f) 0f else panY
+            bindStageToActivePlayer()
+            updateTextureLayout()
+        }
+    }
+
+    /** Moves the paired hybrid SurfaceView + TextureView host cleanly into a Compose AndroidView container. */
     fun attachHostContainer(target: FrameLayout?) {
         runOnMain {
             val nextHost = target ?: stageContainer
-            val previousParent = textureView.parent as? ViewGroup
-            if (hostContainer === nextHost && previousParent === nextHost) {
+            val prevSurfaceParent = surfaceView.parent as? ViewGroup
+            val prevTextureParent = textureView.parent as? ViewGroup
+            if (hostContainer === nextHost && prevSurfaceParent === nextHost && prevTextureParent === nextHost) {
                 if (!stageVisible) {
                     stageVisible = true
                     nextHost.visibility = View.VISIBLE
                 }
                 return@runOnMain
             }
-            if (previousParent !== nextHost) {
-                previousParent?.removeView(textureView)
+            if (prevSurfaceParent !== nextHost) {
+                prevSurfaceParent?.removeView(surfaceView)
                 nextHost.clipChildren = true
                 nextHost.clipToPadding = true
+                nextHost.addView(
+                    surfaceView,
+                    FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        Gravity.CENTER
+                    )
+                )
+            }
+            if (prevTextureParent !== nextHost) {
+                prevTextureParent?.removeView(textureView)
                 nextHost.addView(
                     textureView,
                     FrameLayout.LayoutParams(
@@ -760,10 +860,7 @@ class NativeMediaEngine(
             hostContainer = nextHost
             stageVisible = true
             nextHost.visibility = View.VISIBLE
-            if (boundTexturePlayer !== player) {
-                player.setVideoTextureView(textureView)
-                boundTexturePlayer = player
-            }
+            bindStageToActivePlayer(force = true)
             nextHost.post { updateTextureLayout(nextHost.width, nextHost.height) }
         }
     }
@@ -868,6 +965,7 @@ class NativeMediaEngine(
                 }
                 "set_fit" -> {
                     fitMode = arg?.lowercase()?.takeIf { it in setOf("contain", "cover", "fill") } ?: "contain"
+                    bindStageToActivePlayer()
                     updateTextureLayout()
                 }
                 "next_candidate" -> {
@@ -999,23 +1097,43 @@ class NativeMediaEngine(
 
     private fun updateTextureLayout(containerW: Int = hostContainer.width, containerH: Int = hostContainer.height) {
         if (containerW <= 0 || containerH <= 0) return
-        val lp = (textureView.layoutParams as? FrameLayout.LayoutParams)
-            ?: FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                Gravity.CENTER
-            )
-        if (lp.width != ViewGroup.LayoutParams.MATCH_PARENT || lp.height != ViewGroup.LayoutParams.MATCH_PARENT) {
-            lp.width = ViewGroup.LayoutParams.MATCH_PARENT
-            lp.height = ViewGroup.LayoutParams.MATCH_PARENT
-            lp.gravity = Gravity.CENTER
-            textureView.layoutParams = lp
-        }
         val (sx, sy) = computeAspectScale(containerW, containerH, videoWidth, videoHeight, fitMode)
-        val matrix = Matrix().apply {
-            setScale(sx, sy, containerW / 2f, containerH / 2f)
+        if (usingTextureStage) {
+            val lp = (textureView.layoutParams as? FrameLayout.LayoutParams)
+                ?: FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    Gravity.CENTER
+                )
+            if (lp.width != ViewGroup.LayoutParams.MATCH_PARENT || lp.height != ViewGroup.LayoutParams.MATCH_PARENT) {
+                lp.width = ViewGroup.LayoutParams.MATCH_PARENT
+                lp.height = ViewGroup.LayoutParams.MATCH_PARENT
+                lp.gravity = Gravity.CENTER
+                textureView.layoutParams = lp
+            }
+            val totalSx = sx * zoomScale
+            val totalSy = sy * zoomScale
+            val maxPanX = (containerW * (zoomScale - 1f) * 0.5f).coerceAtLeast(0f)
+            val maxPanY = (containerH * (zoomScale - 1f) * 0.5f).coerceAtLeast(0f)
+            val tx = panOffsetX.coerceIn(-maxPanX, maxPanX)
+            val ty = panOffsetY.coerceIn(-maxPanY, maxPanY)
+            val matrix = Matrix().apply {
+                setScale(totalSx, totalSy, containerW / 2f, containerH / 2f)
+                postTranslate(tx, ty)
+            }
+            textureView.setTransform(matrix)
+        } else {
+            val targetW = (containerW * sx).roundToInt().coerceAtLeast(1)
+            val targetH = (containerH * sy).roundToInt().coerceAtLeast(1)
+            val lp = (surfaceView.layoutParams as? FrameLayout.LayoutParams)
+                ?: FrameLayout.LayoutParams(targetW, targetH, Gravity.CENTER)
+            if (lp.width != targetW || lp.height != targetH || lp.gravity != Gravity.CENTER) {
+                lp.width = targetW
+                lp.height = targetH
+                lp.gravity = Gravity.CENTER
+                surfaceView.layoutParams = lp
+            }
         }
-        textureView.setTransform(matrix)
     }
 
     private fun bindAudioEffects(sessionId: Int) {
@@ -1144,6 +1262,11 @@ class NativeMediaEngine(
         if (fatal) {
             lastErrorMsg = message
             _snapshot.value = _snapshot.value.copy(lastError = message)
+            DiagnosticsManager.get(context).recordFeatureFailure(
+                area = "Player",
+                summary = message,
+                detail = "candidate=$activeCandidateIndex label=${candidates.getOrNull(activeCandidateIndex)?.qualityLabel.orEmpty()}"
+            )
         }
         val json = JSONObject().apply {
             put("type", "error")

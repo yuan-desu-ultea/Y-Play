@@ -11,6 +11,8 @@ import android.util.Log
 import androidx.compose.runtime.Immutable
 import androidx.core.app.NotificationCompat
 import com.yplay.player.R
+import com.yplay.player.YPlayApplication
+import com.yplay.player.diagnostics.DiagnosticsManager
 import com.yplay.player.media.DownloadRequestSpec
 import com.yplay.player.media.MediaDownloadEngine
 import com.yplay.player.ui.icons.DownloadMorphPhase
@@ -59,7 +61,7 @@ data class DownloadJobState(
 
 class DownloadRepository private constructor(private val appContext: Context) {
 
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val scope = CoroutineScope(SupervisorJob() + YPlayApplication.bgDispatcher)
     private val _jobs = MutableStateFlow<List<DownloadJobState>>(emptyList())
     val jobs: StateFlow<List<DownloadJobState>> = _jobs.asStateFlow()
 
@@ -173,6 +175,12 @@ class DownloadRepository private constructor(private val appContext: Context) {
                             postDownloadCompleteNotification(spec.metadataTitle, res.name, res.folder)
                         }
                     } else {
+                        val failReason = res.error.ifBlank { "Unable to save file" }
+                        DiagnosticsManager.get(appContext).recordFeatureFailure(
+                            area = "Downloads",
+                            summary = failReason,
+                            detail = "${spec.mode}/${spec.format} title=${spec.metadataTitle}"
+                        )
                         upsertJob(
                             DownloadJobState(
                                 id = spec.id,
@@ -186,7 +194,7 @@ class DownloadRepository private constructor(private val appContext: Context) {
                                 sourceUrl = sourceUrl,
                                 bitrateKbps = if (spec.mode == "audio") spec.audioBitrateKbps else 0,
                                 createdAtMs = existingCreated,
-                                errorText = res.error.ifBlank { "Unable to save file" }
+                                errorText = failReason
                             ),
                             persist = true
                         )

@@ -6,6 +6,7 @@ import com.yausername.ffmpeg.FFmpeg
 import com.yausername.youtubedl_android.YoutubeDL
 import com.yausername.youtubedl_android.YoutubeDLRequest
 import com.yplay.player.data.SettingsStore
+import com.yplay.player.diagnostics.DiagnosticsManager
 import com.yplay.player.extract.ExtractorAttempt
 import com.yplay.player.extract.InstagramExtractor
 import com.yplay.player.extract.LinkRouter
@@ -280,29 +281,46 @@ class StreamResolver(private val appContext: Context) {
             }
         }
 
-        val rawPayload = when {
-            srvMode == "cobalt" && StreamPicker.isHttpUrl(srvUrl) -> {
-                runCatching { resolveViaCobalt(cleanUrl, srvUrl) }
-                    .getOrElse {
-                        if (StreamPicker.isYouTubeUrl(cleanUrl)) resolveYouTubeWithFallback(cleanUrl, clientKey, effectiveRegion, effectiveLang)
-                        else resolveViaLinkRouter(cleanUrl, srvMode, effectiveRegion)
-                    }
+        val rawPayload = try {
+            when {
+                srvMode == "cobalt" && StreamPicker.isHttpUrl(srvUrl) -> {
+                    runCatching { resolveViaCobalt(cleanUrl, srvUrl) }
+                        .getOrElse {
+                            if (StreamPicker.isYouTubeUrl(cleanUrl)) resolveYouTubeWithFallback(cleanUrl, clientKey, effectiveRegion, effectiveLang)
+                            else resolveViaLinkRouter(cleanUrl, srvMode, effectiveRegion)
+                        }
+                }
+                srvMode == "piped" && StreamPicker.isYouTubeUrl(cleanUrl) && StreamPicker.isHttpUrl(srvUrl) -> {
+                    runCatching { resolveViaPiped(cleanUrl, srvUrl, effectiveRegion) }
+                        .getOrElse { resolveYouTubeWithFallback(cleanUrl, clientKey, effectiveRegion, effectiveLang) }
+                }
+                srvMode == "invidious" && StreamPicker.isYouTubeUrl(cleanUrl) && StreamPicker.isHttpUrl(srvUrl) -> {
+                    runCatching { resolveViaInvidious(cleanUrl, srvUrl, effectiveRegion) }
+                        .getOrElse { resolveYouTubeWithFallback(cleanUrl, clientKey, effectiveRegion, effectiveLang) }
+                }
+                srvMode == "ytdlp_only" -> resolveViaYtDlp(cleanUrl, countryCode = effectiveRegion)
+                StreamPicker.isYouTubeUrl(cleanUrl) -> resolveYouTubeWithFallback(cleanUrl, clientKey, effectiveRegion, effectiveLang)
+                else -> resolveViaLinkRouter(cleanUrl, srvMode, effectiveRegion)
             }
-            srvMode == "piped" && StreamPicker.isYouTubeUrl(cleanUrl) && StreamPicker.isHttpUrl(srvUrl) -> {
-                runCatching { resolveViaPiped(cleanUrl, srvUrl, effectiveRegion) }
-                    .getOrElse { resolveYouTubeWithFallback(cleanUrl, clientKey, effectiveRegion, effectiveLang) }
+        } catch (t: Throwable) {
+            if (t !is InterruptedException && t !is kotlinx.coroutines.CancellationException) {
+                DiagnosticsManager.get(appContext).recordFeatureFailure(
+                    area = "Extractor",
+                    summary = t.message?.ifBlank { t::class.java.simpleName } ?: "Stream resolution failed",
+                    detail = "mode=$srvMode url=$cleanUrl"
+                )
             }
-            srvMode == "invidious" && StreamPicker.isYouTubeUrl(cleanUrl) && StreamPicker.isHttpUrl(srvUrl) -> {
-                runCatching { resolveViaInvidious(cleanUrl, srvUrl, effectiveRegion) }
-                    .getOrElse { resolveYouTubeWithFallback(cleanUrl, clientKey, effectiveRegion, effectiveLang) }
-            }
-            srvMode == "ytdlp_only" -> resolveViaYtDlp(cleanUrl, countryCode = effectiveRegion)
-            StreamPicker.isYouTubeUrl(cleanUrl) -> resolveYouTubeWithFallback(cleanUrl, clientKey, effectiveRegion, effectiveLang)
-            else -> resolveViaLinkRouter(cleanUrl, srvMode, effectiveRegion)
+            throw t
         }
 
         val elapsed = (System.currentTimeMillis() - startMs).coerceAtLeast(1L)
+        val tunedDefaultIdx = StreamPicker.pickDefaultQualityIndex(
+            qualities = rawPayload.qualities,
+            prefer60fps = settings.prefer60fps,
+            preferredCodec = settings.preferredCodec
+        )
         val payload = rawPayload.copy(
+            defaultQualityIndex = tunedDefaultIdx,
             resolveLatencyMs = elapsed,
             cachedHit = false
         )
@@ -914,7 +932,7 @@ class StreamResolver(private val appContext: Context) {
             qualities = qualities,
             defaultQualityIndex = StreamPicker.pickDefaultQualityIndex(qualities),
             audioTracks = audioTracks,
-            subtitle = StreamPicker.pickBestSubtitle(subtitleCandidates),
+            subtitle = StreamPicker.pickBestSubtitle(subtitleCandidates, SettingsStore.get(appContext).current.captionsLanguage),
             isLive = isLive
         )
     }
@@ -1052,7 +1070,7 @@ class StreamResolver(private val appContext: Context) {
             qualities = qualities,
             defaultQualityIndex = StreamPicker.pickDefaultQualityIndex(qualities),
             audioTracks = audioTracks,
-            subtitle = StreamPicker.pickBestSubtitle(subtitleCandidates),
+            subtitle = StreamPicker.pickBestSubtitle(subtitleCandidates, SettingsStore.get(appContext).current.captionsLanguage),
             isLive = isLive
         )
     }

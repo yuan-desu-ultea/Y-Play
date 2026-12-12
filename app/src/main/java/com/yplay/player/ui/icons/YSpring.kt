@@ -1,19 +1,26 @@
 package com.yplay.player.ui.icons
 
 import android.content.Context
+import android.os.Build
 import android.provider.Settings
+import android.view.HapticFeedbackConstants
+import android.view.View
+import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.SpringSpec
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInspectionMode
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.SemanticsPropertyKey
 import androidx.compose.ui.semantics.SemanticsPropertyReceiver
 import androidx.compose.ui.semantics.contentDescription
@@ -45,6 +52,13 @@ object YSpring {
     const val SETTLE_VALUE_EPSILON = 0.0005f
     const val SETTLE_VEL_EPSILON = 0.0005f
 
+    fun resolveFeel(requested: YSpringFeel, motionMode: String = "smooth"): YSpringFeel {
+        return when {
+            motionMode.equals("snappy", ignoreCase = true) && requested == YSpringFeel.Smooth -> YSpringFeel.Snappy
+            else -> requested
+        }
+    }
+
     fun <T> spec(
         feel: YSpringFeel = YSpringFeel.Smooth,
         visibilityThreshold: T? = null
@@ -53,6 +67,16 @@ object YSpring {
         stiffness = feel.stiffness,
         visibilityThreshold = visibilityThreshold
     )
+
+    fun <T> adaptiveSpec(
+        feel: YSpringFeel = YSpringFeel.Smooth,
+        motionMode: String = "smooth",
+        reduced: Boolean = false,
+        visibilityThreshold: T? = null
+    ): FiniteAnimationSpec<T> {
+        if (reduced || motionMode.equals("off", ignoreCase = true)) return snap()
+        return spec(resolveFeel(feel, motionMode), visibilityThreshold)
+    }
 }
 
 /**
@@ -111,6 +135,8 @@ val YMorphProgressKey = SemanticsPropertyKey<Float>("YMorphProgress")
 var SemanticsPropertyReceiver.yMorphProgress by YMorphProgressKey
 
 val LocalForceReducedMotion = compositionLocalOf { false }
+val LocalYPlayMotionMode = compositionLocalOf { "smooth" }
+val LocalYPlayHapticsEnabled = compositionLocalOf { true }
 
 fun readSystemAnimatorScale(context: Context): Float {
     return runCatching {
@@ -125,7 +151,9 @@ fun readSystemAnimatorScale(context: Context): Float {
 @Composable
 @ReadOnlyComposable
 fun rememberReducedMotion(forceReduced: Boolean = false): Boolean {
-    if (forceReduced || LocalForceReducedMotion.current) return true
+    if (forceReduced || LocalForceReducedMotion.current || LocalYPlayMotionMode.current.equals("off", ignoreCase = true)) {
+        return true
+    }
     if (LocalInspectionMode.current) return false
     val ctx = LocalContext.current
     return readSystemAnimatorScale(ctx) <= 0f
@@ -139,10 +167,12 @@ fun rememberSpringFloat(
     forceImmediate: Boolean = false
 ): Float {
     val snapNow = rememberReducedMotion(forceImmediate)
+    val motionMode = LocalYPlayMotionMode.current
+    val resolvedFeel = YSpring.resolveFeel(feel, motionMode)
     val animated by animateFloatAsState(
         targetValue = targetValue,
-        animationSpec = if (snapNow) snap() else YSpring.spec(feel, visibilityThreshold),
-        label = "ySpring_${feel.name}"
+        animationSpec = if (snapNow) snap() else YSpring.spec(resolvedFeel, visibilityThreshold),
+        label = "ySpring_${resolvedFeel.name}"
     )
     return if (snapNow) targetValue else animated
 }
@@ -155,4 +185,52 @@ fun Modifier.yIconSemantics(label: String, progress: Float? = null): Modifier = 
 internal fun performIconTick(haptic: androidx.compose.ui.hapticfeedback.HapticFeedback, heavy: Boolean = false) {
     val type = if (heavy) HapticFeedbackType.LongPress else HapticFeedbackType.TextHandleMove
     runCatching { haptic.performHapticFeedback(type) }
+}
+
+@Immutable
+class YHaptics(
+    private val view: View,
+    val enabled: Boolean
+) {
+    fun tick() {
+        if (!enabled) return
+        runCatching { view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK) }
+    }
+
+    fun click() {
+        if (!enabled) return
+        runCatching { view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK) }
+    }
+
+    fun hold() {
+        if (!enabled) return
+        runCatching { view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS) }
+    }
+
+    fun confirm() {
+        if (!enabled) return
+        val code = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            HapticFeedbackConstants.CONFIRM
+        } else {
+            HapticFeedbackConstants.CLOCK_TICK
+        }
+        runCatching { view.performHapticFeedback(code) }
+    }
+
+    fun reject() {
+        if (!enabled) return
+        val code = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            HapticFeedbackConstants.REJECT
+        } else {
+            HapticFeedbackConstants.LONG_PRESS
+        }
+        runCatching { view.performHapticFeedback(code) }
+    }
+}
+
+@Composable
+fun rememberYHaptics(): YHaptics {
+    val view = LocalView.current
+    val enabled = LocalYPlayHapticsEnabled.current
+    return remember(view, enabled) { YHaptics(view, enabled) }
 }

@@ -19,6 +19,7 @@ data class YPlaySettings(
     val motionMode: String = "smooth", // "smooth" | "snappy" | "off"
     val perfMode: String = "auto", // "auto" | "balanced" | "lite"
     val lowRamBuffer: Boolean = true,
+    val hapticFeedback: Boolean = true,
 
     // Streaming & Quality
     val defaultQuality: String = "auto", // "auto" | "2160" | "1440" | "1080" | "720" | "480" | "360" | "240" | "144" | "audio"
@@ -93,22 +94,19 @@ data class YPlaySettings(
     val webViewSnifferEnabled: Boolean = true,
     val lastExtractorSyncMs: Long = 0L,
 
-    // Language & Region
-    val appLanguage: String = "en",
+    // Region
     val useDeviceRegion: Boolean = true,
     val youtubeRegion: String = "IN",
     val contentLanguage: String = "en",
 
-    // Privacy & Security
+    // Privacy
     val incognitoMode: Boolean = false,
     val pauseWatchHistory: Boolean = false,
-    val biometricLock: Boolean = false,
 
     // Notifications
     val notifPlaybackControls: Boolean = true,
     val notifDownloads: Boolean = true,
     val notifUpdates: Boolean = true,
-    val notifExtractorRules: Boolean = true,
     val notifLockScreen: Boolean = true,
 
     // Developer
@@ -254,7 +252,7 @@ class SettingsStore private constructor(private val appContext: Context) {
             safeGestureMarginDp = s.safeGestureMarginDp.coerceIn(0, 48),
             gestureStripWidthDp = s.gestureStripWidthDp.coerceIn(56, 150),
             hudAlphaPct = s.hudAlphaPct.coerceIn(20, 100),
-            hudHideDelayMs = s.hudHideDelayMs.coerceIn(1000L, 12_000L),
+            hudHideDelayMs = if (s.hudHideDelayMs <= 0L) 0L else s.hudHideDelayMs.coerceIn(1000L, 12_000L),
             preResolveCount = s.preResolveCount.coerceIn(0, 5),
             cacheLimitMb = s.cacheLimitMb.coerceIn(128, 8192),
             simultaneousDownloads = s.simultaneousDownloads.coerceIn(1, 3)
@@ -281,6 +279,7 @@ class SettingsStore private constructor(private val appContext: Context) {
                 motionMode = o.optString("motionMode", d.motionMode).ifBlank { d.motionMode },
                 perfMode = o.optString("perfMode", d.perfMode).ifBlank { d.perfMode },
                 lowRamBuffer = o.optBoolean("lowRamBuffer", d.lowRamBuffer),
+                hapticFeedback = o.optBoolean("hapticFeedback", d.hapticFeedback),
                 defaultQuality = o.optString("defaultQuality", d.defaultQuality).ifBlank { d.defaultQuality },
                 prefer60fps = o.optBoolean("prefer60fps", d.prefer60fps),
                 preferredCodec = o.optString("preferredCodec", d.preferredCodec).ifBlank { d.preferredCodec },
@@ -340,17 +339,14 @@ class SettingsStore private constructor(private val appContext: Context) {
                 enableInstagram = o.optBoolean("enableInstagram", d.enableInstagram),
                 webViewSnifferEnabled = o.optBoolean("webViewSnifferEnabled", d.webViewSnifferEnabled),
                 lastExtractorSyncMs = o.optLong("lastExtractorSyncMs", d.lastExtractorSyncMs),
-                appLanguage = o.optString("appLanguage", d.appLanguage).ifBlank { d.appLanguage },
                 useDeviceRegion = o.optBoolean("useDeviceRegion", d.useDeviceRegion),
                 youtubeRegion = o.optString("youtubeRegion", d.youtubeRegion).ifBlank { d.youtubeRegion },
                 contentLanguage = o.optString("contentLanguage", d.contentLanguage).ifBlank { d.contentLanguage },
                 incognitoMode = o.optBoolean("incognitoMode", d.incognitoMode),
                 pauseWatchHistory = o.optBoolean("pauseWatchHistory", d.pauseWatchHistory),
-                biometricLock = o.optBoolean("biometricLock", d.biometricLock),
                 notifPlaybackControls = o.optBoolean("notifPlaybackControls", d.notifPlaybackControls),
                 notifDownloads = o.optBoolean("notifDownloads", d.notifDownloads),
                 notifUpdates = o.optBoolean("notifUpdates", d.notifUpdates),
-                notifExtractorRules = o.optBoolean("notifExtractorRules", d.notifExtractorRules),
                 notifLockScreen = o.optBoolean("notifLockScreen", d.notifLockScreen),
                 showHudTimings = o.optBoolean("showHudTimings", d.showHudTimings)
             )
@@ -363,6 +359,7 @@ class SettingsStore private constructor(private val appContext: Context) {
         put("motionMode", s.motionMode)
         put("perfMode", s.perfMode)
         put("lowRamBuffer", s.lowRamBuffer)
+        put("hapticFeedback", s.hapticFeedback)
         put("defaultQuality", s.defaultQuality)
         put("prefer60fps", s.prefer60fps)
         put("preferredCodec", s.preferredCodec)
@@ -422,17 +419,14 @@ class SettingsStore private constructor(private val appContext: Context) {
         put("enableInstagram", s.enableInstagram)
         put("webViewSnifferEnabled", s.webViewSnifferEnabled)
         put("lastExtractorSyncMs", s.lastExtractorSyncMs)
-        put("appLanguage", s.appLanguage)
         put("useDeviceRegion", s.useDeviceRegion)
         put("youtubeRegion", s.youtubeRegion)
         put("contentLanguage", s.contentLanguage)
         put("incognitoMode", s.incognitoMode)
         put("pauseWatchHistory", s.pauseWatchHistory)
-        put("biometricLock", s.biometricLock)
         put("notifPlaybackControls", s.notifPlaybackControls)
         put("notifDownloads", s.notifDownloads)
         put("notifUpdates", s.notifUpdates)
-        put("notifExtractorRules", s.notifExtractorRules)
         put("notifLockScreen", s.notifLockScreen)
         put("showHudTimings", s.showHudTimings)
     }

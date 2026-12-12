@@ -13,6 +13,7 @@ import androidx.compose.runtime.State
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import com.yplay.player.extractor.SharedHttpClient
@@ -65,42 +66,63 @@ object WebpThumbnailCache {
 
         return withContext(thumbDispatcher) {
             memoryCache.get(key)?.let { return@withContext it }
-            val appCtx = context.applicationContext
-            val diskDir = File(appCtx.cacheDir, DISK_DIR).apply { mkdirs() }
-            val webpFile = File(diskDir, "${sha256Short(key)}.webp")
-
-            if (webpFile.isFile && webpFile.length() > 64L) {
-                val decoded = decodeSampledFile(webpFile, TARGET_MAX_WIDTH, TARGET_MAX_HEIGHT)
-                if (decoded != null) {
-                    val img = decoded.asImageBitmap()
-                    memoryCache.put(key, img)
-                    return@withContext img
-                }
-                webpFile.delete()
-            }
-
-            val rawBmp: Bitmap? = if (isLocal) {
-                loadLocalFrame(appCtx, sourceUrl)
-            } else if (StreamPicker.isHttpUrl(thumbUrl)) {
-                fetchRemoteBitmap(thumbUrl)
-            } else {
-                null
-            }
-
-            if (rawBmp == null) return@withContext null
-            val scaled = scaleDownIfNeeded(rawBmp, TARGET_MAX_WIDTH, TARGET_MAX_HEIGHT)
-            val webpBytes = encodeWebp(scaled, quality = 78)
-            if (webpBytes.isNotEmpty()) {
-                runCatching {
-                    val tmp = File(diskDir, "${webpFile.name}.tmp")
-                    tmp.writeBytes(webpBytes)
-                    tmp.renameTo(webpFile)
-                }
-            }
-            val img = scaled.asImageBitmap()
+            val bmp = loadBitmapFromDiskOrSource(context, key, sourceUrl, thumbUrl, isLocal)
+                ?: return@withContext null
+            val img = bmp.asImageBitmap()
             memoryCache.put(key, img)
             img
         }
+    }
+
+    /** Synchronously decodes/fetches a sampled WebP-backed Bitmap for background services. */
+    fun loadBlocking(
+        context: Context,
+        sourceUrl: String,
+        thumbUrl: String,
+        isLocal: Boolean
+    ): Bitmap? {
+        val key = buildKey(sourceUrl, thumbUrl, isLocal) ?: return null
+        memoryCache.get(key)?.let { cached ->
+            return runCatching { cached.asAndroidBitmap() }.getOrNull()
+        }
+        val bmp = loadBitmapFromDiskOrSource(context, key, sourceUrl, thumbUrl, isLocal) ?: return null
+        memoryCache.put(key, bmp.asImageBitmap())
+        return bmp
+    }
+
+    private fun loadBitmapFromDiskOrSource(
+        context: Context,
+        key: String,
+        sourceUrl: String,
+        thumbUrl: String,
+        isLocal: Boolean
+    ): Bitmap? {
+        val appCtx = context.applicationContext
+        val diskDir = File(appCtx.cacheDir, DISK_DIR).apply { mkdirs() }
+        val webpFile = File(diskDir, "${sha256Short(key)}.webp")
+
+        if (webpFile.isFile && webpFile.length() > 64L) {
+            val decoded = decodeSampledFile(webpFile, TARGET_MAX_WIDTH, TARGET_MAX_HEIGHT)
+            if (decoded != null) return decoded
+            webpFile.delete()
+        }
+
+        val rawBmp: Bitmap = when {
+            isLocal -> loadLocalFrame(appCtx, sourceUrl)
+            StreamPicker.isHttpUrl(thumbUrl) -> fetchRemoteBitmap(thumbUrl)
+            else -> null
+        } ?: return null
+
+        val scaled = scaleDownIfNeeded(rawBmp, TARGET_MAX_WIDTH, TARGET_MAX_HEIGHT)
+        val webpBytes = encodeWebp(scaled, quality = 78)
+        if (webpBytes.isNotEmpty()) {
+            runCatching {
+                val tmp = File(diskDir, "${webpFile.name}.tmp")
+                tmp.writeBytes(webpBytes)
+                tmp.renameTo(webpFile)
+            }
+        }
+        return scaled
     }
 
     internal fun buildKey(sourceUrl: String, thumbUrl: String, isLocal: Boolean): String? {
