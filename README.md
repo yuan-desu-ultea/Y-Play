@@ -2,24 +2,57 @@
   <img src="docs/yplay-logo.svg" alt="Y Play logo" width="88" height="88" />
 </p>
 
-<h1 align="center">Y Play (<code>v1.2.0-BETA</code>)</h1>
+<h1 align="center">Y Play &mdash; Android Media Player &amp; Downloader</h1>
 
 <p align="center">
-  Native Android video and audio player built with Jetpack Compose, Media3 (ExoPlayer), NewPipeExtractor, and bundled FFmpeg.
+  <strong>Native Android 10&ndash;16 Video &amp; Audio Player</strong> built with Kotlin, Jetpack Compose, Media3 (ExoPlayer), NewPipeExtractor, <code>yt-dlp</code>, and bundled FFmpeg.<br />
+  Frosted Glass + Static Dot-Matrix UI &bull; Hybrid <code>SurfaceView</code> Stage &bull; Offline MP3 / Opus / M4A / MP4 &bull; On-Device Xithru Recap
 </p>
 
 <p align="center">
-  <strong>Android 10–16</strong> (<code>minSdk 29</code>, <code>targetSdk 36</code>) &nbsp;•&nbsp;
-  <strong>Build <code>8</code></strong> &nbsp;•&nbsp;
-  <a href="CHANGELOG.md">Changelog</a> &nbsp;•&nbsp;
-  <a href="#screenshots">Screenshots</a> &nbsp;•&nbsp;
-  <a href="#features">Features</a> &nbsp;•&nbsp;
-  <a href="#downloads-open-beta">Downloads</a> &nbsp;•&nbsp;
+  <a href="https://github.com/yuan-desu-ultea/Y-Play/releases/tag/v1.2.0-BETA">
+    <img src="https://img.shields.io/badge/Open%20Beta-v1.2.0--BETA-C61826?style=for-the-badge" alt="Open Beta v1.2.0-BETA" />
+  </a>
+  <a href="https://github.com/yuan-desu-ultea/Y-Play/releases">
+    <img src="https://img.shields.io/github/downloads/yuan-desu-ultea/Y-Play/total?style=for-the-badge&color=1F2937&labelColor=0F172A&label=Downloads" alt="GitHub total downloads" />
+  </a>
+  <a href="https://developer.android.com">
+    <img src="https://img.shields.io/badge/Android-10--16%20(API%2029--36)-1F2937?style=for-the-badge&logo=android&logoColor=3DDC84" alt="Android 10 to 16" />
+  </a>
+  <a href="https://kotlinlang.org">
+    <img src="https://img.shields.io/badge/Kotlin-Jetpack%20Compose-1F2937?style=for-the-badge&logo=kotlin&logoColor=7F52FF" alt="Kotlin and Jetpack Compose" />
+  </a>
+  <a href="https://github.com/yuan-desu-ultea/Y-Play/stargazers">
+    <img src="https://img.shields.io/github/stars/yuan-desu-ultea/Y-Play?style=for-the-badge&color=1F2937&labelColor=0F172A" alt="GitHub stars" />
+  </a>
+  <a href="https://github.com/yuan-desu-ultea/Y-Play/watchers">
+    <img src="https://img.shields.io/github/watchers/yuan-desu-ultea/Y-Play?style=for-the-badge&color=1F2937&labelColor=0F172A" alt="GitHub watchers" />
+  </a>
+</p>
+
+<p align="center">
+  <strong>Latest Release:</strong> <code>v1.2.0-BETA</code> (Build <code>8</code>) &nbsp;&bull;&nbsp;
+  <a href="CHANGELOG.md">Changelog</a> &nbsp;&bull;&nbsp;
+  <a href="#screenshots">Screenshots</a> &nbsp;&bull;&nbsp;
+  <a href="#features">Features</a> &nbsp;&bull;&nbsp;
+  <a href="#downloads-open-beta">Download APK</a> &nbsp;&bull;&nbsp;
   <a href="#developer">Developer</a>
 </p>
 
-> [!NOTE]
-> **Open Beta (`v1.2.0-BETA`):** Release APK binaries are signed with Android's default debug keystore (signer SHA-256 below) so testers can install in-place beta upgrades and verify SHA-256 checksums end-to-end. Re-sign with a private release keystore before public store distribution.
+> [!TIP]
+> **Watch Releases** (click **Watch -> Custom -> Releases** at the top of this repo) or opt in to **Join Open Beta** inside Settings to get instant in-app notifications when new builds drop. Release APKs are signed cleanly with a consistent test key (signer SHA-256 below) so existing testers upgrade in place.
+
+---
+
+## Visual Theme & Architecture at a Glance
+
+| Pillar | What It Ships |
+| --- | --- |
+| **Frosted Glass + Dot-Matrix UI** | Dual **Crimson Dark** and **Ice Frost Light** frosted glass cards layered over cached `Modifier.drawWithCache` dot-matrix lattices (`0%` continuous GPU redraw cost on live tabs), with custom `YSpring` `1.8dp` Canvas icons (`0` Unicode emojis). |
+| **Hidden 3D Hologram `(i)` Card** | Kept collapsed (`0%` idle CPU) until any `(i)` button opens a `94%` dark-black overlay featuring a radial dot-matrix wave, pointer/orbit 3D tilt, release changelog flip, GitHub profile, and `@yuanxieng` IG DM link. |
+| **Hybrid `SurfaceView` / `TextureView` Stage** | Hardware zero-copy `SurfaceView` scanout for standard `Fit`/`Fill` playback with dynamic `TextureView` switching for pinch zoom (`1.0x–2.5x`), pan, `Stretch`, and `Frame Shot` (`PixelCopy`). |
+| **Multi-Platform Stream & Download Engine** | Resolves YouTube, YouTube Live, playlists, X/Twitter, TikTok, Reddit, Instagram, Pinterest, and HLS/M3U links in-app; converts offline saves to `MP4` or `MP3`/`Opus`/`M4A` (`96–320 kbps`) with embedded WebP cover art. |
+| **Xithru Recap & Auto Diagnostics** | Offline `yplay.db` v2 playtime/streak/persona wrap with PNG export + automatic sanitized crash/error Bug Code (`YP-XXXX-XXXX`) and searchable troubleshooting docs. |
 
 ---
 
