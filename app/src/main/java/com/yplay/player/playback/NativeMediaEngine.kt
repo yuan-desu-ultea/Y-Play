@@ -22,6 +22,7 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import androidx.media3.common.VideoSize
+import androidx.media3.common.text.CueGroup
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.database.StandaloneDatabaseProvider
 import androidx.media3.datasource.cache.LeastRecentlyUsedCacheEvictor
@@ -55,6 +56,7 @@ data class PlaybackTimings(
 
 data class NativePlaybackSnapshot(
     val playbackSessionId: Long = 0L,
+    val audioSessionId: Int = 0,
     val isPlaying: Boolean = false,
     val playbackState: Int = Player.STATE_IDLE,
     val positionMs: Long = 0L,
@@ -68,6 +70,7 @@ data class NativePlaybackSnapshot(
     val candidateCount: Int = 0,
     val activeLabel: String = "",
     val activeCueText: String? = null,
+    val subtitleCuesCount: Int = 0,
     val switchingQualityLabel: String? = null,
     val timings: PlaybackTimings = PlaybackTimings(),
     val lastError: String? = null
@@ -167,6 +170,9 @@ class NativeMediaEngine(
     private var subtitleCues: List<SubtitleCue> = emptyList()
     @Volatile
     private var subtitleOffsetMs: Long = 0L
+    @Volatile
+    private var embeddedCaptionsEnabled: Boolean = true
+    private var embeddedCueText: String? = null
     private var lastCueText: String? = null
 
     private var equalizer: Equalizer? = null
@@ -186,6 +192,7 @@ class NativeMediaEngine(
     private var audioOnly = false
     private var isLiveStream = false
     private var currentVolume = 1.0f
+    private var currentCrossfadeGain = 1.0f
     private var currentMuted = false
     private var currentRate = 1.0f
     private var stageVisible = false
@@ -307,6 +314,24 @@ class NativeMediaEngine(
         subtitleCues = SubtitleParser.parse(rawText)
         lastCueText = null
         runOnMain { emitEvent("cue") }
+    }
+
+    fun getSubtitleCuesSnapshot(): List<SubtitleCue> = subtitleCues
+
+    fun getActiveCandidateHeaders(): Map<String, String> =
+        candidates.getOrNull(activeCandidateIndex)?.headers ?: emptyMap()
+
+    fun setEmbeddedCaptionsEnabled(enabled: Boolean) {
+        embeddedCaptionsEnabled = enabled
+        if (!enabled) embeddedCueText = null
+        runOnMain { emitEvent("cue") }
+    }
+
+    fun setCrossfadeMultiplier(multiplier: Float) {
+        runOnMain {
+            currentCrossfadeGain = multiplier.coerceIn(0f, 1f)
+            player.volume = if (currentMuted) 0f else (currentVolume * currentCrossfadeGain).coerceIn(0f, 1f)
+        }
     }
 
     fun loadSubtitlesFromUrl(url: String, headers: Map<String, String> = emptyMap()) {
@@ -592,7 +617,7 @@ class NativeMediaEngine(
         )
 
         player.playbackParameters = PlaybackParameters(currentRate)
-        player.volume = if (currentMuted) 0f else currentVolume
+        player.volume = if (currentMuted) 0f else (currentVolume * currentCrossfadeGain).coerceIn(0f, 1f)
         updateTextureLayout()
         fallback?.start(activeCandidateIndex)
         emitEvent("state")
@@ -949,11 +974,11 @@ class NativeMediaEngine(
                 }
                 "set_volume" -> {
                     currentVolume = (arg?.toFloatOrNull() ?: 1.0f).coerceIn(0f, 1f)
-                    player.volume = if (currentMuted) 0f else currentVolume
+                    player.volume = if (currentMuted) 0f else (currentVolume * currentCrossfadeGain).coerceIn(0f, 1f)
                 }
                 "set_muted" -> {
                     currentMuted = arg == "true" || arg == "1"
-                    player.volume = if (currentMuted) 0f else currentVolume
+                    player.volume = if (currentMuted) 0f else (currentVolume * currentCrossfadeGain).coerceIn(0f, 1f)
                 }
                 "set_audio_only" -> {
                     audioOnly = arg == "true" || arg == "1"
@@ -1074,7 +1099,18 @@ class NativeMediaEngine(
     override fun onAudioSessionIdChanged(audioSessionId: Int) {
         if (audioSessionId != C.AUDIO_SESSION_ID_UNSET && audioSessionId > 0) {
             bindAudioEffects(audioSessionId)
+            if (!parkedWarm) emitEvent("state")
         }
+    }
+
+    override fun onCues(cueGroup: CueGroup) {
+        if (parkedWarm) return
+        val txt = cueGroup.cues.mapNotNull { it.text?.toString()?.trim() }
+            .filter { it.isNotBlank() }
+            .joinToString("\n")
+            .ifBlank { null }
+        embeddedCueText = if (embeddedCaptionsEnabled) txt else null
+        emitEvent("cue")
     }
 
     override fun onPlayerError(error: PlaybackException) {
@@ -1170,11 +1206,12 @@ class NativeMediaEngine(
                 }
             }
             bassBoost?.let { bb ->
-                bb.enabled = eqEnabled && eqBassPct > 0
-                if (bb.enabled && bb.strengthSupported) {
-                    val strength = (eqBassPct * 10).coerceIn(0, 1000).toShort()
+                val shouldEnable = eqEnabled && eqBassPct > 0
+                if (bb.strengthSupported) {
+                    val strength = if (shouldEnable) (eqBassPct * 10).coerceIn(0, 1000).toShort() else 0.toShort()
                     bb.setStrength(strength)
                 }
+                bb.enabled = shouldEnable
             }
         }
     }
@@ -1183,15 +1220,18 @@ class NativeMediaEngine(
         val durMs = player.duration.takeIf { it != C.TIME_UNSET && it > 0L } ?: 0L
         val posMs = player.currentPosition.coerceAtLeast(0L)
         val bufMs = player.bufferedPosition.coerceAtLeast(0L)
-        val cue = if (subtitleCues.isNotEmpty()) {
-            CueIndex.findActiveCue(subtitleCues, posMs, subtitleOffsetMs)?.text
-        } else null
+        val cue = when {
+            subtitleCues.isNotEmpty() -> CueIndex.findActiveCue(subtitleCues, posMs, subtitleOffsetMs)?.text
+            embeddedCaptionsEnabled -> embeddedCueText
+            else -> null
+        }
         lastCueText = cue
 
         val cand = candidates.getOrNull(activeCandidateIndex)
         val candLabel = cand?.qualityLabel?.ifBlank {
             if ((cand.height) > 0) "${cand.height}p" else cand.kind.name
         }.orEmpty()
+        val sessionId = player.audioSessionId.takeIf { it != C.AUDIO_SESSION_ID_UNSET && it > 0 } ?: 0
 
         val timings = PlaybackTimings(
             tapElapsedMs = playStartElapsedMs,
@@ -1203,6 +1243,7 @@ class NativeMediaEngine(
         )
         _snapshot.value = NativePlaybackSnapshot(
             playbackSessionId = activeSessionId,
+            audioSessionId = sessionId,
             isPlaying = !parkedWarm && player.isPlaying,
             playbackState = player.playbackState,
             positionMs = posMs,
@@ -1216,6 +1257,7 @@ class NativeMediaEngine(
             candidateCount = candidates.size,
             activeLabel = candLabel,
             activeCueText = cue,
+            subtitleCuesCount = subtitleCues.size,
             switchingQualityLabel = switchingQualityLabel,
             timings = timings,
             lastError = lastErrorMsg

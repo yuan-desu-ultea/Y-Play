@@ -54,23 +54,33 @@ internal data class ParsedPage(
 
 internal fun kindOf(url: String, mime: String?): MediaKind? {
     val m = mime?.substringBefore(';')?.trim()?.lowercase().orEmpty()
-    val path = url.substringBefore('#').substringBefore('?').lowercase()
+    val rawLow = url.lowercase()
+    val path = rawLow.substringBefore('#').substringBefore('?')
+    val query = rawLow.substringAfter('?', "")
     fun ext(vararg e: String) = e.any { path.endsWith(it) }
+    // Never capture single segmented .ts/.m4s chunks as standalone streams
+    if (ext(".ts", ".m4s", ".cmfv", ".cmfa", ".vtt", ".srt")) return null
     return when {
-        ext(".m3u8") || m == "application/vnd.apple.mpegurl" || m == "application/x-mpegurl" -> MediaKind.HLS
-        ext(".mpd") || m == "application/dash+xml" -> MediaKind.DASH
-        m.startsWith("video/") || ext(".mp4", ".webm", ".m4v", ".mov", ".mkv") -> MediaKind.VIDEO
-        m.startsWith("audio/") || ext(".mp3", ".m4a", ".aac", ".ogg", ".opus", ".flac") -> MediaKind.AUDIO
+        ext(".m3u8") || m == "application/vnd.apple.mpegurl" || m == "application/x-mpegurl" ||
+            query.contains("format=m3u8") || rawLow.contains("/manifest(format=m3u8") -> MediaKind.HLS
+        ext(".mpd") || m == "application/dash+xml" || query.contains("format=mpd") ||
+            rawLow.contains("/manifest(format=mpd") -> MediaKind.DASH
+        m.startsWith("video/") || ext(".mp4", ".webm", ".m4v", ".mov", ".mkv") ||
+            query.contains("mime=video/") || query.contains("mime=video%2f") ||
+            (rawLow.contains("videoplayback") && !query.contains("mime=audio")) -> MediaKind.VIDEO
+        m.startsWith("audio/") || ext(".mp3", ".m4a", ".aac", ".ogg", ".opus", ".flac") ||
+            query.contains("mime=audio/") || query.contains("mime=audio%2f") -> MediaKind.AUDIO
         else -> null
     }
 }
 
 /** Pure HTML/text media parser with zero Android or network dependencies (unit-testable on JVM). */
 internal object HtmlMediaParser {
-    private val TAG = Regex("""<(meta|video|audio|source|iframe)\b[^>]*>""", RegexOption.IGNORE_CASE)
+    private val TAG = Regex("""<(meta|video|audio|source|iframe|link)\b[^>]*>""", RegexOption.IGNORE_CASE)
     private val ATTR = Regex("""([a-zA-Z_:][-a-zA-Z0-9_:.]*)\s*=\s*(?:"([^"]*)"|'([^']*)')""")
     private val TITLE = Regex("""<title[^>]*>([^<]{1,300})</title>""", RegexOption.IGNORE_CASE)
-    private val LD_URL = Regex("""\"(?:contentUrl|embedUrl|video_url|videoUrl|mp4_url|hlsUrl|hls_url|manifestUrl|manifest_url|playAddr|downloadAddr|browser_native_hd_url|browser_native_sd_url|playable_url_quality_hd|playable_url)\"\s*:\s*\"([^\"]+)\"""")
+    private val LD_URL = Regex("""\"(?:contentUrl|embedUrl|video_url|videoUrl|mp4_url|mp4|hlsUrl|hls_url|hlsManifestUrl|dashManifestUrl|manifestUrl|manifest_url|playAddr|downloadAddr|browser_native_hd_url|browser_native_sd_url|playable_url_quality_hd|playable_url|mediaUrl|streamUrl|stream_url|videoSrc|video_src|file|src)\"\s*:\s*\"([^\"]+)\"""")
+    private val GENERIC_JSON_URL = Regex("""\"(?:url|href|uri)\"\s*:\s*\"([^\"]+)\"""")
     private val RAW_URL = Regex(
         """(?:https?:)?//[^\s"'<>\\()]+?\.(?:m3u8|mpd|mp4|webm|m4v|mov|mp3|m4a|aac|ogg|opus|flac)(?![A-Za-z0-9_.-])(?:\?[^\s"'<>\\()]*)?""",
         RegexOption.IGNORE_CASE
@@ -137,9 +147,17 @@ internal object HtmlMediaParser {
                     add(a["src"] ?: a["data-src"], a["type"], 25, fallback)
                 }
                 "iframe" -> embed(a["src"] ?: a["data-src"])
+                "link" -> {
+                    val rel = a["rel"]?.lowercase().orEmpty()
+                    val asType = a["as"]?.lowercase().orEmpty()
+                    if (rel.contains("preload") && (asType == "video" || asType == "audio")) {
+                        add(a["href"], a["type"], 18, if (asType == "audio") MediaKind.AUDIO else MediaKind.VIDEO)
+                    }
+                }
             }
         }
         LD_URL.findAll(html).forEach { addJsonMedia(it.groupValues[1], 24) }
+        GENERIC_JSON_URL.findAll(html).forEach { add(it.groupValues[1], null, 18) }
         RAW_URL.findAll(html).forEach { add(it.value, null, 0) }
         if (title == null) title = TITLE.find(html)?.groupValues?.get(1)?.trim()
 
@@ -170,13 +188,17 @@ internal object HtmlMediaParser {
 
     fun unescape(s: String): String = s
         .replace("\\/", "/")
-        .replace("\\u0026", "&")
-        .replace("\\u002F", "/")
-        .replace("\\u002f", "/")
-        .replace("\\u003D", "=")
-        .replace("\\u003d", "=")
-        .replace("\\u003C", "<")
-        .replace("\\u003E", ">")
+        .replace("\\x2F", "/", ignoreCase = true)
+        .replace("\\x26", "&", ignoreCase = true)
+        .replace("\\x3D", "=", ignoreCase = true)
+        .replace("\\x3A", ":", ignoreCase = true)
+        .replace("\\u0026", "&", ignoreCase = true)
+        .replace("\\u002F", "/", ignoreCase = true)
+        .replace("\\u003D", "=", ignoreCase = true)
+        .replace("\\u003C", "<", ignoreCase = true)
+        .replace("\\u003E", ">", ignoreCase = true)
+        .replace("\\u0025", "%", ignoreCase = true)
+        .replace("\\\"", "\"")
         .replace("&amp;", "&")
 
     private fun resolve(base: String, raw: String?): String? {
@@ -197,9 +219,10 @@ internal object HtmlMediaParser {
 class MediaSniffer(
     private val userAgent: String = DEFAULT_UA,
     private val maxHtmlBytes: Int = 2_000_000,
-    private val probeLimit: Int = 5,
+    private val probeLimit: Int = 10,
     private val followEmbeds: Boolean = true,
-    private val extraHeaders: Map<String, String> = emptyMap()
+    private val extraHeaders: Map<String, String> = emptyMap(),
+    private val cookieProvider: ((String) -> String?)? = null
 ) : MediaExtractor {
 
     override val name: String = "MediaSniffer"
@@ -213,12 +236,12 @@ class MediaSniffer(
     private class Page(val finalUrl: String, val contentType: String, val body: String?)
 
     private suspend fun sniff(url: String, referer: String?, depth: Int): SniffResult? {
-        val reqHeaders = pageHeaders(referer)
+        val reqHeaders = pageHeaders(url, referer)
         val page = fetch(url, reqHeaders) ?: return null
 
         val direct = kindOf(page.finalUrl, page.contentType)
         if (direct != null) {
-            val c = MediaCandidate(page.finalUrl, direct, page.contentType.ifEmpty { null }, 100, reqHeaders)
+            val c = MediaCandidate(page.finalUrl, direct, page.contentType.ifEmpty { null }, 100, mediaHeaders(page.finalUrl))
             return SniffResult(
                 pageUrl = page.finalUrl,
                 title = null,
@@ -275,8 +298,10 @@ class MediaSniffer(
     private fun probe(c: RawCandidate, headers: Map<String, String>): Boolean? {
         val builder = Request.Builder().url(c.url).get()
         headers.forEach { (k, v) -> builder.header(k, v) }
+        cookieProvider?.invoke(c.url)?.takeIf { it.isNotBlank() && headers.keys.none { k -> k.equals("Cookie", true) } }
+            ?.let { builder.header("Cookie", it) }
         if (c.kind != MediaKind.HLS && c.kind != MediaKind.DASH) {
-            builder.header("Range", "bytes=0-1023")
+            builder.header("Range", "bytes=0-2047")
         }
         return try {
             SharedHttpClient.instance.client.newCall(builder.build()).execute().use { resp ->
@@ -286,10 +311,19 @@ class MediaSniffer(
                 }
                 val type = resp.header("Content-Type")?.substringBefore(';')?.trim()?.lowercase().orEmpty()
                 if (type.contains("html")) return false
+                if (type.contains("mpegurl") || type.startsWith("video/") || type.startsWith("audio/")) {
+                    return true
+                }
                 val stream = resp.body?.byteStream() ?: return true
                 when (c.kind) {
-                    MediaKind.HLS -> firstBytes(stream, 64).contains("#EXTM3U")
-                    MediaKind.DASH -> firstBytes(stream, 1024).contains("<MPD", ignoreCase = true)
+                    MediaKind.HLS -> {
+                        val head = firstBytes(stream, 2048).trimStart('\uFEFF').trim()
+                        head.contains("#EXTM3U", ignoreCase = true)
+                    }
+                    MediaKind.DASH -> {
+                        val head = firstBytes(stream, 2048).trimStart('\uFEFF').trim()
+                        head.contains("<MPD", ignoreCase = true)
+                    }
                     else -> true
                 }
             }
@@ -343,11 +377,12 @@ class MediaSniffer(
         return if (read <= 0) "" else String(buf, 0, read, Charsets.UTF_8)
     }
 
-    private fun pageHeaders(referer: String?): Map<String, String> = buildMap {
+    private fun pageHeaders(url: String, referer: String?): Map<String, String> = buildMap {
         put("User-Agent", userAgent)
         put("Accept", "text/html,application/xhtml+xml,*/*;q=0.8")
         put("Accept-Language", "en-US,en;q=0.9")
         referer?.let { put("Referer", it) }
+        cookieProvider?.invoke(url)?.takeIf { it.isNotBlank() }?.let { put("Cookie", it) }
         putAll(extraHeaders)
     }
 
@@ -357,6 +392,7 @@ class MediaSniffer(
             put("User-Agent", userAgent)
             put("Referer", pageUrl)
             origin?.let { put("Origin", it) }
+            cookieProvider?.invoke(pageUrl)?.takeIf { it.isNotBlank() }?.let { put("Cookie", it) }
             putAll(extraHeaders)
         }
     }

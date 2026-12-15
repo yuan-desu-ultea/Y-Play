@@ -13,6 +13,7 @@ import android.content.IntentFilter
 import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
 import android.content.res.Configuration
+import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.graphics.drawable.Icon
 import android.net.Uri
@@ -21,6 +22,11 @@ import android.os.Bundle
 import android.provider.DocumentsContract
 import android.provider.OpenableColumns
 import android.util.Rational
+import androidx.core.content.FileProvider
+import com.yplay.player.xitrue.XiTrueQrCodec
+import com.yplay.player.xitrue.XiTrueTempCleanupWorker
+import java.io.File
+import java.io.FileOutputStream
 import android.view.SurfaceView
 import android.view.TextureView
 import android.view.View
@@ -67,6 +73,8 @@ class MainActivity : AppCompatActivity() {
     private var lastVideoWidth = 16
     private var lastVideoHeight = 9
     private var awaitingUnknownAppsPermission = false
+    private var onCameraPermissionResult: ((Boolean) -> Unit)? = null
+    private var onRecordAudioPermissionResult: ((Boolean) -> Unit)? = null
 
     private val commandReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -80,6 +88,29 @@ class MainActivity : AppCompatActivity() {
         ActivityResultContracts.RequestMultiplePermissions()
     ) {
         composeController.setHasMediaPermission(hasMediaAccess())
+    }
+
+    private val cameraPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        composeController.setHasCameraPermission(granted)
+        onCameraPermissionResult?.invoke(granted)
+        onCameraPermissionResult = null
+    }
+
+    private val recordAudioPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        composeController.setHasRecordAudioPermission(granted)
+        onRecordAudioPermissionResult?.invoke(granted)
+        onRecordAudioPermissionResult = null
+    }
+
+    private val pickXiTrueLauncher = registerForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri == null) return@registerForActivityResult
+        importIncomingXiTrueUriAsync(uri)
     }
 
     private val pickVideosLauncher = registerForActivityResult(
@@ -202,6 +233,8 @@ class MainActivity : AppCompatActivity() {
             host = buildHostCallbacks()
         )
         composeController.setHasMediaPermission(hasMediaAccess())
+        composeController.setHasCameraPermission(hasCameraAccess())
+        composeController.setHasRecordAudioPermission(hasRecordAudioAccess())
 
         setContent {
             MainComposeRoot(
@@ -239,7 +272,11 @@ class MainActivity : AppCompatActivity() {
                 AppUpdateManager.get(applicationContext).resumePendingAfterPermission(st.manifest)
             }
         }
+        composeController.setAppForeground(true)
         composeController.setHasMediaPermission(hasMediaAccess())
+        composeController.setHasCameraPermission(hasCameraAccess())
+        composeController.setHasRecordAudioPermission(hasRecordAudioAccess())
+        window.decorView.post { readClipboardIfAllowed() }
     }
 
     override fun onPause() {
@@ -252,6 +289,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onStop() {
+        composeController.setAppForeground(false)
         val isPlayingNow = composeController.playbackSnapshot.value.isPlaying || playerIsPlaying
         val bgAllowed = composeController.settings.value.backgroundPlay
         if (!isChangingConfigurations && !isInPictureInPictureMode && isPlayingNow && !bgAllowed) {
@@ -418,14 +456,14 @@ class MainActivity : AppCompatActivity() {
             else -> Rational(safeW, safeH)
         }
         val actions = listOf(
-            pipAction(301, android.R.drawable.ic_media_rew, "Back 10s", "seek_back"),
+            pipAction(301, R.drawable.ic_notif_rew10, "Back 10s", "seek_back"),
             pipAction(
                 302,
                 if (playing) R.drawable.ic_notification_pause else R.drawable.ic_notification_play,
                 if (playing) "Pause" else "Play",
                 if (playing) "pause" else "play"
             ),
-            pipAction(303, android.R.drawable.ic_media_ff, "Forward 10s", "seek_fwd")
+            pipAction(303, R.drawable.ic_notif_fwd10, "Forward 10s", "seek_fwd")
         )
         val builder = PictureInPictureParams.Builder()
             .setAspectRatio(clampedRatio)
@@ -455,31 +493,138 @@ class MainActivity : AppCompatActivity() {
         when (intent.action) {
             Intent.ACTION_SEND -> {
                 val sharedText = intent.getStringExtra(Intent.EXTRA_TEXT).orEmpty().trim()
+                if (sharedText.startsWith("yplay://xt1/", true) || sharedText.contains("YXT1.")) {
+                    composeController.openIncomingXiTrueText(sharedText)
+                    return
+                }
                 val url = extractFirstHttpUrl(sharedText) ?: sharedText
                 if (url.startsWith("http://", true) || url.startsWith("https://", true)) {
                     composeController.handleIncomingShareOrView(url, null)
+                    return
+                }
+                val streamUri = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
+                } else {
+                    @Suppress("DEPRECATION")
+                    intent.getParcelableExtra(Intent.EXTRA_STREAM)
+                }
+                if (streamUri != null) {
+                    routeIncomingUri(streamUri, intent.type)
                 }
             }
             Intent.ACTION_VIEW -> {
-                val dataUri = intent.data
-                val raw = dataUri?.toString().orEmpty()
-                if (raw.startsWith("http://", true) || raw.startsWith("https://", true)) {
-                    composeController.handleIncomingShareOrView(raw, null)
-                } else if (dataUri != null) {
-                    DeviceMediaScanner.registerSafUri(this, dataUri)?.let { entry ->
-                        composeController.handleIncomingShareOrView(null, entry)
-                    }
+                val dataUri = intent.data ?: return
+                val raw = dataUri.toString()
+                when {
+                    raw.startsWith("yplay://xt1/", true) -> composeController.openIncomingXiTrueText(raw)
+                    raw.startsWith("http://", true) || raw.startsWith("https://", true) ->
+                        composeController.handleIncomingShareOrView(raw, null)
+                    else -> routeIncomingUri(dataUri, intent.type)
                 }
             }
         }
     }
 
+    private fun routeIncomingUri(uri: Uri, mimeHint: String?) {
+        val mime = (mimeHint ?: contentResolver.getType(uri)).orEmpty().lowercase()
+        val name = queryDisplayName(uri).orEmpty().lowercase()
+        if (mime.contains("html") || name.endsWith(".html") || name.endsWith(".htm") || mime.startsWith("image/")) {
+            importIncomingXiTrueUriAsync(uri)
+        } else {
+            Thread({
+                val entry = DeviceMediaScanner.registerSafUri(this, uri)
+                if (entry != null) {
+                    runOnUiThread { composeController.handleIncomingShareOrView(null, entry) }
+                }
+            }, "YPlay-UriIntake").apply {
+                isDaemon = true
+                start()
+            }
+        }
+    }
+
+    private fun importIncomingXiTrueUriAsync(uri: Uri) {
+        Thread({
+            val mime = contentResolver.getType(uri).orEmpty().lowercase()
+            val name = queryDisplayName(uri).orEmpty().lowercase()
+            if (mime.startsWith("image/") || name.endsWith(".png") || name.endsWith(".jpg") || name.endsWith(".jpeg") || name.endsWith(".webp")) {
+                val bmp = runCatching {
+                    contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) }
+                }.getOrNull()
+                val decoded = bmp?.let { b ->
+                    try {
+                        XiTrueQrCodec.decodeBitmap(b)
+                    } finally {
+                        if (!b.isRecycled) b.recycle()
+                    }
+                }
+                runOnUiThread {
+                    if (!decoded.isNullOrBlank()) {
+                        composeController.openIncomingXiTrueText(decoded)
+                    } else {
+                        composeController.showToast("No XiTrue QR code found in image")
+                    }
+                }
+                return@Thread
+            }
+
+            val htmlText = readTextLimited(uri, maxBytes = 512 * 1024)
+            if (htmlText != null) {
+                val dir = File(cacheDir, "xt_temp").apply { mkdirs() }
+                val temp = File(dir, "in_${System.currentTimeMillis()}.html")
+                runCatching {
+                    FileOutputStream(temp).use { it.write(htmlText.toByteArray(StandardCharsets.UTF_8)) }
+                }
+                XiTrueTempCleanupWorker.scheduleSweep(applicationContext)
+                runOnUiThread { composeController.openIncomingXiTrueText(htmlText, temp.absolutePath) }
+            } else {
+                runOnUiThread { composeController.showToast("Unable to read XiTrue file") }
+            }
+        }, "YPlay-XiTrueImport").apply {
+            isDaemon = true
+            start()
+        }
+    }
+
+    private fun hasCameraAccess(): Boolean =
+        ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+
+    private fun hasRecordAudioAccess(): Boolean =
+        ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+
+    private fun readClipboardIfAllowed() {
+        runCatching {
+            val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+            val text = cm.primaryClip?.getItemAt(0)?.coerceToText(this)?.toString()
+            composeController.refreshClipboardDetection(text)
+        }
+    }
+
     private fun buildHostCallbacks(): HostActivityCallbacks = object : HostActivityCallbacks {
         override fun requestMediaPermission() = requestMediaPermissions()
-        override fun pickLocalVideos() = pickVideosLauncher.launch(arrayOf("video/*"))
+        override fun requestCameraPermission(onResult: (Boolean) -> Unit) {
+            if (hasCameraAccess()) {
+                composeController.setHasCameraPermission(true)
+                onResult(true)
+                return
+            }
+            onCameraPermissionResult = onResult
+            cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+        }
+        override fun requestRecordAudioPermission(onResult: (Boolean) -> Unit) {
+            if (hasRecordAudioAccess()) {
+                composeController.setHasRecordAudioPermission(true)
+                onResult(true)
+                return
+            }
+            onRecordAudioPermissionResult = onResult
+            recordAudioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+        }
+        override fun pickLocalVideos() = pickVideosLauncher.launch(arrayOf("video/*", "audio/*"))
         override fun pickLocalFolder() = pickFolderLauncher.launch(null)
         override fun pickSubtitleFile() = pickSubtitleLauncher.launch(arrayOf("text/vtt", "application/x-subrip", "text/plain", "*/*"))
         override fun pickDownloadFolder() = pickDownloadFolderLauncher.launch(null)
+        override fun pickXiTrueFile() = pickXiTrueLauncher.launch(arrayOf("text/html", "application/xhtml+xml", "image/*", "*/*"))
         override fun applySystemBars(isDark: Boolean) = applySystemBarTheme(isDark)
         override fun applyFullscreen(fullscreen: Boolean, orientationMode: String) = applyFullscreenState(fullscreen, orientationMode)
         override fun enterPip(playing: Boolean, width: Int, height: Int) = enterPlayerPip(playing, width, height)
@@ -497,6 +642,16 @@ class MainActivity : AppCompatActivity() {
                 type = "text/plain"
                 putExtra(Intent.EXTRA_SUBJECT, title)
                 putExtra(Intent.EXTRA_TEXT, url)
+            }
+            runCatching { startActivity(Intent.createChooser(send, title)) }
+        }
+        override fun shareHtmlFile(title: String, file: File) {
+            val uri = FileProvider.getUriForFile(this@MainActivity, "$packageName.fileprovider", file)
+            val send = Intent(Intent.ACTION_SEND).apply {
+                type = "text/html"
+                putExtra(Intent.EXTRA_SUBJECT, title)
+                putExtra(Intent.EXTRA_STREAM, uri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
             runCatching { startActivity(Intent.createChooser(send, title)) }
         }
@@ -558,7 +713,7 @@ class MainActivity : AppCompatActivity() {
                         val mime = cursor.getString(mimeIdx) ?: ""
                         if (mime == DocumentsContract.Document.MIME_TYPE_DIR && depth < maxDepth) {
                             queue.add(childId to (depth + 1))
-                        } else if (mime.startsWith("video/")) {
+                        } else if (mime.startsWith("video/") || mime.startsWith("audio/")) {
                             result += DocumentsContract.buildDocumentUriUsingTree(treeUri, childId)
                         }
                     }

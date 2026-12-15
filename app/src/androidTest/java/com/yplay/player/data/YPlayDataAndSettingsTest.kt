@@ -149,25 +149,27 @@ class YPlayDataAndSettingsTest {
     }
 
     @Test
-    fun yplayDatabaseV2PersistsXithruStatsAndDiagnosticsVault() {
+    fun yplayDatabaseV3PersistsXiTrueCountersAndDiagnosticsVault() {
         val repo = YPlayDataRepository.get(context)
         repo.clearWatchHistory()
+        repo.clearXiTrueCounters()
         repo.clearDiagnostics()
 
-        val todayKey = XithruAnalytics.dayKeyFromMs()
-        repo.recordXithruDelta(
+        val todayKey = XiTrueEngine.dayKeyFromMs()
+        repo.recordXiTrueDelta(
             dayKey = todayKey,
-            sourceDomain = "YouTube",
+            sourceCategory = "YouTube",
             deltaWatchSec = 180L,
             isAudioOnly = true,
-            sessionDelta = 1,
-            completedDelta = 1
+            deltaTaps = 3,
+            deltaPlays = 1,
+            deltaCompleted = 1
         )
-        val bucket = repo.xithruBuckets.value.firstOrNull { it.dayKey == todayKey && it.sourceDomain == "YouTube" }
+        val bucket = repo.xitrueBuckets.value.firstOrNull { it.dayKey == todayKey && it.sourceCategory == "YouTube" }
         assertNotNull(bucket)
         assertEquals(180L, bucket!!.watchSeconds)
         assertEquals(180L, bucket.audioSeconds)
-        assertEquals(1, bucket.sessionsCount)
+        assertEquals(1, bucket.playsCount)
 
         repo.insertDiagnostic(
             DiagnosticEntry(

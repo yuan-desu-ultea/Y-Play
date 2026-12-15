@@ -39,7 +39,7 @@ import com.yplay.player.data.DownloadJobState
 import com.yplay.player.data.YPlaySettings
 import com.yplay.player.ui.components.YHeroCard
 import com.yplay.player.ui.components.YMatteCard
-import com.yplay.player.ui.components.YMediaThumbBadge
+import com.yplay.player.ui.components.YProgressThumbnail
 import com.yplay.player.ui.components.YSecondaryPill
 import com.yplay.player.ui.components.YSectionLabel
 import com.yplay.player.ui.components.YSegmentedPills
@@ -84,14 +84,6 @@ fun DownloadsScreen(
     ) {
         item("dl_hero") {
             YHeroCard {
-                Text(
-                    text = "DOWNLOAD MANAGER",
-                    color = p.accentText,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 1.sp
-                )
-                Spacer(Modifier.height(8.dp))
                 Text(
                     text = "Offline Media & Audio",
                     color = p.textPrimary,
@@ -165,16 +157,15 @@ fun DownloadsScreen(
             items(filtered, key = { it.id }) { job ->
                 YMatteCard(contentPadding = PaddingValues(12.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        YMediaThumbBadge(
-                            durationSec = 0L,
-                            isLive = false,
+                        YProgressThumbnail(
+                            sourceUrl = job.sourceUrl,
+                            thumbUrl = job.thumbUrl,
+                            isLocal = false,
                             progress = if (job.phase == DownloadMorphPhase.DOWNLOADING) {
                                 (job.progressPct / 100f).coerceIn(0f, 1f)
                             } else 0f,
-                            badgeText = job.format.uppercase(),
-                            sourceUrl = job.sourceUrl,
-                            thumbUrl = job.thumbUrl,
-                            isLocal = false
+                            isLive = false,
+                            modifier = Modifier.width(100.dp)
                         )
                         Spacer(Modifier.width(12.dp))
                         Column(modifier = Modifier.weight(1f)) {

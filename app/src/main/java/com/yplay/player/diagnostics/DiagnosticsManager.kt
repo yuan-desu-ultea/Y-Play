@@ -5,7 +5,7 @@ import android.net.Uri
 import android.os.Build
 import com.yplay.player.BuildConfig
 import com.yplay.player.data.DiagnosticEntry
-import com.yplay.player.data.XithruSummary
+import com.yplay.player.data.XiTrueSummary
 import com.yplay.player.data.YPlayDataRepository
 import org.json.JSONArray
 import org.json.JSONObject
@@ -151,7 +151,7 @@ class DiagnosticsManager private constructor(private val appContext: Context) {
 
     fun exportDiagnosticsBundleFile(
         entries: List<DiagnosticEntry>,
-        xithru: XithruSummary?
+        xitrue: XiTrueSummary?
     ): File {
         val exportsDir = File(appContext.cacheDir, "exports").apply { mkdirs() }
         val file = File(exportsDir, "yplay_diag_${getDeviceBugCode()}.json")
@@ -159,11 +159,13 @@ class DiagnosticsManager private constructor(private val appContext: Context) {
             put("bugCode", getDeviceBugCode())
             put("device", deviceInfoJson())
             put("exportedAt", System.currentTimeMillis())
-            if (xithru != null) {
-                put("xithru", JSONObject().apply {
-                    put("totalMinutes", xithru.totalMinutes)
-                    put("streakDays", xithru.streakDays)
-                    put("topSource", xithru.topSource)
+            if (xitrue != null) {
+                put("xitrue", JSONObject().apply {
+                    put("rank", xitrue.rank.displayName)
+                    put("rankScore", xitrue.rankScore)
+                    put("totalMinutes", xitrue.totalMinutes)
+                    put("streakDays", xitrue.streakDays)
+                    put("topSource", xitrue.topSource)
                 })
             }
             val arr = JSONArray()

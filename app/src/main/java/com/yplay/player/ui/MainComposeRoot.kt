@@ -18,12 +18,14 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -41,7 +43,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.yplay.player.data.XithruAnalytics
+import com.yplay.player.data.XiTrueEngine
 import com.yplay.player.playback.NativeMediaEngine
 import com.yplay.player.ui.components.ServerBackendPickerSheet
 import com.yplay.player.ui.components.YMiniPlayerBar
@@ -67,13 +69,18 @@ import com.yplay.player.ui.screens.SettingsScreen
 import com.yplay.player.ui.screens.ShareSheetHost
 import com.yplay.player.ui.screens.StreamScreen
 import com.yplay.player.ui.screens.UpdateSheetHost
-import com.yplay.player.ui.screens.XithruRecapSheetHost
+import com.yplay.player.ui.screens.XiTrueCardSheetHost
+import com.yplay.player.ui.screens.YouTubeFeedScreen
 import com.yplay.player.ui.state.SettingsSubPage
 import com.yplay.player.ui.state.SubScreen
 import com.yplay.player.ui.state.YPlayController
+import com.yplay.player.ui.theme.FixedScale
 import com.yplay.player.ui.theme.LocalYPlayPalette
 import com.yplay.player.ui.theme.YPlayAuroraSurface
 import com.yplay.player.ui.theme.YPlayTheme
+import com.yplay.player.ui.theme.YTokens
+import com.yplay.player.xitrue.XiTrueCardViewerScreen
+import com.yplay.player.xitrue.XiTrueQrScannerScreen
 
 @Composable
 fun MainComposeRoot(
@@ -89,8 +96,8 @@ fun MainComposeRoot(
     val savedStreams by controller.savedStreams.collectAsState()
     val playlists by controller.playlists.collectAsState()
     val searchHistory by controller.searchHistory.collectAsState()
-    val repos by controller.repos.collectAsState()
-    val xithruBuckets by controller.xithruBuckets.collectAsState()
+    val xitrueBuckets by controller.xitrueBuckets.collectAsState()
+    val savedXtCards by controller.savedXtCards.collectAsState()
     val diagnostics by controller.diagnostics.collectAsState()
     val downloadJobs by controller.downloadJobs.collectAsState()
     val cookieStatuses by controller.cookieStatuses.collectAsState()
@@ -98,9 +105,9 @@ fun MainComposeRoot(
     val updateState by controller.updateState.collectAsState()
     val snap by controller.playbackSnapshot.collectAsState()
 
-    val xithruSummary = remember(xithruBuckets, playlists.size, downloadJobs) {
-        XithruAnalytics.computeSummary(
-            buckets = xithruBuckets,
+    val xitrueSummary = remember(xitrueBuckets, playlists.size, downloadJobs) {
+        XiTrueEngine.computeSummary(
+            buckets = xitrueBuckets,
             offlineVaultCount = downloadJobs.count { it.phase == DownloadMorphPhase.DONE },
             playlistsCount = playlists.size
         )
@@ -119,295 +126,350 @@ fun MainComposeRoot(
 
     BackHandler(
         enabled = ui.isPlayerOpen ||
+            ui.showXiTrueViewer || ui.showXiTrueScanner ||
             ui.subScreen != SubScreen.NONE ||
             (ui.navTab == MainNavTab.SETTINGS && ui.settingsSubPage != SettingsSubPage.ROOT) ||
             ui.navTab != MainNavTab.STREAM ||
             ui.showQualitySheet || ui.showAudioEqSheet || ui.showSubtitlesSheet ||
-            ui.showAboutDialog || ui.showXithruSheet || ui.showHoloDevOverlay ||
+            ui.showAboutDialog || ui.showXiTrueCard || ui.showHoloDevOverlay ||
             ui.showPlaylistPickerFor != null ||
             ui.showDownloadSheetFor != null || ui.showServerPickerSheet
     ) {
         controller.handleBackPressed()
     }
 
-    CompositionLocalProvider(
-        LocalForceReducedMotion provides forceReduced,
-        LocalYPlayMotionMode provides settings.motionMode,
-        LocalYPlayHapticsEnabled provides settings.hapticFeedback
-    ) {
-        YPlayTheme(
-            darkTheme = isDark,
-            accentColor = settings.accentComposeColor()
+    FixedScale {
+        CompositionLocalProvider(
+            LocalForceReducedMotion provides forceReduced,
+            LocalYPlayMotionMode provides settings.motionMode,
+            LocalYPlayHapticsEnabled provides settings.hapticFeedback
         ) {
-            val palette = LocalYPlayPalette.current
-            YPlayAuroraSurface(animated = !forceReduced && settings.perfMode != "lite") {
-                Box(modifier = Modifier.fillMaxSize()) {
-                    // Main tabbed workspace
-                    Column(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .statusBarsPadding()
-                    ) {
-                        val chromeBack: (() -> Unit)? = when {
-                            ui.subScreen != SubScreen.NONE -> { -> controller.handleBackPressed() }
-                            ui.navTab == MainNavTab.SETTINGS && ui.settingsSubPage != SettingsSubPage.ROOT -> { -> controller.openSettingsSubPage(SettingsSubPage.ROOT) }
-                            else -> null
-                        }
-                        val isSettingsRoot = ui.subScreen == SubScreen.NONE &&
-                            ui.navTab == MainNavTab.SETTINGS &&
-                            ui.settingsSubPage == SettingsSubPage.ROOT
-                        val chromeTitle = when {
-                            ui.subScreen == SubScreen.LIBRARY -> "Library"
-                            ui.subScreen == SubScreen.PLAYLISTS -> "Playlists"
-                            ui.subScreen == SubScreen.PLAYLIST_DETAIL -> "Playlist"
-                            ui.subScreen == SubScreen.DOWNLOADS -> "Downloads"
-                            ui.subScreen == SubScreen.SEARCH -> "Search"
-                            ui.navTab == MainNavTab.SETTINGS && ui.settingsSubPage != SettingsSubPage.ROOT -> ui.settingsSubPage.title
-                            isSettingsRoot -> "Settings"
-                            else -> "Y Play"
-                        }
-                        YTopChromeBar(
-                            title = chromeTitle,
-                            isDarkTheme = isDark,
-                            onToggleTheme = { controller.setThemeMode(if (isDark) "light" else "dark") },
-                            onOpenSearch = { controller.openSubScreen(SubScreen.SEARCH) },
-                            onOpenDownloads = { controller.openSubScreen(SubScreen.DOWNLOADS) },
-                            onOpenDocs = { controller.openSettingsSubPage(SettingsSubPage.DOCS) },
-                            onOpenSettingsDeveloper = { controller.openSettingsSubPage(SettingsSubPage.DEVELOPER) },
-                            onOpenInfo = { controller.setShowHoloDevOverlay(true) },
-                            onCheckUpdates = { controller.updateManager.checkManually() },
-                            showInfoButton = ui.navTab == MainNavTab.SETTINGS,
-                            showSearch = !isSettingsRoot && ui.subScreen != SubScreen.SEARCH,
-                            showLogoWhenRoot = !isSettingsRoot,
-                            onBack = chromeBack
-                        )
-
-                        val bottomPad = PaddingValues(
-                            bottom = if (ui.activeItem != null && !ui.isPlayerOpen) 164.dp else 96.dp
-                        )
-
-                        Box(modifier = Modifier.weight(1f)) {
-                            AnimatedContent(
-                                targetState = Triple(ui.navTab, ui.subScreen, ui.settingsSubPage),
-                                transitionSpec = {
-                                    if (forceReduced || settings.perfMode == "lite") {
-                                        fadeIn(snap()) togetherWith fadeOut(snap())
-                                    } else {
-                                        val dir = when {
-                                            targetState.second != initialState.second ->
-                                                if (targetState.second != SubScreen.NONE) 1 else -1
-                                            targetState.third != initialState.third ->
-                                                if (targetState.third != SettingsSubPage.ROOT) 1 else -1
-                                            else -> targetState.first.ordinal.compareTo(initialState.first.ordinal)
-                                        }.let { if (it == 0) 1 else it }
-                                        val slideSpec = YSpring.adaptiveSpec<IntOffset>(YSpringFeel.Smooth, settings.motionMode, forceReduced)
-                                        val fadeSpec = YSpring.adaptiveSpec<Float>(YSpringFeel.Smooth, settings.motionMode, forceReduced)
-                                        (slideInHorizontally(slideSpec) { w -> (w / 4) * dir } + fadeIn(fadeSpec)) togetherWith
-                                            (slideOutHorizontally(slideSpec) { w -> -(w / 5) * dir } + fadeOut(fadeSpec))
-                                    }
-                                },
-                                label = "mainScreenNav"
-                            ) { (tab, sub, _) ->
-                                when (sub) {
-                                    SubScreen.LIBRARY -> LibraryScreen(
-                                        ui = ui,
-                                        savedStreams = savedStreams,
-                                        controller = controller,
-                                        bottomPadding = bottomPad
-                                    )
-                                    SubScreen.PLAYLISTS, SubScreen.PLAYLIST_DETAIL -> PlaylistsScreen(
-                                        ui = ui,
-                                        playlists = playlists,
-                                        controller = controller,
-                                        bottomPadding = bottomPad
-                                    )
-                                    SubScreen.DOWNLOADS -> DownloadsScreen(
-                                        settings = settings,
-                                        downloadJobs = downloadJobs,
-                                        controller = controller,
-                                        bottomPadding = bottomPad
-                                    )
-                                    SubScreen.SEARCH -> SearchScreen(
-                                        ui = ui,
-                                        recentStreams = recentStreams,
-                                        playlists = playlists,
-                                        searchHistory = searchHistory,
-                                        controller = controller,
-                                        bottomPadding = bottomPad
-                                    )
-                                    SubScreen.NONE -> when (tab) {
-                                        MainNavTab.HOME -> HomeScreen(
-                                            ui = ui,
-                                            watchProgress = watchProgress,
-                                            playlists = playlists,
-                                            downloadJobs = downloadJobs,
-                                            xithruSummary = xithruSummary,
-                                            controller = controller,
-                                            bottomPadding = bottomPad
-                                        )
-                                        MainNavTab.STREAM -> StreamScreen(
-                                            ui = ui,
-                                            settings = settings,
-                                            recentStreams = recentStreams,
-                                            repos = repos,
-                                            downloadJobs = downloadJobs,
-                                            controller = controller,
-                                            bottomPadding = bottomPad
-                                        )
-                                        MainNavTab.SETTINGS -> SettingsScreen(
-                                            ui = ui,
-                                            settings = settings,
-                                            cookieStatuses = cookieStatuses,
-                                            updateState = updateState,
-                                            snap = snap,
-                                            lastBackupMs = lastBackupMs,
-                                            xithruSummary = xithruSummary,
-                                            diagnostics = diagnostics,
-                                            controller = controller,
-                                            bottomPadding = bottomPad
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    // Docked Mini Player + Floating Nav Pill
-                    if (!ui.isPlayerOpen) {
+            YPlayTheme(
+                darkTheme = isDark,
+                accentColor = settings.accentComposeColor()
+            ) {
+                val palette = LocalYPlayPalette.current
+                YPlayAuroraSurface(animated = !forceReduced && settings.perfMode != "lite") {
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        // Main tabbed workspace (centered cleanly up to 480dp on tablets & foldables)
                         Box(
                             modifier = Modifier
-                                .align(Alignment.BottomCenter)
-                                .fillMaxWidth()
-                                .navigationBarsPadding()
-                                .height(if (ui.activeItem != null) 168.dp else 108.dp)
-                                .background(
-                                    Brush.verticalGradient(
-                                        colors = listOf(
-                                            Color.Transparent,
-                                            palette.bg.copy(alpha = 0.78f),
-                                            palette.bg.copy(alpha = 0.96f)
-                                        )
-                                    )
-                                )
-                        )
-                        Column(
-                            modifier = Modifier
-                                .align(Alignment.BottomCenter)
-                                .navigationBarsPadding()
-                                .padding(bottom = 12.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally
+                                .fillMaxSize()
+                                .statusBarsPadding()
+                                .displayCutoutPadding(),
+                            contentAlignment = Alignment.TopCenter
                         ) {
-                            val active = ui.activeItem
-                            val slideSpec = if (forceReduced) snap<IntOffset>() else YSpring.spec(YSpringFeel.Smooth)
-                            val fadeSpec = if (forceReduced) snap<Float>() else YSpring.spec(YSpringFeel.Smooth)
-                            AnimatedVisibility(
-                                visible = active != null,
-                                enter = slideInVertically(animationSpec = slideSpec) { it / 2 } + fadeIn(animationSpec = fadeSpec),
-                                exit = slideOutVertically(animationSpec = slideSpec) { it / 2 } + fadeOut(animationSpec = fadeSpec)
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .widthIn(max = YTokens.TabletMaxWidth)
                             ) {
-                                active?.let { item ->
-                                    YMiniPlayerBar(
-                                        title = item.title,
-                                        subtitle = item.subtitle.ifBlank { if (item.isLocal) "Local" else "Stream" },
-                                        isPlaying = snap.isPlaying,
-                                        isLive = item.isLive || snap.isLive,
-                                        sourceUrl = item.sourceUrl,
-                                        thumbUrl = item.thumbUrl,
-                                        isLocal = item.isLocal,
-                                        positionMs = snap.positionMs,
-                                        durationMs = snap.durationMs,
-                                        onOpenPlayer = { controller.reopenMinimizedPlayer() },
-                                        onTogglePlay = { mediaEngine.control("toggle") },
-                                        onClose = { controller.closePlayerCompletely() }
-                                    )
+                                val chromeBack: (() -> Unit)? = when {
+                                    ui.subScreen != SubScreen.NONE -> { -> controller.handleBackPressed() }
+                                    ui.navTab == MainNavTab.SETTINGS && ui.settingsSubPage != SettingsSubPage.ROOT -> { -> controller.openSettingsSubPage(SettingsSubPage.ROOT) }
+                                    else -> null
+                                }
+                                val isSettingsRoot = ui.subScreen == SubScreen.NONE &&
+                                    ui.navTab == MainNavTab.SETTINGS &&
+                                    ui.settingsSubPage == SettingsSubPage.ROOT
+                                val chromeTitle = when {
+                                    ui.subScreen == SubScreen.LIBRARY -> "Library"
+                                    ui.subScreen == SubScreen.PLAYLISTS -> "Playlists"
+                                    ui.subScreen == SubScreen.PLAYLIST_DETAIL -> "Playlist"
+                                    ui.subScreen == SubScreen.DOWNLOADS -> "Downloads"
+                                    ui.subScreen == SubScreen.SEARCH -> "Search"
+                                    ui.subScreen == SubScreen.YT_FEED -> "YT Feed"
+                                    ui.navTab == MainNavTab.SETTINGS && ui.settingsSubPage != SettingsSubPage.ROOT -> ui.settingsSubPage.title
+                                    isSettingsRoot -> "Settings"
+                                    else -> "Y PLAY"
+                                }
+                                YTopChromeBar(
+                                    title = chromeTitle,
+                                    isDarkTheme = isDark,
+                                    onToggleTheme = { controller.setThemeMode(if (isDark) "light" else "dark") },
+                                    onOpenSearch = { controller.openSubScreen(SubScreen.SEARCH) },
+                                    onOpenDownloads = { controller.openSubScreen(SubScreen.DOWNLOADS) },
+                                    onOpenDocs = { controller.openSettingsSubPage(SettingsSubPage.DOCS) },
+                                    onOpenSettingsDeveloper = { controller.openSettingsSubPage(SettingsSubPage.DEVELOPER) },
+                                    onOpenInfo = { controller.setShowHoloDevOverlay(true) },
+                                    onCheckUpdates = { controller.updateManager.checkManually() },
+                                    showInfoButton = ui.navTab == MainNavTab.SETTINGS,
+                                    showSearch = !isSettingsRoot && ui.subScreen != SubScreen.SEARCH,
+                                    showLogoWhenRoot = !isSettingsRoot && ui.subScreen == SubScreen.NONE,
+                                    onBack = chromeBack
+                                )
+
+                                // Bottom clearance = nav height (64 + 12) + 16dp gap (+ mini player when docked)
+                                val bottomPad = PaddingValues(
+                                    bottom = if (ui.activeItem != null && !ui.isPlayerOpen) 168.dp else 92.dp
+                                )
+
+                                Box(modifier = Modifier.weight(1f)) {
+                                    AnimatedContent(
+                                        targetState = Triple(ui.navTab, ui.subScreen, ui.settingsSubPage),
+                                        transitionSpec = {
+                                            if (forceReduced || settings.perfMode == "lite") {
+                                                fadeIn(snap()) togetherWith fadeOut(snap())
+                                            } else {
+                                                val dir = when {
+                                                    targetState.second != initialState.second ->
+                                                        if (targetState.second != SubScreen.NONE) 1 else -1
+                                                    targetState.third != initialState.third ->
+                                                        if (targetState.third != SettingsSubPage.ROOT) 1 else -1
+                                                    else -> targetState.first.ordinal.compareTo(initialState.first.ordinal)
+                                                }.let { if (it == 0) 1 else it }
+                                                val slideSpec = YSpring.adaptiveSpec<IntOffset>(YSpringFeel.Smooth, settings.motionMode, forceReduced)
+                                                val fadeSpec = YSpring.adaptiveSpec<Float>(YSpringFeel.Smooth, settings.motionMode, forceReduced)
+                                                (slideInHorizontally(slideSpec) { w -> (w / 4) * dir } + fadeIn(fadeSpec)) togetherWith
+                                                    (slideOutHorizontally(slideSpec) { w -> -(w / 5) * dir } + fadeOut(fadeSpec))
+                                            }
+                                        },
+                                        label = "mainScreenNav"
+                                    ) { (tab, sub, _) ->
+                                        when (sub) {
+                                            SubScreen.LIBRARY -> LibraryScreen(
+                                                ui = ui,
+                                                savedStreams = savedStreams,
+                                                controller = controller,
+                                                bottomPadding = bottomPad
+                                            )
+                                            SubScreen.PLAYLISTS, SubScreen.PLAYLIST_DETAIL -> PlaylistsScreen(
+                                                ui = ui,
+                                                playlists = playlists,
+                                                controller = controller,
+                                                bottomPadding = bottomPad
+                                            )
+                                            SubScreen.DOWNLOADS -> DownloadsScreen(
+                                                settings = settings,
+                                                downloadJobs = downloadJobs,
+                                                controller = controller,
+                                                bottomPadding = bottomPad
+                                            )
+                                            SubScreen.SEARCH -> SearchScreen(
+                                                ui = ui,
+                                                recentStreams = recentStreams,
+                                                playlists = playlists,
+                                                searchHistory = searchHistory,
+                                                controller = controller,
+                                                bottomPadding = bottomPad
+                                            )
+                                            SubScreen.YT_FEED -> YouTubeFeedScreen(
+                                                ui = ui,
+                                                settings = settings,
+                                                controller = controller,
+                                                bottomPadding = bottomPad
+                                            )
+                                            SubScreen.NONE -> when (tab) {
+                                                MainNavTab.HOME -> HomeScreen(
+                                                    ui = ui,
+                                                    settings = settings,
+                                                    watchProgress = watchProgress,
+                                                    playlists = playlists,
+                                                    downloadJobs = downloadJobs,
+                                                    xitrueSummary = xitrueSummary,
+                                                    controller = controller,
+                                                    bottomPadding = bottomPad,
+                                                    isCarouselActive = ui.isAppForeground &&
+                                                        !ui.isPlayerOpen &&
+                                                        ui.navTab == MainNavTab.HOME &&
+                                                        ui.subScreen == SubScreen.NONE &&
+                                                        !ui.showXiTrueCard &&
+                                                        !ui.showHoloDevOverlay
+                                                )
+                                                MainNavTab.STREAM -> StreamScreen(
+                                                    ui = ui,
+                                                    settings = settings,
+                                                    watchProgress = watchProgress,
+                                                    recentStreams = recentStreams,
+                                                    downloadJobs = downloadJobs,
+                                                    controller = controller,
+                                                    bottomPadding = bottomPad
+                                                )
+                                                MainNavTab.SETTINGS -> SettingsScreen(
+                                                    ui = ui,
+                                                    settings = settings,
+                                                    cookieStatuses = cookieStatuses,
+                                                    updateState = updateState,
+                                                    snap = snap,
+                                                    lastBackupMs = lastBackupMs,
+                                                    xithruSummary = xitrueSummary,
+                                                    diagnostics = diagnostics,
+                                                    controller = controller,
+                                                    bottomPadding = bottomPad
+                                                )
+                                            }
+                                        }
+                                    }
                                 }
                             }
-                            NavPillBar(
-                                selectedTab = ui.navTab,
-                                onSelect = { tab -> controller.selectMainTab(tab) }
+                        }
+
+                        // Docked Mini Player + Floating Nav Pill
+                        if (!ui.isPlayerOpen && !ui.showXiTrueScanner && !ui.showXiTrueViewer) {
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.BottomCenter)
+                                    .fillMaxWidth()
+                                    .navigationBarsPadding()
+                                    .height(if (ui.activeItem != null) 168.dp else 108.dp)
+                                    .background(
+                                        Brush.verticalGradient(
+                                            colors = listOf(
+                                                Color.Transparent,
+                                                palette.bg.copy(alpha = 0.78f),
+                                                palette.bg.copy(alpha = 0.96f)
+                                            )
+                                        )
+                                    )
+                            )
+                            Column(
+                                modifier = Modifier
+                                    .align(Alignment.BottomCenter)
+                                    .widthIn(max = YTokens.TabletMaxWidth)
+                                    .navigationBarsPadding()
+                                    .padding(bottom = 12.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                val active = ui.activeItem
+                                val slideSpec = if (forceReduced) snap<IntOffset>() else YSpring.spec(YSpringFeel.Smooth)
+                                val fadeSpec = if (forceReduced) snap<Float>() else YSpring.spec(YSpringFeel.Smooth)
+                                AnimatedVisibility(
+                                    visible = active != null,
+                                    enter = slideInVertically(animationSpec = slideSpec) { it / 2 } + fadeIn(animationSpec = fadeSpec),
+                                    exit = slideOutVertically(animationSpec = slideSpec) { it / 2 } + fadeOut(animationSpec = fadeSpec)
+                                ) {
+                                    active?.let { item ->
+                                        YMiniPlayerBar(
+                                            title = item.title,
+                                            subtitle = item.subtitle.ifBlank { if (item.isLocal) "Local" else "Stream" },
+                                            isPlaying = snap.isPlaying,
+                                            isLive = item.isLive || snap.isLive,
+                                            sourceUrl = item.sourceUrl,
+                                            thumbUrl = item.thumbUrl,
+                                            isLocal = item.isLocal,
+                                            positionMs = snap.positionMs,
+                                            durationMs = snap.durationMs,
+                                            onOpenPlayer = { controller.reopenMinimizedPlayer() },
+                                            onTogglePlay = { mediaEngine.control("toggle") },
+                                            onClose = { controller.closePlayerCompletely() }
+                                        )
+                                    }
+                                }
+                                NavPillBar(
+                                    selectedTab = ui.navTab,
+                                    onSelect = { tab -> controller.selectMainTab(tab) }
+                                )
+                            }
+                        }
+
+                        // Full Player Screen overlay (full screen edge-to-edge)
+                        val playerSlideSpec = YSpring.adaptiveSpec<IntOffset>(YSpringFeel.Smooth, settings.motionMode, forceReduced)
+                        val playerFadeSpec = YSpring.adaptiveSpec<Float>(YSpringFeel.Smooth, settings.motionMode, forceReduced)
+                        AnimatedVisibility(
+                            visible = ui.isPlayerOpen && ui.activeItem != null,
+                            enter = slideInVertically(playerSlideSpec) { it / 2 } + fadeIn(playerFadeSpec),
+                            exit = slideOutVertically(playerSlideSpec) { it / 2 } + fadeOut(playerFadeSpec)
+                        ) {
+                            PlayerScreen(
+                                ui = ui,
+                                settings = settings,
+                                snap = snap,
+                                downloadJobs = downloadJobs,
+                                mediaEngine = mediaEngine,
+                                controller = controller
                             )
                         }
-                    }
 
-                    // Full Player Screen overlay
-                    val playerSlideSpec = YSpring.adaptiveSpec<IntOffset>(YSpringFeel.Smooth, settings.motionMode, forceReduced)
-                    val playerFadeSpec = YSpring.adaptiveSpec<Float>(YSpringFeel.Smooth, settings.motionMode, forceReduced)
-                    AnimatedVisibility(
-                        visible = ui.isPlayerOpen && ui.activeItem != null,
-                        enter = slideInVertically(playerSlideSpec) { it / 2 } + fadeIn(playerFadeSpec),
-                        exit = slideOutVertically(playerSlideSpec) { it / 2 } + fadeOut(playerFadeSpec)
-                    ) {
-                        PlayerScreen(
+                        // In-app XiTrue QR / File Scanner overlay
+                        if (ui.showXiTrueScanner) {
+                            XiTrueQrScannerScreen(
+                                hasCameraPermission = ui.hasCameraPermission,
+                                onRequestCameraPermission = { controller.requestCameraPermission() },
+                                onPickImageOrHtmlFile = { controller.pickXiTrueFile() },
+                                onQrDecoded = { raw -> controller.openIncomingXiTrueText(raw) },
+                                onClose = { controller.setShowXiTrueScanner(false) }
+                            )
+                        }
+
+                        // Locked offline WebView XT Card receiver viewer (FLAG_SECURE + burn on close)
+                        if (ui.showXiTrueViewer) {
+                            XiTrueCardViewerScreen(
+                                payload = ui.openedXtPayload,
+                                refusalMessage = ui.openedXtRefusal,
+                                onSaveToCollection = { controller.saveOpenedXtCardToCollection() },
+                                onCloseAndBurn = { controller.closeOpenedXtCardAndBurn() }
+                            )
+                        }
+
+                        // Shared Modals & Bottom Sheets
+                        UpdateSheetHost(
+                            updateState = updateState,
+                            controller = controller,
+                            onRequestInstallPermission = onRequestInstallPermission
+                        )
+                        ShareSheetHost(
                             ui = ui,
-                            settings = settings,
-                            snap = snap,
-                            downloadJobs = downloadJobs,
-                            mediaEngine = mediaEngine,
                             controller = controller
                         )
-                    }
-
-                    // Shared Modals & Bottom Sheets
-                    UpdateSheetHost(
-                        updateState = updateState,
-                        controller = controller,
-                        onRequestInstallPermission = onRequestInstallPermission
-                    )
-                    ShareSheetHost(
-                        ui = ui,
-                        controller = controller
-                    )
-                    DownloadConfigSheetHost(
-                        ui = ui,
-                        settings = settings,
-                        controller = controller
-                    )
-                    if (ui.showServerPickerSheet) {
-                        ServerBackendPickerSheet(
+                        DownloadConfigSheetHost(
+                            ui = ui,
                             settings = settings,
-                            onSelectMode = { mode -> controller.settingsStore.update { it.copy(serverMode = mode) } },
-                            onUpdateUrl = { url -> controller.settingsStore.update { it.copy(customServerUrl = url) } },
-                            onOpenStreamingSettings = { controller.openSettingsSubPage(SettingsSubPage.STREAMING) },
-                            onDismiss = { controller.setShowServerPickerSheet(false) }
+                            controller = controller
                         )
-                    }
-                    PlaylistPickerDialogHost(
-                        ui = ui,
-                        playlists = playlists,
-                        controller = controller
-                    )
-                    XithruRecapSheetHost(
-                        visible = ui.showXithruSheet,
-                        summary = xithruSummary,
-                        bugCode = controller.diagnosticsManager.getDeviceBugCode(),
-                        onDismiss = { controller.setShowXithruSheet(false) }
-                    )
-                    HoloDevCardOverlayHost(
-                        visible = ui.showHoloDevOverlay,
-                        bugCode = controller.diagnosticsManager.getDeviceBugCode(),
-                        controller = controller,
-                        onDismiss = { controller.setShowHoloDevOverlay(false) }
-                    )
-
-                    // Floating Toast Pill
-                    ui.toastMessage?.let { msg ->
-                        Box(
-                            modifier = Modifier
-                                .align(Alignment.TopCenter)
-                                .statusBarsPadding()
-                                .padding(top = 56.dp, start = 24.dp, end = 24.dp)
-                                .clip(CircleShape)
-                                .background(palette.surfaceSolid)
-                                .border(1.dp, palette.accent.copy(alpha = 0.45f), CircleShape)
-                                .padding(horizontal = 16.dp, vertical = 8.dp)
-                        ) {
-                            Text(
-                                text = msg,
-                                color = palette.textPrimary,
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Medium
+                        if (ui.showServerPickerSheet) {
+                            ServerBackendPickerSheet(
+                                settings = settings,
+                                onSelectMode = { mode -> controller.settingsStore.update { it.copy(serverMode = mode) } },
+                                onUpdateUrl = { url -> controller.settingsStore.update { it.copy(customServerUrl = url) } },
+                                onOpenStreamingSettings = { controller.openSettingsSubPage(SettingsSubPage.STREAMING) },
+                                onDismiss = { controller.setShowServerPickerSheet(false) }
                             )
+                        }
+                        PlaylistPickerDialogHost(
+                            ui = ui,
+                            playlists = playlists,
+                            controller = controller
+                        )
+                        XiTrueCardSheetHost(
+                            visible = ui.showXiTrueCard,
+                            summary = xitrueSummary,
+                            settings = settings,
+                            savedCards = savedXtCards,
+                            controller = controller,
+                            onDismiss = { controller.setShowXiTrueCard(false) }
+                        )
+                        HoloDevCardOverlayHost(
+                            visible = ui.showHoloDevOverlay,
+                            bugCode = controller.diagnosticsManager.getDeviceBugCode(),
+                            controller = controller,
+                            onDismiss = { controller.setShowHoloDevOverlay(false) }
+                        )
+
+                        // Floating Toast Pill anchored at bottom safe zone so top chrome & Live Audio stage never overlap
+                        ui.toastMessage?.let { msg ->
+                            val toastBottomPad = when {
+                                ui.isPlayerOpen -> 24.dp
+                                ui.activeItem != null -> 166.dp
+                                else -> 92.dp
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.BottomCenter)
+                                    .navigationBarsPadding()
+                                    .padding(bottom = toastBottomPad, start = 24.dp, end = 24.dp)
+                                    .clip(CircleShape)
+                                    .background(palette.surfaceSolid)
+                                    .border(1.dp, palette.accent.copy(alpha = 0.45f), CircleShape)
+                                    .padding(horizontal = 16.dp, vertical = 8.dp)
+                            ) {
+                                Text(
+                                    text = msg,
+                                    color = palette.textPrimary,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Medium
+                                )
+                            }
                         }
                     }
                 }

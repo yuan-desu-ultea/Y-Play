@@ -22,17 +22,17 @@ Follow these exact steps in order so self-updating builds remain verifiable and 
    ```json
    {
      "channel": "beta",
-     "versionName": "1.2.0-BETA",
-     "versionCode": 8,
-     "apkUrl": "https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.2.0-BETA/yplay-v1.2.0-BETA-universal-release-signed.apk",
-     "sha256": "<64-char-hex-sha256>",
-     "sizeBytes": 210037867,
+     "versionName": "1.3.0-BETA",
+     "versionCode": 9,
+     "apkUrl": "https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.3.0-BETA/yplay-v1.3.0-BETA-universal-release-signed.apk",
+     "sha256": "f02cb9c3f5a8d0d10591478c3f97af40cbafb777bf0311cfa93b6cde7d474bfd",
+     "sizeBytes": 212116012,
      "minSdk": 29,
      "mandatory": false,
      "notes": [
-       "Frosted glass + cached dot-matrix UI, hidden (i) Hologram Dev card overlay, and Baseline Profile AOT",
-       "Hybrid SurfaceView/TextureView stage with pinch zoom (1.0x-2.5x), Hold 2x, Repeat-One, Sleep presets & YHaptics",
-       "On-device Xithru usage recap, sanitized auto crash/failure Bug Code vault, and searchable Help Docs"
+       "XiTrue offline 5-rank XT Cards with gyro hologram, .html/QR share & burn vault",
+       "Live Audio Mode with 2dp FFT stems, waveform scrubber, synced lyrics & crossfade",
+       "Home 3-card carousel, YouTube Feed, Spotify sync, FixedScale 360dp & hardened Sniffer"
      ]
    }
    ```

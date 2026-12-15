@@ -7,6 +7,7 @@ import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.net.Uri
 import android.os.Environment
+import android.os.SystemClock
 import android.provider.MediaStore
 import androidx.compose.runtime.Immutable
 import com.yplay.player.YPlayApplication
@@ -22,21 +23,28 @@ import com.yplay.player.data.RecentStreamRecord
 import com.yplay.player.data.SettingsStore
 import com.yplay.player.data.SiteCookieStatus
 import com.yplay.player.data.WatchProgressRecord
-import com.yplay.player.data.XithruAnalytics
-import com.yplay.player.data.XithruStatBucket
+import com.yplay.player.data.XiTrueEngine
+import com.yplay.player.data.XiTrueSavedCard
+import com.yplay.player.data.XiTrueStatBucket
+import com.yplay.player.data.XiTrueSummary
 import com.yplay.player.data.YPlayDataRepository
 import com.yplay.player.data.YPlaySettings
 import com.yplay.player.diagnostics.DiagnosticsManager
 import com.yplay.player.extract.LinkRouter
 import com.yplay.player.extract.MediaCandidate
 import com.yplay.player.extract.MediaKind
+import com.yplay.player.extract.SpotifyPlaylistImporter
+import com.yplay.player.extract.YouTubeFeedRepository
 import com.yplay.player.extract.YouTubePlaylistImporter
+import com.yplay.player.extract.YtFeedCategory
+import com.yplay.player.extract.YtFeedVideo
 import com.yplay.player.extractor.QualityChoice
 import com.yplay.player.extractor.ResolvedStreamPayload
 import com.yplay.player.extractor.ResolverHealth
 import com.yplay.player.extractor.SharedHttpClient
 import com.yplay.player.extractor.StreamPicker
 import com.yplay.player.extractor.StreamResolver
+import com.yplay.player.extractor.SubtitleChoice
 import com.yplay.player.extractor.toMediaCandidates
 import com.yplay.player.media.DeviceMediaScanner
 import com.yplay.player.media.DeviceVideoEntry
@@ -52,6 +60,11 @@ import com.yplay.player.ui.icons.LinkStatusPhase
 import com.yplay.player.ui.icons.MainNavTab
 import com.yplay.player.update.AppUpdateManager
 import com.yplay.player.update.UpdateState
+import com.yplay.player.xitrue.XiTrueCardEvaluator
+import com.yplay.player.xitrue.XiTrueCardHtmlGenerator
+import com.yplay.player.xitrue.XiTrueCardPayload
+import com.yplay.player.xitrue.XiTrueExpiryMode
+import com.yplay.player.xitrue.XiTrueOpenVerdict
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -66,10 +79,11 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import okhttp3.Request
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
+import java.io.File
+import java.security.MessageDigest
 import java.util.UUID
 
 enum class SettingsSubPage(val title: String) {
@@ -97,7 +111,8 @@ enum class SubScreen {
     PLAYLISTS,
     PLAYLIST_DETAIL,
     DOWNLOADS,
-    SEARCH
+    SEARCH,
+    YT_FEED
 }
 
 enum class LibraryFilterTab { ALL, RECENT, FOLDERS }
@@ -137,10 +152,24 @@ data class NativeUiState(
     val linkErrorReason: String = "",
     val linkPayload: ResolvedStreamPayload? = null,
 
-    // Device videos
+    // Device videos & runtime permissions
     val deviceVideos: List<DeviceVideoEntry> = emptyList(),
     val loadingLocalVideos: Boolean = false,
     val hasMediaPermission: Boolean = false,
+    val hasCameraPermission: Boolean = false,
+    val hasRecordAudioPermission: Boolean = false,
+    val isAppForeground: Boolean = true,
+
+    // Clipboard link banner on Stream
+    val detectedClipboardUrl: String? = null,
+    val dismissedClipboardUrl: String = "",
+
+    // Region-aware YouTube Feed
+    val ytFeedCategory: YtFeedCategory = YtFeedCategory.TRENDING,
+    val ytFeedLoading: Boolean = false,
+    val ytFeedError: String = "",
+    val ytFeedRegion: String = "",
+    val ytFeedItems: List<YtFeedVideo> = emptyList(),
 
     // Active Player & Queue
     val queue: List<PlayerQueueItem> = emptyList(),
@@ -154,6 +183,8 @@ data class NativeUiState(
     val audioOnly: Boolean = false,
     val selectedQualityId: String = "auto",
     val availableQualities: List<QualityChoice> = emptyList(),
+    val availableSubtitles: List<SubtitleChoice> = emptyList(),
+    val selectedSubtitleUrl: String = "",
     val hasSubtitlesTrack: Boolean = false,
     val aspectMode: String = "contain",
     val orientationMode: String = "auto",
@@ -165,8 +196,13 @@ data class NativeUiState(
     val sleepEndOfVideo: Boolean = false,
     val repeatMode: RepeatMode = RepeatMode.OFF,
 
-    // Modal Sheets & Dialogs
-    val showXithruSheet: Boolean = false,
+    // Modal Sheets, XiTrue & Dialogs
+    val showXiTrueCard: Boolean = false,
+    val showXiTrueScanner: Boolean = false,
+    val showXiTrueViewer: Boolean = false,
+    val openedXtPayload: XiTrueCardPayload? = null,
+    val openedXtRefusal: String? = null,
+    val openedXtTempPath: String? = null,
     val showHoloDevOverlay: Boolean = false,
     val pendingShareUrl: String? = null,
     val pendingSharePayload: ResolvedStreamPayload? = null,
@@ -193,10 +229,13 @@ data class NativeUiState(
 
 interface HostActivityCallbacks {
     fun requestMediaPermission()
+    fun requestCameraPermission(onResult: (Boolean) -> Unit = {})
+    fun requestRecordAudioPermission(onResult: (Boolean) -> Unit = {})
     fun pickLocalVideos()
     fun pickLocalFolder()
     fun pickSubtitleFile()
     fun pickDownloadFolder()
+    fun pickXiTrueFile()
     fun applySystemBars(isDark: Boolean)
     fun applyFullscreen(fullscreen: Boolean, orientationMode: String)
     fun enterPip(playing: Boolean, width: Int, height: Int)
@@ -205,6 +244,7 @@ interface HostActivityCallbacks {
     fun setAudioOnlyFlag(enabled: Boolean)
     fun openExternalUrl(url: String, preferredPackage: String = ""): Boolean
     fun shareTextLink(title: String, url: String)
+    fun shareHtmlFile(title: String, file: File)
     fun copyText(label: String, text: String)
 }
 
@@ -229,7 +269,8 @@ class YPlayController(
     val playlists: StateFlow<List<PlaylistRecord>> = dataRepo.playlists
     val searchHistory: StateFlow<List<String>> = dataRepo.searchHistory
     val repos: StateFlow<List<ExtensionRepoRecord>> = dataRepo.repos
-    val xithruBuckets: StateFlow<List<XithruStatBucket>> = dataRepo.xithruBuckets
+    val xitrueBuckets: StateFlow<List<XiTrueStatBucket>> = dataRepo.xitrueBuckets
+    val savedXtCards: StateFlow<List<XiTrueSavedCard>> = dataRepo.savedXtCards
     val diagnostics: StateFlow<List<DiagnosticEntry>> = dataRepo.diagnostics
     val lastBackupMs: StateFlow<Long> = dataRepo.lastBackupMs
     val downloadJobs: StateFlow<List<DownloadJobState>> = downloadRepo.jobs
@@ -242,6 +283,7 @@ class YPlayController(
 
     private var analyzeJob: Job? = null
     private var shareAnalyzeJob: Job? = null
+    private var ytFeedJob: Job? = null
     private var sleepTimerJob: Job? = null
     private var lastSavedPosMs: Long = -1L
     private var serviceStarted = false
@@ -249,9 +291,11 @@ class YPlayController(
     private var lastServiceSyncState: String = ""
     private var lastServiceSyncElapsedMs: Long = 0L
     private var handledEndedSessionId: Long = -1L
-    private var xithruLastTickElapsedMs: Long = 0L
-    private var xithruAccumulatedMs: Long = 0L
-    private var xithruSessionStartedId: Long = -1L
+    private var xtLastTickElapsedMs: Long = 0L
+    private var xtAccumulatedMs: Long = 0L
+    private var xtAccumulatedBgMs: Long = 0L
+    private var xtSessionStartedId: Long = -1L
+    private var xtWasPlaying: Boolean = false
 
     init {
         refreshResolverAndCacheStats()
@@ -278,6 +322,11 @@ class YPlayController(
         if (screen == SubScreen.LIBRARY && _ui.value.deviceVideos.isEmpty()) {
             refreshLocalVideos()
         }
+        if (screen == SubScreen.YT_FEED && (_ui.value.ytFeedItems.isEmpty() ||
+                !_ui.value.ytFeedRegion.equals(settingsStore.current.effectiveCountryCode(), true))
+        ) {
+            loadYouTubeFeed(_ui.value.ytFeedCategory, forceRefresh = false)
+        }
     }
 
     fun openSettingsSubPage(sub: SettingsSubPage) {
@@ -295,8 +344,16 @@ class YPlayController(
 
     fun handleBackPressed(): Boolean {
         val st = _ui.value
+        if (st.showXiTrueViewer) {
+            closeOpenedXtCardAndBurn()
+            return true
+        }
+        if (st.showXiTrueScanner) {
+            _ui.update { it.copy(showXiTrueScanner = false) }
+            return true
+        }
         if (st.showQualitySheet || st.showAudioEqSheet || st.showSubtitlesSheet ||
-            st.showAboutDialog || st.showXithruSheet || st.showHoloDevOverlay ||
+            st.showAboutDialog || st.showXiTrueCard || st.showHoloDevOverlay ||
             st.showPlaylistPickerFor != null ||
             st.showDownloadSheetFor != null || st.showServerPickerSheet
         ) {
@@ -306,7 +363,7 @@ class YPlayController(
                     showAudioEqSheet = false,
                     showSubtitlesSheet = false,
                     showAboutDialog = false,
-                    showXithruSheet = false,
+                    showXiTrueCard = false,
                     showHoloDevOverlay = false,
                     showPlaylistPickerFor = null,
                     showDownloadSheetFor = null,
@@ -341,6 +398,33 @@ class YPlayController(
     fun setHasMediaPermission(granted: Boolean) {
         _ui.update { it.copy(hasMediaPermission = granted) }
         if (granted) refreshLocalVideos()
+    }
+
+    fun setHasCameraPermission(granted: Boolean) {
+        _ui.update { it.copy(hasCameraPermission = granted) }
+    }
+
+    fun setHasRecordAudioPermission(granted: Boolean) {
+        _ui.update { it.copy(hasRecordAudioPermission = granted) }
+    }
+
+    fun setAppForeground(fg: Boolean) {
+        _ui.update { it.copy(isAppForeground = fg) }
+    }
+
+    fun refreshClipboardDetection(clipboardText: String?) {
+        val raw = clipboardText?.trim().orEmpty()
+        if (raw.isBlank()) return
+        val extracted = Regex("""https?://[^\s<>"']+""", RegexOption.IGNORE_CASE).find(raw)?.value ?: raw
+        if (!StreamPicker.isHttpUrl(extracted)) return
+        val cur = _ui.value
+        if (extracted == cur.linkInput.trim() || extracted == cur.dismissedClipboardUrl) return
+        _ui.update { it.copy(detectedClipboardUrl = extracted) }
+    }
+
+    fun dismissClipboardBanner() {
+        val cur = _ui.value.detectedClipboardUrl.orEmpty()
+        _ui.update { it.copy(detectedClipboardUrl = null, dismissedClipboardUrl = cur) }
     }
 
     fun refreshLocalVideos() {
@@ -485,7 +569,7 @@ class YPlayController(
         val p = _ui.value.linkPayload ?: return
         dataRepo.saveStreamItem(
             MediaItemRecord(
-                id = "st_" + p.sourceUrl.hashCode().toString(16),
+                id = stableMediaId("st_", p.sourceUrl),
                 title = p.title,
                 subtitle = "${p.extractor} • ${p.uploader}",
                 sourceUrl = p.sourceUrl,
@@ -529,7 +613,7 @@ class YPlayController(
         initialIndex: Int = 0
     ) {
         val item = PlayerQueueItem(
-            id = "st_" + payload.sourceUrl.hashCode().toString(16),
+            id = stableMediaId("st_", payload.sourceUrl),
             title = payload.title.ifBlank { "Stream" },
             subtitle = "${payload.extractor} • ${payload.uploader}".trim(' ', '•'),
             sourceUrl = payload.sourceUrl,
@@ -547,8 +631,12 @@ class YPlayController(
         if (queue.isEmpty() || index !in queue.indices) return
         val item = queue[index]
         val s = settingsStore.current
-        val resumeMs = if (s.autoResume && !item.isLive) dataRepo.getResumePositionMs(item.id) else 0L
+        val resumeMs = if (s.autoResume && !item.isLive) {
+            dataRepo.getResumePositionMs(item.id).takeIf { it > 0L }
+                ?: dataRepo.getResumePositionMs("st_" + item.sourceUrl.hashCode().toString(16))
+        } else 0L
         mediaEngine.cancelPendingQualitySwitch()
+        recordXiTrueCounterEvent(deltaTaps = 1)
 
         _ui.update {
             it.copy(
@@ -561,8 +649,13 @@ class YPlayController(
                 abPhase = AbLoopPhase.OFF,
                 abStartMs = 0L,
                 abEndMs = 0L,
+                availableSubtitles = item.resolvedPayload?.availableSubtitles.orEmpty(),
+                selectedSubtitleUrl = item.resolvedPayload?.subtitle?.url.orEmpty(),
+                hasSubtitlesTrack = item.resolvedPayload?.let { p -> p.availableSubtitles.isNotEmpty() || p.subtitle != null } ?: false,
                 orientationMode = s.orientationMode,
-                aspectMode = when (s.aspectMode) {
+                aspectMode = if (it.isPlayerOpen) {
+                    it.aspectMode
+                } else when (s.aspectMode) {
                     "fill" -> "cover"
                     "stretch" -> "fill"
                     else -> "contain"
@@ -573,6 +666,8 @@ class YPlayController(
         host.setBackgroundPlay(s.backgroundPlay)
         mediaEngine.control("set_rate", s.defaultSpeed.toString())
         mediaEngine.control("set_fit", _ui.value.aspectMode)
+        mediaEngine.setEmbeddedCaptionsEnabled(s.subtitlesEnabled)
+        mediaEngine.setCrossfadeMultiplier(1.0f)
         mediaEngine.updateEqualizerDirect(s.eqEnabled, s.bassBoostPct, s.eqBandsDb)
 
         if (item.isLocal) {
@@ -586,7 +681,15 @@ class YPlayController(
                 headers = emptyMap(),
                 qualityLabel = "Local"
             )
-            _ui.update { it.copy(availableQualities = emptyList(), selectedQualityId = "auto", hasSubtitlesTrack = false) }
+            _ui.update {
+                it.copy(
+                    availableQualities = emptyList(),
+                    availableSubtitles = emptyList(),
+                    selectedSubtitleUrl = "",
+                    selectedQualityId = "auto",
+                    hasSubtitlesTrack = false
+                )
+            }
             mediaEngine.playCandidatesDirect(
                 parsedCandidates = listOf(cand),
                 initialIndex = 0,
@@ -857,22 +960,38 @@ class YPlayController(
             return
         }
         val totalMs = minutes * 60_000L
+        val deadlineElapsedMs = SystemClock.elapsedRealtime() + totalMs
         sleepTimerJob?.cancel()
         _ui.update { it.copy(sleepTotalMs = totalMs, sleepRemainingMs = totalMs) }
         showToast("Sleep timer set for $minutes min")
         sleepTimerJob = scope.launch {
-            var rem = totalMs
-            while (rem > 0L && isActive) {
-                delay(1000L)
-                rem = (rem - 1000L).coerceAtLeast(0L)
+            while (isActive) {
+                val rem = (deadlineElapsedMs - SystemClock.elapsedRealtime()).coerceAtLeast(0L)
                 _ui.update { it.copy(sleepRemainingMs = rem) }
+                if (rem <= 0L) break
+                delay(minOf(1000L, rem))
             }
-            if (isActive && rem == 0L) {
+            if (isActive) {
                 mediaEngine.control("pause")
                 _ui.update { it.copy(sleepTotalMs = 0L, sleepRemainingMs = 0L) }
                 showToast("Paused by sleep timer")
             }
         }
+    }
+
+    fun selectSubtitleChoice(choice: SubtitleChoice?) {
+        if (choice == null) {
+            settingsStore.update { it.copy(subtitlesEnabled = false) }
+            mediaEngine.setEmbeddedCaptionsEnabled(false)
+            mediaEngine.clearSubtitles()
+            _ui.update { it.copy(selectedSubtitleUrl = "") }
+            return
+        }
+        settingsStore.update { it.copy(subtitlesEnabled = true) }
+        mediaEngine.setEmbeddedCaptionsEnabled(true)
+        mediaEngine.loadSubtitlesFromUrl(choice.url, choice.headers)
+        _ui.update { it.copy(selectedSubtitleUrl = choice.url, hasSubtitlesTrack = true) }
+        showToast("Captions: ${choice.label.ifBlank { choice.lang }}")
     }
 
     fun toggleSleepTimer(minutes: Int? = null) {
@@ -898,18 +1017,23 @@ class YPlayController(
     }
 
     fun playNextInQueue() {
-        val nextIdx = _ui.value.queueIndex + 1
-        if (nextIdx in _ui.value.queue.indices) {
-            startQueuePlayback(_ui.value.queue, nextIdx)
+        val cur = _ui.value
+        val nextIdx = cur.queueIndex + 1
+        if (nextIdx in cur.queue.indices) {
+            startQueuePlayback(cur.queue, nextIdx)
+        } else if (cur.repeatMode == RepeatMode.ALL && cur.queue.isNotEmpty()) {
+            startQueuePlayback(cur.queue, 0)
         }
     }
 
     fun playPrevInQueue() {
-        val prevIdx = _ui.value.queueIndex - 1
-        if (prevIdx in _ui.value.queue.indices) {
-            startQueuePlayback(_ui.value.queue, prevIdx)
-        } else {
-            mediaEngine.control("seek_ms", "0")
+        val cur = _ui.value
+        val prevIdx = cur.queueIndex - 1
+        when {
+            playbackSnapshot.value.positionMs > 4000L -> mediaEngine.control("seek_ms", "0")
+            prevIdx in cur.queue.indices -> startQueuePlayback(cur.queue, prevIdx)
+            cur.repeatMode == RepeatMode.ALL && cur.queue.isNotEmpty() -> startQueuePlayback(cur.queue, cur.queue.lastIndex)
+            else -> mediaEngine.control("seek_ms", "0")
         }
     }
 
@@ -998,6 +1122,7 @@ class YPlayController(
         selectedQualityUrl: String? = null,
         selectedQualityAudioUrl: String? = null,
         selectedQualityIsHls: Boolean? = null,
+        selectedQualityHeaders: Map<String, String> = emptyMap(),
         customFileName: String? = null,
         saveTargetOverride: String? = null,
         embedCoverOverride: Boolean? = null
@@ -1031,6 +1156,12 @@ class YPlayController(
                 withContext(Dispatchers.Main.immediate) { showToast("No downloadable stream URL found") }
                 return@launch
             }
+            val mergedHeaders = when {
+                selectedQualityHeaders.isNotEmpty() -> selectedQualityHeaders
+                !chosenQ?.headers.isNullOrEmpty() -> chosenQ?.headers ?: emptyMap()
+                !a?.headers.isNullOrEmpty() -> a?.headers ?: emptyMap()
+                else -> mediaEngine.getActiveCandidateHeaders()
+            }
             val finalName = MediaDownloadHelpers.sanitizeFileName(
                 customFileName?.takeIf { it.isNotBlank() } ?: payload.title.ifBlank { item.title }
             )
@@ -1049,7 +1180,8 @@ class YPlayController(
                     embedCover = embedCover,
                     thumbnailUrl = payload.thumbnail.ifBlank { item.thumbUrl },
                     metadataTitle = finalName,
-                    metadataArtist = payload.uploader
+                    metadataArtist = payload.uploader,
+                    headers = mergedHeaders
                 ),
                 sourceUrl = item.sourceUrl
             )
@@ -1071,25 +1203,48 @@ class YPlayController(
         _ui.update { it.copy(playlistImportBusy = true) }
         scope.launch(Dispatchers.IO) {
             try {
-                val page = YouTubePlaylistImporter.fetchPage(clean, limit = 30)
-                val pl = dataRepo.createPlaylist(page.playlistTitle, page.playlistUrl)
-                val entries = page.items.mapIndexed { idx, t ->
-                    PlaylistEntryRecord(
-                        playlistId = pl.id,
-                        position = idx,
-                        mediaId = "ytp_" + t.url.hashCode().toString(16),
-                        title = t.title,
-                        subtitle = t.uploader,
-                        sourceUrl = t.url,
-                        thumbUrl = t.thumbnailUrl,
-                        durationSec = t.durationSec,
-                        isLocal = false
-                    )
-                }
-                dataRepo.replacePlaylistEntries(pl.id, entries)
-                withContext(Dispatchers.Main.immediate) {
-                    _ui.update { it.copy(playlistImportBusy = false) }
-                    showToast("Imported '${page.playlistTitle}' (${entries.size} tracks)")
+                if (SpotifyPlaylistImporter.isSpotifyUrl(clean)) {
+                    val matched = SpotifyPlaylistImporter.importAndMatchYouTube(clean, limit = 30)
+                    val pl = dataRepo.createPlaylist(matched.playlistTitle, matched.playlistUrl)
+                    val entries = matched.items.mapIndexed { idx, t ->
+                        PlaylistEntryRecord(
+                            playlistId = pl.id,
+                            position = idx,
+                            mediaId = stableMediaId("ytp_", t.url),
+                            title = t.title,
+                            subtitle = t.uploader,
+                            sourceUrl = t.url,
+                            thumbUrl = t.thumbnailUrl,
+                            durationSec = t.durationSec,
+                            isLocal = false
+                        )
+                    }
+                    dataRepo.replacePlaylistEntries(pl.id, entries)
+                    withContext(Dispatchers.Main.immediate) {
+                        _ui.update { it.copy(playlistImportBusy = false) }
+                        showToast("Matched '${matched.playlistTitle}' (${entries.size} tracks)")
+                    }
+                } else {
+                    val page = YouTubePlaylistImporter.fetchPage(clean, limit = 30)
+                    val pl = dataRepo.createPlaylist(page.playlistTitle, page.playlistUrl)
+                    val entries = page.items.mapIndexed { idx, t ->
+                        PlaylistEntryRecord(
+                            playlistId = pl.id,
+                            position = idx,
+                            mediaId = stableMediaId("ytp_", t.url),
+                            title = t.title,
+                            subtitle = t.uploader,
+                            sourceUrl = t.url,
+                            thumbUrl = t.thumbnailUrl,
+                            durationSec = t.durationSec,
+                            isLocal = false
+                        )
+                    }
+                    dataRepo.replacePlaylistEntries(pl.id, entries)
+                    withContext(Dispatchers.Main.immediate) {
+                        _ui.update { it.copy(playlistImportBusy = false) }
+                        showToast("Imported '${page.playlistTitle}' (${entries.size} tracks)")
+                    }
                 }
             } catch (t: Throwable) {
                 withContext(Dispatchers.Main.immediate) {
@@ -1098,6 +1253,125 @@ class YPlayController(
                 }
             }
         }
+    }
+
+    fun syncPlaylistFromSourceUrl(playlist: PlaylistRecord) {
+        val url = playlist.sourceUrl.trim()
+        if (!StreamPicker.isHttpUrl(url)) {
+            showToast("Playlist has no remote URL to refresh")
+            return
+        }
+        _ui.update { it.copy(playlistImportBusy = true) }
+        scope.launch(Dispatchers.IO) {
+            try {
+                val entries = if (SpotifyPlaylistImporter.isSpotifyUrl(url)) {
+                    val matched = SpotifyPlaylistImporter.importAndMatchYouTube(url, limit = 30)
+                    matched.items.mapIndexed { idx, t ->
+                        PlaylistEntryRecord(
+                            playlistId = playlist.id,
+                            position = idx,
+                            mediaId = stableMediaId("ytp_", t.url),
+                            title = t.title,
+                            subtitle = t.uploader,
+                            sourceUrl = t.url,
+                            thumbUrl = t.thumbnailUrl,
+                            durationSec = t.durationSec,
+                            isLocal = false
+                        )
+                    }
+                } else {
+                    val page = YouTubePlaylistImporter.fetchPage(url, limit = 30)
+                    page.items.mapIndexed { idx, t ->
+                        PlaylistEntryRecord(
+                            playlistId = playlist.id,
+                            position = idx,
+                            mediaId = stableMediaId("ytp_", t.url),
+                            title = t.title,
+                            subtitle = t.uploader,
+                            sourceUrl = t.url,
+                            thumbUrl = t.thumbnailUrl,
+                            durationSec = t.durationSec,
+                            isLocal = false
+                        )
+                    }
+                }
+                dataRepo.replacePlaylistEntries(playlist.id, entries)
+                withContext(Dispatchers.Main.immediate) {
+                    _ui.update { it.copy(playlistImportBusy = false) }
+                    showToast("Synced '${playlist.name}' (${entries.size} items)")
+                }
+            } catch (t: Throwable) {
+                withContext(Dispatchers.Main.immediate) {
+                    _ui.update { it.copy(playlistImportBusy = false) }
+                    showToast("Refresh failed: ${t.message ?: "error"}")
+                }
+            }
+        }
+    }
+
+    fun loadYouTubeFeed(
+        category: YtFeedCategory = _ui.value.ytFeedCategory,
+        forceRefresh: Boolean = false
+    ) {
+        val region = settingsStore.current.effectiveCountryCode()
+        _ui.update {
+            it.copy(
+                ytFeedCategory = category,
+                ytFeedLoading = true,
+                ytFeedError = "",
+                ytFeedRegion = region
+            )
+        }
+        ytFeedJob?.cancel()
+        ytFeedJob = scope.launch(Dispatchers.IO) {
+            try {
+                val items = YouTubeFeedRepository.fetchFeed(
+                    region = region,
+                    lang = settingsStore.current.contentLanguage,
+                    category = category,
+                    limit = 24
+                )
+                withContext(Dispatchers.Main.immediate) {
+                    _ui.update {
+                        it.copy(
+                            ytFeedLoading = false,
+                            ytFeedItems = items,
+                            ytFeedError = if (items.isEmpty()) "No feed entries for $region" else ""
+                        )
+                    }
+                }
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (t: Throwable) {
+                withContext(Dispatchers.Main.immediate) {
+                    _ui.update {
+                        it.copy(
+                            ytFeedLoading = false,
+                            ytFeedError = t.message?.ifBlank { "Unable to load feed" } ?: "Unable to load feed"
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    fun queueItemForFeedEntry(entry: YtFeedVideo): PlayerQueueItem {
+        return PlayerQueueItem(
+            id = stableMediaId("ytf_", entry.url),
+            title = entry.title,
+            subtitle = entry.channel.ifBlank { "YouTube" },
+            sourceUrl = entry.url,
+            thumbUrl = entry.thumbUrl,
+            durationSec = entry.durationSec,
+            isLocal = false,
+            isLive = entry.isLive
+        )
+    }
+
+    fun playYouTubeFeedEntry(entry: YtFeedVideo, allEntries: List<YtFeedVideo>) {
+        val queue = allEntries.map(::queueItemForFeedEntry)
+        val idx = allEntries.indexOfFirst { it.url == entry.url }.coerceAtLeast(0)
+        startQueuePlayback(queue, idx)
     }
 
     fun handleIncomingShareOrView(url: String?, localEntry: DeviceVideoEntry?) {
@@ -1138,13 +1412,33 @@ class YPlayController(
             val fetched = SharedHttpClient.instance.fetchTextFollowingRedirects(url)?.second.orEmpty()
             val itemsArr = JSONArray()
             var repoName = Uri.parse(url).host ?: "Repo"
+            var repoDesc = ""
             if (fetched.trim().startsWith("{")) {
                 runCatching {
                     val obj = JSONObject(fetched)
                     repoName = obj.optString("name", repoName).ifBlank { repoName }
-                    val arr = obj.optJSONArray("streams") ?: obj.optJSONArray("items") ?: obj.optJSONArray("entries")
-                    if (arr != null) {
-                        for (i in 0 until arr.length()) itemsArr.put(arr.get(i))
+                    repoDesc = obj.optString("description", "")
+                    val flatArr = obj.optJSONArray("streams") ?: obj.optJSONArray("items") ?: obj.optJSONArray("entries")
+                    if (flatArr != null) {
+                        for (i in 0 until flatArr.length()) itemsArr.put(flatArr.get(i))
+                    }
+                    // Support yplay-repo-v1 nested "playlists" schema
+                    val nestedPl = obj.optJSONArray("playlists")
+                    if (nestedPl != null) {
+                        for (pIdx in 0 until nestedPl.length()) {
+                            val plObj = nestedPl.optJSONObject(pIdx) ?: continue
+                            val plTitle = plObj.optString("title", plObj.optString("name", ""))
+                            val plUrl = plObj.optString("url", "")
+                            val plItems = plObj.optJSONArray("items") ?: plObj.optJSONArray("entries")
+                            if (plItems != null && plItems.length() > 0) {
+                                for (j in 0 until plItems.length()) itemsArr.put(plItems.get(j))
+                            } else if (StreamPicker.isHttpUrl(plUrl)) {
+                                itemsArr.put(JSONObject().apply {
+                                    put("title", plTitle.ifBlank { "Playlist" })
+                                    put("url", plUrl)
+                                })
+                            }
+                        }
                     }
                 }
             } else if (fetched.contains("#EXTM3U", ignoreCase = true)) {
@@ -1166,6 +1460,7 @@ class YPlayController(
                 ExtensionRepoRecord(
                     url = url,
                     name = repoName,
+                    description = repoDesc,
                     enabled = true,
                     itemsJson = itemsArr.toString(),
                     syncedAt = System.currentTimeMillis()
@@ -1291,13 +1586,140 @@ class YPlayController(
         _ui.update { it.copy(showAboutDialog = open) }
     }
 
-    fun setShowXithruSheet(open: Boolean) {
-        _ui.update { it.copy(showXithruSheet = open) }
+    fun setShowXiTrueCard(open: Boolean) {
+        _ui.update { it.copy(showXiTrueCard = open) }
+    }
+
+    fun setShowXiTrueScanner(open: Boolean) {
+        _ui.update { it.copy(showXiTrueScanner = open) }
+    }
+
+    fun openIncomingXiTrueText(rawText: String, tempFilePath: String? = null) {
+        scope.launch(Dispatchers.IO) {
+            val nowMs = System.currentTimeMillis()
+            val elapsedMs = SystemClock.elapsedRealtime()
+            val clockValid = dataRepo.checkAndAdvanceMonotonicClock(nowMs, elapsedMs)
+            val verdict = XiTrueCardEvaluator.evaluate(
+                rawTokenOrHtml = rawText,
+                nowEpochMs = nowMs,
+                clockGuardValid = clockValid,
+                isBurned = { cardId -> dataRepo.isCardBurned(cardId) }
+            )
+            withContext(Dispatchers.Main.immediate) {
+                when (verdict) {
+                    is XiTrueOpenVerdict.Valid -> {
+                        _ui.update {
+                            it.copy(
+                                showXiTrueScanner = false,
+                                showXiTrueViewer = true,
+                                openedXtPayload = verdict.payload,
+                                openedXtRefusal = null,
+                                openedXtTempPath = tempFilePath
+                            )
+                        }
+                    }
+                    is XiTrueOpenVerdict.Refused -> {
+                        if (!tempFilePath.isNullOrBlank()) {
+                            runCatching { File(tempFilePath).delete() }
+                        }
+                        _ui.update {
+                            it.copy(
+                                showXiTrueScanner = false,
+                                showXiTrueViewer = true,
+                                openedXtPayload = null,
+                                openedXtRefusal = verdict.message,
+                                openedXtTempPath = null
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    fun saveOpenedXtCardToCollection() {
+        val payload = _ui.value.openedXtPayload ?: return
+        scope.launch(YPlayApplication.bgDispatcher) {
+            dataRepo.saveXtCardToCollection(
+                XiTrueSavedCard(
+                    cardId = payload.cardId,
+                    ownerName = payload.ownerName,
+                    rankName = payload.rankName,
+                    rankScore = payload.rankScore,
+                    payloadJson = payload.toJsonString(),
+                    issuedAtMs = payload.issuedAtEpochMs,
+                    savedAtMs = System.currentTimeMillis()
+                )
+            )
+            withContext(Dispatchers.Main.immediate) {
+                showToast("Saved ${payload.ownerName}'s XT Card to collection")
+            }
+        }
+    }
+
+    fun closeOpenedXtCardAndBurn() {
+        val payload = _ui.value.openedXtPayload
+        val tempPath = _ui.value.openedXtTempPath
+        _ui.update {
+            it.copy(
+                showXiTrueViewer = false,
+                openedXtPayload = null,
+                openedXtRefusal = null,
+                openedXtTempPath = null
+            )
+        }
+        scope.launch(YPlayApplication.bgDispatcher) {
+            if (payload != null) {
+                val now = System.currentTimeMillis()
+                val expiry = payload.expiresAtEpochMs.takeIf { it > 0L } ?: (now + 24L * 3600_000L)
+                dataRepo.burnCard(payload.cardId, expiry, now)
+            }
+            if (!tempPath.isNullOrBlank()) {
+                runCatching { File(tempPath).delete() }
+            }
+        }
+    }
+
+    fun buildXiTruePayload(summary: XiTrueSummary, expiryMode: XiTrueExpiryMode): XiTrueCardPayload {
+        val nowMs = System.currentTimeMillis()
+        val s = settingsStore.current
+        return XiTrueCardPayload(
+            version = XiTrueCardPayload.CURRENT_PAYLOAD_VERSION,
+            cardId = "xt_" + UUID.randomUUID().toString().replace("-", "").take(12),
+            ownerName = s.xitrueDisplayName.ifBlank { "Y Play User" },
+            rankName = summary.rank.displayName,
+            rankScore = summary.rankScore,
+            totalMinutes = summary.totalMinutes,
+            audioSharePct = summary.audioSharePct,
+            streakDays = summary.streakDays,
+            activeDays = summary.activeDaysCount,
+            tapsCount = summary.tapsCount,
+            topSources = summary.sourceShares,
+            personaTitle = summary.personaTitle,
+            skinId = s.selectedXtSkin,
+            issuedAtEpochMs = nowMs,
+            expiresAtEpochMs = nowMs + expiryMode.durationMs,
+            expiryMode = expiryMode
+        )
+    }
+
+    fun shareXiTrueCardHtml(summary: XiTrueSummary, expiryMode: XiTrueExpiryMode) {
+        scope.launch(YPlayApplication.bgDispatcher) {
+            val payload = buildXiTruePayload(summary, expiryMode)
+            val htmlFile = XiTrueCardHtmlGenerator.writeShareHtmlTempFile(appContext, payload)
+            withContext(Dispatchers.Main.immediate) {
+                host.shareHtmlFile("${payload.ownerName}'s XT Card", htmlFile)
+            }
+        }
     }
 
     fun setShowHoloDevOverlay(open: Boolean) {
         _ui.update { it.copy(showHoloDevOverlay = open) }
     }
+
+    fun requestCameraPermission(onResult: (Boolean) -> Unit = {}) = host.requestCameraPermission(onResult)
+    fun requestRecordAudioPermission(onResult: (Boolean) -> Unit = {}) = host.requestRecordAudioPermission(onResult)
+    fun pickXiTrueFile() = host.pickXiTrueFile()
 
     fun setPlaylistPickerFor(item: PlayerQueueItem?) {
         _ui.update { it.copy(showPlaylistPickerFor = item) }
@@ -1347,45 +1769,89 @@ class YPlayController(
                         mediaEngine.control("seek_ms", _ui.value.abStartMs.toString())
                     }
                 }
-                // Update PiP, Xithru heartbeat, & foreground media notification on transitions
+                // Update PiP, anonymous XiTrue counters, crossfade, & foreground media notification
                 if (active != null) {
-                    val nowElapsed = android.os.SystemClock.elapsedRealtime()
-                    if (!s.incognitoMode && !s.pauseWatchHistory) {
+                    val nowElapsed = SystemClock.elapsedRealtime()
+                    val crossfadeMs = if (_ui.value.audioOnly && s.audioCrossfadeSec > 0 && snap.durationMs > 8000L) {
+                        (s.audioCrossfadeSec * 1000L).coerceIn(1500L, 8000L)
+                    } else 0L
+                    if (crossfadeMs > 0L && snap.isPlaying && snap.durationMs > crossfadeMs * 2L) {
+                        val rem = (snap.durationMs - snap.positionMs).coerceAtLeast(0L)
+                        val mult = when {
+                            snap.positionMs < crossfadeMs -> (snap.positionMs.toFloat() / crossfadeMs.toFloat()).coerceIn(0.18f, 1f)
+                            rem < crossfadeMs -> (rem.toFloat() / crossfadeMs.toFloat()).coerceIn(0.12f, 1f)
+                            else -> 1.0f
+                        }
+                        mediaEngine.setCrossfadeMultiplier(mult)
+                    } else {
+                        mediaEngine.setCrossfadeMultiplier(1.0f)
+                    }
+
+                    val collectXiTrue = s.xitrueCollectionEnabled && !s.incognitoMode && !s.pauseWatchHistory
+                    if (collectXiTrue) {
+                        val playInc = if (snap.isPlaying && !xtWasPlaying) 1 else 0
+                        val pauseInc = if (!snap.isPlaying && xtWasPlaying && snap.playbackState == androidx.media3.common.Player.STATE_READY) 1 else 0
+                        xtWasPlaying = snap.isPlaying
                         if (snap.isPlaying) {
-                            if (xithruLastTickElapsedMs > 0L) {
-                                val dt = (nowElapsed - xithruLastTickElapsedMs).coerceIn(0L, 5000L)
-                                xithruAccumulatedMs += dt
+                            if (xtLastTickElapsedMs > 0L) {
+                                val dt = (nowElapsed - xtLastTickElapsedMs).coerceIn(0L, 5000L)
+                                xtAccumulatedMs += dt
+                                if (!_ui.value.isAppForeground) {
+                                    xtAccumulatedBgMs += dt
+                                }
                             }
-                            xithruLastTickElapsedMs = nowElapsed
-                            val sessionInc = if (snap.playbackSessionId > 0L && xithruSessionStartedId != snap.playbackSessionId) {
-                                xithruSessionStartedId = snap.playbackSessionId
+                            xtLastTickElapsedMs = nowElapsed
+                            val sessionInc = if (snap.playbackSessionId > 0L && xtSessionStartedId != snap.playbackSessionId) {
+                                xtSessionStartedId = snap.playbackSessionId
                                 1
                             } else 0
-                            if (xithruAccumulatedMs >= 15_000L || sessionInc > 0) {
-                                val sec = (xithruAccumulatedMs / 1000L).coerceAtLeast(0L)
-                                if (sec > 0L) xithruAccumulatedMs -= sec * 1000L
-                                val domain = XithruAnalytics.normalizeSourceLabel(
+                            if (xtAccumulatedMs >= 15_000L || sessionInc > 0 || playInc > 0 || pauseInc > 0) {
+                                val sec = (xtAccumulatedMs / 1000L).coerceAtLeast(0L)
+                                val bgSec = (xtAccumulatedBgMs / 1000L).coerceAtLeast(0L)
+                                if (sec > 0L) xtAccumulatedMs -= sec * 1000L
+                                if (bgSec > 0L) xtAccumulatedBgMs -= bgSec * 1000L
+                                val domain = XiTrueEngine.normalizeSourceLabel(
                                     sourceUrl = active.sourceUrl,
                                     extractorName = active.resolvedPayload?.extractor ?: snap.timings.sourceLabel,
                                     isLocal = active.isLocal
                                 )
                                 val audioFlag = _ui.value.audioOnly
                                 scope.launch(YPlayApplication.bgDispatcher) {
-                                    dataRepo.recordXithruDelta(
-                                        dayKey = XithruAnalytics.dayKeyFromMs(),
-                                        sourceDomain = domain,
+                                    dataRepo.recordXiTrueDelta(
+                                        dayKey = XiTrueEngine.dayKeyFromMs(),
+                                        sourceCategory = domain,
                                         deltaWatchSec = sec,
                                         isAudioOnly = audioFlag,
-                                        sessionDelta = sessionInc
+                                        deltaBgSec = bgSec,
+                                        deltaPlays = playInc + sessionInc,
+                                        deltaPauses = pauseInc
                                     )
                                 }
                             }
                         } else {
-                            xithruLastTickElapsedMs = 0L
+                            if (pauseInc > 0) {
+                                val domain = XiTrueEngine.normalizeSourceLabel(
+                                    sourceUrl = active.sourceUrl,
+                                    extractorName = active.resolvedPayload?.extractor ?: snap.timings.sourceLabel,
+                                    isLocal = active.isLocal
+                                )
+                                val audioFlag = _ui.value.audioOnly
+                                scope.launch(YPlayApplication.bgDispatcher) {
+                                    dataRepo.recordXiTrueDelta(
+                                        dayKey = XiTrueEngine.dayKeyFromMs(),
+                                        sourceCategory = domain,
+                                        isAudioOnly = audioFlag,
+                                        deltaPauses = pauseInc
+                                    )
+                                }
+                            }
+                            xtLastTickElapsedMs = 0L
                         }
                     } else {
-                        xithruLastTickElapsedMs = 0L
-                        xithruAccumulatedMs = 0L
+                        xtWasPlaying = false
+                        xtLastTickElapsedMs = 0L
+                        xtAccumulatedMs = 0L
+                        xtAccumulatedBgMs = 0L
                     }
 
                     val inPlayer = _ui.value.isPlayerOpen || snap.isPlaying
@@ -1394,10 +1860,12 @@ class YPlayController(
                         lastPipState = pipKey
                         host.updatePipParams(inPlayer, snap.isPlaying, snap.videoWidth, snap.videoHeight)
                     }
-                    val hasNextQueue = _ui.value.queueIndex + 1 in _ui.value.queue.indices
-                    val hasPrevQueue = _ui.value.queueIndex - 1 in _ui.value.queue.indices
+                    val hasNextQueue = _ui.value.queueIndex + 1 in _ui.value.queue.indices ||
+                        (_ui.value.repeatMode == RepeatMode.ALL && _ui.value.queue.size > 1)
+                    val hasPrevQueue = _ui.value.queueIndex - 1 in _ui.value.queue.indices ||
+                        (_ui.value.repeatMode == RepeatMode.ALL && _ui.value.queue.size > 1)
                     if (s.notifPlaybackControls && (snap.isPlaying || serviceStarted)) {
-                        val svcKey = "${active.id}|${snap.isPlaying}|${snap.durationMs}|$hasNextQueue|$hasPrevQueue|${s.notifLockScreen}"
+                        val svcKey = "${active.id}|${snap.isPlaying}|${snap.durationMs}|$hasNextQueue|$hasPrevQueue|${_ui.value.audioOnly}|${s.notifLockScreen}"
                         if (svcKey != lastServiceSyncState || (nowElapsed - lastServiceSyncElapsedMs) >= 5000L) {
                             lastServiceSyncState = svcKey
                             lastServiceSyncElapsedMs = nowElapsed
@@ -1414,6 +1882,7 @@ class YPlayController(
                                 isLocal = active.isLocal,
                                 hasNext = hasNextQueue,
                                 hasPrev = hasPrevQueue,
+                                audioOnly = _ui.value.audioOnly,
                                 allowLockScreen = s.notifLockScreen
                             )
                         }
@@ -1429,23 +1898,26 @@ class YPlayController(
                         snap.playbackSessionId != handledEndedSessionId
                     ) {
                         handledEndedSessionId = snap.playbackSessionId
-                        if (!s.incognitoMode && !s.pauseWatchHistory) {
-                            val domain = XithruAnalytics.normalizeSourceLabel(
+                        if (collectXiTrue) {
+                            val domain = XiTrueEngine.normalizeSourceLabel(
                                 sourceUrl = active.sourceUrl,
                                 extractorName = active.resolvedPayload?.extractor ?: snap.timings.sourceLabel,
                                 isLocal = active.isLocal
                             )
-                            val remSec = (xithruAccumulatedMs / 1000L).coerceAtLeast(0L)
-                            xithruAccumulatedMs = 0L
-                            xithruLastTickElapsedMs = 0L
+                            val remSec = (xtAccumulatedMs / 1000L).coerceAtLeast(0L)
+                            val remBg = (xtAccumulatedBgMs / 1000L).coerceAtLeast(0L)
+                            xtAccumulatedMs = 0L
+                            xtAccumulatedBgMs = 0L
+                            xtLastTickElapsedMs = 0L
                             val audioFlag = _ui.value.audioOnly
                             scope.launch(YPlayApplication.bgDispatcher) {
-                                dataRepo.recordXithruDelta(
-                                    dayKey = XithruAnalytics.dayKeyFromMs(),
-                                    sourceDomain = domain,
+                                dataRepo.recordXiTrueDelta(
+                                    dayKey = XiTrueEngine.dayKeyFromMs(),
+                                    sourceCategory = domain,
                                     deltaWatchSec = remSec,
                                     isAudioOnly = audioFlag,
-                                    completedDelta = 1
+                                    deltaBgSec = remBg,
+                                    deltaCompleted = 1
                                 )
                             }
                         }
@@ -1541,5 +2013,35 @@ class YPlayController(
     private fun formatMsBrief(ms: Long): String {
         val sec = (ms / 1000L).coerceAtLeast(0L)
         return "%d:%02d".format(sec / 60L, sec % 60L)
+    }
+
+    fun recordXiTrueCounterEvent(deltaTaps: Int = 0) {
+        val s = settingsStore.current
+        if (!s.xitrueCollectionEnabled || s.incognitoMode || s.pauseWatchHistory) return
+        val active = _ui.value.activeItem
+        val domain = if (active != null) {
+            XiTrueEngine.normalizeSourceLabel(
+                sourceUrl = active.sourceUrl,
+                extractorName = active.resolvedPayload?.extractor.orEmpty(),
+                isLocal = active.isLocal
+            )
+        } else {
+            "App"
+        }
+        val audioFlag = _ui.value.audioOnly
+        scope.launch(YPlayApplication.bgDispatcher) {
+            dataRepo.recordXiTrueDelta(
+                dayKey = XiTrueEngine.dayKeyFromMs(),
+                sourceCategory = domain,
+                isAudioOnly = audioFlag,
+                deltaTaps = deltaTaps
+            )
+        }
+    }
+
+    private fun stableMediaId(prefix: String, raw: String): String {
+        val digest = MessageDigest.getInstance("SHA-256").digest(raw.toByteArray(Charsets.UTF_8))
+        val hex = digest.take(6).joinToString("") { "%02x".format(it) }
+        return "$prefix$hex"
     }
 }

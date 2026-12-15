@@ -101,6 +101,7 @@ fun AbLoopIcon(
     phase: AbLoopPhase,
     modifier: Modifier = Modifier,
     tint: Color = LocalContentColor.current,
+    enforceTouchTarget: Boolean = true,
     onClick: (() -> Unit)? = null
 ) {
     val aTarget = if (phase != AbLoopPhase.OFF) 1f else 0f
@@ -125,7 +126,7 @@ fun AbLoopIcon(
         AbLoopPhase.LOOP_ACTIVE -> "A-B loop active"
     }
     val mod = modifier
-        .defaultMinSize(minWidth = YIconDefaults.TouchTarget, minHeight = YIconDefaults.TouchTarget)
+        .let { if (enforceTouchTarget) it.defaultMinSize(minWidth = YIconDefaults.TouchTarget, minHeight = YIconDefaults.TouchTarget) else it }
         .let { if (onClick != null) it.clickable(onClick = onClick) else it }
         .yIconSemantics(label, l)
 
@@ -486,6 +487,7 @@ fun EqualizerIcon(
     presetLabel: String,
     modifier: Modifier = Modifier,
     tint: Color = LocalContentColor.current,
+    enforceTouchTarget: Boolean = true,
     onClick: (() -> Unit)? = null
 ) {
     val h0 = rememberSpringFloat(bandLevelsNormalized.getOrElse(0) { 0.5f }.coerceIn(0f, 1f), YSpringFeel.Snappy)
@@ -503,14 +505,14 @@ fun EqualizerIcon(
     }
 
     val mod = modifier
-        .defaultMinSize(minWidth = YIconDefaults.TouchTarget, minHeight = YIconDefaults.TouchTarget)
+        .let { if (enforceTouchTarget) it.defaultMinSize(minWidth = YIconDefaults.TouchTarget, minHeight = YIconDefaults.TouchTarget) else it }
         .let { if (onClick != null) it.clickable(onClick = onClick) else it }
         .yIconSemantics("Equalizer, $presetLabel preset")
 
     Box(modifier = mod, contentAlignment = Alignment.Center) {
         Canvas(modifier = Modifier.size(YIconDefaults.GridSize)) {
             val s = size.minDimension / 24f
-            val strokeW = YIconDefaults.StrokeWidthDp * s
+            val strokeW = (YIconDefaults.StrokeWidthDp * 0.72f) * s
             val xs = floatArrayOf(4.2f, 7.3f, 10.4f, 13.6f, 16.7f, 19.8f)
             val hs = floatArrayOf(h0, h1, h2, h3, h4, h5)
             for (i in 0 until 6) {

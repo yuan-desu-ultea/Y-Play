@@ -32,16 +32,36 @@ object UpdatePolicy {
         return true
     }
 
-    fun parseVersionJson(rawJson: String): UpdateManifest? {
+    fun parseVersionJson(rawJson: String, supportedAbis: List<String> = emptyList()): UpdateManifest? {
         val text = rawJson.trim()
         if (!text.startsWith("{")) return null
         val versionCode = readJsonLong(text, "versionCode") ?: return null
         val versionName = readJsonString(text, "versionName").orEmpty()
-        val apkUrl = readJsonString(text, "apkUrl").orEmpty()
+        var apkUrl = readJsonString(text, "apkUrl").orEmpty()
+        var sha256 = readJsonString(text, "sha256").orEmpty().trim().lowercase()
+        var sizeBytes = (readJsonLong(text, "sizeBytes") ?: 0L).coerceAtLeast(0L)
+
+        // Prefer per-ABI download from optional "abiUrls": { "arm64-v8a": "https://..." } or { "arm64-v8a": { "apkUrl": "..." } }
+        if (supportedAbis.isNotEmpty()) {
+            for (abi in supportedAbis) {
+                val abiBlock = readNestedObjectBlock(text, abi)
+                val abiUrl = abiBlock?.let { blk ->
+                    readJsonString(blk, "apkUrl")?.takeIf { isHttpsUrl(it) }
+                        ?: readJsonString(blk, "url")?.takeIf { isHttpsUrl(it) }
+                } ?: readJsonString(text, abi)?.takeIf { isHttpsUrl(it) }
+                if (abiUrl != null) {
+                    apkUrl = abiUrl
+                    if (abiBlock != null) {
+                        readJsonString(abiBlock, "sha256")?.trim()?.lowercase()?.takeIf { it.length == 64 }?.let { sha256 = it }
+                        readJsonLong(abiBlock, "sizeBytes")?.takeIf { it > 0L }?.let { sizeBytes = it }
+                    }
+                    break
+                }
+            }
+        }
+
         if (versionName.isBlank() || !isHttpsUrl(apkUrl)) return null
         val channel = readJsonString(text, "channel")?.lowercase()?.takeIf { it.isNotBlank() } ?: "stable"
-        val sha256 = readJsonString(text, "sha256").orEmpty().trim().lowercase()
-        val sizeBytes = (readJsonLong(text, "sizeBytes") ?: 0L).coerceAtLeast(0L)
         val minSdk = (readJsonLong(text, "minSdk") ?: 29L).toInt().coerceAtLeast(21)
         val mandatory = readJsonBoolean(text, "mandatory") ?: false
         val releasePage = readJsonString(text, "releasePageUrl")
@@ -91,6 +111,11 @@ object UpdatePolicy {
         }
         if (universalIdx >= 0) return universalIdx
         return assetNames.indexOfFirst { it.endsWith(".apk", ignoreCase = true) }
+    }
+
+    private fun readNestedObjectBlock(json: String, key: String): String? {
+        val m = Regex(""""${Regex.escape(key)}"\s*:\s*\{([^}]*)\}""", RegexOption.IGNORE_CASE).find(json)
+        return m?.groupValues?.getOrNull(1)
     }
 
     private fun readJsonString(json: String, key: String): String? {

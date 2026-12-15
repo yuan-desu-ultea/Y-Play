@@ -34,3 +34,9 @@
 }
 -keep class androidx.room.** { *; }
 -keep class androidx.work.** { *; }
+
+# Keep ZXing QR encoder/decoder, CameraX, and XiTrue offline card models
+-keep class com.google.zxing.** { *; }
+-dontwarn com.google.zxing.**
+-keep class androidx.camera.** { *; }
+-keep class com.yplay.player.xitrue.** { *; }

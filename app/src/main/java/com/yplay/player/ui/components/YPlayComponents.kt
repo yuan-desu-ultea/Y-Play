@@ -17,17 +17,21 @@ import com.yplay.player.ui.icons.InfoCircleIcon
 import com.yplay.player.ui.icons.MoreVertIcon
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -36,6 +40,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
+import com.yplay.player.ui.theme.YTokens
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -53,6 +61,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -67,6 +76,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
@@ -252,24 +262,6 @@ fun YHeroCard(
                     }
                     dy += step
                 }
-                val ribbon1 = Path().apply {
-                    moveTo(size.width * 0.52f, -12f)
-                    cubicTo(
-                        size.width * 0.68f, size.height * 0.14f,
-                        size.width * 0.78f, size.height * 0.28f,
-                        size.width * 1.04f, size.height * 0.20f
-                    )
-                }
-                val ribbon2 = Path().apply {
-                    moveTo(size.width * 0.64f, -8f)
-                    cubicTo(
-                        size.width * 0.78f, size.height * 0.10f,
-                        size.width * 0.85f, size.height * 0.22f,
-                        size.width * 1.04f, size.height * 0.08f
-                    )
-                }
-                val rib1Brush = Brush.linearGradient(listOf(p.heroStart, p.heroEnd))
-                val rib2Brush = Brush.linearGradient(listOf(p.heroMid, p.heroEnd))
                 onDrawBehind {
                     drawRect(baseFill)
                     drawRect(bottomAura)
@@ -277,18 +269,6 @@ fun YHeroCard(
                     for (pt in dots) {
                         drawCircle(color = dotColor, radius = dotRad, center = pt)
                     }
-                    drawPath(
-                        path = ribbon1,
-                        brush = rib1Brush,
-                        style = Stroke(width = 16f, cap = StrokeCap.Round),
-                        alpha = if (p.isDark) 0.34f else 0.22f
-                    )
-                    drawPath(
-                        path = ribbon2,
-                        brush = rib2Brush,
-                        style = Stroke(width = 7f, cap = StrokeCap.Round),
-                        alpha = if (p.isDark) 0.44f else 0.28f
-                    )
                 }
             }
     ) {
@@ -304,24 +284,243 @@ fun YAccentButton(
     onClick: () -> Unit
 ) {
     val p = LocalYPlayPalette.current
-    val shape = CircleShape
+    val shape = RoundedCornerShape(YTokens.RadiusInner)
     Box(
         modifier = modifier
-            .defaultMinSize(minHeight = 46.dp)
+            .defaultMinSize(minHeight = YTokens.TouchTargetMin)
             .clip(shape)
             .background(if (enabled) p.accent else p.accent.copy(alpha = 0.4f))
             .yPressScaleClickable(enabled = enabled, onClick = onClick)
-            .padding(horizontal = 20.dp, vertical = 10.dp),
+            .padding(horizontal = YTokens.Space16, vertical = YTokens.Space12),
         contentAlignment = Alignment.Center
     ) {
         Text(
             text = text,
             color = Color.White,
             style = MaterialTheme.typography.labelLarge,
-            fontWeight = FontWeight.Bold,
+            fontWeight = FontWeight.SemiBold,
             maxLines = 1
         )
     }
+}
+
+@Composable
+fun YGhostChip(
+    label: String,
+    modifier: Modifier = Modifier,
+    selected: Boolean = false,
+    leadingIcon: (@Composable () -> Unit)? = null,
+    onClick: () -> Unit
+) {
+    val p = LocalYPlayPalette.current
+    val shape = RoundedCornerShape(YTokens.RadiusChip)
+    val bg by animateColorAsState(
+        targetValue = if (selected) p.accentSoft else p.pill.copy(alpha = 0.72f),
+        animationSpec = if (rememberReducedMotion()) snap() else YSpring.spec(YSpringFeel.Smooth),
+        label = "ghostChipBg"
+    )
+    val fg = if (selected) p.accentText else p.textPrimary
+    Box(
+        modifier = modifier
+            .defaultMinSize(minHeight = YTokens.TouchTargetMin)
+            .yPressScaleClickable(onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Row(
+            modifier = Modifier
+                .clip(shape)
+                .background(bg)
+                .then(
+                    if (selected) Modifier.border(1.dp, p.accent.copy(alpha = 0.35f), shape) else Modifier
+                )
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            if (leadingIcon != null) {
+                CompositionLocalProvider(LocalContentColor provides fg) {
+                    leadingIcon()
+                }
+            }
+            Text(
+                text = label,
+                color = fg,
+                fontSize = 13.sp,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+@Composable
+fun YFlatListRow(
+    title: String,
+    modifier: Modifier = Modifier,
+    subtitle: String? = null,
+    leading: (@Composable () -> Unit)? = null,
+    trailing: (@Composable () -> Unit)? = null,
+    showDivider: Boolean = true,
+    onClick: (() -> Unit)? = null
+) {
+    val p = LocalYPlayPalette.current
+    Column(modifier = modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .defaultMinSize(minHeight = 52.dp)
+                .let { if (onClick != null) it.yPressScaleClickable(onClick = onClick) else it }
+                .padding(horizontal = YTokens.Space4, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(YTokens.Space12)
+        ) {
+            if (leading != null) {
+                leading()
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    color = p.textPrimary,
+                    fontSize = YTokens.TextBody,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+                if (!subtitle.isNullOrBlank()) {
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = subtitle,
+                        color = p.textSecondary,
+                        fontSize = YTokens.TextCaption,
+                        fontWeight = FontWeight.Normal,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+            if (trailing != null) {
+                trailing()
+            }
+        }
+        if (showDivider) {
+            YDivider()
+        }
+    }
+}
+
+@Composable
+fun YProgressThumbnail(
+    modifier: Modifier = Modifier,
+    sourceUrl: String = "",
+    thumbUrl: String = "",
+    isLocal: Boolean = false,
+    progress: Float = 0f,
+    isLive: Boolean = false,
+    aspectRatio: Float = 16f / 9f,
+    cornerRadius: Dp = YTokens.RadiusInner
+) {
+    val p = LocalYPlayPalette.current
+    val shape = RoundedCornerShape(cornerRadius)
+    val thumbBitmap by rememberWebpThumbnailState(
+        sourceUrl = sourceUrl,
+        thumbUrl = thumbUrl,
+        isLocal = isLocal
+    )
+    Box(
+        modifier = modifier
+            .aspectRatio(aspectRatio)
+            .clip(shape)
+            .background(Brush.linearGradient(listOf(p.heroStart.copy(alpha = 0.72f), p.surfaceSolid)))
+    ) {
+        if (thumbBitmap != null) {
+            Image(
+                bitmap = thumbBitmap!!,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
+        } else {
+            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                YPlayBrandMark(modifier = Modifier.size(YTokens.IconMd), accent = p.accent)
+            }
+        }
+        if (isLive || progress > 0.01f) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .fillMaxWidth()
+                    .height(3.dp)
+                    .background(Color.White.copy(alpha = 0.22f))
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(if (isLive) 1f else progress.coerceIn(0f, 1f))
+                        .height(3.dp)
+                        .background(p.accent)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun YPillDotIndicator(
+    pageCount: Int,
+    currentPage: Int,
+    onSelectPage: (Int) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val p = LocalYPlayPalette.current
+    Row(
+        modifier = modifier,
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        for (i in 0 until pageCount) {
+            val active = i == currentPage
+            val width by androidx.compose.animation.core.animateDpAsState(
+                targetValue = if (active) 22.dp else 7.dp,
+                animationSpec = if (rememberReducedMotion()) snap() else YSpring.spec(YSpringFeel.Snappy),
+                label = "pillDotW"
+            )
+            Box(
+                modifier = Modifier
+                    .defaultMinSize(minWidth = 36.dp, minHeight = YTokens.TouchTargetMin)
+                    .clickable { onSelectPage(i) }
+                    .semantics { contentDescription = "Card ${i + 1} of $pageCount" },
+                contentAlignment = Alignment.Center
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(width = width, height = 6.dp)
+                        .clip(CircleShape)
+                        .background(if (active) p.accent else p.border.copy(alpha = 0.65f))
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun YPlayWordmarkText(
+    modifier: Modifier = Modifier,
+    fontSize: androidx.compose.ui.unit.TextUnit = 19.sp
+) {
+    val p = LocalYPlayPalette.current
+    Text(
+        text = buildAnnotatedString {
+            withStyle(SpanStyle(color = p.accent, fontWeight = FontWeight.ExtraBold)) {
+                append("Y")
+            }
+            withStyle(SpanStyle(color = p.textPrimary, fontWeight = FontWeight.ExtraBold)) {
+                append(" PLAY")
+            }
+        },
+        fontSize = fontSize,
+        maxLines = 1,
+        modifier = modifier
+    )
 }
 
 @Composable
@@ -408,12 +607,12 @@ fun YSegmentedPills(
 fun YSectionLabel(text: String, modifier: Modifier = Modifier) {
     val p = LocalYPlayPalette.current
     Text(
-        text = text.uppercase(),
+        text = text,
         color = p.textSecondary,
-        fontSize = 11.sp,
-        fontWeight = FontWeight.SemiBold,
-        letterSpacing = 0.08.sp * 10,
-        modifier = modifier.padding(horizontal = 4.dp, vertical = 4.dp)
+        fontSize = YTokens.TextCaption,
+        fontWeight = FontWeight.Medium,
+        letterSpacing = 0.sp,
+        modifier = modifier.padding(horizontal = YTokens.Space4, vertical = YTokens.Space4)
     )
 }
 
@@ -591,19 +790,21 @@ fun YTopChromeBar(
         } else {
             if (showLogoWhenRoot) {
                 YPlayBrandMark(
-                    modifier = Modifier.size(30.dp),
+                    modifier = Modifier.size(28.dp),
                     accent = p.accent,
                     showBadgeBackdrop = true
                 )
                 Spacer(Modifier.width(9.dp))
+                YPlayWordmarkText(modifier = Modifier.weight(1f))
+            } else {
+                Text(
+                    text = title,
+                    color = p.textPrimary,
+                    style = MaterialTheme.typography.headlineSmall,
+                    maxLines = 1,
+                    modifier = Modifier.weight(1f)
+                )
             }
-            Text(
-                text = title,
-                color = p.textPrimary,
-                style = MaterialTheme.typography.headlineSmall,
-                maxLines = 1,
-                modifier = Modifier.weight(1f)
-            )
         }
 
         if (showInfoButton) {
@@ -693,109 +894,69 @@ fun YTopChromeBar(
     }
 }
 
+/** Thin 2dp precision hairline slider shared across EQ bands, bass boost, and settings. */
 @Composable
-fun YMediaThumbBadge(
-    durationSec: Long,
-    isLive: Boolean,
-    progress: Float,
+fun YHairlineSlider(
+    value: Float,
+    valueRange: ClosedFloatingPointRange<Float>,
+    accentColor: Color,
     modifier: Modifier = Modifier,
-    badgeText: String? = null,
-    sourceUrl: String = "",
-    thumbUrl: String = "",
-    isLocal: Boolean = false
+    onValueChange: (Float) -> Unit,
+    onValueChangeFinished: () -> Unit = {}
 ) {
+    val span = (valueRange.endInclusive - valueRange.start).coerceAtLeast(0.001f)
+    val fraction = ((value - valueRange.start) / span).coerceIn(0f, 1f)
+    val latestOnChange by rememberUpdatedState(onValueChange)
+    val latestOnFinish by rememberUpdatedState(onValueChangeFinished)
     val p = LocalYPlayPalette.current
-    val shape = RoundedCornerShape(14.dp)
-    val thumbBitmap by rememberWebpThumbnailState(
-        sourceUrl = sourceUrl,
-        thumbUrl = thumbUrl,
-        isLocal = isLocal
-    )
 
-    Box(
+    BoxWithConstraints(
         modifier = modifier
-            .size(width = 100.dp, height = 58.dp)
-            .clip(shape)
-            .background(
-                Brush.linearGradient(
-                    listOf(p.heroStart.copy(alpha = 0.85f), p.surfaceSolid)
+            .height(YTokens.TouchTargetMin)
+            .pointerInput(valueRange) {
+                detectTapGestures { off ->
+                    val f = (off.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
+                    latestOnChange(valueRange.start + f * span)
+                    latestOnFinish()
+                }
+            }
+            .pointerInput(valueRange) {
+                detectDragGestures(
+                    onDrag = { ch, _ ->
+                        ch.consume()
+                        val f = (ch.position.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
+                        latestOnChange(valueRange.start + f * span)
+                    },
+                    onDragEnd = { latestOnFinish() },
+                    onDragCancel = { latestOnFinish() }
                 )
-            )
-            .border(1.dp, p.border, shape)
+            },
+        contentAlignment = Alignment.CenterStart
     ) {
-        if (thumbBitmap != null) {
-            Image(
-                bitmap = thumbBitmap!!,
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize()
-            )
+        val trackW = maxWidth
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(2.dp)
+                .clip(CircleShape)
+                .background(p.border.copy(alpha = 0.65f))
+        ) {
             Box(
                 modifier = Modifier
-                    .fillMaxSize()
-                    .background(
-                        Brush.verticalGradient(
-                            listOf(Color.Black.copy(alpha = 0.28f), Color.Transparent, Color.Black.copy(alpha = 0.45f))
-                        )
-                    )
-            )
-        }
-        if (isLive) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.TopStart)
-                    .padding(6.dp)
+                    .fillMaxWidth(fraction)
+                    .height(2.dp)
                     .clip(CircleShape)
-                    .background(p.accent)
-                    .padding(horizontal = 7.dp, vertical = 2.dp)
-            ) {
-                Text("LIVE", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-            }
-        } else if (!badgeText.isNullOrBlank()) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.TopStart)
-                    .padding(6.dp)
-                    .clip(CircleShape)
-                    .background(Color.Black.copy(alpha = 0.62f))
-                    .padding(horizontal = 6.dp, vertical = 2.dp)
-            ) {
-                Text(badgeText, color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
-            }
+                    .background(accentColor)
+            )
         }
-        if (!isLive && durationSec > 0L) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(6.dp)
-                    .clip(RoundedCornerShape(6.dp))
-                    .background(Color.Black.copy(alpha = 0.68f))
-                    .padding(horizontal = 5.dp, vertical = 1.dp)
-            ) {
-                Text(
-                    formatDurationSec(durationSec),
-                    color = Color.White,
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.SemiBold
-                )
-            }
-        }
-        if (progress > 0.01f && !isLive) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.BottomStart)
-                    .fillMaxWidth()
-                    .height(3.dp)
-                    .background(Color.White.copy(alpha = 0.22f))
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth(progress.coerceIn(0f, 1f))
-                        .height(3.dp)
-                        .background(p.accent)
-                )
-            }
-        }
+        Box(
+            modifier = Modifier
+                .padding(start = ((trackW - 12.dp) * fraction).coerceAtLeast(0.dp))
+                .size(12.dp)
+                .clip(CircleShape)
+                .background(Color.White)
+                .border(1.5.dp, accentColor, CircleShape)
+        )
     }
 }
 

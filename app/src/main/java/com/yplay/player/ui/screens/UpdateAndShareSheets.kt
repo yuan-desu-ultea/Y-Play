@@ -638,6 +638,7 @@ fun DownloadConfigSheetHost(
                             selectedQualityUrl = selectedQuality?.url,
                             selectedQualityAudioUrl = selectedQuality?.audioUrl,
                             selectedQualityIsHls = selectedQuality?.type == "hls",
+                            selectedQualityHeaders = selectedQuality?.headers ?: emptyMap(),
                             customFileName = fileName.trim(),
                             saveTargetOverride = saveTarget,
                             embedCoverOverride = embedCover

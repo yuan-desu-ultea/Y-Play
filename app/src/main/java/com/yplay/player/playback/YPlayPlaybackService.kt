@@ -44,6 +44,7 @@ class YPlayPlaybackService : Service() {
     private var lastDurationMs: Long = -1L
     private var lastHasNext: Boolean = false
     private var lastHasPrev: Boolean = false
+    private var lastAudioOnly: Boolean = false
     private var lastAllowLockScreen: Boolean = true
     private var lastThumbKey: String = ""
     @Volatile
@@ -97,6 +98,7 @@ class YPlayPlaybackService : Service() {
                 val isLocal = intent.getBooleanExtra(EXTRA_IS_LOCAL, false)
                 val hasNext = intent.getBooleanExtra(EXTRA_HAS_NEXT, false)
                 val hasPrev = intent.getBooleanExtra(EXTRA_HAS_PREV, false)
+                val audioOnly = intent.getBooleanExtra(EXTRA_AUDIO_ONLY, false)
                 val allowLockScreen = intent.getBooleanExtra(EXTRA_ALLOW_LOCKSCREEN, true)
                 updateSessionAndNotification(
                     title = title,
@@ -109,6 +111,7 @@ class YPlayPlaybackService : Service() {
                     isLocal = isLocal,
                     hasNext = hasNext,
                     hasPrev = hasPrev,
+                    audioOnly = audioOnly,
                     allowLockScreen = allowLockScreen
                 )
             }
@@ -160,8 +163,10 @@ class YPlayPlaybackService : Service() {
         isLocal: Boolean,
         hasNext: Boolean,
         hasPrev: Boolean,
+        audioOnly: Boolean,
         allowLockScreen: Boolean
     ) {
+        lastAudioOnly = audioOnly
         val session = mediaSession ?: return
         val safeDur = durationMs.coerceAtLeast(0L)
         val safePos = positionMs.coerceAtLeast(0L)
@@ -308,7 +313,9 @@ class YPlayPlaybackService : Service() {
         )
 
         val notifBuilder = Notification.Builder(this, CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_notification_play)
+            .setSmallIcon(
+                if (lastAudioOnly) R.drawable.ic_notif_audio else R.drawable.ic_notification_play
+            )
             .setContentTitle(title)
             .setContentText(subtitle)
             .setContentIntent(openAppIntent)
@@ -325,7 +332,7 @@ class YPlayPlaybackService : Service() {
         if (hasPrev) {
             notifBuilder.addAction(
                 Notification.Action.Builder(
-                    Icon.createWithResource(this, android.R.drawable.ic_media_previous),
+                    Icon.createWithResource(this, R.drawable.ic_notif_prev),
                     "Previous",
                     actionPendingIntent(10, ACTION_CMD_PREV)
                 ).build()
@@ -334,7 +341,7 @@ class YPlayPlaybackService : Service() {
         } else {
             notifBuilder.addAction(
                 Notification.Action.Builder(
-                    Icon.createWithResource(this, android.R.drawable.ic_media_rew),
+                    Icon.createWithResource(this, R.drawable.ic_notif_rew10),
                     "-10s",
                     actionPendingIntent(1, ACTION_CMD_REWIND)
                 ).build()
@@ -357,7 +364,7 @@ class YPlayPlaybackService : Service() {
         if (hasNext) {
             notifBuilder.addAction(
                 Notification.Action.Builder(
-                    Icon.createWithResource(this, android.R.drawable.ic_media_next),
+                    Icon.createWithResource(this, R.drawable.ic_notif_next),
                     "Next",
                     actionPendingIntent(11, ACTION_CMD_NEXT)
                 ).build()
@@ -366,7 +373,7 @@ class YPlayPlaybackService : Service() {
         } else {
             notifBuilder.addAction(
                 Notification.Action.Builder(
-                    Icon.createWithResource(this, android.R.drawable.ic_media_ff),
+                    Icon.createWithResource(this, R.drawable.ic_notif_fwd10),
                     "+10s",
                     actionPendingIntent(3, ACTION_CMD_FWD)
                 ).build()
@@ -441,6 +448,7 @@ class YPlayPlaybackService : Service() {
         const val EXTRA_IS_LOCAL = "is_local"
         const val EXTRA_HAS_NEXT = "has_next"
         const val EXTRA_HAS_PREV = "has_prev"
+        const val EXTRA_AUDIO_ONLY = "audio_only"
         const val EXTRA_ALLOW_LOCKSCREEN = "allow_lockscreen"
         const val EXTRA_COMMAND = "command"
 
@@ -456,6 +464,7 @@ class YPlayPlaybackService : Service() {
             isLocal: Boolean = false,
             hasNext: Boolean = false,
             hasPrev: Boolean = false,
+            audioOnly: Boolean = false,
             allowLockScreen: Boolean = true
         ) {
             val intent = Intent(context, YPlayPlaybackService::class.java).apply {
@@ -470,6 +479,7 @@ class YPlayPlaybackService : Service() {
                 putExtra(EXTRA_IS_LOCAL, isLocal)
                 putExtra(EXTRA_HAS_NEXT, hasNext)
                 putExtra(EXTRA_HAS_PREV, hasPrev)
+                putExtra(EXTRA_AUDIO_ONLY, audioOnly)
                 putExtra(EXTRA_ALLOW_LOCKSCREEN, allowLockScreen)
             }
             runCatching {

@@ -29,7 +29,7 @@ object SubtitleParser {
         if (text.isEmpty()) return emptyList()
         return when {
             text.startsWith("{") && JSON3_EVENT_RE.containsMatchIn(text) -> parseYouTubeJson3(text)
-            text.startsWith("<") && (text.contains("<text", ignoreCase = true) || text.contains("<p", ignoreCase = true)) -> {
+            text.contains("<text", ignoreCase = true) || text.contains("<p", ignoreCase = true) -> {
                 val xmlCues = parseTimedTextXml(text)
                 if (xmlCues.isNotEmpty()) xmlCues else parseSrtOrVtt(text)
             }

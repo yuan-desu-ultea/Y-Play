@@ -6,12 +6,12 @@
 
 <p align="center">
   <strong>Native Android 10&ndash;16 Video &amp; Audio Player</strong> built with Kotlin, Jetpack Compose, Media3 (ExoPlayer), NewPipeExtractor, <code>yt-dlp</code>, and bundled FFmpeg.<br />
-  Frosted Glass + Static Dot-Matrix UI &bull; Hybrid <code>SurfaceView</code> Stage &bull; Offline MP3 / Opus / M4A / MP4 &bull; On-Device Xithru Recap
+  <code>360dp</code> FixedScale UI &bull; Live Audio FFT Stage &bull; YouTube Feed &amp; Spotify Sync &bull; Offline MP3 / Opus / M4A / MP4 &bull; On-Device XiTrue XT Cards
 </p>
 
 <p align="center">
-  <a href="https://github.com/yuan-desu-ultea/Y-Play/releases/tag/v1.2.0-BETA">
-    <img src="https://img.shields.io/badge/Open%20Beta-v1.2.0--BETA-C61826?style=for-the-badge" alt="Open Beta v1.2.0-BETA" />
+  <a href="https://github.com/yuan-desu-ultea/Y-Play/releases/tag/v1.3.0-BETA">
+    <img src="https://img.shields.io/badge/Open%20Beta-v1.3.0--BETA-C61826?style=for-the-badge" alt="Open Beta v1.3.0-BETA" />
   </a>
   <a href="https://github.com/yuan-desu-ultea/Y-Play/releases">
     <img src="https://img.shields.io/github/downloads/yuan-desu-ultea/Y-Play/total?style=for-the-badge&color=1F2937&labelColor=0F172A&label=Downloads" alt="GitHub total downloads" />
@@ -31,16 +31,20 @@
 </p>
 
 <p align="center">
-  <strong>Latest Release:</strong> <code>v1.2.0-BETA</code> (Build <code>8</code>) &nbsp;&bull;&nbsp;
+  <strong>Latest Release:</strong> <code>v1.3.0-BETA</code> (Build <code>9</code>) &nbsp;&bull;&nbsp;
+  <a href="https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.3.0-BETA/yplay-v1.3.0-BETA-arm64-v8a-release-signed.apk"><strong>Download APK (ARM64)</strong></a> &nbsp;&bull;&nbsp;
+  <a href="https://github.com/yuan-desu-ultea/Y-Play/releases/tag/v1.3.0-BETA">All Releases</a> &nbsp;&bull;&nbsp;
   <a href="CHANGELOG.md">Changelog</a> &nbsp;&bull;&nbsp;
   <a href="#screenshots">Screenshots</a> &nbsp;&bull;&nbsp;
   <a href="#features">Features</a> &nbsp;&bull;&nbsp;
-  <a href="#downloads-open-beta">Download APK</a> &nbsp;&bull;&nbsp;
-  <a href="#developer">Developer</a>
+  <a href="#developer--links">Developer</a>
 </p>
 
 > [!TIP]
-> **Watch Releases** (click **Watch -> Custom -> Releases** at the top of this repo) or opt in to **Join Open Beta** inside Settings to get instant in-app notifications when new builds drop. Release APKs are signed cleanly with a consistent test key (signer SHA-256 below) so existing testers upgrade in place.
+> **Easy Download (`v1.3.0-BETA`):**
+> - **Phones (ARM64 — Recommended, `63.6 MB`):** [**Direct Download (`yplay-v1.3.0-BETA-arm64-v8a-release-signed.apk`)**](https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.3.0-BETA/yplay-v1.3.0-BETA-arm64-v8a-release-signed.apk)
+> - **All Android Devices (`Universal`, `202.3 MB`):** [**Direct Download (`yplay-v1.3.0-BETA-universal-release-signed.apk`)**](https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.3.0-BETA/yplay-v1.3.0-BETA-universal-release-signed.apk)
+> - **Release Page & Checksums:** [**Open `v1.3.0-BETA` Release**](https://github.com/yuan-desu-ultea/Y-Play/releases/tag/v1.3.0-BETA) &bull; Turn on **Settings -> Join Open Beta** for verified in-app updates, or click **Watch -> Custom -> Releases** above.
 
 ---
 
@@ -48,11 +52,11 @@
 
 | Pillar | What It Ships |
 | --- | --- |
-| **Frosted Glass + Dot-Matrix UI** | Dual **Crimson Dark** and **Ice Frost Light** frosted glass cards layered over cached `Modifier.drawWithCache` dot-matrix lattices (`0%` continuous GPU redraw cost on live tabs), with custom `YSpring` `1.8dp` Canvas icons (`0` Unicode emojis). |
-| **Hidden 3D Hologram `(i)` Card** | Kept collapsed (`0%` idle CPU) until any `(i)` button opens a `94%` dark-black overlay featuring a radial dot-matrix wave, pointer/orbit 3D tilt, release changelog flip, GitHub profile, and `@yuanxieng` IG DM link. |
-| **Hybrid `SurfaceView` / `TextureView` Stage** | Hardware zero-copy `SurfaceView` scanout for standard `Fit`/`Fill` playback with dynamic `TextureView` switching for pinch zoom (`1.0x–2.5x`), pan, `Stretch`, and `Frame Shot` (`PixelCopy`). |
-| **Multi-Platform Stream & Download Engine** | Resolves YouTube, YouTube Live, playlists, X/Twitter, TikTok, Reddit, Instagram, Pinterest, and HLS/M3U links in-app; converts offline saves to `MP4` or `MP3`/`Opus`/`M4A` (`96–320 kbps`) with embedded WebP cover art. |
-| **Xithru Recap & Auto Diagnostics** | Offline `yplay.db` v2 playtime/streak/persona wrap with PNG export + automatic sanitized crash/error Bug Code (`YP-XXXX-XXXX`) and searchable troubleshooting docs. |
+| **Proportional `360dp` UI + 3-Card Home Carousel** | Root `FixedScale` layout scaling (`0.9x–1.3x`, `480dp` tablet cap), Crimson Dark & Ice Frost Light palettes over cached `drawWithCache` dot lattices, lifecycle-aware 3-card swipe carousel, flat hairline rows, and zero Unicode emojis. |
+| **Live Audio Mode + Precision `2.dp` EQ** | Dedicated `LiveAudioStage` with 36 `2.dp` FFT stems (`AudioVisualizerBridge`), bass-reactive artwork pulse + beat haptics, `2.dp` hairline waveform scrubber, clickable synced captions, track crossfade (`0–6s`), and `YHairlineSlider`. |
+| **XiTrue 5-Rank XT Cards & Offline `.html` Vault** | Anonymous local SQLite counters (`yplay.db` v3, `allowBackup="false"`, zero titles/links stored), 5 rank skins (`Rookie -> Legend`), gyro foil tilt, offline `.html` + inline SVG QR sharing, silent expiry (`One-time` / `1 hr` / `24 hr`), CameraX QR scanner, locked `FLAG_SECURE` viewer, burn ledger, and 24h temp cleanup. |
+| **Cross-Device Media Sniffer, YT Feed & Spotify Sync** | Laid-out `1080x1920` Chromium `WebViewNetworkSniffer` + `MediaSniffer` JSON extraction, region-aware `YouTube Feed` (`Trending`, `Music`, `Gaming`, `Live`), Spotify embed-to-YouTube playlist import, and offline `MP4` / `MP3` / `Opus` / `M4A` conversion. |
+| **Hidden 3D Hologram `(i)` Card & Auto Bug Vault** | Collapsed at rest (`0%` idle CPU) until `(i)` opens a `94%` dark-black overlay with dot-matrix intro, flip changelog & GitHub profile, sanitized `YP-XXXX-XXXX` Bug Code crash/error logs, and searchable Help Docs. |
 
 ---
 
@@ -61,72 +65,57 @@
 <table>
   <tr>
     <td align="center" width="33%">
+      <img src="docs/screenshots/qa_home_dark.png" alt="Home carousel dark theme" width="220" /><br />
+      <sub><strong>Home Carousel (Crimson Dark)</strong><br />XiTrue teaser, Feed, Library, Playlists &amp; Downloads</sub>
+    </td>
+    <td align="center" width="33%">
+      <img src="docs/screenshots/qa_home_light.png" alt="Home light theme" width="220" /><br />
+      <sub><strong>Home &amp; Continue (Ice Frost Light)</strong><br />Progress cards, frosted glass surface &amp; floating pill nav</sub>
+    </td>
+    <td align="center" width="33%">
       <img src="docs/screenshots/qa_stream_dark.png" alt="Stream tab dark theme" width="220" /><br />
-      <sub><strong>Quick Stream (Crimson Dark)</strong><br />Link analyzer, server switcher, and extension repos</sub>
-    </td>
-    <td align="center" width="33%">
-      <img src="docs/screenshots/qa_stream_light.png" alt="Stream tab light theme" width="220" /><br />
-      <sub><strong>Quick Stream (Ice Frost Light)</strong><br />Frosted glass cards with cached dot-matrix glow</sub>
-    </td>
-    <td align="center" width="33%">
-      <img src="docs/screenshots/qa_player_dark.png" alt="Native player dark theme" width="220" /><br />
-      <sub><strong>Hybrid Media3 Player</strong><br />SurfaceView scanout, pinch zoom, Hold 2x, Repeat &amp; Sleep</sub>
+      <sub><strong>Quick Stream (Redesigned)</strong><br />Paste banner, flat chip strip &amp; top-right server selector</sub>
     </td>
   </tr>
   <tr>
     <td align="center" width="33%">
-      <img src="docs/screenshots/qa_home_dark.png" alt="Home and Xithru pill dark theme" width="220" /><br />
-      <sub><strong>Home &amp; Library Shortcuts</strong><br />Continue Watching, Playlists, Downloads &amp; Xithru pill</sub>
+      <img src="docs/screenshots/qa_yt_feed_dark.png" alt="YouTube Feed dark theme" width="220" /><br />
+      <sub><strong>YouTube Feed</strong><br />Region-aware Trending, Music, Gaming &amp; Live</sub>
     </td>
     <td align="center" width="33%">
-      <img src="docs/screenshots/qa_xithru_dark.png" alt="Xithru on-device recap sheet" width="220" /><br />
-      <sub><strong>Xithru Recap (Offline)</strong><br />3-slide SQLite playtime wrap with PNG card export</sub>
+      <img src="docs/screenshots/qa_player_dark.png" alt="Hybrid player HUD dark theme" width="220" /><br />
+      <sub><strong>Hybrid Media3 Player</strong><br />SurfaceView scanout, Lock, Speed, EQ, A-B &amp; Fit cycle</sub>
     </td>
     <td align="center" width="33%">
-      <img src="docs/screenshots/qa_downloads_dark.png" alt="Downloads manager dark theme" width="220" /><br />
-      <sub><strong>Offline Downloads Manager</strong><br />MP4 quality &amp; MP3/Opus/M4A conversion queue</sub>
+      <img src="docs/screenshots/qa_audio_mode_dark.png" alt="Live Audio Mode dark theme" width="220" /><br />
+      <sub><strong>Live Audio Mode</strong><br />2dp FFT stems, waveform scrubber, lyrics &amp; crossfade</sub>
     </td>
   </tr>
   <tr>
     <td align="center" width="33%">
-      <img src="docs/screenshots/qa_dev_rest_dark.png" alt="Developer screen with info triggers" width="220" /><br />
-      <sub><strong>Developer Hub &amp; (i) Triggers</strong><br />Hidden card by default; dedicated Canvas icons</sub>
-    </td>
-    <td align="center" width="33%">
-      <img src="docs/screenshots/qa_dev_holo_dark.png" alt="Hologram developer card front" width="220" /><br />
-      <sub><strong>Hologram Card (Front)</strong><br />Dark-black scrim, dot-matrix intro wave, 3D tilt</sub>
+      <img src="docs/screenshots/qa_xitrue_dark.png" alt="XiTrue XT Card sheet" width="220" /><br />
+      <sub><strong>XiTrue XT Card (Offline)</strong><br />5 rank tiers, inline SVG QR, .html export &amp; expiry</sub>
     </td>
     <td align="center" width="33%">
       <img src="docs/screenshots/qa_dev_holo_back_dark.png" alt="Hologram developer card back" width="220" /><br />
-      <sub><strong>Hologram Card (Back)</strong><br />Release changelog, GitHub link &amp; IG DM bug code</sub>
-    </td>
-  </tr>
-  <tr>
-    <td align="center" width="33%">
-      <img src="docs/screenshots/qa_docs_dark.png" alt="Searchable help and bug report screen" width="220" /><br />
-      <sub><strong>Searchable Docs &amp; Bug Vault</strong><br />Query lookup &amp; auto-captured sanitized diagnostics</sub>
+      <sub><strong>Hologram Card (Flipped)</strong><br />v1.3.0-BETA highlights, GitHub profile &amp; IG Bug Code</sub>
     </td>
     <td align="center" width="33%">
       <img src="docs/screenshots/qa_settings_dark.png" alt="Settings and in-app updater" width="220" /><br />
-      <sub><strong>Settings &amp; Self-Updater</strong><br />Open Beta opt-in &amp; SHA-256 verified APK upgrades</sub>
-    </td>
-    <td align="center" width="33%">
-      <img src="docs/screenshots/qa_gestures_light.png" alt="Gestures and safe margins configuration" width="220" /><br />
-      <sub><strong>Gestures &amp; Safe Margins</strong><br />Back-swipe guard rails &amp; live edge zone preview</sub>
+      <sub><strong>Settings &amp; Self-Updater</strong><br />Sources hub, Open Beta toggle &amp; SHA-256 verification</sub>
     </td>
   </tr>
 </table>
 
 ---
 
-## What's New in `v1.2.0-BETA`
+## What's New in `v1.3.0-BETA`
 
-- **Frosted Glass + Static Dot-Matrix UI:** Crimson Dark and Ice Frost Light surfaces rendered via `Modifier.drawWithCache` dot lattices (`0%` continuous GPU/CPU redraw overhead on idle/live tabs), while keeping the Cinema `Player` HUD focused on video.
-- **Hidden-by-Default 3D Hologram `(i)` Card Overlay:** Collapsed by default; pressing any `(i)` icon in Developer or Settings dims the screen to dark black (`94%`), expands through a radial Dot-Matrix wave, tilts and flips 180° (`What's New`, developer avatar, `@yuan-desu-ultea`, `@yuanxieng`), and collapses back on close.
-- **Hybrid `SurfaceView` / `TextureView` Stage & Player Controls:** Zero-copy hardware `SurfaceView` scanout for standard `Fit`/`Fill` playback with dynamic `TextureView` handoff for interactive pinch-to-zoom (`1.0x–2.5x`), pan, `Stretch`, and `Frame Shot` (`PixelCopy`). Added `Hold 2x` speed boost, `Repeat` (`Off / All / One`), countdown Sleep presets (`15m / 30m / 60m / End of video`), locked-screen tap hints, and release-commit scrubber seeking.
-- **On-Device Xithru Recap (`xithru_stats`):** Tracks local watch/audio-only minutes, top source, daily streaks, and persona completely offline in `yplay.db` v2 with a Home recap pill, 3-slide swipeable sheet, and shareable PNG export.
-- **Auto Crash Capture, Feature Failure Hooks & Searchable Docs:** Records unhandled crashes and sanitized extractor/playback/download errors under a persistent random device Bug Code (`YP-XXXX-XXXX`, stripping query params, `Cookie`, and `Bearer` headers), paired with searchable troubleshooting docs and pre-filled templates for Instagram Direct (`ig.me/m/yuanxieng`), GitHub Issues, Email, and `.json` export.
-- **Performance, Haptics & MediaSession Parity:** Bundled `baseline-prof.txt` + `androidx.profileinstaller`, `YHaptics` tactile triggers, bounded background dispatchers (`limitedParallelism(2)`), lock-screen WebP artwork with `Next`/`Prev` notification actions, `prefer60fps` / codec preference / subtitle language selection, and fixed `Never` (`0 ms`) HUD auto-hide persistence.
+- **Redesigned UI Hierarchy & `FixedScale` (`360dp`):** Eliminated nested card clutter in favor of flat hairline list rows (`Home`, `YT Feed`, `Up Next`), sentence-case typography tokens (`4/8/12/16/24dp`), a 3-card lifecycle-aware Home carousel with pill-dot indicator, clipboard link banner (`"Play copied link?"`) on `Stream`, and `Extension Repos` cleanly moved into `Settings > Sources`.
+- **XiTrue 5-Rank System & Offline `.html` XT Cards:** Replaced legacy `Xithru` with on-device-only `XiTrue` (`Rookie` -> `Legend` ranks, gyroscope foil tilt, anonymous counters with zero titles/links stored, `allowBackup="false"`), offline `.html` + inline SVG QR card generation (`PayloadCodec`), CameraX/file QR scanner, locked `FLAG_SECURE` viewer, silent expiry (`One-time view` / `1 hr` / `24 hr`), burn ledger, monotonic clock guard, and 24h cleanup worker.
+- **Live Audio Mode & Precision `2.dp` EQ Sliders:** Added `LiveAudioStage` below top Player chrome with `AudioVisualizerBridge` 20Hz FFT stems, breathing cover halo + beat haptics, `2.dp` hairline waveform scrubber, tap-to-seek synced captions, crossfade (`0–6s`), slimmed `EqualizerIcon`, and shared `YHairlineSlider`.
+- **YouTube Feed, Spotify Playlist Import & Cross-Device Sniffer:** Added region-aware `YouTubeFeedScreen`, public Spotify playlist/album/track embed resolution (`SpotifyPlaylistImporter`), nested `yplay-repo-v1` playlists, laid-out `1080x1920` Chromium `WebViewNetworkSniffer` iframe/resource detection, and `MediaSniffer` `GENERIC_JSON_URL` support.
+- **Stability & Lint Fixes:** Fixed `BassBoost` zero clamping, queue `aspectMode` retention across track transitions, `MediaDownloadEngine` `MediaExtractor`-to-`MediaCodec` flag translation, `UpdatePolicy` flat/nested `"abiUrls"` parsing, bottom-safe toast positioning, and display cutout padding (`0` Android Lint errors).
 
 Full change history is in [CHANGELOG.md](CHANGELOG.md).
 
@@ -139,26 +128,27 @@ Full change history is in [CHANGELOG.md](CHANGELOG.md).
 - **Player Stage & Toolkit:** Dual-stage `SurfaceView`/`TextureView`, pinch zoom (`1.0x–2.5x`), `Hold 2x` long-press boost, left/right brightness & volume swipes, back-swipe safe margins, playback speed (`0.5x`–`3x`), 6-band Equalizer presets, A-B loop markers, sleep timer presets, subtitle sync (`-/+ ms`), `Frame Shot`, gesture lock, and PiP.
 - **Offline Downloads & Audio Conversion:** Save MP4 at chosen resolutions or convert to `MP3`, `Opus`, or `M4A` (`96–320 kbps`) with custom filenames, embedded video thumbnail cover art, concurrent queue limits (`1–3`), and MediaStore or SAF custom folder output.
 - **Library, Playlists & Extension Repos:** Scan local device video folders with cached WebP thumbnails, manage custom playlists, subscribe to `yplay-repo-v1` JSON or `.m3u`/`.m3u8` feeds on Stream, and launch `YMiniPlayerBar` or screen-off background audio via `MediaSession`.
-- **On-Device Xithru & Privacy Controls:** Local-only Xithru usage recap, Incognito mode, pause watch history toggle, one-tap history wipe, and sanitized diagnostic Bug Codes (`YP-XXXX-XXXX`).
+- **On-Device XiTrue & Privacy Controls:** Local-only XiTrue rank & usage stats, offline `.html` / SVG QR XT Cards, CameraX scanner, Incognito mode, pause watch history toggle, one-tap resets, and sanitized diagnostic Bug Codes (`YP-XXXX-XXXX`).
 
 ---
 
 ## Downloads (Open Beta)
 
-Signed R8-minified APK packages for `v1.2.0-BETA` (`versionCode 8`):
+Signed R8-minified packages for **`v1.3.0-BETA`** (`versionCode 9`) — click any link below to download directly from GitHub Releases:
 
-| Variant | Filename | Size | SHA-256 |
+| Variant | Direct Download | Size | SHA-256 |
 | --- | --- | --- | --- |
-| **ARM64 (Recommended)** | `yplay-v1.2.0-BETA-arm64-v8a-release-signed.apk` | `64,652,914 B` (`~61.7 MB`) | `61f3c518a5e59346a5b0f4752eb8908c38d3e2688b996c1811f8902088f5916d` |
-| **ARMv7 (32-bit)** | `yplay-v1.2.0-BETA-armeabi-v7a-release-signed.apk` | `57,996,928 B` (`~55.3 MB`) | `a6d279a359d4b7a45744f217a5f0ca9de7d760313cebf6ad61f33cbe2ce9eda4` |
-| **x86_64** | `yplay-v1.2.0-BETA-x86_64-release-signed.apk` | `67,642,973 B` (`~64.5 MB`) | `b902266a44871aca346cb3c5ccff7f70e68a4e49b40539a76321921083c7a5ae` |
-| **x86** | `yplay-v1.2.0-BETA-x86-release-signed.apk` | `63,239,752 B` (`~60.3 MB`) | `de882d469db1926df28e85d99326b3f429101a2d4590d2ec98b7f7ca0d9b7f2c` |
-| **Universal (All ABIs)** | `yplay-v1.2.0-BETA-universal-release-signed.apk` | `210,037,867 B` (`~200.3 MB`) | `95e5e5cc41dd75c062e4cedcef1667fbb5a72fea67b16c67a468f977aee19db8` |
+| **ARM64 (Recommended)** | [yplay-v1.3.0-BETA-arm64-v8a-release-signed.apk](https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.3.0-BETA/yplay-v1.3.0-BETA-arm64-v8a-release-signed.apk) | `66,669,114 B` (`~63.6 MB`) | `d1ff81b0c5be94dac6a57ec3e86525cc5f3ef6f3fd7193cb66cf9dfecdb87b7b` |
+| **ARMv7 (32-bit)** | [yplay-v1.3.0-BETA-armeabi-v7a-release-signed.apk](https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.3.0-BETA/yplay-v1.3.0-BETA-armeabi-v7a-release-signed.apk) | `60,013,132 B` (`~57.2 MB`) | `9a9780f17cbc3e3c0b7bcb2baf72f257cd19e97206792c8b66494802c3a526c2` |
+| **x86_64** | [yplay-v1.3.0-BETA-x86_64-release-signed.apk](https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.3.0-BETA/yplay-v1.3.0-BETA-x86_64-release-signed.apk) | `69,671,455 B` (`~66.4 MB`) | `cd0b22e6661b2bb88ca8aa57b6389e4ff3f26fd0cfe571d1779504902d4284e9` |
+| **x86** | [yplay-v1.3.0-BETA-x86-release-signed.apk](https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.3.0-BETA/yplay-v1.3.0-BETA-x86-release-signed.apk) | `65,260,036 B` (`~62.2 MB`) | `53e812f3f0a86130017e2fdcbd8df5ddd747e21af5a13cda2c2284500b727513` |
+| **Universal (All ABIs)** | [yplay-v1.3.0-BETA-universal-release-signed.apk](https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.3.0-BETA/yplay-v1.3.0-BETA-universal-release-signed.apk) | `212,116,012 B` (`~202.3 MB`) | `f02cb9c3f5a8d0d10591478c3f97af40cbafb777bf0311cfa93b6cde7d474bfd` |
+| **Web Companion (PWA Archive)** | [yplay-v1.3.0-BETA-web-pwa.zip](https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.3.0-BETA/yplay-v1.3.0-BETA-web-pwa.zip) | `281,229 B` (`~274.6 KB`) | `bbe4c0eb1baca11f49fcb9ae70e4a53bb963c839d31f5d47ced9a423e68abeb` |
 
 **Test Signer Certificate SHA-256:** `b2e3577912185891b625ac09dc24ac7d02121d853cb76511c35da0fba09a624b`
 
 > [!TIP]
-> Most modern Android devices run on **ARM64 (`arm64-v8a`)**. Use `universal` only when you need one sideloadable package across multiple CPU architectures.
+> Most modern Android devices run on **ARM64 (`arm64-v8a`)**. Open the downloaded `.apk`, allow installs from your browser/file manager once, and turn on **Settings -> Join Open Beta** to verify & install future releases directly inside Y Play.
 
 ---
 
@@ -220,15 +210,14 @@ API keys, secret tokens, keystores (`*.jks`, `*.keystore`), and private streamin
 
 ---
 
-## Developer
+## Developer & Links
 
 **Yuan Xieng** — AI-Skilled Android & Systems Developer
 
-- **Focus:** AI-assisted mobile engineering, Android/Kotlin architecture, hardware video playback pipelines, and low-CPU interface performance.
-- **Mobile UI & Graphics:** Builds Jetpack Compose UIs with custom `Canvas` vector physics, Baseline Profiles, static dot-matrix caching, and tactile feedback across Android 10–16 (`minSdk 29`–`targetSdk 36`).
-- **Media & Systems:** Integrates Media3 (`ExoPlayer`), `SurfaceView`/`TextureView` hybrid switching, `NewPipeExtractor`, `youtubedl-android` + FFmpeg audio/video conversion, and SQLite telemetry (`Xithru` & sanitized crash vaults).
-- **AI Workflow:** Uses agentic code review, automated JVM + Compose instrumentation testing, R8 verification on headless emulators, and strict secret hygiene to ship fast iterations reliably.
-- **Links:** GitHub [@yuan-desu-ultea](https://github.com/yuan-desu-ultea) • Instagram [@yuanxieng](https://www.instagram.com/yuanxieng/)
+- **Focus:** AI-assisted mobile engineering, Kotlin/Jetpack Compose architecture, low-CPU graphics rendering (`360dp` `FixedScale`, cached dot-matrix lattices, physics springs), and Media3 playback pipelines.
+- **Media & Offline Systems:** Hardware `SurfaceView`/`TextureView` rendering, 20Hz live FFT audio stage (`Visualizer`), `NewPipeExtractor`, `youtubedl-android` + FFmpeg conversions, and local SQLite `XiTrue` + auto Bug Code vaults.
+- **Quality & Release Workflow:** Automated JVM + Compose emulator testing, headless R8 release smoke checks, strict secret scanning, and signed multi-ABI APK releases.
+- **Quick Links:** [Latest APK Downloads (`v1.3.0-BETA`)](https://github.com/yuan-desu-ultea/Y-Play/releases/tag/v1.3.0-BETA) &bull; [GitHub (`@yuan-desu-ultea`)](https://github.com/yuan-desu-ultea) &bull; [Instagram (`@yuanxieng`)](https://www.instagram.com/yuanxieng/) &bull; [Report Bug / Issues](https://github.com/yuan-desu-ultea/Y-Play/issues)
 
 ---
 

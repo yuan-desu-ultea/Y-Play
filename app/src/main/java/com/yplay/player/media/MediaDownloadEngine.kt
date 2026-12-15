@@ -10,7 +10,12 @@ import android.provider.DocumentsContract
 import android.provider.MediaStore
 import android.util.Base64
 import android.util.Log
+import android.media.MediaCodec
+import android.media.MediaExtractor
+import android.media.MediaFormat
+import android.media.MediaMuxer
 import com.yausername.ffmpeg.FFmpeg
+import com.yausername.youtubedl_android.YoutubeDL
 import com.yplay.player.extractor.SharedHttpClient
 import com.yplay.player.extractor.StreamPicker
 import okhttp3.Request
@@ -38,7 +43,8 @@ data class DownloadRequestSpec(
     val embedCover: Boolean,
     val thumbnailUrl: String?,
     val metadataTitle: String,
-    val metadataArtist: String
+    val metadataArtist: String,
+    val headers: Map<String, String> = emptyMap()
 )
 
 data class DownloadResult(
@@ -178,7 +184,10 @@ object MediaDownloadEngine {
         synchronized(ffmpegLock) {
             if (ffmpegInitialized.get()) return true
             return try {
-                FFmpeg.getInstance().init(context.applicationContext)
+                val appCtx = context.applicationContext
+                // Initialize both YoutubeDL (provides packages/python/usr/lib shared deps) & FFmpeg cleanly
+                runCatching { YoutubeDL.getInstance().init(appCtx) }
+                FFmpeg.getInstance().init(appCtx)
                 ffmpegInitialized.set(true)
                 true
             } catch (t: Throwable) {
@@ -232,7 +241,7 @@ object MediaDownloadEngine {
                     srcAudioUrl
                 } else {
                     val tempAud = File(workDir, "in_audio.bin")
-                    downloadUrlToFile(srcAudioUrl, tempAud) { dlPct ->
+                    downloadUrlToFile(srcAudioUrl, tempAud, spec.headers) { dlPct ->
                         onProgress("fetch", 15 + (dlPct * 0.45).toInt(), "Downloading audio (${dlPct}%)...")
                     }
                     tempAud.absolutePath
@@ -243,7 +252,7 @@ object MediaDownloadEngine {
                 if (spec.embedCover && !spec.thumbnailUrl.isNullOrBlank()) {
                     onProgress("cover", 62, "Preparing cover artwork...")
                     val coverFile = File(workDir, "cover.jpg")
-                    val dims = prepareCoverArtJpeg(spec.thumbnailUrl, coverFile)
+                    val dims = prepareCoverArtJpeg(spec.thumbnailUrl, coverFile, spec.headers)
                     if (dims != null) {
                         coverPath = coverFile.absolutePath
                         if (outExt == "opus") {
@@ -269,7 +278,16 @@ object MediaDownloadEngine {
                     titleTag = spec.metadataTitle,
                     artistTag = spec.metadataArtist
                 )
-                runFfmpeg(appCtx, args)
+                try {
+                    runFfmpeg(appCtx, args)
+                } catch (ffErr: Throwable) {
+                    val srcFile = File(audioInputArg)
+                    if (outExt == "m4a" && srcFile.isFile && runCatching { remuxSingleAudioToM4a(srcFile, outputTempFile) }.getOrDefault(false)) {
+                        Log.w(TAG, "FFmpeg fallback used Android MediaMuxer for M4A", ffErr)
+                    } else {
+                        throw ffErr
+                    }
+                }
             } else {
                 val vUrl = spec.videoUrl.takeIf { StreamPicker.isHttpUrl(it) }
                     ?: return DownloadResult(ok = false, id = spec.id, error = "No downloadable video URL.")
@@ -278,39 +296,32 @@ object MediaDownloadEngine {
 
                 if (spec.isHls || vUrl.contains(".m3u8", true)) {
                     onProgress("fetch", 25, "Capturing & muxing HLS video stream...")
-                    val hlsArgs = listOf(
-                        ffmpegBin, "-y",
-                        "-i", vUrl,
-                        "-c", "copy",
-                        "-bsf:a", "aac_adtstoasc",
-                        "-movflags", "+faststart",
-                        outputTempFile.absolutePath
-                    )
+                    val headerStr = formatFfmpegHeaders(spec.headers)
+                    val hlsArgs = buildList {
+                        add(ffmpegBin); add("-y")
+                        if (headerStr.isNotBlank()) { add("-headers"); add(headerStr) }
+                        addAll(listOf("-i", vUrl, "-c", "copy", "-bsf:a", "aac_adtstoasc", "-movflags", "+faststart", outputTempFile.absolutePath))
+                    }
                     try {
                         runFfmpeg(appCtx, hlsArgs)
                     } catch (_: Throwable) {
-                        runFfmpeg(
-                            appCtx,
-                            listOf(
-                                ffmpegBin, "-y",
-                                "-i", vUrl,
-                                "-c:v", "copy",
-                                "-c:a", "aac",
-                                "-movflags", "+faststart",
-                                outputTempFile.absolutePath
-                            )
-                        )
+                        val transcodeArgs = buildList {
+                            add(ffmpegBin); add("-y")
+                            if (headerStr.isNotBlank()) { add("-headers"); add(headerStr) }
+                            addAll(listOf("-i", vUrl, "-c:v", "copy", "-c:a", "aac", "-movflags", "+faststart", outputTempFile.absolutePath))
+                        }
+                        runFfmpeg(appCtx, transcodeArgs)
                     }
                 } else if (!pairedAudioUrl.isNullOrBlank()) {
                     onProgress("fetch", 15, "Downloading HD video track...")
                     val tempVid = File(workDir, "in_video.bin")
-                    downloadUrlToFile(vUrl, tempVid) { p ->
+                    downloadUrlToFile(vUrl, tempVid, spec.headers) { p ->
                         onProgress("fetch", 15 + (p * 0.40).toInt(), "Downloading video (${p}%)...")
                     }
 
                     onProgress("fetch", 58, "Downloading audio track...")
                     val tempAud = File(workDir, "in_audio.bin")
-                    downloadUrlToFile(pairedAudioUrl, tempAud) { p ->
+                    downloadUrlToFile(pairedAudioUrl, tempAud, spec.headers) { p ->
                         onProgress("fetch", 58 + (p * 0.20).toInt(), "Downloading audio (${p}%)...")
                     }
 
@@ -330,28 +341,30 @@ object MediaDownloadEngine {
                     try {
                         runFfmpeg(appCtx, fastCopyArgs)
                     } catch (_: Throwable) {
-                        // Fallback if source audio is WebM/Opus inside MP4 container
-                        runFfmpeg(
-                            appCtx,
-                            listOf(
-                                ffmpegBin, "-y",
-                                "-i", tempVid.absolutePath,
-                                "-i", tempAud.absolutePath,
-                                "-map", "0:v:0",
-                                "-map", "1:a:0",
-                                "-c:v", "copy",
-                                "-c:a", "aac",
-                                "-b:a", "192k",
-                                "-shortest",
-                                "-movflags", "+faststart",
-                                outputTempFile.absolutePath
+                        val fallbackMuxed = runCatching { remuxVideoAudioWithMediaMuxer(tempVid, tempAud, outputTempFile) }.getOrDefault(false)
+                        if (!fallbackMuxed) {
+                            runFfmpeg(
+                                appCtx,
+                                listOf(
+                                    ffmpegBin, "-y",
+                                    "-i", tempVid.absolutePath,
+                                    "-i", tempAud.absolutePath,
+                                    "-map", "0:v:0",
+                                    "-map", "1:a:0",
+                                    "-c:v", "copy",
+                                    "-c:a", "aac",
+                                    "-b:a", "192k",
+                                    "-shortest",
+                                    "-movflags", "+faststart",
+                                    outputTempFile.absolutePath
+                                )
                             )
-                        )
+                        }
                     }
                 } else {
                     onProgress("fetch", 20, "Downloading video stream...")
                     val tempVid = File(workDir, "in_video.bin")
-                    downloadUrlToFile(vUrl, tempVid) { p ->
+                    downloadUrlToFile(vUrl, tempVid, spec.headers) { p ->
                         onProgress("fetch", 20 + (p * 0.65).toInt(), "Downloading video (${p}%)...")
                     }
                     onProgress("mux", 88, "Optimizing MP4 metadata...")
@@ -422,9 +435,12 @@ object MediaDownloadEngine {
     }
 
     private fun resolveFfmpegBinary(context: Context): String {
-        val bin = File(context.applicationInfo.nativeLibraryDir, "libffmpeg.so")
-        check(bin.exists()) { "libffmpeg.so binary missing from nativeLibraryDir" }
-        return bin.absolutePath
+        val nativeBin = File(context.applicationInfo.nativeLibraryDir, "libffmpeg.so")
+        if (nativeBin.exists() && nativeBin.canExecute()) return nativeBin.absolutePath
+        val unpackedBin = File(context.noBackupFilesDir, "youtubedl-android/packages/ffmpeg/usr/bin/ffmpeg")
+        if (unpackedBin.exists()) return unpackedBin.absolutePath
+        if (nativeBin.exists()) return nativeBin.absolutePath
+        throw IllegalStateException("libffmpeg.so binary missing from nativeLibraryDir")
     }
 
     private fun runFfmpeg(context: Context, args: List<String>) {
@@ -432,12 +448,18 @@ object MediaDownloadEngine {
         val ldPaths = listOf(
             File(ydlBase, "packages/ffmpeg/usr/lib").absolutePath,
             File(ydlBase, "packages/python/usr/lib").absolutePath,
-            context.applicationInfo.nativeLibraryDir
-        ).joinToString(":")
+            context.applicationInfo.nativeLibraryDir,
+            "/system/lib64",
+            "/system/lib"
+        ).distinct().joinToString(":")
 
         val pb = ProcessBuilder(args)
         pb.redirectErrorStream(true)
         pb.environment()["LD_LIBRARY_PATH"] = ldPaths
+        pb.environment()["PATH"] = listOf(
+            File(ydlBase, "packages/ffmpeg/usr/bin").absolutePath,
+            pb.environment()["PATH"].orEmpty()
+        ).filter { it.isNotBlank() }.joinToString(":")
         val process = pb.start()
 
         val logBuf = StringBuilder()
@@ -462,12 +484,117 @@ object MediaDownloadEngine {
         }
     }
 
+    private fun formatFfmpegHeaders(headers: Map<String, String>): String {
+        if (headers.isEmpty()) return ""
+        return headers.entries.joinToString("\r\n", postfix = "\r\n") { (k, v) -> "$k: $v" }
+    }
+
+    private fun remuxSingleAudioToM4a(srcFile: File, destFile: File): Boolean {
+        val extractor = MediaExtractor()
+        var muxer: MediaMuxer? = null
+        return try {
+            extractor.setDataSource(srcFile.absolutePath)
+            var audioTrack = -1
+            for (i in 0 until extractor.trackCount) {
+                val fmt = extractor.getTrackFormat(i)
+                val mime = fmt.getString(MediaFormat.KEY_MIME).orEmpty()
+                if (mime.startsWith("audio/") && (mime.contains("mp4a") || mime.contains("aac"))) {
+                    audioTrack = i
+                    break
+                }
+            }
+            if (audioTrack < 0) return false
+            extractor.selectTrack(audioTrack)
+            muxer = MediaMuxer(destFile.absolutePath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
+            val dstTrack = muxer.addTrack(extractor.getTrackFormat(audioTrack))
+            muxer.start()
+            val buf = ByteBuffer.allocate(256 * 1024)
+            val info = MediaCodec.BufferInfo()
+            copyExtractorSamples(extractor, dstTrack, muxer, buf, info)
+            muxer.stop()
+            destFile.isFile && destFile.length() > 0L
+        } catch (_: Throwable) {
+            false
+        } finally {
+            runCatching { muxer?.release() }
+            runCatching { extractor.release() }
+        }
+    }
+
+    private fun remuxVideoAudioWithMediaMuxer(vidFile: File, audFile: File, destFile: File): Boolean {
+        val vEx = MediaExtractor()
+        val aEx = MediaExtractor()
+        var muxer: MediaMuxer? = null
+        return try {
+            vEx.setDataSource(vidFile.absolutePath)
+            aEx.setDataSource(audFile.absolutePath)
+            val vTrack = (0 until vEx.trackCount).firstOrNull {
+                vEx.getTrackFormat(it).getString(MediaFormat.KEY_MIME).orEmpty().startsWith("video/")
+            } ?: return false
+            val aTrack = (0 until aEx.trackCount).firstOrNull {
+                val m = aEx.getTrackFormat(it).getString(MediaFormat.KEY_MIME).orEmpty()
+                m.startsWith("audio/") && (m.contains("mp4a") || m.contains("aac"))
+            } ?: return false
+            vEx.selectTrack(vTrack)
+            aEx.selectTrack(aTrack)
+            muxer = MediaMuxer(destFile.absolutePath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
+            val dstV = muxer.addTrack(vEx.getTrackFormat(vTrack))
+            val dstA = muxer.addTrack(aEx.getTrackFormat(aTrack))
+            muxer.start()
+            val buf = ByteBuffer.allocate(512 * 1024)
+            val info = MediaCodec.BufferInfo()
+            copyExtractorSamples(vEx, dstV, muxer, buf, info)
+            copyExtractorSamples(aEx, dstA, muxer, buf, info)
+            muxer.stop()
+            destFile.isFile && destFile.length() > 0L
+        } catch (_: Throwable) {
+            false
+        } finally {
+            runCatching { muxer?.release() }
+            runCatching { vEx.release() }
+            runCatching { aEx.release() }
+        }
+    }
+
+    private fun copyExtractorSamples(
+        extractor: MediaExtractor,
+        dstTrack: Int,
+        muxer: MediaMuxer,
+        buf: ByteBuffer,
+        info: MediaCodec.BufferInfo
+    ) {
+        while (true) {
+            val sz = extractor.readSampleData(buf, 0)
+            if (sz < 0) break
+            info.offset = 0
+            info.size = sz
+            info.presentationTimeUs = extractor.sampleTime
+            val sampleFlags = extractor.sampleFlags
+            var codecFlags = 0
+            if ((sampleFlags and MediaExtractor.SAMPLE_FLAG_SYNC) != 0) {
+                codecFlags = codecFlags or MediaCodec.BUFFER_FLAG_KEY_FRAME
+            }
+            if ((sampleFlags and MediaExtractor.SAMPLE_FLAG_PARTIAL_FRAME) != 0) {
+                codecFlags = codecFlags or MediaCodec.BUFFER_FLAG_PARTIAL_FRAME
+            }
+            info.flags = codecFlags
+            muxer.writeSampleData(dstTrack, buf, info)
+            extractor.advance()
+        }
+    }
+
     private fun downloadUrlToFile(
         url: String,
         destFile: File,
+        headers: Map<String, String> = emptyMap(),
         onPercent: (Int) -> Unit
     ) {
-        val req = Request.Builder().url(url).get().build()
+        val reqBuilder = Request.Builder().url(url).get()
+        headers.forEach { (k, v) -> if (k.isNotBlank() && v.isNotBlank()) reqBuilder.header(k, v) }
+        if (headers.keys.none { it.equals("User-Agent", ignoreCase = true) }) {
+            reqBuilder.header("User-Agent", SharedHttpClient.DEFAULT_USER_AGENT)
+        }
+        val req = reqBuilder.build()
         SharedHttpClient.instance.client.newCall(req).execute().use { resp ->
             if (!resp.isSuccessful) {
                 throw IllegalStateException("HTTP ${resp.code} while downloading stream.")
@@ -498,15 +625,16 @@ object MediaDownloadEngine {
         }
     }
 
-    private fun prepareCoverArtJpeg(thumbnailUrl: String, destFile: File): Pair<Int, Int>? {
+    private fun prepareCoverArtJpeg(thumbnailUrl: String, destFile: File, headers: Map<String, String> = emptyMap()): Pair<Int, Int>? {
         return try {
             val rawBytes: ByteArray = if (thumbnailUrl.startsWith("data:image/", ignoreCase = true)) {
                 val b64 = thumbnailUrl.substringAfter("base64,", "")
                 if (b64.isBlank()) return null
                 Base64.decode(b64, Base64.DEFAULT)
             } else if (StreamPicker.isHttpUrl(thumbnailUrl)) {
-                val req = Request.Builder().url(thumbnailUrl).get().build()
-                SharedHttpClient.instance.client.newCall(req).execute().use { resp ->
+                val rb = Request.Builder().url(thumbnailUrl).get()
+                headers.forEach { (k, v) -> if (k.isNotBlank() && v.isNotBlank()) rb.header(k, v) }
+                SharedHttpClient.instance.client.newCall(rb.build()).execute().use { resp ->
                     if (!resp.isSuccessful) return null
                     resp.body?.bytes() ?: return null
                 }
@@ -552,11 +680,12 @@ object MediaDownloadEngine {
             val treeUri = Uri.parse(customTreeUri)
             val treeDocId = DocumentsContract.getTreeDocumentId(treeUri)
             val parentDocUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, treeDocId)
+            val baseWithoutExt = fileName.substringBeforeLast('.')
             val createdUri = DocumentsContract.createDocument(
                 context.contentResolver,
                 parentDocUri,
                 mimeType,
-                fileName
+                baseWithoutExt
             ) ?: throw IllegalStateException("Cannot write into chosen custom folder. Pick folder again.")
 
             context.contentResolver.openOutputStream(createdUri)?.use { out ->

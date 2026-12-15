@@ -53,11 +53,16 @@ class MainAppNavigationComposeTest {
             }
         }
 
-        // 1. Stream tab renders natively in Dark + Light modes (theme switch lives cleanly in More options menu)
+        // 1. Stream tab renders natively in Dark + Light modes (v1.3.0-BETA flat design)
         rule.waitUntil(5_000) {
-            rule.onAllNodesWithText("What do you want to play?").fetchSemanticsNodes().isNotEmpty()
+            rule.onAllNodesWithText("Paste a link").fetchSemanticsNodes().isNotEmpty()
         }
-        rule.onNodeWithText("What do you want to play?").assertIsDisplayed()
+        rule.onNodeWithText("Paste a link").assertIsDisplayed()
+        rule.onNodeWithText("YT Feed").assertIsDisplayed()
+        rule.onNodeWithText("Playlists").assertIsDisplayed()
+        rule.onNodeWithText("Downloads").assertIsDisplayed()
+        rule.onNodeWithText("Local").assertIsDisplayed()
+        rule.onAllNodesWithText("Extension repos", ignoreCase = true).assertCountEquals(0)
         rule.onAllNodesWithContentDescription("Switch to light theme").assertCountEquals(0)
         snap("qa_stream_dark")
 
@@ -72,41 +77,45 @@ class MainAppNavigationComposeTest {
         rule.onNodeWithText("Switch to Dark theme").performClick()
         rule.waitForIdle()
 
-        // Verify Server picker sheet opens with server descriptions & Cobalt support
-        rule.onNodeWithText("Server: Native").performClick()
+        // Verify top-right Server dropdown switches server mode cleanly
+        rule.onNodeWithText("Native").performClick()
         rule.waitForIdle()
-        rule.onNodeWithText("Streaming Backend Server").assertIsDisplayed()
-        snap("qa_server_picker", isDialogSheet = true)
         rule.onNodeWithText("Cobalt").performClick()
         rule.waitForIdle()
-        rule.onNodeWithText("Done").performClick()
+        rule.onNodeWithText("Cobalt").performClick()
         rule.waitForIdle()
-        rule.onNodeWithText("Server: Cobalt").performClick()
-        rule.waitForIdle()
-        rule.onNodeWithText("Native").performClick()
-        rule.onNodeWithText("Done").performClick()
+        rule.onNodeWithText("Native (Fastest)").performClick()
         rule.waitForIdle()
 
-        rule.onNodeWithText("Extension Repos", ignoreCase = true).performScrollTo().assertIsDisplayed()
         rule.onNodeWithContentDescription("Stream, selected").assertIsDisplayed()
 
-        // 2. Link state typing keeps Idle with Analyze trigger
+        // 2. Link state typing keeps Idle with Play + Inspect actions
         rule.onNodeWithTag("streamLinkInput").performTextInput("https://youtu.be/test123")
         rule.waitForIdle()
-        rule.onNodeWithText("Analyze").assertIsDisplayed()
+        rule.onNodeWithText("Play").assertIsDisplayed()
+        rule.onNodeWithText("Inspect").assertIsDisplayed()
 
-        // 3. Switch to Home tab -> Library -> Downloads -> back
+        // 3. Switch to Home tab -> Carousel, YT Feed, Library, Downloads -> back
         rule.onNodeWithContentDescription("Home").performClick()
         rule.waitForIdle()
-        rule.onNodeWithText("Your videos & folders").assertIsDisplayed()
+        rule.onNodeWithText("See full card").assertIsDisplayed()
+        rule.onNodeWithText("YouTube Feed").assertIsDisplayed()
         snap("qa_home_dark")
-        rule.onNodeWithText("Library").performClick()
+
+        rule.onNodeWithText("YouTube Feed").performScrollTo().performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText("Trending").assertIsDisplayed()
+        snap("qa_yt_feed_dark")
+        rule.onNodeWithText("Back").performClick()
+        rule.waitForIdle()
+
+        rule.onNodeWithText("Library").performScrollTo().performClick()
         rule.waitForIdle()
         rule.onNodeWithText("Folders").assertIsDisplayed()
         snap("qa_library_dark")
         rule.onNodeWithText("Back").performClick()
         rule.waitForIdle()
-        rule.onNodeWithText("Downloads").performClick()
+        rule.onNodeWithText("Downloads").performScrollTo().performClick()
         rule.waitForIdle()
         rule.onNodeWithText("Offline Media & Audio").assertIsDisplayed()
         snap("qa_downloads_dark")
@@ -115,7 +124,7 @@ class MainAppNavigationComposeTest {
 
         // 4. Open native portrait Player with real clip + subtitle + HUD -> capture Player screenshot -> close
         val sampleMp4 = File(rule.activity.cacheDir, "qa_preview_clip.mp4")
-        synthesizePlayableMp4(sampleMp4, durationSec = 3)
+        synthesizePlayableMp4(sampleMp4, durationSec = 10)
         rule.runOnUiThread {
             val ctrl = rule.activity.composeController
             val items = listOf(
@@ -124,7 +133,7 @@ class MainAppNavigationComposeTest {
                     title = "Lofi beats to study",
                     subtitle = "Local • 1080p",
                     sourceUrl = Uri.fromFile(sampleMp4).toString(),
-                    durationSec = 3L,
+                    durationSec = 10L,
                     isLocal = true,
                     localUri = Uri.fromFile(sampleMp4)
                 ),
@@ -133,7 +142,7 @@ class MainAppNavigationComposeTest {
                     title = "Ambient dusk session",
                     subtitle = "Local • Next up",
                     sourceUrl = Uri.fromFile(sampleMp4).toString(),
-                    durationSec = 3L,
+                    durationSec = 10L,
                     isLocal = true,
                     localUri = Uri.fromFile(sampleMp4)
                 )
@@ -221,6 +230,19 @@ class MainAppNavigationComposeTest {
         rule.onNodeWithText("Off").performClick()
         rule.waitForIdle()
 
+        // Toggle Audio Mode -> verify LiveAudioStage (waveform scrubber, FFT status, synced cue list) -> capture -> back
+        rule.runOnUiThread { rule.activity.composeController.dismissToast() }
+        rule.onNodeWithText("Audio").performClick()
+        rule.waitUntil(3_000) {
+            rule.onAllNodesWithText("Audio On").fetchSemanticsNodes().isNotEmpty()
+        }
+        rule.waitForIdle()
+        snap("qa_audio_mode_dark")
+        rule.onNodeWithText("Audio On").performClick()
+        rule.waitUntil(3_000) {
+            rule.onAllNodesWithText("Audio").fetchSemanticsNodes().isNotEmpty()
+        }
+
         // Minimize Player -> verify YMiniPlayerBar typography & controls -> capture & close
         rule.onNodeWithText("Back").performClick()
         rule.waitForIdle()
@@ -230,19 +252,23 @@ class MainAppNavigationComposeTest {
         rule.waitForIdle()
         rule.runOnUiThread { sampleMp4.delete() }
 
-        // 5. Ensure Home tab is active -> Xithru pill opens swipeable Xithru sheet + capture screenshot
+        // 5. Ensure Home tab is active & page 0 selected -> See full card opens XiTrue Card sheet + inline QR preview
         if (rule.onAllNodesWithContentDescription("Home").fetchSemanticsNodes().isNotEmpty()) {
             rule.onNodeWithContentDescription("Home").performClick()
             rule.waitForIdle()
         }
-        rule.onNodeWithText("XITHRU RECAP").performScrollTo().assertIsDisplayed().performClick()
+        rule.onNodeWithContentDescription("Card 1 of 3").performClick()
         rule.waitForIdle()
-        rule.onNodeWithText("Share Xithru Card").assertIsDisplayed()
-        snap("qa_xithru_dark", isDialogSheet = true)
-        rule.onNodeWithText("Done").performClick()
+        rule.onNodeWithText("See full card").performScrollTo().assertIsDisplayed().performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText("Share .html card").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText("Show QR").performScrollTo().performClick()
+        rule.waitForIdle()
+        snap("qa_xitrue_dark", isDialogSheet = true)
+        rule.runOnUiThread { rule.activity.composeController.setShowXiTrueCard(false) }
         rule.waitForIdle()
 
-        // 6. Switch to Settings -> verify "Settings" title, single search icon, zero Discord refs -> Holo Dev Card + Docs
+        // 6. Switch to Settings -> verify "Settings" title, single search icon, zero Discord refs -> Sources -> Holo Dev Card + Docs
         rule.onNodeWithContentDescription("Settings").performClick()
         rule.waitForIdle()
         rule.onAllNodesWithText("Settings").assertCountEquals(2)
@@ -250,6 +276,14 @@ class MainAppNavigationComposeTest {
         rule.onAllNodesWithContentDescription("Search").assertCountEquals(1)
         rule.onAllNodesWithText("Discord", substring = true, ignoreCase = true).assertCountEquals(0)
         snap("qa_settings_dark")
+
+        rule.onNodeWithText("Playback").performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText("Sources and extractors").performScrollTo().performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText("Extension repos & playlists").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText("Back").performClick()
+        rule.waitForIdle()
 
         rule.onNodeWithText("Theme, region, privacy, backup, docs, dev").performScrollTo().performClick()
         rule.waitForIdle()
@@ -302,11 +336,13 @@ class MainAppNavigationComposeTest {
         rule.waitForIdle()
 
         rule.onNodeWithText("Join Open Beta").performScrollTo().assertIsDisplayed()
-        rule.onNodeWithText("Playback").performClick()
-        rule.waitForIdle()
+        if (rule.onAllNodesWithText("Gestures and safe margins").fetchSemanticsNodes().isEmpty()) {
+            rule.onNodeWithText("Playback").performScrollTo().performClick()
+            rule.waitForIdle()
+        }
         rule.onNodeWithText("Gestures and safe margins").performScrollTo().performClick()
         rule.waitForIdle()
-        rule.onNodeWithText("Safe edge 20 dp (system back gesture)").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText("Safe gesture margin (Android back-swipe guard)").performScrollTo().assertIsDisplayed()
 
         // 7. Toggle Dark -> Light theme via More options menu -> capture Gestures & Home Light -> return to Dark
         rule.onNodeWithContentDescription("More options").performClick()
@@ -328,9 +364,9 @@ class MainAppNavigationComposeTest {
 
         // 8. Verify all screenshots written cleanly
         for (f in listOf(
-            "qa_stream_dark", "qa_stream_light", "qa_server_picker",
-            "qa_home_dark", "qa_home_light", "qa_library_dark", "qa_downloads_dark",
-            "qa_xithru_dark", "qa_player_dark", "qa_miniplayer_dark",
+            "qa_stream_dark", "qa_stream_light",
+            "qa_home_dark", "qa_home_light", "qa_yt_feed_dark", "qa_library_dark", "qa_downloads_dark",
+            "qa_xitrue_dark", "qa_player_dark", "qa_audio_mode_dark", "qa_miniplayer_dark",
             "qa_settings_dark", "qa_dev_holo_dark", "qa_dev_holo_back_dark", "qa_dev_rest_dark",
             "qa_docs_dark", "qa_gestures_light"
         )) {

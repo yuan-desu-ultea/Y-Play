@@ -46,17 +46,31 @@ object DeviceMediaScanner {
         val size = meta.second
         val ext = name.substringAfterLast('.', "").lowercase(Locale.ROOT)
         val mime = context.contentResolver.getType(uri) ?: ""
-        val isVideo = mime.startsWith("video/") || ext in setOf("mp4", "webm", "mkv", "mov", "m4v", "avi", "ogg")
-        if (!isVideo) return null
+        val isMedia = mime.startsWith("video/") || mime.startsWith("audio/") ||
+            ext in setOf("mp4", "webm", "mkv", "mov", "m4v", "avi", "ogg", "mp3", "m4a", "opus", "aac", "flac")
+        if (!isMedia) return null
 
-        val durationMs = extractDurationMs(context, uri)
+        // Persist permission if provider supports it; otherwise copy transient ContentProvider streams
+        // (such as WhatsApp MediaProvider) into bounded private cache so grants never expire mid-playback.
+        val hasPersistableGrant = runCatching {
+            context.contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            true
+        }.getOrDefault(false) && !uri.authority.orEmpty().contains("whatsapp", ignoreCase = true)
+
+        val effectiveUri = if (hasPersistableGrant) {
+            uri
+        } else {
+            copyTransientUriToPrivateCache(context, uri, ext.ifBlank { if (mime.startsWith("audio/")) "m4a" else "mp4" }) ?: uri
+        }
+
+        val durationMs = extractDurationMs(context, effectiveUri)
         val token = "saf_" + UUID.randomUUID().toString().replace("-", "").take(12)
         val mbText = String.format(Locale.US, "%.1f MB", size / (1024.0 * 1024.0))
         val entry = DeviceVideoEntry(
             id = token,
             mediaStoreId = null,
-            uri = uri,
-            title = name.substringBeforeLast('.').ifBlank { "Device Video" },
+            uri = effectiveUri,
+            title = name.substringBeforeLast('.').ifBlank { "Device Media" },
             channel = "Device • $mbText",
             dateLabel = "On device",
             durationSec = (durationMs / 1000L).coerceAtLeast(0L),
@@ -66,6 +80,60 @@ object DeviceMediaScanner {
         )
         safEntries[token] = entry
         return entry
+    }
+
+    private fun copyTransientUriToPrivateCache(context: Context, uri: Uri, ext: String): Uri? {
+        return runCatching {
+            val dir = java.io.File(context.cacheDir, "shared_media").apply { mkdirs() }
+            pruneSharedMediaCache(dir, maxBytes = 150L * 1024L * 1024L)
+            val safeExt = ext.filter { it.isLetterOrDigit() }.ifBlank { "mp4" }
+            val dest = java.io.File(dir, "shared_${UUID.randomUUID().toString().replace("-", "").take(12)}.$safeExt")
+            context.contentResolver.openInputStream(uri)?.use { input ->
+                java.io.FileOutputStream(dest).use { out ->
+                    val buf = ByteArray(64 * 1024)
+                    var total = 0L
+                    val maxFileBytes = 250L * 1024L * 1024L
+                    while (true) {
+                        val read = input.read(buf)
+                        if (read <= 0) break
+                        total += read
+                        if (total > maxFileBytes) {
+                            dest.delete()
+                            return null
+                        }
+                        out.write(buf, 0, read)
+                    }
+                    out.flush()
+                }
+            } ?: return null
+            if (dest.length() <= 0L) {
+                dest.delete()
+                return null
+            }
+            Uri.fromFile(dest)
+        }.getOrNull()
+    }
+
+    private fun pruneSharedMediaCache(dir: java.io.File, maxBytes: Long) {
+        val files = dir.listFiles()?.filter { it.isFile }?.sortedBy { it.lastModified() } ?: return
+        val cutoff = System.currentTimeMillis() - 24L * 60L * 60L * 1000L
+        var total = 0L
+        for (f in files) {
+            if (f.lastModified() < cutoff) {
+                f.delete()
+            } else {
+                total += f.length()
+            }
+        }
+        if (total <= maxBytes) return
+        for (f in files) {
+            if (!f.exists()) continue
+            val len = f.length()
+            if (f.delete()) {
+                total -= len
+                if (total <= maxBytes) break
+            }
+        }
     }
 
     fun findByLocalId(idParam: String): DeviceVideoEntry? {

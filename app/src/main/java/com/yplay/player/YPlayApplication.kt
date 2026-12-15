@@ -8,6 +8,7 @@ import com.yplay.player.extractor.SharedHttpClient
 import com.yplay.player.extractor.StreamResolver
 import com.yplay.player.playback.NativeMediaCache
 import com.yplay.player.update.AppUpdateManager
+import com.yplay.player.xitrue.XiTrueTempCleanupWorker
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -35,6 +36,8 @@ class YPlayApplication : Application() {
             SharedHttpClient.instance.initCache(applicationContext.cacheDir)
             streamResolver.getHealth()
             AppUpdateManager.get(applicationContext).scheduleBackgroundChecks()
+            XiTrueTempCleanupWorker.purgeExpiredTempFiles(applicationContext)
+            XiTrueTempCleanupWorker.scheduleSweep(applicationContext)
         }
     }
 

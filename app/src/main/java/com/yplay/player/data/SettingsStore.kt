@@ -109,6 +109,15 @@ data class YPlaySettings(
     val notifUpdates: Boolean = true,
     val notifLockScreen: Boolean = true,
 
+    // XiTrue & Live Audio Mode
+    val xitrueCollectionEnabled: Boolean = true,
+    val xitrueDisplayName: String = "Y Play User",
+    val selectedXtSkin: String = "carmine_foil",
+    val selectedHudSkin: String = "carmine_glass",
+    val audioCrossfadeSec: Int = 0, // 0, 2, 4, 6
+    val audioBeatHaptics: Boolean = true,
+    val audioLiveFft: Boolean = true,
+
     // Developer
     val showHudTimings: Boolean = false
 ) {
@@ -255,7 +264,9 @@ class SettingsStore private constructor(private val appContext: Context) {
             hudHideDelayMs = if (s.hudHideDelayMs <= 0L) 0L else s.hudHideDelayMs.coerceIn(1000L, 12_000L),
             preResolveCount = s.preResolveCount.coerceIn(0, 5),
             cacheLimitMb = s.cacheLimitMb.coerceIn(128, 8192),
-            simultaneousDownloads = s.simultaneousDownloads.coerceIn(1, 3)
+            simultaneousDownloads = s.simultaneousDownloads.coerceIn(1, 3),
+            audioCrossfadeSec = s.audioCrossfadeSec.coerceIn(0, 8),
+            xitrueDisplayName = s.xitrueDisplayName.trim().take(28).ifBlank { "Y Play User" }
         )
     }
 
@@ -348,6 +359,13 @@ class SettingsStore private constructor(private val appContext: Context) {
                 notifDownloads = o.optBoolean("notifDownloads", d.notifDownloads),
                 notifUpdates = o.optBoolean("notifUpdates", d.notifUpdates),
                 notifLockScreen = o.optBoolean("notifLockScreen", d.notifLockScreen),
+                xitrueCollectionEnabled = o.optBoolean("xitrueCollectionEnabled", d.xitrueCollectionEnabled),
+                xitrueDisplayName = o.optString("xitrueDisplayName", d.xitrueDisplayName).ifBlank { d.xitrueDisplayName },
+                selectedXtSkin = o.optString("selectedXtSkin", d.selectedXtSkin).ifBlank { d.selectedXtSkin },
+                selectedHudSkin = o.optString("selectedHudSkin", d.selectedHudSkin).ifBlank { d.selectedHudSkin },
+                audioCrossfadeSec = o.optInt("audioCrossfadeSec", d.audioCrossfadeSec),
+                audioBeatHaptics = o.optBoolean("audioBeatHaptics", d.audioBeatHaptics),
+                audioLiveFft = o.optBoolean("audioLiveFft", d.audioLiveFft),
                 showHudTimings = o.optBoolean("showHudTimings", d.showHudTimings)
             )
         )
@@ -428,6 +446,13 @@ class SettingsStore private constructor(private val appContext: Context) {
         put("notifDownloads", s.notifDownloads)
         put("notifUpdates", s.notifUpdates)
         put("notifLockScreen", s.notifLockScreen)
+        put("xitrueCollectionEnabled", s.xitrueCollectionEnabled)
+        put("xitrueDisplayName", s.xitrueDisplayName)
+        put("selectedXtSkin", s.selectedXtSkin)
+        put("selectedHudSkin", s.selectedHudSkin)
+        put("audioCrossfadeSec", s.audioCrossfadeSec)
+        put("audioBeatHaptics", s.audioBeatHaptics)
+        put("audioLiveFft", s.audioLiveFft)
         put("showHudTimings", s.showHudTimings)
     }
 

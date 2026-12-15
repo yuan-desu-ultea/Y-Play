@@ -31,10 +31,10 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -56,9 +56,16 @@ import androidx.compose.ui.viewinterop.AndroidView
 import com.yplay.player.BuildConfig
 import com.yplay.player.data.CookieStore
 import com.yplay.player.data.DiagnosticEntry
+import com.yplay.player.data.ExtensionRepoRecord
 import com.yplay.player.data.SiteCookieStatus
-import com.yplay.player.data.XithruSummary
+import com.yplay.player.data.XiTrueSummary
 import com.yplay.player.data.YPlaySettings
+import com.yplay.player.ui.components.YFlatListRow
+import com.yplay.player.ui.components.YGhostChip
+import com.yplay.player.ui.components.YHairlineSlider
+import com.yplay.player.ui.icons.PlayTriangleIcon
+import com.yplay.player.ui.theme.YTokens
+import org.json.JSONArray
 import com.yplay.player.playback.NativePlaybackSnapshot
 import com.yplay.player.ui.components.ServerBackendSelectorBlock
 import com.yplay.player.ui.components.YAccentButton
@@ -87,7 +94,7 @@ fun SettingsScreen(
     updateState: UpdateState,
     snap: NativePlaybackSnapshot,
     lastBackupMs: Long,
-    xithruSummary: XithruSummary,
+    xithruSummary: XiTrueSummary,
     diagnostics: List<DiagnosticEntry>,
     controller: YPlayController,
     bottomPadding: PaddingValues,
@@ -352,7 +359,7 @@ private fun SettingsSubPageHost(
     cookieStatuses: List<SiteCookieStatus>,
     snap: NativePlaybackSnapshot,
     lastBackupMs: Long,
-    xithruSummary: XithruSummary,
+    xithruSummary: XiTrueSummary,
     diagnostics: List<DiagnosticEntry>,
     controller: YPlayController,
     bottomPadding: PaddingValues,
@@ -590,17 +597,23 @@ private fun SettingsSubPageHost(
                             onSelect = { lang -> controller.settingsStore.update { it.copy(captionsLanguage = lang) } }
                         )
                         Spacer(Modifier.height(10.dp))
-                        Text("Font size: ${settings.captionSizeSp} sp", color = p.textPrimary)
-                        Slider(
-                            value = settings.captionSizeSp.toFloat(),
+                        var capSizeSlider by remember(settings.captionSizeSp) { mutableFloatStateOf(settings.captionSizeSp.toFloat()) }
+                        Text("Font size: ${capSizeSlider.roundToInt()} sp", color = p.textPrimary)
+                        YHairlineSlider(
+                            value = capSizeSlider,
                             valueRange = 12f..24f,
-                            onValueChange = { v -> controller.settingsStore.update { it.copy(captionSizeSp = v.roundToInt()) } }
+                            accentColor = p.accent,
+                            onValueChange = { v -> capSizeSlider = v },
+                            onValueChangeFinished = { controller.settingsStore.update { it.copy(captionSizeSp = capSizeSlider.roundToInt()) } }
                         )
-                        Text("Background opacity: ${(settings.captionBgAlpha * 100).roundToInt()}%", color = p.textPrimary)
-                        Slider(
-                            value = settings.captionBgAlpha,
+                        var capAlphaSlider by remember(settings.captionBgAlpha) { mutableFloatStateOf(settings.captionBgAlpha) }
+                        Text("Background opacity: ${(capAlphaSlider * 100).roundToInt()}%", color = p.textPrimary)
+                        YHairlineSlider(
+                            value = capAlphaSlider,
                             valueRange = 0f..0.90f,
-                            onValueChange = { a -> controller.settingsStore.update { it.copy(captionBgAlpha = a) } }
+                            accentColor = p.accent,
+                            onValueChange = { a -> capAlphaSlider = a },
+                            onValueChangeFinished = { controller.settingsStore.update { it.copy(captionBgAlpha = capAlphaSlider) } }
                         )
                         Text("Default sync offset: ${settings.captionDelayMs} ms", color = p.textPrimary)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -640,37 +653,120 @@ private fun SettingsSubPageHost(
                         }
                         var bassSlider by remember(settings.bassBoostPct) { mutableFloatStateOf(settings.bassBoostPct.toFloat()) }
                         Text("Bass boost: ${bassSlider.roundToInt()}%", color = p.textPrimary)
-                        Slider(
+                        YHairlineSlider(
                             value = bassSlider,
                             valueRange = 0f..100f,
+                            accentColor = p.accent,
                             onValueChange = { v -> bassSlider = v },
                             onValueChangeFinished = { controller.settingsStore.update { it.copy(bassBoostPct = bassSlider.roundToInt()) } }
+                        )
+                        YDivider()
+                        YSectionLabel("Live audio mode & crossfade")
+                        YToggleRow(
+                            title = "Real-time audio visualizer",
+                            subtitle = "Draws dynamic FFT stems in Audio Mode (calm drift when battery saver is active)",
+                            checked = settings.audioLiveFft,
+                            onCheckedChange = { c -> controller.settingsStore.update { it.copy(audioLiveFft = c) } }
+                        )
+                        YToggleRow(
+                            title = "Audio beat haptic pulse",
+                            subtitle = "Light haptic tick synchronized with bass transients",
+                            checked = settings.audioBeatHaptics,
+                            onCheckedChange = { c -> controller.settingsStore.update { it.copy(audioBeatHaptics = c) } }
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        YSectionLabel("Track crossfade duration")
+                        YSegmentedPills(
+                            options = listOf("0" to "Off", "2" to "2s", "4" to "4s", "6" to "6s"),
+                            selectedKey = settings.audioCrossfadeSec.toString(),
+                            onSelect = { sVal -> controller.settingsStore.update { it.copy(audioCrossfadeSec = sVal.toInt()) } }
                         )
                     }
                 }
 
                 SettingsSubPage.SOURCES -> {
-                    YMatteCard {
-                        YSectionLabel("Enabled platforms")
-                        YToggleRow("YouTube & Playlists", settings.enableYouTube, { v -> controller.settingsStore.update { it.copy(enableYouTube = v) } })
-                        YToggleRow("X / Twitter", settings.enableX, { v -> controller.settingsStore.update { it.copy(enableX = v) } })
-                        YToggleRow("TikTok", settings.enableTikTok, { v -> controller.settingsStore.update { it.copy(enableTikTok = v) } })
-                        YToggleRow("Pinterest", settings.enablePinterest, { v -> controller.settingsStore.update { it.copy(enablePinterest = v) } })
-                        YToggleRow("Reddit", settings.enableReddit, { v -> controller.settingsStore.update { it.copy(enableReddit = v) } })
-                        YToggleRow("Instagram", settings.enableInstagram, { v -> controller.settingsStore.update { it.copy(enableInstagram = v) } })
-                        YDivider()
-                        YToggleRow(
-                            title = "WebView network sniffer fallback",
-                            subtitle = "Used when static extractors find no stream on a web page",
-                            checked = settings.webViewSnifferEnabled,
-                            onCheckedChange = { v -> controller.settingsStore.update { it.copy(webViewSnifferEnabled = v) } }
-                        )
-                        Spacer(Modifier.height(8.dp))
-                        YSecondaryPill(text = "Update yt-dlp extractor", onClick = { controller.checkYtdlpEngine() })
-                        if (ui.ytdlpStatusMessage.isNotBlank()) {
-                            Spacer(Modifier.height(4.dp))
-                            Text(ui.ytdlpStatusMessage, color = p.textSecondary, style = MaterialTheme.typography.bodyMedium)
+                    val repos by controller.repos.collectAsState()
+                    var showAddRepoDialog by remember { mutableStateOf(false) }
+
+                    Column(verticalArrangement = Arrangement.spacedBy(YTokens.Space12)) {
+                        YMatteCard {
+                            YSectionLabel("Enabled platforms")
+                            YToggleRow("YouTube & Playlists", settings.enableYouTube, { v -> controller.settingsStore.update { it.copy(enableYouTube = v) } })
+                            YToggleRow("X / Twitter", settings.enableX, { v -> controller.settingsStore.update { it.copy(enableX = v) } })
+                            YToggleRow("TikTok", settings.enableTikTok, { v -> controller.settingsStore.update { it.copy(enableTikTok = v) } })
+                            YToggleRow("Pinterest", settings.enablePinterest, { v -> controller.settingsStore.update { it.copy(enablePinterest = v) } })
+                            YToggleRow("Reddit", settings.enableReddit, { v -> controller.settingsStore.update { it.copy(enableReddit = v) } })
+                            YToggleRow("Instagram", settings.enableInstagram, { v -> controller.settingsStore.update { it.copy(enableInstagram = v) } })
+                            YDivider()
+                            YToggleRow(
+                                title = "WebView network sniffer fallback",
+                                subtitle = "Used when static extractors find no stream on a web page",
+                                checked = settings.webViewSnifferEnabled,
+                                onCheckedChange = { v -> controller.settingsStore.update { it.copy(webViewSnifferEnabled = v) } }
+                            )
+                            Spacer(Modifier.height(8.dp))
+                            YGhostChip(label = "Update yt-dlp extractor", onClick = { controller.checkYtdlpEngine() })
+                            if (ui.ytdlpStatusMessage.isNotBlank()) {
+                                Spacer(Modifier.height(4.dp))
+                                Text(ui.ytdlpStatusMessage, color = p.textSecondary, style = MaterialTheme.typography.bodyMedium)
+                            }
                         }
+
+                        // Moved Extension Repos from Stream into Settings > Sources
+                        YMatteCard {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    YSectionLabel("Extension repos & playlists")
+                                    Text(
+                                        text = if (repos.isEmpty()) "Add JSON repo URLs or M3U lists" else "${repos.size} connected",
+                                        color = p.textSecondary,
+                                        style = MaterialTheme.typography.bodyMedium
+                                    )
+                                }
+                                YGhostChip(label = "+ Add Repo", onClick = { showAddRepoDialog = true })
+                            }
+                            if (repos.isNotEmpty()) {
+                                Spacer(Modifier.height(8.dp))
+                                repos.forEachIndexed { idx, repo ->
+                                    if (idx > 0) YDivider()
+                                    SettingsRepoBlock(repo = repo, controller = controller)
+                                }
+                            }
+                        }
+                    }
+
+                    if (showAddRepoDialog) {
+                        var repoUrl by remember { mutableStateOf("") }
+                        AlertDialog(
+                            onDismissRequest = { showAddRepoDialog = false },
+                            title = { Text("Add Extension Repo") },
+                            text = {
+                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Text("Paste a yplay-repo-v1 JSON URL or M3U playlist URL.")
+                                    OutlinedTextField(
+                                        value = repoUrl,
+                                        onValueChange = { repoUrl = it },
+                                        singleLine = true,
+                                        label = { Text("https://...json or .m3u8") }
+                                    )
+                                }
+                            },
+                            confirmButton = {
+                                TextButton(
+                                    onClick = {
+                                        controller.syncExtensionRepo(repoUrl)
+                                        showAddRepoDialog = false
+                                    }
+                                ) { Text("Sync") }
+                            },
+                            dismissButton = {
+                                TextButton(onClick = { showAddRepoDialog = false }) { Text("Cancel") }
+                            }
+                        )
                     }
                 }
 
@@ -834,7 +930,36 @@ private fun SettingsSubPageHost(
                 }
 
                 SettingsSubPage.PRIVACY -> {
+                    var profileNameDraft by remember(settings.xitrueDisplayName) { mutableStateOf(settings.xitrueDisplayName) }
                     YMatteCard {
+                        YToggleRow(
+                            title = "Collect on-device XiTrue stats",
+                            subtitle = "Counts hours, streak, plays, and category totals locally. Never stores titles, URLs, or history.",
+                            checked = settings.xitrueCollectionEnabled,
+                            onCheckedChange = { v -> controller.settingsStore.update { it.copy(xitrueCollectionEnabled = v) } }
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            OutlinedTextField(
+                                value = profileNameDraft,
+                                onValueChange = { profileNameDraft = it },
+                                singleLine = true,
+                                label = { Text("XT Card name") },
+                                modifier = Modifier.weight(1f)
+                            )
+                            YGhostChip(
+                                label = "Save",
+                                selected = true,
+                                onClick = {
+                                    controller.settingsStore.update { it.copy(xitrueDisplayName = profileNameDraft) }
+                                    controller.showToast("Updated XT Card display name")
+                                }
+                            )
+                        }
+                        YDivider()
                         YToggleRow(
                             title = "Incognito mode",
                             subtitle = "Nothing is saved to history or watch positions",
@@ -847,15 +972,19 @@ private fun SettingsSubPageHost(
                             onCheckedChange = { v -> controller.settingsStore.update { it.copy(pauseWatchHistory = v) } }
                         )
                         YDivider()
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            YSecondaryPill(text = "Clear watch positions", onClick = {
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            YGhostChip(label = "Clear watch positions", onClick = {
                                 controller.dataRepo.clearWatchPositionsOnly()
                                 controller.showToast("Watch positions cleared")
                             })
-                            YSecondaryPill(text = "Clear all history", destructive = true, onClick = {
+                            YGhostChip(label = "Clear all history", onClick = {
                                 controller.dataRepo.clearWatchHistory()
                                 controller.dataRepo.clearSearchHistory()
                                 controller.showToast("History cleared")
+                            })
+                            YGhostChip(label = "Reset XiTrue counters", onClick = {
+                                controller.dataRepo.clearXiTrueCounters()
+                                controller.showToast("XiTrue counters reset")
                             })
                         }
                     }
@@ -986,6 +1115,39 @@ private fun WebLoginCookieDialog(
         confirmButton = { TextButton(onClick = onSaveCookies) { Text("Save Cookies") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
     )
+}
+
+@Composable
+private fun SettingsRepoBlock(
+    repo: ExtensionRepoRecord,
+    controller: YPlayController
+) {
+    val p = LocalYPlayPalette.current
+    val items = remember(repo.itemsJson) {
+        val arr = runCatching { JSONArray(repo.itemsJson) }.getOrNull() ?: JSONArray()
+        List(minOf(8, arr.length())) { idx ->
+            val o = arr.optJSONObject(idx)
+            (o?.optString("title", "Stream") ?: "Stream") to (o?.optString("url", "") ?: "")
+        }.filter { it.second.isNotBlank() }
+    }
+    Column(modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(repo.name, color = p.textPrimary, style = MaterialTheme.typography.titleMedium)
+                Text("${repo.itemCount()} items", color = p.textSecondary, fontSize = 12.sp)
+            }
+            YGhostChip(label = "Sync", onClick = { controller.syncExtensionRepo(repo.url) })
+            YGhostChip(label = "Remove", onClick = { controller.dataRepo.deleteRepo(repo.url) })
+        }
+        items.forEach { (title, url) ->
+            YFlatListRow(
+                title = title,
+                leading = { PlayTriangleIcon(size = 14.dp, tint = p.accentText, contentDescription = null) },
+                showDivider = false,
+                onClick = { controller.playStreamUrl(url, title) }
+            )
+        }
+    }
 }
 
 @Composable

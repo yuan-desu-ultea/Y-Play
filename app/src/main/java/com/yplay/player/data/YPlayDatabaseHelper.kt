@@ -197,17 +197,51 @@ class YPlayDatabaseHelper(context: Context) : SQLiteOpenHelper(
         )
         db.execSQL(
             """
-            CREATE TABLE IF NOT EXISTS xithru_stats (
+            CREATE TABLE IF NOT EXISTS xitrue_counters (
                 day_key TEXT NOT NULL,
-                source_domain TEXT NOT NULL,
+                source_category TEXT NOT NULL,
                 watch_seconds INTEGER NOT NULL DEFAULT 0,
                 audio_seconds INTEGER NOT NULL DEFAULT 0,
                 video_seconds INTEGER NOT NULL DEFAULT 0,
-                sessions_count INTEGER NOT NULL DEFAULT 0,
+                bg_seconds INTEGER NOT NULL DEFAULT 0,
+                taps_count INTEGER NOT NULL DEFAULT 0,
+                plays_count INTEGER NOT NULL DEFAULT 0,
+                pauses_count INTEGER NOT NULL DEFAULT 0,
                 completed_count INTEGER NOT NULL DEFAULT 0,
                 peak_hour INTEGER NOT NULL DEFAULT 0,
                 updated_at INTEGER NOT NULL DEFAULT 0,
-                PRIMARY KEY (day_key, source_domain)
+                PRIMARY KEY (day_key, source_category)
+            )
+            """.trimIndent()
+        )
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS xitrue_burned_cards (
+                card_id TEXT PRIMARY KEY,
+                burned_at_epoch_ms INTEGER NOT NULL DEFAULT 0,
+                expiry_epoch_ms INTEGER NOT NULL DEFAULT 0
+            )
+            """.trimIndent()
+        )
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS xitrue_saved_cards (
+                card_id TEXT PRIMARY KEY,
+                owner_name TEXT NOT NULL,
+                rank_name TEXT NOT NULL,
+                rank_score INTEGER NOT NULL DEFAULT 0,
+                payload_json TEXT NOT NULL,
+                issued_at_ms INTEGER NOT NULL DEFAULT 0,
+                saved_at_ms INTEGER NOT NULL DEFAULT 0
+            )
+            """.trimIndent()
+        )
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS xitrue_clock_guard (
+                id INTEGER PRIMARY KEY CHECK (id = 1),
+                max_epoch_ms INTEGER NOT NULL DEFAULT 0,
+                max_elapsed_ms INTEGER NOT NULL DEFAULT 0
             )
             """.trimIndent()
         )
@@ -230,6 +264,19 @@ class YPlayDatabaseHelper(context: Context) : SQLiteOpenHelper(
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
         onCreate(db)
+        if (oldVersion < 3) {
+            runCatching {
+                db.execSQL(
+                    """
+                    INSERT OR IGNORE INTO xitrue_counters
+                    (day_key, source_category, watch_seconds, audio_seconds, video_seconds, bg_seconds, taps_count, plays_count, pauses_count, completed_count, peak_hour, updated_at)
+                    SELECT day_key, source_domain, watch_seconds, audio_seconds, video_seconds, 0, sessions_count, sessions_count, 0, completed_count, peak_hour, updated_at
+                    FROM xithru_stats
+                    """.trimIndent()
+                )
+                db.execSQL("DROP TABLE IF EXISTS xithru_stats")
+            }
+        }
     }
 
     private fun seedDefaultPlaylistsIfEmpty(db: SQLiteDatabase) {
@@ -253,7 +300,7 @@ class YPlayDatabaseHelper(context: Context) : SQLiteOpenHelper(
 
     companion object {
         const val DATABASE_NAME = "yplay.db"
-        const val DATABASE_VERSION = 2
+        const val DATABASE_VERSION = 3
     }
 }
 
@@ -280,8 +327,11 @@ class YPlayDataRepository private constructor(private val appContext: Context) {
     private val _repos = MutableStateFlow<List<ExtensionRepoRecord>>(emptyList())
     val repos: StateFlow<List<ExtensionRepoRecord>> = _repos.asStateFlow()
 
-    private val _xithruBuckets = MutableStateFlow<List<XithruStatBucket>>(emptyList())
-    val xithruBuckets: StateFlow<List<XithruStatBucket>> = _xithruBuckets.asStateFlow()
+    private val _xitrueBuckets = MutableStateFlow<List<XiTrueStatBucket>>(emptyList())
+    val xitrueBuckets: StateFlow<List<XiTrueStatBucket>> = _xitrueBuckets.asStateFlow()
+
+    private val _savedXtCards = MutableStateFlow<List<XiTrueSavedCard>>(emptyList())
+    val savedXtCards: StateFlow<List<XiTrueSavedCard>> = _savedXtCards.asStateFlow()
 
     private val _diagnostics = MutableStateFlow<List<DiagnosticEntry>>(emptyList())
     val diagnostics: StateFlow<List<DiagnosticEntry>> = _diagnostics.asStateFlow()
@@ -301,7 +351,8 @@ class YPlayDataRepository private constructor(private val appContext: Context) {
         _playlists.value = queryPlaylists()
         _searchHistory.value = querySearchHistory()
         _repos.value = queryRepos()
-        _xithruBuckets.value = queryXithruStats()
+        _xitrueBuckets.value = queryXiTrueStats()
+        _savedXtCards.value = querySavedXtCards()
         _diagnostics.value = queryDiagnostics()
     }
 
@@ -333,56 +384,138 @@ class YPlayDataRepository private constructor(private val appContext: Context) {
         val db = dbHelper.writableDatabase
         db.delete("watch_progress", null, null)
         db.delete("recent_streams", null, null)
-        db.delete("xithru_stats", null, null)
         _watchProgress.value = emptyList()
         _recentStreams.value = emptyList()
-        _xithruBuckets.value = emptyList()
     }
 
     @Synchronized
-    fun recordXithruDelta(
+    fun clearXiTrueCounters() {
+        dbHelper.writableDatabase.delete("xitrue_counters", null, null)
+        _xitrueBuckets.value = emptyList()
+    }
+
+    @Synchronized
+    fun recordXiTrueDelta(
         dayKey: String,
-        sourceDomain: String,
-        deltaWatchSec: Long,
-        isAudioOnly: Boolean,
-        sessionDelta: Int = 0,
-        completedDelta: Int = 0,
-        peakHour: Int = XithruAnalytics.hourOfDayFromMs()
+        sourceCategory: String,
+        deltaWatchSec: Long = 0L,
+        isAudioOnly: Boolean = false,
+        deltaBgSec: Long = 0L,
+        deltaTaps: Int = 0,
+        deltaPlays: Int = 0,
+        deltaPauses: Int = 0,
+        deltaCompleted: Int = 0,
+        peakHour: Int = XiTrueEngine.hourOfDayFromMs()
     ) {
-        val cleanDomain = sourceDomain.ifBlank { "Web Stream" }
+        val cleanDomain = sourceCategory.ifBlank { "Web Stream" }
         val db = dbHelper.writableDatabase
         val now = System.currentTimeMillis()
         db.execSQL(
-            "INSERT OR IGNORE INTO xithru_stats (day_key, source_domain, watch_seconds, audio_seconds, video_seconds, sessions_count, completed_count, peak_hour, updated_at) VALUES (?, ?, 0, 0, 0, 0, 0, ?, ?)",
+            """
+            INSERT OR IGNORE INTO xitrue_counters
+            (day_key, source_category, watch_seconds, audio_seconds, video_seconds, bg_seconds, taps_count, plays_count, pauses_count, completed_count, peak_hour, updated_at)
+            VALUES (?, ?, 0, 0, 0, 0, 0, 0, 0, 0, ?, ?)
+            """.trimIndent(),
             arrayOf<Any>(dayKey, cleanDomain, peakHour, now)
         )
-        val audioInc = if (isAudioOnly) deltaWatchSec.coerceAtLeast(0L) else 0L
-        val videoInc = if (!isAudioOnly) deltaWatchSec.coerceAtLeast(0L) else 0L
+        val safeSec = deltaWatchSec.coerceAtLeast(0L)
+        val audioInc = if (isAudioOnly) safeSec else 0L
+        val videoInc = if (!isAudioOnly) safeSec else 0L
         db.execSQL(
             """
-            UPDATE xithru_stats
+            UPDATE xitrue_counters
             SET watch_seconds = watch_seconds + ?,
                 audio_seconds = audio_seconds + ?,
                 video_seconds = video_seconds + ?,
-                sessions_count = sessions_count + ?,
+                bg_seconds = bg_seconds + ?,
+                taps_count = taps_count + ?,
+                plays_count = plays_count + ?,
+                pauses_count = pauses_count + ?,
                 completed_count = completed_count + ?,
                 peak_hour = ?,
                 updated_at = ?
-            WHERE day_key = ? AND source_domain = ?
+            WHERE day_key = ? AND source_category = ?
             """.trimIndent(),
             arrayOf<Any>(
-                deltaWatchSec.coerceAtLeast(0L),
+                safeSec,
                 audioInc,
                 videoInc,
-                sessionDelta.coerceAtLeast(0),
-                completedDelta.coerceAtLeast(0),
+                deltaBgSec.coerceAtLeast(0L),
+                deltaTaps.coerceAtLeast(0),
+                deltaPlays.coerceAtLeast(0),
+                deltaPauses.coerceAtLeast(0),
+                deltaCompleted.coerceAtLeast(0),
                 peakHour,
                 now,
                 dayKey,
                 cleanDomain
             )
         )
-        _xithruBuckets.value = queryXithruStats()
+        _xitrueBuckets.value = queryXiTrueStats()
+    }
+
+    @Synchronized
+    fun isCardBurned(cardId: String): Boolean {
+        if (cardId.isBlank()) return true
+        return dbHelper.readableDatabase.rawQuery(
+            "SELECT 1 FROM xitrue_burned_cards WHERE card_id = ? LIMIT 1",
+            arrayOf(cardId)
+        ).use { it.moveToFirst() }
+    }
+
+    @Synchronized
+    fun burnCard(cardId: String, expiryMs: Long, nowEpochMs: Long = System.currentTimeMillis()) {
+        if (cardId.isBlank()) return
+        val cv = ContentValues().apply {
+            put("card_id", cardId)
+            put("burned_at_epoch_ms", nowEpochMs)
+            put("expiry_epoch_ms", expiryMs)
+        }
+        dbHelper.writableDatabase.insertWithOnConflict("xitrue_burned_cards", null, cv, SQLiteDatabase.CONFLICT_REPLACE)
+    }
+
+    @Synchronized
+    fun saveXtCardToCollection(card: XiTrueSavedCard) {
+        val cv = ContentValues().apply {
+            put("card_id", card.cardId)
+            put("owner_name", card.ownerName)
+            put("rank_name", card.rankName)
+            put("rank_score", card.rankScore)
+            put("payload_json", card.payloadJson)
+            put("issued_at_ms", card.issuedAtMs)
+            put("saved_at_ms", card.savedAtMs)
+        }
+        dbHelper.writableDatabase.insertWithOnConflict("xitrue_saved_cards", null, cv, SQLiteDatabase.CONFLICT_REPLACE)
+        _savedXtCards.value = querySavedXtCards()
+    }
+
+    @Synchronized
+    fun deleteSavedXtCard(cardId: String) {
+        dbHelper.writableDatabase.delete("xitrue_saved_cards", "card_id = ?", arrayOf(cardId))
+        _savedXtCards.value = querySavedXtCards()
+    }
+
+    @Synchronized
+    fun checkAndAdvanceMonotonicClock(
+        nowEpochMs: Long = System.currentTimeMillis(),
+        nowElapsedMs: Long = android.os.SystemClock.elapsedRealtime()
+    ): Boolean {
+        val db = dbHelper.writableDatabase
+        var maxEpoch = 0L
+        db.rawQuery("SELECT max_epoch_ms FROM xitrue_clock_guard WHERE id = 1", null).use { c ->
+            if (c.moveToFirst()) maxEpoch = c.getLong(0)
+        }
+        if (maxEpoch > 0L && nowEpochMs + 120_000L < maxEpoch) {
+            return false
+        }
+        val nextMax = maxOf(maxEpoch, nowEpochMs)
+        val cv = ContentValues().apply {
+            put("id", 1)
+            put("max_epoch_ms", nextMax)
+            put("max_elapsed_ms", nowElapsedMs)
+        }
+        db.insertWithOnConflict("xitrue_clock_guard", null, cv, SQLiteDatabase.CONFLICT_REPLACE)
+        return true
     }
 
     @Synchronized
@@ -905,23 +1038,47 @@ class YPlayDataRepository private constructor(private val appContext: Context) {
         return out
     }
 
-    private fun queryXithruStats(): List<XithruStatBucket> {
-        val out = ArrayList<XithruStatBucket>()
+    private fun queryXiTrueStats(): List<XiTrueStatBucket> {
+        val out = ArrayList<XiTrueStatBucket>()
         dbHelper.readableDatabase.rawQuery(
-            "SELECT day_key, source_domain, watch_seconds, audio_seconds, video_seconds, sessions_count, completed_count, peak_hour, updated_at FROM xithru_stats ORDER BY day_key DESC LIMIT 180",
+            "SELECT day_key, source_category, watch_seconds, audio_seconds, video_seconds, bg_seconds, taps_count, plays_count, pauses_count, completed_count, peak_hour, updated_at FROM xitrue_counters ORDER BY day_key DESC LIMIT 180",
             null
         ).use { c ->
             while (c.moveToNext()) {
-                out += XithruStatBucket(
+                out += XiTrueStatBucket(
                     dayKey = c.getString(0),
-                    sourceDomain = c.getString(1),
+                    sourceCategory = c.getString(1),
                     watchSeconds = c.getLong(2),
                     audioSeconds = c.getLong(3),
                     videoSeconds = c.getLong(4),
-                    sessionsCount = c.getInt(5),
-                    completedCount = c.getInt(6),
-                    peakHour = c.getInt(7),
-                    updatedAt = c.getLong(8)
+                    bgSeconds = c.getLong(5),
+                    tapsCount = c.getInt(6),
+                    playsCount = c.getInt(7),
+                    pausesCount = c.getInt(8),
+                    completedCount = c.getInt(9),
+                    peakHour = c.getInt(10),
+                    updatedAt = c.getLong(11)
+                )
+            }
+        }
+        return out
+    }
+
+    private fun querySavedXtCards(): List<XiTrueSavedCard> {
+        val out = ArrayList<XiTrueSavedCard>()
+        dbHelper.readableDatabase.rawQuery(
+            "SELECT card_id, owner_name, rank_name, rank_score, payload_json, issued_at_ms, saved_at_ms FROM xitrue_saved_cards ORDER BY saved_at_ms DESC LIMIT 40",
+            null
+        ).use { c ->
+            while (c.moveToNext()) {
+                out += XiTrueSavedCard(
+                    cardId = c.getString(0),
+                    ownerName = c.getString(1),
+                    rankName = c.getString(2),
+                    rankScore = c.getInt(3),
+                    payloadJson = c.getString(4),
+                    issuedAtMs = c.getLong(5),
+                    savedAtMs = c.getLong(6)
                 )
             }
         }

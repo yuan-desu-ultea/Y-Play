@@ -85,7 +85,7 @@ import androidx.core.content.FileProvider
 import com.yplay.player.BuildConfig
 import com.yplay.player.R
 import com.yplay.player.data.DiagnosticEntry
-import com.yplay.player.data.XithruSummary
+import com.yplay.player.data.XiTrueSummary
 import com.yplay.player.data.YPlaySettings
 import com.yplay.player.playback.NativePlaybackSnapshot
 import com.yplay.player.ui.components.YAccentButton
@@ -138,11 +138,11 @@ object HelpQueryKnowledgeBase {
             id = "how_to_use",
             category = "Getting Started",
             title = "How to use Y Play",
-            summary = "Stream links in-app, save MP4 or audio files, organize playlists, and track Xithru stats.",
+            summary = "Stream links in-app, save MP4 or audio files, organize playlists, and track XiTrue stats.",
             steps = listOf(
                 "1. Open Stream, paste any YouTube, X, TikTok, Instagram, Reddit, Pinterest, or direct MP4/HLS link, and tap Play.",
-                "2. Tap Home for Continue Watching, quick Xithru recap, Library device videos, Playlists, and Downloads.",
-                "3. Share any video URL from another app directly to Y Play to play immediately without leaving for a browser."
+                "2. Tap Home for Continue Watching, the XiTrue card carousel, YT Feed, Library, Playlists, and Downloads.",
+                "3. Share any video URL or .html XT Card directly to Y Play to open immediately inside the app."
             ),
             keywords = listOf("how", "use", "start", "guide", "tutorial", "play", "link", "app", "what"),
             targetSetting = null
@@ -218,16 +218,16 @@ object HelpQueryKnowledgeBase {
             targetLabel = "Download Settings"
         ),
         HelpDocEntry(
-            id = "xithru_privacy",
-            category = "Xithru & Privacy",
-            title = "How Xithru recap works & privacy controls",
-            summary = "All Xithru watch hours, streaks, and personas stay offline on your device and pause in Incognito mode.",
+            id = "xitrue_privacy",
+            category = "XiTrue & Privacy",
+            title = "How XiTrue card & offline share works",
+            summary = "All XiTrue watch hours, ranks, streaks, and counters stay offline on your device and can be opted out anytime.",
             steps = listOf(
-                "1. Tap the Xithru banner on Home or Developer Info to view your swipeable Wrapped-style playback deck.",
-                "2. Turn on Incognito mode or Pause watch history under Settings > Privacy to stop recording Xithru & progress.",
-                "3. Tap Clear all history at any time to wipe saved positions, recents, and Xithru counters."
+                "1. Swipe the XiTrue carousel card on Home or open Settings > Privacy to inspect your XT Card, rank, and gyro foil skin.",
+                "2. Turn off On-device XiTrue stats collection, or enable Incognito mode under Settings > Privacy to pause tracking.",
+                "3. Exported .html cards expire on the schedule you pick (One-time, 1 hr, or 24 hr) and burn locally on close."
             ),
-            keywords = listOf("xithru", "wrap", "wrapped", "stats", "streak", "privacy", "incognito", "history"),
+            keywords = listOf("xitrue", "xt", "wrap", "wrapped", "stats", "streak", "privacy", "incognito", "history"),
             targetSetting = SettingsSubPage.PRIVACY,
             targetLabel = "Privacy Settings"
         )
@@ -729,7 +729,7 @@ fun HoloDevCardOverlayHost(
                             ) { idx ->
                                 val (head, sub) = when (idx) {
                                     1 -> "v${BuildConfig.VERSION_NAME}\nCore Upgrade." to "Hybrid SurfaceView + Spring UI + Haptics"
-                                    2 -> "Android 10–16\n120Hz Player." to "Xithru recap + Auto crash & IG bug code"
+                                    2 -> "Android 10–16\n120Hz Player." to "XiTrue XT Card + Live Audio & Auto Bug Code"
                                     else -> "Hello, I'm\nYuan Xieng." to "Tap card or Flip for GitHub PFP & notes"
                                 }
                                 Column {
@@ -750,7 +750,7 @@ fun HoloDevCardOverlayHost(
                                 "Hybrid 120Hz Stage" to Color(0xFFFB7185),
                                 "2x Hold · Pinch Zoom" to Color(0xFF38BDF8),
                                 "YHaptics Engine" to Color(0xFF34D399),
-                                "Xithru Usage Recap" to Color(0xFFFBBF24),
+                                "XiTrue XT Card" to Color(0xFFFBBF24),
                                 "Auto Crash + Bug ID" to Color(0xFFA78BFA),
                                 "MP3 · Opus · 4K Save" to Color(0xFFF472B6)
                             )
@@ -899,9 +899,9 @@ fun HoloDevCardOverlayHost(
                                     Text("What's New · v${BuildConfig.VERSION_NAME}", color = fgColor, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                                     Text("code ${BuildConfig.VERSION_CODE}", color = mutedColor, fontSize = 12.sp, fontFamily = FontFamily.Monospace)
                                 }
-                                Text("· Hybrid SurfaceView + Baseline Profile + Haptics", color = fgColor.copy(alpha = 0.88f), fontSize = 12.sp)
-                                Text("· Zero-chop scrub, Repeat-One & Sleep presets", color = fgColor.copy(alpha = 0.88f), fontSize = 12.sp)
-                                Text("· Lock-screen WebP art, Xithru & Auto Bug Code", color = fgColor.copy(alpha = 0.88f), fontSize = 12.sp)
+                                Text("· Cross-device Sniffer, YT Feed & Spotify sync", color = fgColor.copy(alpha = 0.88f), fontSize = 12.sp)
+                                Text("· XiTrue 5-rank XT Cards, QR & .html vault", color = fgColor.copy(alpha = 0.88f), fontSize = 12.sp)
+                                Text("· Live Audio FFT, 2dp EQ sliders & FixedScale", color = fgColor.copy(alpha = 0.88f), fontSize = 12.sp)
                             }
 
                             // 3-Column Metrics Strip
@@ -984,7 +984,7 @@ fun DeveloperProfileAndDiagScreen(
     ui: NativeUiState,
     settings: YPlaySettings,
     snap: NativePlaybackSnapshot,
-    xithru: XithruSummary,
+    xithru: XiTrueSummary,
     diagnostics: List<DiagnosticEntry>,
     controller: YPlayController
 ) {
@@ -1057,7 +1057,7 @@ fun DeveloperProfileAndDiagScreen(
                 }
             }
 
-            // Action 1: Xithru Wrapped Recap
+            // Action 1: XiTrue XT Card
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1065,7 +1065,7 @@ fun DeveloperProfileAndDiagScreen(
                     .clip(RoundedCornerShape(14.dp))
                     .clickable {
                         haptics.click()
-                        controller.setShowXithruSheet(true)
+                        controller.setShowXiTrueCard(true)
                     }
                     .padding(horizontal = 4.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -1082,8 +1082,8 @@ fun DeveloperProfileAndDiagScreen(
                     RecapSparkIcon(size = 18.dp, tint = p.accentText)
                 }
                 Column(modifier = Modifier.weight(1f)) {
-                    Text("Xithru Recap (${xithru.formattedTotalTime()})", color = p.textPrimary, style = MaterialTheme.typography.titleMedium)
-                    Text("${xithru.personaTitle} · ${xithru.streakDays}d streak", color = p.textSecondary, fontSize = 12.sp)
+                    Text("XiTrue Card (${xithru.rank.displayName})", color = p.textPrimary, style = MaterialTheme.typography.titleMedium)
+                    Text("${xithru.formattedTotalTime()} · ${xithru.streakDays}d streak", color = p.textSecondary, fontSize = 12.sp)
                 }
                 ChevronIcon(tint = p.textMuted)
             }
@@ -1242,7 +1242,7 @@ fun DeveloperProfileAndDiagScreen(
 @Composable
 fun HelpAndSupportDocsScreen(
     diagnostics: List<DiagnosticEntry>,
-    xithru: XithruSummary,
+    xithru: XiTrueSummary,
     controller: YPlayController
 ) {
     val p = LocalYPlayPalette.current

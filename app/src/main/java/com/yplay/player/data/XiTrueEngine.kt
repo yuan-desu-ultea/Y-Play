@@ -5,17 +5,50 @@ import java.net.URI
 import java.util.Calendar
 import java.util.Locale
 
+enum class XiTrueRank(
+    val displayName: String,
+    val minScore: Int,
+    val unlockLabel: String,
+    val skinId: String
+) {
+    ROOKIE("Rookie", 0, "Obsidian Holo base card", "obsidian_holo"),
+    PULSE("Pulse", 15, "Carmine Foil XT Card skin", "carmine_foil"),
+    SURGE("Surge", 50, "Crimson Mesh skin + Amber Glow HUD", "crimson_mesh"),
+    APEX("Apex", 120, "Noir Line Precision HUD skin", "noir_line"),
+    LEGEND("Legend", 250, "Royal Sigil Foil + Deep Stats view", "royal_sigil");
+
+    companion object {
+        fun forScore(score: Int): XiTrueRank {
+            return entries.lastOrNull { score >= it.minScore } ?: ROOKIE
+        }
+    }
+}
+
 @Immutable
-data class XithruStatBucket(
+data class XiTrueStatBucket(
     val dayKey: String,
-    val sourceDomain: String,
+    val sourceCategory: String,
     val watchSeconds: Long,
     val audioSeconds: Long,
     val videoSeconds: Long,
-    val sessionsCount: Int,
+    val bgSeconds: Long,
+    val tapsCount: Int,
+    val playsCount: Int,
+    val pausesCount: Int,
     val completedCount: Int,
     val peakHour: Int,
     val updatedAt: Long
+)
+
+@Immutable
+data class XiTrueSavedCard(
+    val cardId: String,
+    val ownerName: String,
+    val rankName: String,
+    val rankScore: Int,
+    val payloadJson: String,
+    val issuedAtMs: Long,
+    val savedAtMs: Long
 )
 
 @Immutable
@@ -31,18 +64,29 @@ data class DiagnosticEntry(
 )
 
 @Immutable
-data class XithruSummary(
+data class XiTrueSummary(
+    val totalSeconds: Long,
     val totalMinutes: Long,
     val videoMinutes: Long,
     val audioMinutes: Long,
+    val backgroundMinutes: Long,
     val audioSharePct: Int,
     val todayMinutes: Long,
+    val activeDaysCount: Int,
+    val streakDays: Int,
+    val tapsCount: Int,
+    val playsCount: Int,
+    val pausesCount: Int,
+    val completedCount: Int,
+    val rank: XiTrueRank,
+    val rankScore: Int,
+    val nextRank: XiTrueRank?,
+    val rankProgressFraction: Float,
+    val unlockedRewards: List<String>,
     val topSource: String,
+    val sourceShares: List<Pair<String, Float>>,
     val topHour: Int,
     val peakWindowLabel: String,
-    val streakDays: Int,
-    val sessionsCount: Int,
-    val completedCount: Int,
     val offlineVaultCount: Int,
     val playlistsCount: Int,
     val personaTitle: String,
@@ -53,9 +97,18 @@ data class XithruSummary(
         val m = totalMinutes % 60L
         return if (h > 0L) "${h}h ${m}m" else "${m}m"
     }
+
+    fun formattedHoursDecimal(): String {
+        val hrs = totalSeconds / 3600.0
+        return String.format(Locale.US, "%.1fh", hrs)
+    }
 }
 
-object XithruAnalytics {
+/**
+ * Pure on-device anonymous counter aggregator for XiTrue (XT Card).
+ * Stores counters and coarse source categories only — never video titles, URLs, or watch history.
+ */
+object XiTrueEngine {
 
     fun dayKeyFromMs(ms: Long = System.currentTimeMillis()): String {
         val cal = Calendar.getInstance().apply { timeInMillis = ms }
@@ -86,6 +139,7 @@ object XithruAnalytics {
             host.contains("tiktok") -> "TikTok"
             host.contains("reddit") || host.contains("redd.it") -> "Reddit"
             host.contains("pinterest") || host.contains("pin.it") -> "Pinterest"
+            host.contains("spotify") -> "Spotify Match"
             extractorName.isNotBlank() -> extractorName.substringBefore(':').take(20)
             host.isNotBlank() -> host.removePrefix("www.").take(24)
             else -> "Web Stream"
@@ -99,44 +153,77 @@ object XithruAnalytics {
         else -> "Late Night Session"
     }
 
+    fun computeRank(streakDays: Int, totalSeconds: Long, activeDaysCount: Int): XiTrueRank {
+        val score = computeRankScore(streakDays, totalSeconds, activeDaysCount)
+        return XiTrueRank.forScore(score)
+    }
+
+    fun computeRankScore(streakDays: Int, totalSeconds: Long, activeDaysCount: Int): Int {
+        val hours = (totalSeconds.coerceAtLeast(0L) / 3600L).toInt()
+        return streakDays.coerceAtLeast(0) + hours + activeDaysCount.coerceAtLeast(0)
+    }
+
     fun computeSummary(
-        buckets: List<XithruStatBucket>,
+        buckets: List<XiTrueStatBucket>,
         offlineVaultCount: Int,
         playlistsCount: Int,
         todayKey: String = dayKeyFromMs()
-    ): XithruSummary {
+    ): XiTrueSummary {
         var totalSec = 0L
         var videoSec = 0L
         var audioSec = 0L
+        var bgSec = 0L
         var todaySec = 0L
-        var sessions = 0
+        var taps = 0
+        var plays = 0
+        var pauses = 0
         var completed = 0
         val sourceTotals = LinkedHashMap<String, Long>()
         val hourTotals = LongArray(24)
         val activeDays = HashSet<String>()
 
         for (b in buckets) {
-            totalSec += b.watchSeconds
-            videoSec += b.videoSeconds
-            audioSec += b.audioSeconds
-            if (b.dayKey == todayKey) todaySec += b.watchSeconds
-            sessions += b.sessionsCount
-            completed += b.completedCount
-            if (b.watchSeconds > 0L) activeDays += b.dayKey
-            sourceTotals[b.sourceDomain] = (sourceTotals[b.sourceDomain] ?: 0L) + b.watchSeconds
-            val h = b.peakHour.coerceIn(0, 23)
-            hourTotals[h] += b.watchSeconds
+            totalSec += b.watchSeconds.coerceAtLeast(0L)
+            videoSec += b.videoSeconds.coerceAtLeast(0L)
+            audioSec += b.audioSeconds.coerceAtLeast(0L)
+            bgSec += b.bgSeconds.coerceAtLeast(0L)
+            if (b.dayKey == todayKey) todaySec += b.watchSeconds.coerceAtLeast(0L)
+            taps += b.tapsCount.coerceAtLeast(0)
+            plays += b.playsCount.coerceAtLeast(0)
+            pauses += b.pausesCount.coerceAtLeast(0)
+            completed += b.completedCount.coerceAtLeast(0)
+            if (b.watchSeconds > 0L || b.playsCount > 0 || b.tapsCount > 0) activeDays += b.dayKey
+            if (b.watchSeconds > 0L) {
+                sourceTotals[b.sourceCategory] = (sourceTotals[b.sourceCategory] ?: 0L) + b.watchSeconds
+                val h = b.peakHour.coerceIn(0, 23)
+                hourTotals[h] += b.watchSeconds
+            }
         }
 
         val totalMin = (totalSec / 60L).coerceAtLeast(0L)
         val videoMin = (videoSec / 60L).coerceAtLeast(0L)
         val audioMin = (audioSec / 60L).coerceAtLeast(0L)
+        val bgMin = (bgSec / 60L).coerceAtLeast(0L)
         val todayMin = (todaySec / 60L).coerceAtLeast(0L)
         val audioPct = if (totalSec > 0L) ((audioSec * 100.0) / totalSec).toInt().coerceIn(0, 100) else 0
-        val topSource = sourceTotals.entries.maxByOrNull { it.value }?.key ?: "Ready to Play"
+        val sortedSources = sourceTotals.entries.sortedByDescending { it.value }
+        val topSource = sortedSources.firstOrNull()?.key ?: "Ready to Play"
+        val shareDenom = totalSec.coerceAtLeast(1L).toFloat()
+        val shares = sortedSources.take(4).map { it.key to (it.value.toFloat() / shareDenom).coerceIn(0.04f, 1f) }
         val topHour = hourTotals.indices.maxByOrNull { hourTotals[it] } ?: hourOfDayFromMs()
         val windowLabel = peakWindowLabel(topHour)
         val streak = computeStreakDays(activeDays, todayKey)
+
+        val score = computeRankScore(streak, totalSec, activeDays.size)
+        val rank = XiTrueRank.forScore(score)
+        val nextRank = XiTrueRank.entries.firstOrNull { it.minScore > rank.minScore }
+        val rankProgress = if (nextRank == null) {
+            1f
+        } else {
+            val span = (nextRank.minScore - rank.minScore).coerceAtLeast(1).toFloat()
+            ((score - rank.minScore).toFloat() / span).coerceIn(0f, 1f)
+        }
+        val unlockedRewards = XiTrueRank.entries.filter { it.ordinal <= rank.ordinal }.map { it.unlockLabel }
 
         val (persona, tagline) = resolvePersona(
             totalMin = totalMin,
@@ -147,18 +234,29 @@ object XithruAnalytics {
             topSource = topSource
         )
 
-        return XithruSummary(
+        return XiTrueSummary(
+            totalSeconds = totalSec,
             totalMinutes = totalMin,
             videoMinutes = videoMin,
             audioMinutes = audioMin,
+            backgroundMinutes = bgMin,
             audioSharePct = audioPct,
             todayMinutes = todayMin,
+            activeDaysCount = activeDays.size,
+            streakDays = streak,
+            tapsCount = taps,
+            playsCount = plays,
+            pausesCount = pauses,
+            completedCount = completed,
+            rank = rank,
+            rankScore = score,
+            nextRank = nextRank,
+            rankProgressFraction = rankProgress,
+            unlockedRewards = unlockedRewards,
             topSource = topSource,
+            sourceShares = shares,
             topHour = topHour,
             peakWindowLabel = windowLabel,
-            streakDays = streak,
-            sessionsCount = sessions,
-            completedCount = completed,
             offlineVaultCount = offlineVaultCount,
             playlistsCount = playlistsCount,
             personaTitle = persona,
@@ -197,12 +295,12 @@ object XithruAnalytics {
         playlistsCount: Int,
         topSource: String
     ): Pair<String, String> = when {
-        totalMin < 3L -> "Fresh Session" to "Play streams or local videos to unlock your Xithru card."
+        totalMin < 3L -> "Fresh Session" to "Play streams or local videos to level up your XT Card."
         audioPct >= 60 -> "Background Audiophile" to "Over half your playtime runs screen-off in audio mode."
         topHour >= 21 || topHour < 5 -> "Night Owl Streamer" to "Your peak playback hours light up after dark."
-        offlineVaultCount >= 5 -> "Offline Collector" to "You keep a curated offline library ready without buffering."
+        offlineVaultCount >= 5 -> "Offline Collector" to "A curated offline library keeps playback instant."
         playlistsCount >= 4 -> "Queue Architect" to "Structured playlists power your continuous playback flow."
-        topSource == "Local Vault" -> "Cinema Keeper" to "High-bitrate local playback drives most of your watch time."
-        else -> "Daily Explorer" to "Balanced discovery across live streams, quick links, and queues."
+        topSource == "Local Vault" -> "Cinema Keeper" to "High-bitrate local playback drives most of your hours."
+        else -> "Daily Explorer" to "Balanced discovery across streams, local video, and queues."
     }
 }

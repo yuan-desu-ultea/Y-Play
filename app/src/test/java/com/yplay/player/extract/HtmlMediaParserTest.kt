@@ -52,4 +52,14 @@ class HtmlMediaParserTest {
             assertEquals("Expected media candidate for $pageUrl", 1, parsed.candidates.size)
         }
     }
+
+    @Test
+    fun unescapesHexSlashesAndPreloadOrQueryVideoUrls() {
+        val html = """
+            <link rel="preload" as="video" href="https://cdn.example.com/preload_1080.mp4">
+            <script>window.__DATA__ = {"url":"https:\x2F\x2Fcdn.example.com\x2Fvideoplayback?id=42\x26mime=video%2Fmp4\u00253Bcodecs=avc1"}</script>
+        """.trimIndent()
+        val urls = HtmlMediaParser.parse(html, base).candidates.map { it.url }
+        assertEquals(2, urls.size)
+    }
 }

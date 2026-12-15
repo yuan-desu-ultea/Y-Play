@@ -282,12 +282,13 @@ fun LibraryStackIcon(
 fun PlaylistQueueIcon(
     modifier: Modifier = Modifier,
     size: Dp = 20.dp,
-    tint: Color = LocalContentColor.current
+    tint: Color = LocalContentColor.current,
+    contentDescription: String? = "Playlists"
 ) {
     Canvas(
         modifier = modifier
             .size(size)
-            .semantics { contentDescription = "Playlists" }
+            .let { if (contentDescription != null) it.semantics { this.contentDescription = contentDescription } else it }
     ) {
         val s = this.size.minDimension / 24f
         val sw = YIconDefaults.StrokeWidthDp * s
@@ -485,5 +486,36 @@ fun BugCodeIcon(
         drawLine(tint, Offset(17.0f * s, 11.4f * s), Offset(19.6f * s, 11.4f * s), stroke.width, StrokeCap.Round)
         drawLine(tint, Offset(4.8f * s, 15.8f * s), Offset(7.2f * s, 15.0f * s), stroke.width, StrokeCap.Round)
         drawLine(tint, Offset(19.2f * s, 15.8f * s), Offset(16.8f * s, 15.0f * s), stroke.width, StrokeCap.Round)
+    }
+}
+
+@Composable
+fun FolderOpenIcon(
+    modifier: Modifier = Modifier,
+    size: Dp = 20.dp,
+    tint: Color = LocalContentColor.current,
+    contentDescription: String? = "Folder"
+) {
+    Canvas(
+        modifier = modifier
+            .size(size)
+            .let { if (contentDescription != null) it.semantics { this.contentDescription = contentDescription } else it }
+    ) {
+        val s = this.size.minDimension / 24f
+        val stroke = Stroke(width = YIconDefaults.StrokeWidthDp * s, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        val path = Path().apply {
+            moveTo(3.6f * s, 6.2f * s)
+            cubicTo(3.6f * s, 5.2f * s, 4.3f * s, 4.6f * s, 5.3f * s, 4.6f * s)
+            lineTo(9.4f * s, 4.6f * s)
+            lineTo(11.3f * s, 7.0f * s)
+            lineTo(18.7f * s, 7.0f * s)
+            cubicTo(19.7f * s, 7.0f * s, 20.4f * s, 7.7f * s, 20.4f * s, 8.7f * s)
+            lineTo(20.4f * s, 17.6f * s)
+            cubicTo(20.4f * s, 18.6f * s, 19.7f * s, 19.4f * s, 18.7f * s, 19.4f * s)
+            lineTo(5.3f * s, 19.4f * s)
+            cubicTo(4.3f * s, 19.4f * s, 3.6f * s, 18.6f * s, 3.6f * s, 17.6f * s)
+            close()
+        }
+        drawPath(path, color = tint, style = stroke)
     }
 }

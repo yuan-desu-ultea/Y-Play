@@ -64,7 +64,10 @@ class AppUpdateManager private constructor(private val appContext: Context) {
     fun isBetaOptIn(): Boolean = prefs.getBoolean(KEY_INCLUDE_BETA, true)
 
     fun setBetaOptIn(enabled: Boolean) {
-        prefs.edit().putBoolean(KEY_INCLUDE_BETA, enabled).apply()
+        prefs.edit()
+            .putBoolean(KEY_INCLUDE_BETA, enabled)
+            .remove(KEY_SKIPPED_VERSION_CODE)
+            .apply()
     }
 
     fun getSkippedVersionCode(): Long = prefs.getLong(KEY_SKIPPED_VERSION_CODE, -1L)
@@ -371,7 +374,7 @@ class AppUpdateManager private constructor(private val appContext: Context) {
                     if (!resp.isSuccessful) return@use null
                     resp.header("ETag")?.let { prefs.edit().putString(KEY_ETAG, it).apply() }
                     val raw = resp.body?.string().orEmpty()
-                    UpdatePolicy.parseVersionJson(raw)
+                    UpdatePolicy.parseVersionJson(raw, Build.SUPPORTED_ABIS.toList())
                 }
             }.getOrNull()
             if (parsed != null) return parsed

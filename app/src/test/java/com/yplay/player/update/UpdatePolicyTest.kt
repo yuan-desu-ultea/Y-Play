@@ -139,5 +139,22 @@ class UpdatePolicyTest {
         )
         assertEquals(1, UpdatePolicy.pickPreferredApkIndex(assets, listOf("arm64-v8a", "armeabi-v7a")))
         assertEquals(2, UpdatePolicy.pickPreferredApkIndex(assets, listOf("x86_64")))
+
+        val abiRaw = """
+            {
+              "channel": "beta",
+              "versionName": "1.3.0-BETA",
+              "versionCode": 9,
+              "apkUrl": "https://example.com/universal.apk",
+              "sha256": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+              "sizeBytes": 20000000,
+              "minSdk": 29,
+              "abiUrls": {
+                "arm64-v8a": "https://example.com/arm64.apk"
+              }
+            }
+        """.trimIndent()
+        val pickedArm64 = UpdatePolicy.parseVersionJson(abiRaw, listOf("arm64-v8a"))
+        assertEquals("https://example.com/arm64.apk", pickedArm64?.apkUrl)
     }
 }
