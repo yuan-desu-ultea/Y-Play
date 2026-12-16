@@ -1,39 +1,39 @@
 {
   "channel": "beta",
   "versionName": "1.3.5-BETA",
-  "versionCode": 10,
+  "versionCode": 11,
   "apkUrl": "https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.3.5-BETA/yplay-v1.3.5-BETA-universal-release-signed.apk",
-  "sha256": "94f618ff3a664ba7926ca442d48e618e2107246b1267748f1cee3839c250d62f",
-  "sizeBytes": 212685767,
+  "sha256": "f9a514b06f44ae425b9f12ce5eaa8a83c4285a6465c62fc3adf2fe1c9ef7788a",
+  "sizeBytes": 212698055,
   "minSdk": 29,
   "mandatory": false,
   "releasePageUrl": "https://github.com/yuan-desu-ultea/Y-Play/releases/tag/v1.3.5-BETA",
   "notes": [
-    "Choose Small (device ABI) or Universal (all ABIs) directly in the update prompt",
-    "32-bit float 10-band Parametric Equalizer with RBJ curve & auto-headroom limiter",
-    "Home carousel, streamlined Audio stage, XiTrue XT Cards & Story PNG export",
-    "Navigation back stacks, orientation lock & notification update fixes"
+    "Android 10-13 optimization: leaf playback state, batched Canvas & non-FBO morph icons",
+    "Single-owner Back stack fixes bouncing and early exit across stacked screens",
+    "Display size presets (V Small, Small, Default, Large) in Settings -> Appearance",
+    "Top/bottom video HUD contrast scrims plus Small/Universal update package chooser"
   ],
   "abiUrls": {
     "arm64-v8a": {
       "apkUrl": "https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.3.5-BETA/yplay-v1.3.5-BETA-arm64-v8a-release-signed.apk",
-      "sha256": "3053c9b4ba6cea64c14395edb5437638f1073c279b3fd4021a73a9ed450a65b9",
-      "sizeBytes": 67238869
+      "sha256": "29328ffe243e7dca6b7ee36637752611fa6b860367412e771347b849db89ab7e",
+      "sizeBytes": 67251157
     },
     "armeabi-v7a": {
       "apkUrl": "https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.3.5-BETA/yplay-v1.3.5-BETA-armeabi-v7a-release-signed.apk",
-      "sha256": "fe31c41ced96d5adaaccd2f25b2e3664bb91ba87e3a3eb41370b7bab387247c2",
-      "sizeBytes": 60582887
+      "sha256": "46fe62b41c2ce12ce3d4bd8dc0daa769b6bf9e9e9a72c0995414f5f9e31e73fa",
+      "sizeBytes": 60595175
     },
     "x86_64": {
       "apkUrl": "https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.3.5-BETA/yplay-v1.3.5-BETA-x86_64-release-signed.apk",
-      "sha256": "c749fc02f9a2d837dcaa114efcc854d91e2010ded7cce534ee64c8a2f0cc3d63",
-      "sizeBytes": 70237114
+      "sha256": "0dece4cd9fc0a8d6a6e100fa305bd671ec18497e33422c9bd5a1f5d28e643a6d",
+      "sizeBytes": 70253498
     },
     "x86": {
       "apkUrl": "https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.3.5-BETA/yplay-v1.3.5-BETA-x86-release-signed.apk",
-      "sha256": "259087ccb9be9e041cfc133bee6d4889d4e18367561fb5505cc0e8253bab190d",
-      "sizeBytes": 65829791
+      "sha256": "e89e11c0b65788dd6319e701c01f9bc27eed8bb8548975e1d13efa66acea12be",
+      "sizeBytes": 65842079
     }
   }
 }
