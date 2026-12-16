@@ -49,6 +49,26 @@
 
 ---
 
+## All-Time Downloads & Peak Feature Growth
+
+<p align="center">
+  <img src="docs/release-evolution-dark.svg" alt="Y Play GitHub Releases all-time download counts and peak feature progression chart" width="960" />
+</p>
+
+| Release | Build & Date | Downloads (Live / Snapshot) | Peak Feature |
+| --- | --- | --- | --- |
+| [`v1.3.5-BETA`](https://github.com/yuan-desu-ultea/Y-Play/releases/tag/v1.3.5-BETA) | Build `11` · Dec 16 | ![v1.3.5-BETA downloads](https://img.shields.io/github/downloads/yuan-desu-ultea/Y-Play/v1.3.5-BETA/total?style=flat-square&color=C61826&labelColor=09090C&label=Live) (`0` on fresh Build 11 assets) | 32-bit float 10-band EQ, Small/Universal OTA, Display Size presets & API 29–33 optimization |
+| [`v1.3.0-BETA`](https://github.com/yuan-desu-ultea/Y-Play/releases/tag/v1.3.0-BETA) | Build `9` · Dec 15 | ![v1.3.0-BETA downloads](https://img.shields.io/github/downloads/yuan-desu-ultea/Y-Play/v1.3.0-BETA/total?style=flat-square&color=1F2937&labelColor=09090C&label=Live) (`37` snapshot) | Offline XiTrue XT Cards (QR / `.html`) & Live Audio FFT Stage |
+| [`v1.2.0-BETA`](https://github.com/yuan-desu-ultea/Y-Play/releases/tag/v1.2.0-BETA) | Build `8` · Dec 12 | ![v1.2.0-BETA downloads](https://img.shields.io/github/downloads/yuan-desu-ultea/Y-Play/v1.2.0-BETA/total?style=flat-square&color=1F2937&labelColor=09090C&label=Live) (`15` snapshot) | Hybrid `SurfaceView`/`TextureView` stage & hidden 3D Hologram `(i)` Dev Card |
+| [`v1.1.13-BETA`](https://github.com/yuan-desu-ultea/Y-Play/releases/tag/v1.1.13-BETA) | Build `7` · Dec 11 | ![v1.1.13-BETA downloads](https://img.shields.io/github/downloads/yuan-desu-ultea/Y-Play/v1.1.13-BETA/total?style=flat-square&color=1F2937&labelColor=09090C&label=Live) (`16` snapshot) | Zero-pause quality switching & offline MP3 / Opus / M4A / MP4 Downloader |
+| [`v1.2.12-beta`](https://github.com/yuan-desu-ultea/Y-Play/releases/tag/v1.2.12-beta) | Build `6` · Dec 10 | ![v1.2.12-beta downloads](https://img.shields.io/github/downloads/yuan-desu-ultea/Y-Play/v1.2.12-beta/total?style=flat-square&color=1F2937&labelColor=09090C&label=Live) (`13` snapshot) | Pure Jetpack Compose remake & SHA-256 self-updater |
+| [`v1.2.11-beta`](https://github.com/yuan-desu-ultea/Y-Play/releases/tag/v1.2.11-beta) | Build `4` · Dec 9 | ![v1.2.11-beta downloads](https://img.shields.io/github/downloads/yuan-desu-ultea/Y-Play/v1.2.11-beta/total?style=flat-square&color=1F2937&labelColor=09090C&label=Live) (`12` snapshot) | Native Media3 `<200ms` cache playback & Social Sniffer |
+| [`v1.2.0`](https://github.com/yuan-desu-ultea/Y-Play/releases/tag/v1.2.0) | Build `3` · Dec 8 | ![v1.2.0 downloads](https://img.shields.io/github/downloads/yuan-desu-ultea/Y-Play/v1.2.0/total?style=flat-square&color=1F2937&labelColor=09090C&label=Live) (`12` snapshot) | Android 10+ foundation & standalone Web Companion |
+
+> **All-Time GitHub Total:** **`105` downloads** across `7` releases (`2026-12-16` snapshot; live shields above auto-refresh directly from GitHub).
+
+---
+
 ## Visual Theme & Architecture at a Glance
 
 | Pillar | What It Ships |
