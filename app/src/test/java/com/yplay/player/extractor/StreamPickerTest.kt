@@ -246,4 +246,31 @@ class StreamPickerTest {
         assertEquals("es-419", StreamPicker.pickBestSubtitle(subs, preferredLang = "es")?.lang)
         assertEquals("en", StreamPicker.pickBestSubtitle(subs, preferredLang = "auto")?.lang)
     }
+
+    @Test
+    fun `strips volatile browser headers scopes cookies per host and rejects blob data uris`() {
+        val cleaned = StreamPicker.sanitizeStreamHeaders(
+            rawHeaders = mapOf(
+                "Range" to "bytes=0-100",
+                "Accept-Encoding" to "gzip, br",
+                "X-Requested-With" to "com.browser",
+                "Sec-Fetch-Mode" to "cors",
+                "Sec-Fetch-Site" to "cross-site",
+                "Cookie" to "secret=1",
+                "Referer" to "https://www.instagram.com/reel/abc/"
+            ),
+            pageUrl = "https://www.instagram.com/reel/abc/",
+            targetMediaUrl = "https://scontent-iad3.cdninstagram.com/v/video.mp4"
+        )
+        assertFalse(cleaned.containsKey("Range"))
+        assertFalse(cleaned.containsKey("Accept-Encoding"))
+        assertFalse(cleaned.containsKey("X-Requested-With"))
+        assertFalse(cleaned.containsKey("Sec-Fetch-Mode"))
+        assertFalse(cleaned.containsKey("Sec-Fetch-Site"))
+        assertFalse(cleaned.containsKey("Cookie"))
+
+        assertFalse(com.yplay.player.playback.isPlayableMediaUri("blob:https://example.com/uuid"))
+        assertFalse(com.yplay.player.playback.isPlayableMediaUri("data:video/mp4;base64,AAAA"))
+        assertTrue(com.yplay.player.playback.isPlayableMediaUri("https://cdn.example.com/video.m3u8"))
+    }
 }

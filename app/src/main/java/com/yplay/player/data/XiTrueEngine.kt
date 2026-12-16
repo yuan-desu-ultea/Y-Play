@@ -102,6 +102,15 @@ data class XiTrueSummary(
         val hrs = totalSeconds / 3600.0
         return String.format(Locale.US, "%.1fh", hrs)
     }
+
+    fun mostActiveLine(): String {
+        val window = XiTrueEngine.formatHourWindow(topHour)
+        return if (totalSeconds > 0L) {
+            "$topSource · $window · ${formattedTotalTime()}"
+        } else {
+            "$peakWindowLabel ($window) · Ready to track"
+        }
+    }
 }
 
 /**
@@ -151,6 +160,20 @@ object XiTrueEngine {
         in 12..16 -> "Afternoon Flow"
         in 17..20 -> "Evening Wind-Down"
         else -> "Late Night Session"
+    }
+
+    fun formatHourWindow(hour: Int): String {
+        fun fmt(h: Int): String {
+            val norm = ((h % 24) + 24) % 24
+            val suffix = if (norm < 12) "AM" else "PM"
+            val h12 = when (val m = norm % 12) {
+                0 -> 12
+                else -> m
+            }
+            return "$h12 $suffix"
+        }
+        val start = hour.coerceIn(0, 23)
+        return "${fmt(start)}–${fmt(start + 2)}"
     }
 
     fun computeRank(streakDays: Int, totalSeconds: Long, activeDaysCount: Int): XiTrueRank {

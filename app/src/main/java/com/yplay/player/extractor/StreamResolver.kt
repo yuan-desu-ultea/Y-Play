@@ -1,6 +1,8 @@
 package com.yplay.player.extractor
 
 import android.content.Context
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.util.Log
 import android.webkit.WebSettings
 import com.yausername.ffmpeg.FFmpeg
@@ -9,6 +11,7 @@ import com.yausername.youtubedl_android.YoutubeDLRequest
 import com.yplay.player.data.CookieStore
 import com.yplay.player.data.SettingsStore
 import com.yplay.player.diagnostics.DiagnosticsManager
+import com.yplay.player.extract.DeviceTierProfile
 import com.yplay.player.extract.ExtractorAttempt
 import com.yplay.player.extract.InstagramExtractor
 import com.yplay.player.extract.LinkRouter
@@ -143,7 +146,15 @@ class StreamResolver(private val appContext: Context) {
     @Volatile
     private var runtimeStreamTtlMs: Long = CACHE_TTL_MS
 
-    val preResolveQueue: PreResolveQueue by lazy { PreResolveQueue(this) }
+    private val deviceTier by lazy { DeviceTierProfile.detect(appContext) }
+
+    val preResolveQueue: PreResolveQueue by lazy {
+        PreResolveQueue(
+            resolver = this,
+            maxLookahead = deviceTier.preResolveLookahead,
+            maxThreads = deviceTier.preResolveThreads
+        )
+    }
 
     private val linkRouter: LinkRouter by lazy {
         val ytdlpFallbackPlugin = object : MediaExtractor {
@@ -154,12 +165,23 @@ class StreamResolver(private val appContext: Context) {
         val deviceUa = runCatching { WebSettings.getDefaultUserAgent(appContext) }
             .getOrNull()?.takeIf { it.isNotBlank() } ?: MediaSniffer.DEFAULT_UA
         val cookieStore = CookieStore.get(appContext)
+        val guestCookieProvider: (String) -> String? = { url ->
+            if (SettingsStore.get(appContext).current.allowOptionalSiteCookies) {
+                cookieStore.cookieHeaderForUrl(url)
+            } else {
+                null
+            }
+        }
         val xExtractor = XTwitterExtractor(appContext, ::ytdlpSniffFallback)
         val ttExtractor = TikTokExtractor(appContext, ::ytdlpSniffFallback)
         val pinExtractor = PinterestExtractor(appContext, ::ytdlpSniffFallback)
         val rdExtractor = RedditExtractor(appContext, ::ytdlpSniffFallback)
         val igExtractor = InstagramExtractor(appContext, ::ytdlpSniffFallback)
-        val mediaSnifferPlugin = MediaSniffer(userAgent = deviceUa, cookieProvider = cookieStore::cookieHeaderForUrl)
+        val mediaSnifferPlugin = MediaSniffer(
+            userAgent = deviceUa,
+            probeLimit = deviceTier.mediaSnifferProbeLimit,
+            cookieProvider = guestCookieProvider
+        )
 
         fun gated(plugin: MediaExtractor, enabledCheck: () -> Boolean) = object : MediaExtractor {
             override val name: String = plugin.name
@@ -168,7 +190,7 @@ class StreamResolver(private val appContext: Context) {
         }
 
         LinkRouter(
-            listOf(
+            extractors = listOf(
                 gated(xExtractor) { SettingsStore.get(appContext).current.enableX },
                 gated(ttExtractor) { SettingsStore.get(appContext).current.enableTikTok },
                 gated(pinExtractor) { SettingsStore.get(appContext).current.enablePinterest },
@@ -178,13 +200,17 @@ class StreamResolver(private val appContext: Context) {
                 mediaSnifferPlugin,
                 ytdlpFallbackPlugin,
                 object : MediaExtractor {
-                    private val delegate = WebViewNetworkSniffer(appContext)
+                    private val delegate = WebViewNetworkSniffer(
+                        appContext = appContext,
+                        timeoutMs = deviceTier.webViewSniffTimeoutMs
+                    )
                     override val name: String = delegate.name
                     override fun canHandle(url: String): Boolean =
                         SettingsStore.get(appContext).current.webViewSnifferEnabled && delegate.canHandle(url)
                     override suspend fun extract(url: String): SniffResult? = delegate.extract(url)
                 }
-            )
+            ),
+            perExtractorTimeoutMs = deviceTier.extractorTimeoutMs
         )
     }
 
@@ -242,12 +268,38 @@ class StreamResolver(private val appContext: Context) {
         cache.clear()
         diskCache.clear()
         val version = readYtDlpVersion()
+        SettingsStore.get(appContext).update { it.copy(lastExtractorSyncMs = System.currentTimeMillis()) }
         val statusText = when (status) {
             YoutubeDL.UpdateStatus.DONE -> "updated"
             YoutubeDL.UpdateStatus.ALREADY_UP_TO_DATE -> "up_to_date"
             null -> "unknown"
         }
         return statusText to version
+    }
+
+    /**
+     * Checks daily on unmetered/connected devices if yt-dlp binary needs a quiet update (B6).
+     */
+    fun syncYtDlpIfStaleAsync() {
+        val store = SettingsStore.get(appContext)
+        val ageMs = System.currentTimeMillis() - store.current.lastExtractorSyncMs
+        if (ageMs < YTDLP_DAILY_SYNC_MS) return
+        val cm = appContext.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return
+        val caps = cm.getNetworkCapabilities(cm.activeNetwork ?: return) ?: return
+        if (!caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)) return
+        if (!caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED) && deviceTier.isLowRam) return
+
+        Thread({
+            runCatching {
+                val unpacked = File(appContext.noBackupFilesDir, "youtubedl-android/packages/python").isDirectory
+                if (!unpacked && deviceTier.isLowRam) return@runCatching
+                val (_, ver) = updateYtDlp()
+                DiagnosticsManager.get(appContext).recordTrace("Extractor", "ytdlp_daily_sync", "ver=$ver")
+            }
+        }, "YPlay-YtDlpSync").apply {
+            isDaemon = true
+            start()
+        }
     }
 
     fun resolve(
@@ -1268,5 +1320,6 @@ class StreamResolver(private val appContext: Context) {
         private const val TAG = "YPlayStreamResolver"
         private const val CACHE_TTL_MS = 20 * 60 * 1000L
         private const val MAX_CACHE_ENTRIES = 64
+        private const val YTDLP_DAILY_SYNC_MS = 24 * 60 * 60 * 1000L
     }
 }

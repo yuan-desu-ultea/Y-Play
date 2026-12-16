@@ -156,5 +156,82 @@ class UpdatePolicyTest {
         """.trimIndent()
         val pickedArm64 = UpdatePolicy.parseVersionJson(abiRaw, listOf("arm64-v8a"))
         assertEquals("https://example.com/arm64.apk", pickedArm64?.apkUrl)
+        // Regression check: flat abiUrls entry must NOT inherit universal sha256 or universal sizeBytes
+        assertEquals("", pickedArm64?.sha256)
+        assertEquals(0L, pickedArm64?.sizeBytes)
+        assertEquals(2, pickedArm64?.packageVariants?.size)
+        assertEquals("arm64-v8a", pickedArm64?.preferredVariant(UpdatePackageChoice.SMALL)?.abiTag)
+        assertEquals("https://example.com/universal.apk", pickedArm64?.preferredVariant(UpdatePackageChoice.UNIVERSAL)?.apkUrl)
+    }
+
+    @Test
+    fun nestedAbiBlockPreservesPerVariantMetadataAndSameVersionSwitchEligibility() {
+        val raw = """
+            {
+              "channel": "beta",
+              "versionName": "1.3.5-BETA",
+              "versionCode": 10,
+              "apkUrl": "https://example.com/yplay-v1.3.5-BETA-universal-release-signed.apk",
+              "sha256": "${"b".repeat(64)}",
+              "sizeBytes": 212000000,
+              "minSdk": 29,
+              "abiUrls": {
+                "arm64-v8a": {
+                  "apkUrl": "https://example.com/yplay-v1.3.5-BETA-arm64-v8a-release-signed.apk",
+                  "sha256": "${"c".repeat(64)}",
+                  "sizeBytes": 66700000
+                }
+              }
+            }
+        """.trimIndent()
+        val parsed = UpdatePolicy.parseVersionJson(raw, listOf("arm64-v8a", "armeabi-v7a"))
+        assertNotNull(parsed)
+        val variants = parsed!!.resolvedVariants()
+        assertEquals(2, variants.size)
+        assertFalse(variants[0].isUniversal)
+        assertTrue(variants[0].recommended)
+        assertEquals(66700000L, variants[0].sizeBytes)
+        assertEquals("c".repeat(64), variants[0].sha256)
+
+        assertTrue(variants[1].isUniversal)
+        assertEquals(212000000L, variants[1].sizeBytes)
+        assertEquals("b".repeat(64), variants[1].sha256)
+
+        val switched = parsed.withSelectedVariant(variants[1])
+        assertEquals(variants[1].apkUrl, switched.apkUrl)
+        assertEquals(2, switched.resolvedVariants().size)
+
+        val (smallIdx, universalIdx) = UpdatePolicy.pickVariantAssetIndices(
+            listOf(
+                "yplay-v1.3.5-BETA-armeabi-v7a-release-signed.apk",
+                "yplay-v1.3.5-BETA-arm64-v8a-release-signed.apk",
+                "yplay-v1.3.5-BETA-universal-release-signed.apk"
+            ),
+            listOf("arm64-v8a", "armeabi-v7a")
+        )
+        assertEquals(1, smallIdx)
+        assertEquals(2, universalIdx)
+
+        // Normal update blocks same versionCode, while explicit package switcher permits same versionCode
+        assertFalse(
+            UpdatePolicy.isEligibleUpdate(
+                manifest = parsed,
+                currentVersionCode = 10L,
+                deviceSdkInt = 31,
+                includeBeta = true,
+                skippedVersionCode = -1L,
+                allowSameVersionPackageSwitch = false
+            )
+        )
+        assertTrue(
+            UpdatePolicy.isEligibleUpdate(
+                manifest = parsed,
+                currentVersionCode = 10L,
+                deviceSdkInt = 31,
+                includeBeta = true,
+                skippedVersionCode = -1L,
+                allowSameVersionPackageSwitch = true
+            )
+        )
     }
 }

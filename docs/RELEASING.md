@@ -22,17 +22,24 @@ Follow these exact steps in order so self-updating builds remain verifiable and 
    ```json
    {
      "channel": "beta",
-     "versionName": "1.3.0-BETA",
-     "versionCode": 9,
-     "apkUrl": "https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.3.0-BETA/yplay-v1.3.0-BETA-universal-release-signed.apk",
-     "sha256": "f02cb9c3f5a8d0d10591478c3f97af40cbafb777bf0311cfa93b6cde7d474bfd",
-     "sizeBytes": 212116012,
+     "versionName": "1.3.5-BETA",
+     "versionCode": 10,
+     "apkUrl": "https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.3.5-BETA/yplay-v1.3.5-BETA-universal-release-signed.apk",
+     "sha256": "94f618ff3a664ba7926ca442d48e618e2107246b1267748f1cee3839c250d62f",
+     "sizeBytes": 212685767,
      "minSdk": 29,
      "mandatory": false,
      "notes": [
-       "XiTrue offline 5-rank XT Cards with gyro hologram, .html/QR share & burn vault",
-       "Live Audio Mode with 2dp FFT stems, waveform scrubber, synced lyrics & crossfade",
-       "Home 3-card carousel, YouTube Feed, Spotify sync, FixedScale 360dp & hardened Sniffer"
-     ]
+       "Choose Small (device ABI) or Universal (all ABIs) directly inside the in-app updater",
+       "32-bit float 10-band preamp Equalizer with RBJ curve and auto-headroom limiter",
+       "Minor bugs fixed across Home, Audio Now Playing, XiTrue XT Card & notification updates"
+     ],
+     "abiUrls": {
+       "arm64-v8a": {
+         "apkUrl": "https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.3.5-BETA/yplay-v1.3.5-BETA-arm64-v8a-release-signed.apk",
+         "sha256": "3053c9b4ba6cea64c14395edb5437638f1073c279b3fd4021a73a9ed450a65b9",
+         "sizeBytes": 67238869
+       }
+     }
    }
    ```

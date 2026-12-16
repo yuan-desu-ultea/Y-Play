@@ -2,6 +2,7 @@ package com.yplay.player.ui.screens
 
 import android.app.Activity
 import android.content.Context
+import android.content.res.Configuration
 import android.media.AudioManager
 import android.view.ViewGroup
 import android.widget.FrameLayout
@@ -30,10 +31,12 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -69,6 +72,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.media3.common.Player
 import androidx.compose.ui.Alignment
@@ -78,6 +82,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
@@ -95,6 +100,7 @@ import com.yplay.player.playback.NativePlaybackSnapshot
 import com.yplay.player.ui.components.YDivider
 import com.yplay.player.ui.components.YHairlineSlider
 import com.yplay.player.ui.components.YMatteCard
+import com.yplay.player.ui.components.YPlayTenBandEqPanel
 import com.yplay.player.ui.components.YSecondaryPill
 import com.yplay.player.ui.components.YSectionLabel
 import com.yplay.player.ui.components.YToggleRow
@@ -144,14 +150,22 @@ fun PlayerScreen(
 ) {
     val p = LocalYPlayPalette.current
     val ctx = LocalContext.current
+    val configuration = LocalConfiguration.current
+    val isLandscapeConfig = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
     val activity = ctx as? Activity
     val audioMgr = remember { ctx.getSystemService(Context.AUDIO_SERVICE) as AudioManager }
     val density = LocalDensity.current
     val haptics = rememberYHaptics()
     val gestureScope = rememberCoroutineScope()
 
-    var hudVisible by remember { mutableStateOf(true) }
+    var hudVisible by rememberSaveable { mutableStateOf(true) }
     var lastHudInteractionMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
+
+    LaunchedEffect(configuration.orientation, ui.isFullscreen) {
+        // Orientation / fullscreen transitions always re-surface HUD cleanly so it never locks invisible
+        hudVisible = true
+        lastHudInteractionMs = System.currentTimeMillis()
+    }
     var isMuted by remember { mutableStateOf(false) }
     var showSleepPresetSheet by remember { mutableStateOf(false) }
 
@@ -244,6 +258,8 @@ fun PlayerScreen(
 
     val rootBg = if (ui.isFullscreen || ui.isPipMode) Color.Black else p.bg
 
+    val isAudioNowPlayingScreen = ui.audioOnly && !ui.isPipMode && !ui.isFullscreen
+
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -252,8 +268,8 @@ fun PlayerScreen(
                 if (ui.isFullscreen || ui.isPipMode) it else it.statusBarsPadding().navigationBarsPadding()
             }
     ) {
-        // Portrait top bar above video stage
-        if (!ui.isFullscreen && !ui.isPipMode) {
+        // Portrait top bar above video stage (Audio Now Playing renders its own clean Page 3 top bar)
+        if (!ui.isFullscreen && !ui.isPipMode && !isAudioNowPlayingScreen) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -324,8 +340,8 @@ fun PlayerScreen(
             }
         }
 
-        // Dedicated Live Audio Mode OR Video Stage + HUD
-        if (ui.audioOnly && !ui.isPipMode && !ui.isFullscreen) {
+        // Dedicated Live Audio Now Playing (Page 3) OR Video Stage + HUD
+        if (isAudioNowPlayingScreen) {
             LiveAudioStage(
                 activeItem = activeItem,
                 ui = ui,
@@ -334,13 +350,17 @@ fun PlayerScreen(
                 mediaEngine = mediaEngine,
                 controller = controller,
                 onOpenEq = { controller.setShowAudioEqSheet(true) },
-                onOpenSubtitles = { controller.setShowSubtitlesSheet(true) }
+                onOpenSleepPresets = { showSleepPresetSheet = true },
+                onOpenSubtitles = { controller.setShowSubtitlesSheet(true) },
+                modifier = Modifier.weight(1f)
             )
         } else {
-            val stageModifier = if (ui.isFullscreen || ui.isPipMode) {
-                Modifier.fillMaxSize()
-            } else {
-                Modifier
+            val stageModifier = when {
+                ui.isFullscreen || ui.isPipMode -> Modifier.fillMaxSize()
+                isLandscapeConfig -> Modifier
+                    .fillMaxWidth()
+                    .height((configuration.screenHeightDp * 0.54f).coerceIn(180f, 320f).dp)
+                else -> Modifier
                     .fillMaxWidth()
                     .aspectRatio(16f / 9f)
             }
@@ -882,7 +902,11 @@ fun PlayerScreen(
                     else -> p.accent
                 }
                 val hudBgAlpha = (settings.hudAlphaPct / 100f).coerceIn(0.25f, 1f) * 0.72f
-                Box(modifier = Modifier.fillMaxSize()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .let { if (ui.isFullscreen) it.displayCutoutPadding().navigationBarsPadding() else it }
+                ) {
                     // Top HUD bar (portrait & fullscreen parity)
                     Row(
                         modifier = Modifier
@@ -1163,8 +1187,8 @@ fun PlayerScreen(
             }
         }
 
-        // Portrait Info, Controls & Up-Next Section below Video Stage
-        if (!ui.isFullscreen && !ui.isPipMode) {
+        // Portrait Info, Controls & Up-Next Section below Video Stage (hidden when dedicated Audio Now Playing owns screen)
+        if (!ui.isFullscreen && !ui.isPipMode && !isAudioNowPlayingScreen) {
             Column(
                 modifier = Modifier
                     .weight(1f)
@@ -1319,7 +1343,7 @@ fun PlayerScreen(
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
                             EqualizerIcon(
-                                bandLevelsNormalized = settings.eqBandsDb.map { ((it + 12) / 24f).coerceIn(0f, 1f) },
+                                bandLevelsNormalized = YPlaySettings.toSixStemNormalized(settings.eqBandsDb),
                                 presetLabel = settings.eqPreset,
                                 tint = p.textPrimary,
                                 onClick = null
@@ -1513,7 +1537,7 @@ fun PlayerScreen(
         }
     }
 
-    // Audio & 6-Band EQ Sheet
+    // Audio & 10-Band Parametric Preamp EQ Sheet (Part F)
     if (ui.showAudioEqSheet) {
         ModalBottomSheet(
             onDismissRequest = { controller.setShowAudioEqSheet(false) },
@@ -1522,93 +1546,23 @@ fun PlayerScreen(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 12.dp)
+                    .padding(horizontal = 16.dp, vertical = 10.dp)
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
-                    Text("Equalizer", color = p.textPrimary, style = MaterialTheme.typography.headlineSmall)
-                    EqualizerIcon(
-                        bandLevelsNormalized = settings.eqBandsDb.map { ((it + 12) / 24f).coerceIn(0f, 1f) },
-                        presetLabel = settings.eqPreset,
-                        tint = p.accentText
-                    )
-                }
-                YToggleRow(
-                    title = "Enable Equalizer & Bass Boost",
-                    checked = settings.eqEnabled,
-                    onCheckedChange = { en ->
-                        val next = controller.settingsStore.update { it.copy(eqEnabled = en) }
-                        mediaEngine.updateEqualizerDirect(next.eqEnabled, next.bassBoostPct, next.eqBandsDb)
-                    }
-                )
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    YPlaySettings.EQ_PRESET_BANDS.forEach { (key, bands) ->
-                        YSecondaryPill(
-                            text = key.replaceFirstChar { it.uppercase() },
-                            selected = settings.eqPreset == key,
-                            onClick = {
-                                val next = controller.settingsStore.update { it.copy(eqPreset = key, eqBandsDb = bands) }
-                                mediaEngine.updateEqualizerDirect(next.eqEnabled, next.bassBoostPct, next.eqBandsDb)
-                            }
-                        )
-                    }
-                }
-                var bassSlider by remember(settings.bassBoostPct) { mutableFloatStateOf(settings.bassBoostPct.toFloat()) }
-                val bandSliders = remember(settings.eqBandsDb) {
-                    mutableStateListOf<Float>().apply {
-                        for (idx in 0 until 6) add(settings.eqBandsDb.getOrElse(idx) { 0 }.toFloat())
-                    }
-                }
-                Text("Bass boost: ${bassSlider.roundToInt()}%", color = p.textPrimary, fontWeight = FontWeight.Medium)
-                YHairlineSlider(
-                    value = bassSlider,
-                    valueRange = 0f..100f,
-                    accentColor = p.accent,
-                    onValueChange = { v ->
-                        bassSlider = v
-                        mediaEngine.updateEqualizerDirect(
-                            settings.eqEnabled,
-                            v.roundToInt(),
-                            bandSliders.map { it.roundToInt() }
-                        )
+                YPlayTenBandEqPanel(
+                    settings = settings,
+                    onApplyLive = { enabled, preampDb, autoHeadroom, bandsDb ->
+                        controller.updateEqLive(enabled, preampDb, autoHeadroom, bandsDb)
                     },
-                    onValueChangeFinished = {
-                        val bInt = bassSlider.roundToInt()
-                        val bandsInt = bandSliders.map { it.roundToInt() }
-                        val next = controller.settingsStore.update { it.copy(bassBoostPct = bInt, eqBandsDb = bandsInt) }
-                        mediaEngine.updateEqualizerDirect(next.eqEnabled, next.bassBoostPct, next.eqBandsDb)
+                    onCommitSettings = { mutator ->
+                        controller.commitEqSettings(mutator)
+                    },
+                    onSaveCustomPreset = { preampDb, bandsDb ->
+                        controller.saveCustomEqPreset(preampDb, bandsDb)
                     }
                 )
-                val bandFreqs = listOf("60 Hz", "150 Hz", "400 Hz", "1 kHz", "4 kHz", "14 kHz")
-                bandFreqs.forEachIndexed { i, freq ->
-                    val sliderVal = bandSliders.getOrElse(i) { 0f }
-                    val db = sliderVal.roundToInt()
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(freq, color = p.textSecondary, modifier = Modifier.width(56.dp), fontSize = 12.sp)
-                        YHairlineSlider(
-                            value = sliderVal,
-                            valueRange = -12f..12f,
-                            accentColor = p.accent,
-                            modifier = Modifier.weight(1f),
-                            onValueChange = { nv ->
-                                if (i in bandSliders.indices) bandSliders[i] = nv
-                                mediaEngine.updateEqualizerDirect(
-                                    settings.eqEnabled,
-                                    bassSlider.roundToInt(),
-                                    bandSliders.map { it.roundToInt() }
-                                )
-                            },
-                            onValueChangeFinished = {
-                                val bandsInt = bandSliders.map { it.roundToInt() }
-                                val next = controller.settingsStore.update { it.copy(eqPreset = "custom", eqBandsDb = bandsInt) }
-                                mediaEngine.updateEqualizerDirect(next.eqEnabled, next.bassBoostPct, next.eqBandsDb)
-                            }
-                        )
-                        Text("${if (db > 0) "+" else ""}$db dB", color = p.textPrimary, modifier = Modifier.width(48.dp), fontSize = 12.sp, textAlign = TextAlign.End)
-                    }
-                }
-                Spacer(Modifier.height(18.dp))
+                Spacer(Modifier.height(16.dp))
             }
         }
     }

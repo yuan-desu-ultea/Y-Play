@@ -20,11 +20,16 @@ import com.google.zxing.qrcode.decoder.ErrorCorrectionLevel
  */
 object XiTrueQrCodec {
 
-    fun encodeMatrix(text: String, sizePx: Int = 240): BitMatrix? {
+    fun encodeMatrix(
+        text: String,
+        sizePx: Int = 240,
+        errorCorrection: ErrorCorrectionLevel = ErrorCorrectionLevel.M,
+        marginModules: Int = 2
+    ): BitMatrix? {
         if (text.isBlank()) return null
         val hints = mapOf(
-            EncodeHintType.ERROR_CORRECTION to ErrorCorrectionLevel.M,
-            EncodeHintType.MARGIN to 2,
+            EncodeHintType.ERROR_CORRECTION to errorCorrection,
+            EncodeHintType.MARGIN to marginModules.coerceIn(0, 8),
             EncodeHintType.CHARACTER_SET to "UTF-8"
         )
         return runCatching {
@@ -66,9 +71,11 @@ object XiTrueQrCodec {
         text: String,
         sizePx: Int = 520,
         fgColor: Int = Color.WHITE,
-        bgColor: Int = Color.parseColor("#0A0A0C")
+        bgColor: Int = Color.parseColor("#0A0A0C"),
+        errorCorrection: ErrorCorrectionLevel = ErrorCorrectionLevel.M,
+        marginModules: Int = 2
     ): Bitmap? {
-        val matrix = encodeMatrix(text, sizePx) ?: return null
+        val matrix = encodeMatrix(text, sizePx, errorCorrection, marginModules) ?: return null
         val w = matrix.width
         val h = matrix.height
         val pixels = IntArray(w * h)
@@ -80,6 +87,19 @@ object XiTrueQrCodec {
         }
         return Bitmap.createBitmap(pixels, w, h, Bitmap.Config.ARGB_8888)
     }
+
+    /** High-contrast dark #0F172A QR on white tile (ECLevel Q, 4-module quiet zone) for public PNG share cards. */
+    fun buildPublicShareQrBitmap(
+        url: String,
+        sizePx: Int = 320
+    ): Bitmap? = buildQrBitmap(
+        text = url,
+        sizePx = sizePx,
+        fgColor = Color.parseColor("#0F172A"),
+        bgColor = Color.WHITE,
+        errorCorrection = ErrorCorrectionLevel.Q,
+        marginModules = 4
+    )
 
     fun decodeBitmap(bitmap: Bitmap): String? {
         val scaled = if (bitmap.width > 1200 || bitmap.height > 1200) {

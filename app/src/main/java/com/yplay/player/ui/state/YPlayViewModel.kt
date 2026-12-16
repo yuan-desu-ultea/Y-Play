@@ -65,6 +65,8 @@ import com.yplay.player.xitrue.XiTrueCardHtmlGenerator
 import com.yplay.player.xitrue.XiTrueCardPayload
 import com.yplay.player.xitrue.XiTrueExpiryMode
 import com.yplay.player.xitrue.XiTrueOpenVerdict
+import com.yplay.player.xitrue.XiTrueShareConfig
+import com.yplay.player.xitrue.XiTrueSharePictureRenderer
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -93,7 +95,7 @@ enum class SettingsSubPage(val title: String) {
     GESTURES("Gestures & margins"),
     SPEED("Speed and cache"),
     SUBTITLES("Subtitles"),
-    AUDIO("Audio and equalizer"),
+    AUDIO("Audio & EQ"),
     SOURCES("Sources and extractors"),
     LOGIN("Login and cookies"),
     DOWNLOADS("Downloads"),
@@ -171,6 +173,12 @@ data class NativeUiState(
     val ytFeedRegion: String = "",
     val ytFeedItems: List<YtFeedVideo> = emptyList(),
 
+    // Home Discover: Dedicated YouTube video search only
+    val discoverQuery: String = "",
+    val discoverLoading: Boolean = false,
+    val discoverError: String = "",
+    val discoverResults: List<YtFeedVideo> = emptyList(),
+
     // Active Player & Queue
     val queue: List<PlayerQueueItem> = emptyList(),
     val queueIndex: Int = -1,
@@ -195,6 +203,7 @@ data class NativeUiState(
     val sleepRemainingMs: Long = 0L,
     val sleepEndOfVideo: Boolean = false,
     val repeatMode: RepeatMode = RepeatMode.OFF,
+    val shuffleEnabled: Boolean = false,
 
     // Modal Sheets, XiTrue & Dialogs
     val showXiTrueCard: Boolean = false,
@@ -238,6 +247,7 @@ interface HostActivityCallbacks {
     fun pickXiTrueFile()
     fun applySystemBars(isDark: Boolean)
     fun applyFullscreen(fullscreen: Boolean, orientationMode: String)
+    fun exitFullscreenIfNeeded(wasFullscreen: Boolean)
     fun enterPip(playing: Boolean, width: Int, height: Int)
     fun updatePipParams(inPlayer: Boolean, playing: Boolean, width: Int, height: Int)
     fun setBackgroundPlay(enabled: Boolean)
@@ -245,6 +255,7 @@ interface HostActivityCallbacks {
     fun openExternalUrl(url: String, preferredPackage: String = ""): Boolean
     fun shareTextLink(title: String, url: String)
     fun shareHtmlFile(title: String, file: File)
+    fun shareImageFile(title: String, file: File)
     fun copyText(label: String, text: String)
 }
 
@@ -284,6 +295,7 @@ class YPlayController(
     private var analyzeJob: Job? = null
     private var shareAnalyzeJob: Job? = null
     private var ytFeedJob: Job? = null
+    private var discoverJob: Job? = null
     private var sleepTimerJob: Job? = null
     private var lastSavedPosMs: Long = -1L
     private var serviceStarted = false
@@ -296,6 +308,11 @@ class YPlayController(
     private var xtAccumulatedBgMs: Long = 0L
     private var xtSessionStartedId: Long = -1L
     private var xtWasPlaying: Boolean = false
+    private val tabSubStacks = mutableMapOf(
+        MainNavTab.HOME to ArrayDeque<SubScreen>(),
+        MainNavTab.STREAM to ArrayDeque<SubScreen>()
+    )
+    private val settingsPageStack = ArrayDeque<SettingsSubPage>()
 
     init {
         refreshResolverAndCacheStats()
@@ -303,18 +320,51 @@ class YPlayController(
     }
 
     fun selectMainTab(tab: MainNavTab) {
+        val currentTab = _ui.value.navTab
+        if (tab == currentTab) {
+            tabSubStacks[tab]?.clear()
+            if (tab == MainNavTab.SETTINGS) settingsPageStack.clear()
+            _ui.update {
+                it.copy(
+                    navTab = tab,
+                    subScreen = SubScreen.NONE,
+                    settingsSubPage = if (tab == MainNavTab.SETTINGS) SettingsSubPage.ROOT else it.settingsSubPage
+                )
+            }
+            diagnosticsManager.recordTrace("Nav", "reset_tab_root", "tab=${tab.name}")
+            return
+        }
+        val restoredSub = if (tab == MainNavTab.SETTINGS) {
+            SubScreen.NONE
+        } else {
+            tabSubStacks[tab]?.lastOrNull() ?: SubScreen.NONE
+        }
+        val restoredSettings = if (tab == MainNavTab.SETTINGS) {
+            settingsPageStack.lastOrNull() ?: SettingsSubPage.ROOT
+        } else {
+            _ui.value.settingsSubPage
+        }
         _ui.update {
             it.copy(
                 navTab = tab,
-                subScreen = SubScreen.NONE,
-                settingsSubPage = if (tab == MainNavTab.SETTINGS) SettingsSubPage.ROOT else it.settingsSubPage
+                subScreen = restoredSub,
+                settingsSubPage = restoredSettings
             )
         }
+        diagnosticsManager.recordTrace("Nav", "switch_tab", "to=${tab.name} restored=$restoredSub")
     }
 
     fun openSubScreen(screen: SubScreen, playlistId: String? = null) {
+        val tab = if (_ui.value.navTab == MainNavTab.SETTINGS) MainNavTab.HOME else _ui.value.navTab
+        val stack = tabSubStacks.getOrPut(tab) { ArrayDeque() }
+        if (screen == SubScreen.NONE) {
+            stack.clear()
+        } else if (stack.lastOrNull() != screen) {
+            stack.addLast(screen)
+        }
         _ui.update {
             it.copy(
+                navTab = tab,
                 subScreen = screen,
                 activePlaylistId = playlistId ?: it.activePlaylistId
             )
@@ -330,6 +380,11 @@ class YPlayController(
     }
 
     fun openSettingsSubPage(sub: SettingsSubPage) {
+        if (sub == SettingsSubPage.ROOT) {
+            settingsPageStack.clear()
+        } else if (settingsPageStack.lastOrNull() != sub) {
+            settingsPageStack.addLast(sub)
+        }
         _ui.update {
             it.copy(
                 navTab = MainNavTab.SETTINGS,
@@ -350,6 +405,10 @@ class YPlayController(
         }
         if (st.showXiTrueScanner) {
             _ui.update { it.copy(showXiTrueScanner = false) }
+            return true
+        }
+        if (st.pendingShareUrl != null) {
+            dismissShareSheet()
             return true
         }
         if (st.showQualitySheet || st.showAudioEqSheet || st.showSubtitlesSheet ||
@@ -376,6 +435,15 @@ class YPlayController(
             minimizePlayer()
             return true
         }
+        if (st.navTab != MainNavTab.SETTINGS) {
+            val stack = tabSubStacks[st.navTab]
+            if (stack != null && stack.isNotEmpty()) {
+                stack.removeLast()
+                val prev = stack.lastOrNull() ?: SubScreen.NONE
+                _ui.update { it.copy(subScreen = prev) }
+                return true
+            }
+        }
         if (st.subScreen == SubScreen.PLAYLIST_DETAIL) {
             _ui.update { it.copy(subScreen = SubScreen.PLAYLISTS) }
             return true
@@ -384,13 +452,20 @@ class YPlayController(
             _ui.update { it.copy(subScreen = SubScreen.NONE) }
             return true
         }
-        if (st.navTab == MainNavTab.SETTINGS && st.settingsSubPage != SettingsSubPage.ROOT) {
-            _ui.update { it.copy(settingsSubPage = SettingsSubPage.ROOT) }
+        if (st.navTab == MainNavTab.HOME && st.subScreen == SubScreen.NONE && st.discoverQuery.isNotBlank()) {
+            clearDiscoverSearch()
             return true
         }
-        if (st.navTab != MainNavTab.STREAM) {
-            _ui.update { it.copy(navTab = MainNavTab.STREAM) }
-            return true
+        if (st.navTab == MainNavTab.SETTINGS) {
+            if (settingsPageStack.isNotEmpty()) {
+                settingsPageStack.removeLast()
+                val prevSettings = settingsPageStack.lastOrNull() ?: SettingsSubPage.ROOT
+                _ui.update { it.copy(settingsSubPage = prevSettings) }
+                return true
+            } else if (st.settingsSubPage != SettingsSubPage.ROOT) {
+                _ui.update { it.copy(settingsSubPage = SettingsSubPage.ROOT) }
+                return true
+            }
         }
         return false
     }
@@ -559,7 +634,10 @@ class YPlayController(
         return when (reason) {
             com.yplay.player.extract.ExtractFailureReason.NO_VIDEO_FOUND -> "No video found on this link"
             com.yplay.player.extract.ExtractFailureReason.SITE_BLOCKED -> "Site blocked extraction"
-            com.yplay.player.extract.ExtractFailureReason.NEEDS_SIGN_IN -> "Needs sign-in (Settings > Login & cookies)"
+            com.yplay.player.extract.ExtractFailureReason.RATE_LIMITED -> "Rate limited (HTTP 429) — retry shortly"
+            com.yplay.player.extract.ExtractFailureReason.NEEDS_SIGN_IN -> "Login required (Settings > Login & cookies)"
+            com.yplay.player.extract.ExtractFailureReason.TIMEOUT -> "Extractor timed out"
+            com.yplay.player.extract.ExtractFailureReason.UNSUPPORTED -> "Unsupported or protected stream"
             com.yplay.player.extract.ExtractFailureReason.NETWORK -> "Network connection failed"
             com.yplay.player.extract.ExtractFailureReason.INVALID_URL -> "Paste a valid http:// or https:// link"
         }
@@ -668,7 +746,7 @@ class YPlayController(
         mediaEngine.control("set_fit", _ui.value.aspectMode)
         mediaEngine.setEmbeddedCaptionsEnabled(s.subtitlesEnabled)
         mediaEngine.setCrossfadeMultiplier(1.0f)
-        mediaEngine.updateEqualizerDirect(s.eqEnabled, s.bassBoostPct, s.eqBandsDb)
+        mediaEngine.updateEqualizerDirect(s.eqEnabled, s.eqPreampDb, s.eqAutoHeadroom, s.eqBandsDb)
 
         if (item.isLocal) {
             _ui.update { it.copy(resolvingStream = false, resolvingError = "") }
@@ -929,6 +1007,12 @@ class YPlayController(
         }
     }
 
+    fun toggleShuffle() {
+        val next = !_ui.value.shuffleEnabled
+        _ui.update { it.copy(shuffleEnabled = next) }
+        showToast(if (next) "Shuffle: On" else "Shuffle: Off")
+    }
+
     fun cycleRepeatMode() {
         val next = when (_ui.value.repeatMode) {
             RepeatMode.OFF -> RepeatMode.ALL
@@ -1018,6 +1102,13 @@ class YPlayController(
 
     fun playNextInQueue() {
         val cur = _ui.value
+        if (cur.shuffleEnabled && cur.queue.size > 1) {
+            val pool = cur.queue.indices.filter { it != cur.queueIndex }
+            if (pool.isNotEmpty()) {
+                startQueuePlayback(cur.queue, pool.random())
+                return
+            }
+        }
         val nextIdx = cur.queueIndex + 1
         if (nextIdx in cur.queue.indices) {
             startQueuePlayback(cur.queue, nextIdx)
@@ -1043,12 +1134,14 @@ class YPlayController(
     }
 
     fun minimizePlayer() {
+        val wasFs = _ui.value.isFullscreen
         saveCurrentWatchProgress()
         _ui.update { it.copy(isPlayerOpen = false, isFullscreen = false) }
-        host.applyFullscreen(false, "auto")
+        host.exitFullscreenIfNeeded(wasFs)
     }
 
     fun closePlayerCompletely() {
+        val wasFs = _ui.value.isFullscreen
         saveCurrentWatchProgress()
         sleepTimerJob?.cancel()
         mediaEngine.stopAndParkWarm()
@@ -1064,7 +1157,7 @@ class YPlayController(
                 sleepRemainingMs = 0L
             )
         }
-        host.applyFullscreen(false, "auto")
+        host.exitFullscreenIfNeeded(wasFs)
         host.updatePipParams(false, false, 16, 9)
     }
 
@@ -1372,6 +1465,63 @@ class YPlayController(
         val queue = allEntries.map(::queueItemForFeedEntry)
         val idx = allEntries.indexOfFirst { it.url == entry.url }.coerceAtLeast(0)
         startQueuePlayback(queue, idx)
+    }
+
+    fun updateDiscoverQuery(query: String, immediate: Boolean = false) {
+        _ui.update { it.copy(discoverQuery = query) }
+        val clean = query.trim()
+        discoverJob?.cancel()
+        if (clean.isBlank()) {
+            _ui.update {
+                it.copy(
+                    discoverLoading = false,
+                    discoverError = "",
+                    discoverResults = emptyList()
+                )
+            }
+            return
+        }
+        _ui.update { it.copy(discoverLoading = true, discoverError = "") }
+        discoverJob = scope.launch(Dispatchers.IO) {
+            if (!immediate) delay(300L)
+            try {
+                val region = settingsStore.current.effectiveCountryCode()
+                val items = YouTubeFeedRepository.searchVideos(
+                    query = clean,
+                    region = region,
+                    lang = settingsStore.current.contentLanguage,
+                    limit = 24
+                )
+                withContext(Dispatchers.Main.immediate) {
+                    if (_ui.value.discoverQuery.trim() == clean) {
+                        _ui.update {
+                            it.copy(
+                                discoverLoading = false,
+                                discoverResults = items,
+                                discoverError = ""
+                            )
+                        }
+                    }
+                }
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (t: Throwable) {
+                withContext(Dispatchers.Main.immediate) {
+                    if (_ui.value.discoverQuery.trim() == clean) {
+                        _ui.update {
+                            it.copy(
+                                discoverLoading = false,
+                                discoverError = t.message?.ifBlank { "Unable to search YouTube" } ?: "Unable to search YouTube"
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    fun clearDiscoverSearch() {
+        updateDiscoverQuery("")
     }
 
     fun handleIncomingShareOrView(url: String?, localEntry: DeviceVideoEntry?) {
@@ -1713,6 +1863,30 @@ class YPlayController(
         }
     }
 
+    fun shareXiTruePicture(summary: XiTrueSummary, config: XiTrueShareConfig) {
+        scope.launch(YPlayApplication.bgDispatcher) {
+            val name = settingsStore.current.xitrueDisplayName
+            val bmp = XiTrueSharePictureRenderer.renderBitmap(summary, name, config)
+            val pngFile = XiTrueSharePictureRenderer.writePngToShareCache(appContext, bmp)
+            bmp.recycle()
+            withContext(Dispatchers.Main.immediate) {
+                host.shareImageFile("Y Play XT Card", pngFile)
+            }
+        }
+    }
+
+    fun saveXiTruePictureToGallery(summary: XiTrueSummary, config: XiTrueShareConfig) {
+        scope.launch(YPlayApplication.bgDispatcher) {
+            val name = settingsStore.current.xitrueDisplayName
+            val bmp = XiTrueSharePictureRenderer.renderBitmap(summary, name, config)
+            val relPath = saveBitmapToPictures(bmp, "YPlay_XTCard")
+            bmp.recycle()
+            withContext(Dispatchers.Main.immediate) {
+                showToast(if (relPath != null) "Saved to $relPath" else "Unable to save image")
+            }
+        }
+    }
+
     fun setShowHoloDevOverlay(open: Boolean) {
         _ui.update { it.copy(showHoloDevOverlay = open) }
     }
@@ -2037,6 +2211,46 @@ class YPlayController(
                 deltaTaps = deltaTaps
             )
         }
+    }
+
+    fun updateEqLive(
+        enabled: Boolean,
+        preampDb: Float,
+        autoHeadroom: Boolean,
+        bandsDb: List<Int>
+    ) {
+        mediaEngine.updateEqualizerDirect(enabled, preampDb, autoHeadroom, bandsDb)
+    }
+
+    fun commitEqSettings(mutator: YPlaySettings.() -> YPlaySettings) {
+        val next = settingsStore.update(mutator)
+        mediaEngine.updateEqualizerDirect(
+            enabled = next.eqEnabled,
+            preampDb = next.eqPreampDb,
+            autoHeadroom = next.eqAutoHeadroom,
+            bandsDb = next.eqBandsDb
+        )
+    }
+
+    fun saveCustomEqPreset(preampDb: Float, bandsDb: List<Int>) {
+        val cleanPre = preampDb.coerceIn(-12f, 12f)
+        val cleanBands = YPlaySettings.migrateOrClampEqBands(bandsDb)
+        val next = settingsStore.update {
+            it.copy(
+                eqPreset = "custom",
+                eqPreampDb = cleanPre,
+                eqBandsDb = cleanBands,
+                eqCustomPreampDb = cleanPre,
+                eqCustomBandsDb = cleanBands
+            )
+        }
+        mediaEngine.updateEqualizerDirect(
+            enabled = next.eqEnabled,
+            preampDb = next.eqPreampDb,
+            autoHeadroom = next.eqAutoHeadroom,
+            bandsDb = next.eqBandsDb
+        )
+        showToast("Saved Custom EQ preset")
     }
 
     private fun stableMediaId(prefix: String, raw: String): String {

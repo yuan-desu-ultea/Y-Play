@@ -1208,7 +1208,7 @@ fun DeveloperProfileAndDiagScreen(
                             onClick = { controller.runDeveloperExtractorTest(testUrl) }
                         )
                         YSecondaryPill(
-                            text = "Share JSON Log",
+                            text = "Export debug log",
                             onClick = {
                                 val f = controller.diagnosticsManager.exportDiagnosticsBundleFile(diagnostics, xithru)
                                 val uri = FileProvider.getUriForFile(ctx, "${ctx.packageName}.fileprovider", f)

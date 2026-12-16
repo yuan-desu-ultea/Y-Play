@@ -71,7 +71,8 @@ object AppUpdateInstaller {
         context: Context,
         apkFile: File,
         expectedSha256: String,
-        currentVersionCode: Long = BuildConfig.VERSION_CODE.toLong()
+        currentVersionCode: Long = BuildConfig.VERSION_CODE.toLong(),
+        allowSameVersionPackageSwitch: Boolean = false
     ): ApkVerifyResult {
         if (!apkFile.isFile || apkFile.length() <= 0L) {
             return ApkVerifyResult.Invalid("Downloaded installer file is missing or empty.", hardStop = false)
@@ -98,7 +99,12 @@ object AppUpdateInstaller {
         }
 
         val archiveVersionCode = archiveInfo.longVersionCodeCompat()
-        if (archiveVersionCode <= currentVersionCode) {
+        val blockedByVersion = if (allowSameVersionPackageSwitch) {
+            archiveVersionCode < currentVersionCode
+        } else {
+            archiveVersionCode <= currentVersionCode
+        }
+        if (blockedByVersion) {
             return ApkVerifyResult.Invalid(
                 "Installer versionCode ($archiveVersionCode) is not newer than installed ($currentVersionCode).",
                 hardStop = true

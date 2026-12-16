@@ -1,6 +1,7 @@
 package com.yplay.player.extract
 
 import com.yplay.player.extractor.SharedHttpClient
+import com.yplay.player.extractor.StreamPicker
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -206,8 +207,24 @@ internal object HtmlMediaParser {
         if (cleaned.isEmpty() || cleaned.startsWith("blob:") || cleaned.startsWith("data:")) return null
         return try {
             URI(base).resolve(cleaned.replace(" ", "%20")).toString().takeIf { it.startsWith("http") }
+        } catch (g: ExtractGateException) {
+            throw g
         } catch (_: Exception) {
             null
+        }
+    }
+
+    private fun detectGateWall(html: String, finalUrl: String): ExtractGateException? {
+        val lowUrl = finalUrl.lowercase()
+        val lowBody = html.take(48_000).lowercase()
+        return when {
+            lowUrl.contains("/accounts/login") || lowUrl.contains("accounts.google.com") ||
+                lowBody.contains("log in to continue") || lowBody.contains("sign in to view") ->
+                ExtractGateException(ExtractFailureReason.NEEDS_SIGN_IN, 401, "Login required by page")
+            lowUrl.contains("consent.youtube") || lowBody.contains("captcha") ||
+                lowBody.contains("cf-challenge") || lowBody.contains("access denied") ->
+                ExtractGateException(ExtractFailureReason.SITE_BLOCKED, 403, "Consent or anti-bot wall blocked static fetch")
+            else -> null
         }
     }
 }
@@ -218,7 +235,7 @@ internal object HtmlMediaParser {
  */
 class MediaSniffer(
     private val userAgent: String = DEFAULT_UA,
-    private val maxHtmlBytes: Int = 2_000_000,
+    private val maxHtmlBytes: Int = 6_000_000,
     private val probeLimit: Int = 10,
     private val followEmbeds: Boolean = true,
     private val extraHeaders: Map<String, String> = emptyMap(),
@@ -236,12 +253,20 @@ class MediaSniffer(
     private class Page(val finalUrl: String, val contentType: String, val body: String?)
 
     private suspend fun sniff(url: String, referer: String?, depth: Int): SniffResult? {
+        if (depth == 0 && StreamPicker.isInstagramUrl(url) && !url.contains("/embed", ignoreCase = true)) {
+            for (embedUrl in StreamPicker.buildInstagramEmbedUrls(url)) {
+                val r = runCatching { sniff(embedUrl, "https://www.instagram.com/", 1) }.getOrNull()
+                if (r != null && r.candidates.isNotEmpty()) {
+                    return r.copy(pageUrl = url, extractorName = "$name:IgEmbed")
+                }
+            }
+        }
         val reqHeaders = pageHeaders(url, referer)
         val page = fetch(url, reqHeaders) ?: return null
 
         val direct = kindOf(page.finalUrl, page.contentType)
         if (direct != null) {
-            val c = MediaCandidate(page.finalUrl, direct, page.contentType.ifEmpty { null }, 100, mediaHeaders(page.finalUrl))
+            val c = MediaCandidate(page.finalUrl, direct, page.contentType.ifEmpty { null }, 100, mediaHeaders(page.finalUrl, page.finalUrl))
             return SniffResult(
                 pageUrl = page.finalUrl,
                 title = null,
@@ -253,11 +278,11 @@ class MediaSniffer(
 
         val html = page.body ?: return null
         val parsed = HtmlMediaParser.parse(html, page.finalUrl)
-        val verified = verify(parsed.candidates, mediaHeaders(page.finalUrl))
+        val verified = verify(parsed.candidates, page.finalUrl)
 
         if (verified.isEmpty() && followEmbeds && depth == 0) {
             for (embedUrl in parsed.embeds.take(3)) {
-                val r = sniff(embedUrl, page.finalUrl, 1)
+                val r = runCatching { sniff(embedUrl, page.finalUrl, 1) }.getOrNull()
                 if (r != null && r.candidates.isNotEmpty()) {
                     return r.copy(
                         pageUrl = page.finalUrl,
@@ -268,7 +293,10 @@ class MediaSniffer(
                 }
             }
         }
-        if (verified.isEmpty()) return null
+        if (verified.isEmpty()) {
+            detectGateWall(html, page.finalUrl)?.let { throw it }
+            return null
+        }
         return SniffResult(
             pageUrl = page.finalUrl,
             title = parsed.title,
@@ -278,17 +306,21 @@ class MediaSniffer(
         )
     }
 
-    private suspend fun verify(raw: List<RawCandidate>, headers: Map<String, String>): List<MediaCandidate> =
+    private suspend fun verify(raw: List<RawCandidate>, pageUrl: String): List<MediaCandidate> =
         coroutineScope {
             raw.sortedByDescending { it.score }
                 .take(probeLimit)
-                .map { c -> async(Dispatchers.IO) { c to probe(c, headers) } }
+                .map { c ->
+                    val perHostHdrs = mediaHeaders(pageUrl, c.url)
+                    async(Dispatchers.IO) { c to (probe(c, perHostHdrs) to perHostHdrs) }
+                }
                 .awaitAll()
-                .mapNotNull { (c, ok) ->
+                .mapNotNull { (c, pair) ->
+                    val (ok, perHostHdrs) = pair
                     when (ok) {
                         false -> null
-                        true -> MediaCandidate(c.url, c.kind, c.mime, c.score, headers)
-                        null -> MediaCandidate(c.url, c.kind, c.mime, c.score - 15, headers)
+                        true -> MediaCandidate(c.url, c.kind, c.mime, c.score, perHostHdrs)
+                        null -> MediaCandidate(c.url, c.kind, c.mime, (c.score - 25).coerceAtMost(60), perHostHdrs)
                     }
                 }
                 .sortedByDescending { it.score }
@@ -337,7 +369,14 @@ class MediaSniffer(
         headers.forEach { (k, v) -> builder.header(k, v) }
         return try {
             SharedHttpClient.instance.client.newCall(builder.build()).execute().use { resp ->
-                if (resp.code !in 200..299) return null
+                if (resp.code !in 200..299) {
+                    when (resp.code) {
+                        401 -> throw ExtractGateException(ExtractFailureReason.NEEDS_SIGN_IN, 401, "HTTP 401 login required")
+                        429 -> throw ExtractGateException(ExtractFailureReason.RATE_LIMITED, 429, "HTTP 429 rate limited")
+                        403 -> throw ExtractGateException(ExtractFailureReason.SITE_BLOCKED, 403, "HTTP 403 blocked")
+                        else -> return null
+                    }
+                }
                 val finalUrl = resp.request.url.toString()
                 val rawType = resp.header("Content-Type").orEmpty()
                 val type = rawType.substringBefore(';').trim().lowercase()
@@ -351,8 +390,24 @@ class MediaSniffer(
                 val body = readCapped(stream, maxHtmlBytes, charset)
                 Page(finalUrl, type, body)
             }
+        } catch (g: ExtractGateException) {
+            throw g
         } catch (_: Exception) {
             null
+        }
+    }
+
+    private fun detectGateWall(html: String, finalUrl: String): ExtractGateException? {
+        val lowUrl = finalUrl.lowercase()
+        val lowBody = html.take(48_000).lowercase()
+        return when {
+            lowUrl.contains("/accounts/login") || lowUrl.contains("accounts.google.com") ||
+                lowBody.contains("log in to continue") || lowBody.contains("sign in to view") ->
+                ExtractGateException(ExtractFailureReason.NEEDS_SIGN_IN, 401, "Login required by page")
+            lowUrl.contains("consent.youtube") || lowBody.contains("captcha") ||
+                lowBody.contains("cf-challenge") || lowBody.contains("access denied") ->
+                ExtractGateException(ExtractFailureReason.SITE_BLOCKED, 403, "Consent or anti-bot wall blocked static fetch")
+            else -> null
         }
     }
 
@@ -386,20 +441,26 @@ class MediaSniffer(
         putAll(extraHeaders)
     }
 
-    private fun mediaHeaders(pageUrl: String): Map<String, String> {
-        val origin = runCatching { URI(pageUrl).let { "${it.scheme}://${it.authority}" } }.getOrNull()
+    private fun mediaHeaders(pageUrl: String, candidateUrl: String): Map<String, String> {
+        val pageUri = runCatching { URI(pageUrl) }.getOrNull()
+        val origin = pageUri?.let { "${it.scheme}://${it.authority}" }
+        val pageHost = pageUri?.host?.lowercase().orEmpty()
+        val candHost = runCatching { URI(candidateUrl).host?.lowercase().orEmpty() }.getOrElse { "" }
+        val sameHost = pageHost.isNotEmpty() && (candHost == pageHost || candHost.endsWith(".$pageHost"))
         return buildMap {
             put("User-Agent", userAgent)
             put("Referer", pageUrl)
             origin?.let { put("Origin", it) }
-            cookieProvider?.invoke(pageUrl)?.takeIf { it.isNotBlank() }?.let { put("Cookie", it) }
+            if (sameHost) {
+                cookieProvider?.invoke(candidateUrl)?.takeIf { it.isNotBlank() }?.let { put("Cookie", it) }
+            }
             putAll(extraHeaders)
         }
     }
 
     companion object {
         const val DEFAULT_UA =
-            "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 " +
-                "(KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36"
+            "Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 " +
+                "(KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
     }
 }

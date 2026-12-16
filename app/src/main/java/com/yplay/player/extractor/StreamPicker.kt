@@ -89,7 +89,9 @@ object StreamPicker {
         "transfer-encoding",
         "upgrade",
         "content-length",
-        "accept-encoding"
+        "accept-encoding",
+        "range",
+        "x-requested-with"
     )
 
     fun isHttpUrl(url: String): Boolean {
@@ -246,12 +248,23 @@ object StreamPicker {
             .replace("&gt;", ">")
     }
 
-    fun sanitizeStreamHeaders(rawHeaders: Map<String, String>?, pageUrl: String? = null): Map<String, String> {
+    fun sanitizeStreamHeaders(
+        rawHeaders: Map<String, String>?,
+        pageUrl: String? = null,
+        targetMediaUrl: String? = null
+    ): Map<String, String> {
         val out = LinkedHashMap<String, String>()
+        val targetHost = targetMediaUrl?.let { runCatching { URI(it.trim()).host?.lowercase() }.getOrNull() }
+        val pageHost = pageUrl?.let { runCatching { URI(it.trim()).host?.lowercase() }.getOrNull() }
+        val allowCookieOnTarget = targetHost == null || pageHost == null ||
+            targetHost == pageHost || targetHost.endsWith(".$pageHost") || pageHost.endsWith(".$targetHost")
+
         if (rawHeaders != null) {
             for ((k, v) in rawHeaders) {
                 if (k.isBlank() || v.isBlank()) continue
-                if (k.lowercase() in HOP_BY_HOP_HEADERS) continue
+                val low = k.lowercase()
+                if (low in HOP_BY_HOP_HEADERS || low.startsWith("sec-fetch-")) continue
+                if (low == "cookie" && !allowCookieOnTarget) continue
                 out[k] = v
             }
         }

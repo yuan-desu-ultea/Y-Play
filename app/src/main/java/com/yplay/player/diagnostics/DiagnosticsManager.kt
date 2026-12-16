@@ -23,6 +23,7 @@ class DiagnosticsManager private constructor(private val appContext: Context) {
     private val crashFile = File(appContext.filesDir, "last_crash.json")
     private val handlerInstalled = AtomicBoolean(false)
     private val lastDedupMs = ConcurrentHashMap<String, Long>()
+    private val traceRing = ArrayDeque<JSONObject>(MAX_TRACE_ENTRIES)
 
     @Volatile
     var lastCrashRecoveredBanner: DiagnosticEntry? = null
@@ -94,6 +95,26 @@ class DiagnosticsManager private constructor(private val appContext: Context) {
         )
         YPlayDataRepository.get(appContext).insertDiagnostic(entry)
     }
+
+    fun recordTrace(area: String, event: String, detail: String = "") {
+        val cleanArea = sanitizeText(area).take(32).ifBlank { "App" }
+        val cleanEvent = sanitizeText(event).take(64).ifBlank { "event" }
+        val cleanDetail = sanitizeText(detail).take(320)
+        val obj = JSONObject().apply {
+            put("ts", System.currentTimeMillis())
+            put("area", cleanArea)
+            put("event", cleanEvent)
+            if (cleanDetail.isNotEmpty()) put("detail", cleanDetail)
+        }
+        synchronized(traceRing) {
+            while (traceRing.size >= MAX_TRACE_ENTRIES) {
+                traceRing.removeFirst()
+            }
+            traceRing.addLast(obj)
+        }
+    }
+
+    fun getRecentTracesSnapshot(): List<JSONObject> = synchronized(traceRing) { traceRing.toList() }
 
     fun sanitizedDeviceSummary(): String {
         val abi = Build.SUPPORTED_ABIS.firstOrNull().orEmpty().ifBlank { "arm" }
@@ -180,6 +201,11 @@ class DiagnosticsManager private constructor(private val appContext: Context) {
                 })
             }
             put("diagnostics", arr)
+            val traceArr = JSONArray()
+            for (t in getRecentTracesSnapshot()) {
+                traceArr.put(t)
+            }
+            put("traces", traceArr)
         }
         file.writeText(root.toString(2))
         return file
@@ -260,9 +286,12 @@ class DiagnosticsManager private constructor(private val appContext: Context) {
             // Remove query strings from http(s) URLs and redact common cookie/token/bearer headers
             return raw
                 .replace(Regex("""(https?://[^\s?#]+)\?[^\s#]*"""), "$1?[redacted]")
-                .replace(Regex("""(?i)\b(authorization)\s*[:=]\s*(?:bearer\s+)?[^\s,;]+"""), "$1=[redacted]")
+                .replace(Regex("""(?im)^(\s*(?:cookie|set-cookie|authorization|proxy-authorization|x-csrftoken|x-csrf-token|x-ig-app-id|x-ig-www-claim|x-auth-token)\s*[:=]\s*).*$"""), "$1[redacted]")
+                .replace(Regex("""(?i)\b(authorization|proxy-authorization)\s*[:=]\s*(?:bearer\s+)?[^\s,;]+"""), "$1=[redacted]")
                 .replace(Regex("""(?i)\bbearer\s+[^\s,;]+"""), "Bearer [redacted]")
-                .replace(Regex("""(?i)(cookie|token|sig|api[_-]?key|key)\s*[:=]\s*[^\s,;]+"""), "$1=[redacted]")
+                .replace(Regex("""(?i)(cookie|set-cookie|csrf|token|sig|secret|api[_-]?key|key)\s*[:=]\s*[^\s,;]+"""), "$1=[redacted]")
         }
+
+        private const val MAX_TRACE_ENTRIES = 120
     }
 }

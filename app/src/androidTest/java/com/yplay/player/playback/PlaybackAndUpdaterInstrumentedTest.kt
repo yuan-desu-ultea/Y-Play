@@ -169,6 +169,15 @@ class PlaybackAndUpdaterInstrumentedTest {
         )
         assertTrue("Same/lower versionCode downgrade must be refused", downgradeRes is ApkVerifyResult.Invalid)
 
+        val sameVersionSwitchRes = AppUpdateInstaller.verifyApkBeforeInstall(
+            context = ctx,
+            apkFile = installedApk,
+            expectedSha256 = actualHash,
+            currentVersionCode = BuildConfig.VERSION_CODE.toLong(),
+            allowSameVersionPackageSwitch = true
+        )
+        assertEquals(ApkVerifyResult.Valid, sameVersionSwitchRes)
+
         val upgradeRes = AppUpdateInstaller.verifyApkBeforeInstall(
             context = ctx,
             apkFile = installedApk,

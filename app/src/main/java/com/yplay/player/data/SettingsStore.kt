@@ -32,7 +32,7 @@ data class YPlaySettings(
     val serverMode: String = "native", // "native" | "piped" | "invidious" | "cobalt" | "custom"
     val customServerUrl: String = "",
 
-    // Playback & Audio EQ
+    // Playback & 10-Band Preamp Audio EQ
     val defaultSpeed: Float = 1.0f,
     val autoResume: Boolean = true,
     val autoNext: Boolean = true,
@@ -40,9 +40,12 @@ data class YPlaySettings(
     val aspectMode: String = "fit", // "fit" | "fill" | "stretch"
     val orientationMode: String = "auto", // "auto" | "landscape" | "portrait"
     val eqEnabled: Boolean = true,
-    val eqPreset: String = "flat", // "flat" | "bass" | "vocal" | "cinema" | "live" | "custom"
-    val eqBandsDb: List<Int> = listOf(0, 0, 0, 0, 0, 0),
-    val bassBoostPct: Int = 20,
+    val eqPreset: String = "flat", // "flat" | "bass" | "vocal" | "treble" | "rock" | "pop" | "classical" | "podcast" | "custom"
+    val eqPreampDb: Float = 0f,
+    val eqAutoHeadroom: Boolean = true,
+    val eqBandsDb: List<Int> = List(10) { 0 },
+    val eqCustomPreampDb: Float = 0f,
+    val eqCustomBandsDb: List<Int> = List(10) { 0 },
 
     // Subtitles
     val subtitlesEnabled: Boolean = false,
@@ -102,6 +105,7 @@ data class YPlaySettings(
     // Privacy
     val incognitoMode: Boolean = false,
     val pauseWatchHistory: Boolean = false,
+    val allowOptionalSiteCookies: Boolean = false,
 
     // Notifications
     val notifPlaybackControls: Boolean = true,
@@ -112,7 +116,7 @@ data class YPlaySettings(
     // XiTrue & Live Audio Mode
     val xitrueCollectionEnabled: Boolean = true,
     val xitrueDisplayName: String = "Y Play User",
-    val selectedXtSkin: String = "carmine_foil",
+    val selectedXtSkin: String = "obsidian_holo",
     val selectedHudSkin: String = "carmine_glass",
     val audioCrossfadeSec: Int = 0, // 0, 2, 4, 6
     val audioBeatHaptics: Boolean = true,
@@ -160,12 +164,41 @@ data class YPlaySettings(
         const val DEFAULT_ACCENT_HEX = "#C61826"
 
         val EQ_PRESET_BANDS: Map<String, List<Int>> = mapOf(
-            "flat" to listOf(0, 0, 0, 0, 0, 0),
-            "bass" to listOf(7, 5, 2, 0, 1, 2),
-            "vocal" to listOf(-2, 0, 4, 6, 4, 1),
-            "cinema" to listOf(5, 3, 0, 2, 4, 5),
-            "live" to listOf(3, 2, 1, 3, 5, 4)
+            "flat" to listOf(0, 0, 0, 0, 0, 0, 0, 0, 0, 0),
+            "bass" to listOf(6, 5, 4, 2, 0, 0, 0, 1, 2, 2),
+            "vocal" to listOf(-3, -2, 0, 2, 4, 5, 5, 3, 1, 0),
+            "treble" to listOf(0, 0, 0, 0, 1, 2, 4, 6, 7, 6),
+            "rock" to listOf(5, 4, 2, 0, -1, 0, 2, 4, 5, 4),
+            "pop" to listOf(2, 3, 2, 0, -1, 1, 3, 4, 3, 2),
+            "classical" to listOf(3, 2, 1, 0, 0, 0, 2, 3, 4, 4),
+            "podcast" to listOf(-4, -3, 0, 3, 4, 4, 3, 1, -1, -2)
         )
+
+        fun toSixStemNormalized(bandsDb: List<Int>): List<Float> {
+            fun norm(db: Int) = ((db.coerceIn(-12, 12) + 12) / 24f).coerceIn(0f, 1f)
+            if (bandsDb.size <= 6) {
+                return List(6) { idx -> norm(bandsDb.getOrElse(idx) { 0 }) }
+            }
+            return listOf(
+                norm(bandsDb.getOrElse(0) { 0 }),
+                norm(((bandsDb.getOrElse(1) { 0 } + bandsDb.getOrElse(2) { 0 }) / 2)),
+                norm(bandsDb.getOrElse(4) { 0 }),
+                norm(bandsDb.getOrElse(6) { 0 }),
+                norm(bandsDb.getOrElse(7) { 0 }),
+                norm(((bandsDb.getOrElse(8) { 0 } + bandsDb.getOrElse(9) { 0 }) / 2))
+            )
+        }
+
+        fun migrateOrClampEqBands(raw: List<Int>): List<Int> {
+            return when {
+                raw.size == 10 -> raw.map { it.coerceIn(-12, 12) }
+                raw.size == 6 -> listOf(
+                    raw[0], raw[0], raw[1], raw[2], raw[2],
+                    raw[3], raw[3], raw[4], raw[5], raw[5]
+                ).map { it.coerceIn(-12, 12) }
+                else -> List(10) { idx -> raw.getOrElse(idx) { 0 }.coerceIn(-12, 12) }
+            }
+        }
     }
 }
 
@@ -243,17 +276,16 @@ class SettingsStore private constructor(private val appContext: Context) {
     }
 
     private fun normalize(s: YPlaySettings): YPlaySettings {
-        val fixedBands = if (s.eqBandsDb.size == 6) {
-            s.eqBandsDb.map { it.coerceIn(-12, 12) }
-        } else {
-            List(6) { idx -> s.eqBandsDb.getOrElse(idx) { 0 }.coerceIn(-12, 12) }
-        }
+        val fixedBands = YPlaySettings.migrateOrClampEqBands(s.eqBandsDb)
+        val fixedCustomBands = YPlaySettings.migrateOrClampEqBands(s.eqCustomBandsDb)
         return s.copy(
             defaultSpeed = s.defaultSpeed.coerceIn(0.25f, 4.0f),
             startBufferMs = s.startBufferMs.coerceIn(100, 5000),
             maxBufferSec = s.maxBufferSec.coerceIn(10, 120),
+            eqPreampDb = s.eqPreampDb.coerceIn(-12f, 12f),
             eqBandsDb = fixedBands,
-            bassBoostPct = s.bassBoostPct.coerceIn(0, 100),
+            eqCustomPreampDb = s.eqCustomPreampDb.coerceIn(-12f, 12f),
+            eqCustomBandsDb = fixedCustomBands,
             captionDelayMs = s.captionDelayMs.coerceIn(-10_000L, 10_000L),
             captionSizeSp = s.captionSizeSp.coerceIn(11, 28),
             captionBgAlpha = s.captionBgAlpha.coerceIn(0f, 1f),
@@ -278,10 +310,16 @@ class SettingsStore private constructor(private val appContext: Context) {
     private fun parseObject(o: JSONObject): YPlaySettings {
         val d = YPlaySettings()
         val bandsArr = o.optJSONArray("eqBandsDb")
-        val bands = if (bandsArr != null && bandsArr.length() == 6) {
-            List(6) { i -> bandsArr.optInt(i, 0).coerceIn(-12, 12) }
+        val rawBands = if (bandsArr != null && (bandsArr.length() == 10 || bandsArr.length() == 6)) {
+            List(bandsArr.length()) { i -> bandsArr.optInt(i, 0).coerceIn(-12, 12) }
         } else {
             d.eqBandsDb
+        }
+        val customArr = o.optJSONArray("eqCustomBandsDb")
+        val rawCustom = if (customArr != null && customArr.length() == 10) {
+            List(10) { i -> customArr.optInt(i, 0).coerceIn(-12, 12) }
+        } else {
+            d.eqCustomBandsDb
         }
         return normalize(
             YPlaySettings(
@@ -308,8 +346,11 @@ class SettingsStore private constructor(private val appContext: Context) {
                 orientationMode = o.optString("orientationMode", d.orientationMode).ifBlank { d.orientationMode },
                 eqEnabled = o.optBoolean("eqEnabled", d.eqEnabled),
                 eqPreset = o.optString("eqPreset", d.eqPreset).ifBlank { d.eqPreset },
-                eqBandsDb = bands,
-                bassBoostPct = o.optInt("bassBoostPct", d.bassBoostPct),
+                eqPreampDb = o.optDouble("eqPreampDb", d.eqPreampDb.toDouble()).toFloat(),
+                eqAutoHeadroom = o.optBoolean("eqAutoHeadroom", d.eqAutoHeadroom),
+                eqBandsDb = YPlaySettings.migrateOrClampEqBands(rawBands),
+                eqCustomPreampDb = o.optDouble("eqCustomPreampDb", d.eqCustomPreampDb.toDouble()).toFloat(),
+                eqCustomBandsDb = rawCustom,
                 subtitlesEnabled = o.optBoolean("subtitlesEnabled", d.subtitlesEnabled),
                 captionDelayMs = o.optLong("captionDelayMs", d.captionDelayMs),
                 captionSizeSp = o.optInt("captionSizeSp", d.captionSizeSp),
@@ -355,6 +396,7 @@ class SettingsStore private constructor(private val appContext: Context) {
                 contentLanguage = o.optString("contentLanguage", d.contentLanguage).ifBlank { d.contentLanguage },
                 incognitoMode = o.optBoolean("incognitoMode", d.incognitoMode),
                 pauseWatchHistory = o.optBoolean("pauseWatchHistory", d.pauseWatchHistory),
+                allowOptionalSiteCookies = o.optBoolean("allowOptionalSiteCookies", d.allowOptionalSiteCookies),
                 notifPlaybackControls = o.optBoolean("notifPlaybackControls", d.notifPlaybackControls),
                 notifDownloads = o.optBoolean("notifDownloads", d.notifDownloads),
                 notifUpdates = o.optBoolean("notifUpdates", d.notifUpdates),
@@ -395,8 +437,11 @@ class SettingsStore private constructor(private val appContext: Context) {
         put("orientationMode", s.orientationMode)
         put("eqEnabled", s.eqEnabled)
         put("eqPreset", s.eqPreset)
+        put("eqPreampDb", s.eqPreampDb.toDouble())
+        put("eqAutoHeadroom", s.eqAutoHeadroom)
         put("eqBandsDb", JSONArray(s.eqBandsDb))
-        put("bassBoostPct", s.bassBoostPct)
+        put("eqCustomPreampDb", s.eqCustomPreampDb.toDouble())
+        put("eqCustomBandsDb", JSONArray(s.eqCustomBandsDb))
         put("subtitlesEnabled", s.subtitlesEnabled)
         put("captionDelayMs", s.captionDelayMs)
         put("captionSizeSp", s.captionSizeSp)
@@ -442,6 +487,7 @@ class SettingsStore private constructor(private val appContext: Context) {
         put("contentLanguage", s.contentLanguage)
         put("incognitoMode", s.incognitoMode)
         put("pauseWatchHistory", s.pauseWatchHistory)
+        put("allowOptionalSiteCookies", s.allowOptionalSiteCookies)
         put("notifPlaybackControls", s.notifPlaybackControls)
         put("notifDownloads", s.notifDownloads)
         put("notifUpdates", s.notifUpdates)

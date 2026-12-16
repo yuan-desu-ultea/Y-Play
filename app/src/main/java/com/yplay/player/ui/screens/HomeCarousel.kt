@@ -141,20 +141,22 @@ fun HomeCarousel(
             }
         }
 
-        Row(
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = YTokens.Space16),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+                .padding(horizontal = YTokens.Space16)
         ) {
             YPillDotIndicator(
                 pageCount = 3,
                 currentPage = pagerState.currentPage,
-                onSelectPage = { idx -> scope.launch { pagerState.animateScrollToPage(idx) } }
+                onSelectPage = { idx -> scope.launch { pagerState.animateScrollToPage(idx) } },
+                modifier = Modifier.align(Alignment.Center)
             )
             if (!autoAdvanceAllowed) {
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Row(
+                    modifier = Modifier.align(Alignment.CenterEnd),
+                    horizontalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
                     Box(
                         modifier = Modifier
                             .defaultMinSize(minWidth = YTokens.TouchTargetMin, minHeight = YTokens.TouchTargetMin)
@@ -199,7 +201,7 @@ private fun XtTeaserCard(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .defaultMinSize(minHeight = 196.dp)
+            .height(192.dp)
             .clip(shape)
             .background(
                 Brush.linearGradient(
@@ -213,7 +215,7 @@ private fun XtTeaserCard(
             .border(1.dp, p.border, shape)
             .yPressScaleClickable(onClick = onSeeFullCard)
             .padding(YTokens.Space16),
-        verticalArrangement = Arrangement.spacedBy(YTokens.Space12)
+        verticalArrangement = Arrangement.SpaceBetween
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -334,12 +336,12 @@ private fun CapabilitiesCarouselCard(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .defaultMinSize(minHeight = 196.dp)
+            .height(192.dp)
             .clip(shape)
             .background(p.surfaceSolid)
             .border(1.dp, p.border, shape)
             .padding(YTokens.Space16),
-        verticalArrangement = Arrangement.spacedBy(YTokens.Space8)
+        verticalArrangement = Arrangement.SpaceBetween
     ) {
         Text(
             text = "What Y Play does",
@@ -349,7 +351,7 @@ private fun CapabilitiesCarouselCard(
         )
         val lines = listOf(
             "Instant stream (<300 ms start)",
-            "6-band EQ + bass + live audio mode",
+            "10-band float EQ · auto headroom",
             "PiP, safe margins & brightness swipe",
             "A-B loop & offline downloads"
         )
@@ -403,12 +405,12 @@ private fun ProfileCarouselCard(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .defaultMinSize(minHeight = 196.dp)
+            .height(192.dp)
             .clip(shape)
             .background(p.surfaceSolid)
             .border(1.dp, p.border, shape)
             .padding(YTokens.Space16),
-        verticalArrangement = Arrangement.spacedBy(YTokens.Space12)
+        verticalArrangement = Arrangement.SpaceBetween
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,

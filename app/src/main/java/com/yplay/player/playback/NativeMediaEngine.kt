@@ -3,8 +3,6 @@ package com.yplay.player.playback
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Matrix
-import android.media.audiofx.BassBoost
-import android.media.audiofx.Equalizer
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -31,6 +29,9 @@ import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.SeekParameters
+import androidx.media3.exoplayer.analytics.AnalyticsListener
+import androidx.media3.exoplayer.audio.AudioSink
+import androidx.media3.exoplayer.audio.DefaultAudioSink
 import com.yplay.player.data.SettingsStore
 import com.yplay.player.diagnostics.DiagnosticsManager
 import com.yplay.player.extract.MediaCandidate
@@ -153,7 +154,14 @@ class NativeMediaEngine(
     private val mainHandler = Handler(Looper.getMainLooper())
     private val cache: SimpleCache = NativeMediaCache.get(context)
 
-    private var player: ExoPlayer = buildWarmPlayer(context.applicationContext)
+    private var primaryEqProcessor: YPlayParametricEqProcessor = createEqProcessor()
+    private var standbyEqProcessor: YPlayParametricEqProcessor = createEqProcessor()
+    private var eqEnabled = true
+    private var eqPreampDb = 0f
+    private var eqAutoHeadroom = true
+    private var eqBandsDb = IntArray(YPlayParametricEqProcessor.BAND_COUNT) { 0 }
+
+    private var player: ExoPlayer = buildWarmPlayer(context.applicationContext, primaryEqProcessor)
     private var standbyPlayer: ExoPlayer? = null
     private var standbyPrimaryUrl: String? = null
     private var parkedPrewarmUrl: String? = null
@@ -175,11 +183,17 @@ class NativeMediaEngine(
     private var embeddedCueText: String? = null
     private var lastCueText: String? = null
 
-    private var equalizer: Equalizer? = null
-    private var bassBoost: BassBoost? = null
-    private var eqEnabled = false
-    private var eqBassPct = 0
-    private var eqBandsDb = intArrayOf(0, 0, 0, 0, 0, 0)
+    private fun createEqProcessor(): YPlayParametricEqProcessor =
+        YPlayParametricEqProcessor(
+            onUnderrunBypass = {
+                DiagnosticsManager.get(context).recordTrace(
+                    "eq",
+                    "underrun_bypass",
+                    "3 AudioTrack underruns within 4s; EQ auto-bypassed to keep audio glitch-free"
+                )
+                Log.w("YPlayPerf", "YPlayParametricEqProcessor bypassed after 3 underruns")
+            }
+        )
 
     private var hostContainer: FrameLayout = stageContainer
     private var fitMode = "contain"
@@ -264,7 +278,7 @@ class NativeMediaEngine(
         }
     }
 
-    private fun buildWarmPlayer(appCtx: Context): ExoPlayer {
+    private fun buildWarmPlayer(appCtx: Context, eqProcessor: YPlayParametricEqProcessor): ExoPlayer {
         val s = SettingsStore.get(appCtx).current
         val maxBufMs = if (s.lowRamBuffer) {
             minOf(s.maxBufferSec * 1000, 28_000).coerceAtLeast(12_000)
@@ -286,20 +300,42 @@ class NativeMediaEngine(
             .setPrioritizeTimeOverSizeThresholds(true)
             .build()
 
-        val renderersFactory = DefaultRenderersFactory(appCtx)
-            .setEnableDecoderFallback(true)
+        val renderersFactory = object : DefaultRenderersFactory(appCtx) {
+            override fun buildAudioSink(
+                context: Context,
+                enableFloatOutput: Boolean,
+                enableAudioTrackPlaybackParams: Boolean
+            ): AudioSink {
+                return DefaultAudioSink.Builder(context)
+                    .setEnableFloatOutput(true)
+                    .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
+                    .setAudioProcessors(arrayOf(eqProcessor))
+                    .build()
+            }
+        }.setEnableDecoderFallback(true)
 
         val audioAttrs = AudioAttributes.Builder()
             .setUsage(C.USAGE_MEDIA)
             .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE)
             .build()
 
-        return ExoPlayer.Builder(appCtx, renderersFactory)
+        val exo = ExoPlayer.Builder(appCtx, renderersFactory)
             .setLoadControl(loadControl)
             .setSeekParameters(SeekParameters.CLOSEST_SYNC)
             .setHandleAudioBecomingNoisy(true)
             .setAudioAttributes(audioAttrs, true)
             .build()
+        exo.addAnalyticsListener(object : AnalyticsListener {
+            override fun onAudioUnderrun(
+                eventTime: AnalyticsListener.EventTime,
+                bufferSize: Int,
+                bufferSizeMs: Long,
+                elapsedSinceLastFeedMs: Long
+            ) {
+                eqProcessor.recordAudioTrackUnderrun()
+            }
+        })
+        return exo
     }
 
     fun isPlaying(): Boolean = !parkedWarm && player.isPlaying
@@ -383,7 +419,7 @@ class NativeMediaEngine(
             }
             if (standbyPrimaryUrl == primary.url && standbyPlayer != null) return@runOnMain
             standbyPrimaryUrl = primary.url
-            val warm = standbyPlayer ?: buildWarmPlayer(context.applicationContext).also {
+            val warm = standbyPlayer ?: buildWarmPlayer(context.applicationContext, standbyEqProcessor).also {
                 standbyPlayer = it
             }
             warm.playWhenReady = false
@@ -513,10 +549,11 @@ class NativeMediaEngine(
             }
             fallback = CandidateFallback(
                 player = player,
-                candidates = candidates,
+                rawCandidates = candidates,
                 cache = cache,
                 context = context.applicationContext,
                 startPositionMs = C.TIME_UNSET,
+                isLiveStream = live,
                 onCandidateActive = { idx, cand, fallbackErr ->
                     if (session != activeSessionId) return@CandidateFallback
                     activeCandidateIndex = idx
@@ -564,10 +601,11 @@ class NativeMediaEngine(
 
             fallback = CandidateFallback(
                 player = player,
-                candidates = candidates,
+                rawCandidates = candidates,
                 cache = cache,
                 context = context.applicationContext,
                 startPositionMs = C.TIME_UNSET,
+                isLiveStream = live,
                 onCandidateActive = { idx, cand, fallbackErr ->
                     if (session != activeSessionId) return@CandidateFallback
                     activeCandidateIndex = idx
@@ -600,10 +638,11 @@ class NativeMediaEngine(
 
         fallback = CandidateFallback(
             player = player,
-            candidates = candidates,
+            rawCandidates = candidates,
             cache = cache,
             context = context.applicationContext,
             startPositionMs = if (startPositionMs > 0L) startPositionMs else C.TIME_UNSET,
+            isLiveStream = live,
             onCandidateActive = { idx, cand, fallbackErr ->
                 if (session != activeSessionId) return@CandidateFallback
                 activeCandidateIndex = idx
@@ -645,7 +684,7 @@ class NativeMediaEngine(
             emitEvent("state")
 
             val session = activeSessionId
-            val staging = standbyPlayer ?: buildWarmPlayer(context.applicationContext).also {
+            val staging = standbyPlayer ?: buildWarmPlayer(context.applicationContext, standbyEqProcessor).also {
                 standbyPlayer = it
             }
             standbyPrimaryUrl = cand.url
@@ -702,6 +741,9 @@ class NativeMediaEngine(
 
                         player = staging
                         standbyPlayer = oldPlayer
+                        val oldEq = primaryEqProcessor
+                        primaryEqProcessor = standbyEqProcessor
+                        standbyEqProcessor = oldEq
                         oldPlayer.playWhenReady = false
                         oldPlayer.stop()
                         oldPlayer.clearMediaItems()
@@ -714,16 +756,15 @@ class NativeMediaEngine(
                         }
                         player.playbackParameters = PlaybackParameters(currentRate)
                         player.volume = if (currentMuted) 0f else currentVolume
-                        if (player.audioSessionId != C.AUDIO_SESSION_ID_UNSET && player.audioSessionId > 0) {
-                            bindAudioEffects(player.audioSessionId)
-                        }
+                        applyAudioEffects()
 
                         fallback = CandidateFallback(
                             player = player,
-                            candidates = candidates,
+                            rawCandidates = candidates,
                             cache = cache,
                             context = context.applicationContext,
                             startPositionMs = C.TIME_UNSET,
+                            isLiveStream = isLiveStream,
                             onCandidateActive = { idx, c, err ->
                                 if (session != activeSessionId) return@CandidateFallback
                                 activeCandidateIndex = idx
@@ -890,15 +931,23 @@ class NativeMediaEngine(
         }
     }
 
-    fun updateEqualizerDirect(enabled: Boolean, bassPct: Int, bandsDb: List<Int>) {
+    fun updateEqualizerDirect(
+        enabled: Boolean,
+        preampDb: Float,
+        autoHeadroom: Boolean,
+        bandsDb: List<Int>
+    ) {
         runOnMain {
             eqEnabled = enabled
-            eqBassPct = bassPct.coerceIn(0, 100)
-            val next = IntArray(6)
-            for (i in 0 until minOf(6, bandsDb.size)) {
-                next[i] = bandsDb[i].coerceIn(-12, 12)
+            eqPreampDb = preampDb.coerceIn(-12f, 12f)
+            eqAutoHeadroom = autoHeadroom
+            val next = IntArray(YPlayParametricEqProcessor.BAND_COUNT)
+            for (i in 0 until YPlayParametricEqProcessor.BAND_COUNT) {
+                next[i] = bandsDb.getOrElse(i) { 0 }.coerceIn(-12, 12)
             }
             eqBandsDb = next
+            primaryEqProcessor.resetUnderrunBypass()
+            standbyEqProcessor.resetUnderrunBypass()
             applyAudioEffects()
         }
     }
@@ -1003,18 +1052,21 @@ class NativeMediaEngine(
         }
     }
 
-    fun updateEqualizer(enabled: Boolean, bassPct: Int, bandsJson: String) {
+    fun updateEqualizer(enabled: Boolean, preampDb: Float, autoHeadroom: Boolean, bandsJson: String) {
         runOnMain {
             eqEnabled = enabled
-            eqBassPct = bassPct.coerceIn(0, 100)
+            eqPreampDb = preampDb.coerceIn(-12f, 12f)
+            eqAutoHeadroom = autoHeadroom
             runCatching {
                 val arr = JSONArray(bandsJson)
-                val next = IntArray(6)
-                for (i in 0 until minOf(6, arr.length())) {
+                val next = IntArray(YPlayParametricEqProcessor.BAND_COUNT)
+                for (i in 0 until minOf(YPlayParametricEqProcessor.BAND_COUNT, arr.length())) {
                     next[i] = arr.optInt(i, 0).coerceIn(-12, 12)
                 }
                 eqBandsDb = next
             }
+            primaryEqProcessor.resetUnderrunBypass()
+            standbyEqProcessor.resetUnderrunBypass()
             applyAudioEffects()
         }
     }
@@ -1043,7 +1095,6 @@ class NativeMediaEngine(
         cancelPendingQualitySwitch(resetStaging = true)
         runCatching { fallback?.detach() }
         fallback = null
-        releaseAudioEffects()
         runCatching {
             player.removeListener(this)
             player.release()
@@ -1066,9 +1117,7 @@ class NativeMediaEngine(
     override fun onPlaybackStateChanged(playbackState: Int) {
         if (parkedWarm) return
         if (playbackState == Player.STATE_READY) {
-            if (equalizer == null && player.audioSessionId != C.AUDIO_SESSION_ID_UNSET && player.audioSessionId > 0) {
-                bindAudioEffects(player.audioSessionId)
-            }
+            applyAudioEffects()
             if (playerReadyMs < 0L && playStartElapsedMs > 0L) {
                 playerReadyMs = (SystemClock.elapsedRealtime() - playStartElapsedMs).coerceAtLeast(1L)
             }
@@ -1098,7 +1147,7 @@ class NativeMediaEngine(
 
     override fun onAudioSessionIdChanged(audioSessionId: Int) {
         if (audioSessionId != C.AUDIO_SESSION_ID_UNSET && audioSessionId > 0) {
-            bindAudioEffects(audioSessionId)
+            applyAudioEffects()
             if (!parkedWarm) emitEvent("state")
         }
     }
@@ -1172,48 +1221,10 @@ class NativeMediaEngine(
         }
     }
 
-    private fun bindAudioEffects(sessionId: Int) {
-        releaseAudioEffects()
-        runCatching {
-            equalizer = Equalizer(0, sessionId)
-            bassBoost = BassBoost(0, sessionId)
-            applyAudioEffects()
-        }
-    }
-
-    private fun releaseAudioEffects() {
-        runCatching { equalizer?.release() }
-        runCatching { bassBoost?.release() }
-        equalizer = null
-        bassBoost = null
-    }
-
     private fun applyAudioEffects() {
-        runCatching {
-            equalizer?.let { eq ->
-                eq.enabled = eqEnabled
-                if (eqEnabled) {
-                    val bands = eq.numberOfBands.toInt()
-                    val range = eq.bandLevelRange
-                    val minMb = range[0].toInt()
-                    val maxMb = range[1].toInt()
-                    for (b in 0 until bands) {
-                        val mappedIdx = if (bands <= 1) 0 else ((b.toFloat() / (bands - 1)) * 5f).roundToInt().coerceIn(0, 5)
-                        val db = eqBandsDb[mappedIdx]
-                        val targetMb = (db * 100).coerceIn(minMb, maxMb).toShort()
-                        eq.setBandLevel(b.toShort(), targetMb)
-                    }
-                }
-            }
-            bassBoost?.let { bb ->
-                val shouldEnable = eqEnabled && eqBassPct > 0
-                if (bb.strengthSupported) {
-                    val strength = if (shouldEnable) (eqBassPct * 10).coerceIn(0, 1000).toShort() else 0.toShort()
-                    bb.setStrength(strength)
-                }
-                bb.enabled = shouldEnable
-            }
-        }
+        val list = eqBandsDb.toList()
+        primaryEqProcessor.updateParams(eqEnabled, eqPreampDb, eqAutoHeadroom, list)
+        standbyEqProcessor.updateParams(eqEnabled, eqPreampDb, eqAutoHeadroom, list)
     }
 
     private fun emitEvent(type: String) {

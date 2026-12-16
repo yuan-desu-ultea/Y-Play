@@ -32,12 +32,21 @@ class YPlayDataAndSettingsTest {
                 accentHex = "#2FB882",
                 defaultSpeed = 9.0f, // should clamp to 4.0f
                 safeGestureMarginDp = 32,
-                eqBandsDb = listOf(20, 5, 0, -2, -25, 3)
+                eqPreampDb = 24f, // should clamp to 12f
+                eqAutoHeadroom = true,
+                eqBandsDb = listOf(20, 5, 0, -2, -25, 3, 1, 0, 4, -8)
             )
         }
         assertEquals("light", updated.themeMode)
         assertEquals(4.0f, updated.defaultSpeed, 0.001f)
-        assertEquals(listOf(12, 5, 0, -2, -12, 3), updated.eqBandsDb)
+        assertEquals(12f, updated.eqPreampDb, 0.001f)
+        assertEquals(listOf(12, 5, 0, -2, -12, 3, 1, 0, 4, -8), updated.eqBandsDb)
+
+        // Legacy 6-band arrays migrate smoothly to 10 bands
+        val migrated = store.update { it.copy(eqBandsDb = listOf(6, 3, 0, -2, 4, 5)) }
+        assertEquals(listOf(6, 6, 3, 0, 0, -2, -2, 4, 5, 5), migrated.eqBandsDb)
+        // Restore updated state for export/import check
+        store.update { updated }
 
         val exported = store.exportJson()
         store.resetAll()

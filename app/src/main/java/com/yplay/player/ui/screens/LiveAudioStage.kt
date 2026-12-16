@@ -20,10 +20,18 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -59,19 +67,29 @@ import com.yplay.player.playback.AudioVisualizerBridge
 import com.yplay.player.playback.NativeMediaEngine
 import com.yplay.player.playback.NativePlaybackSnapshot
 import com.yplay.player.playback.SubtitleCue
+import com.yplay.player.ui.components.YFlatListRow
 import com.yplay.player.ui.components.YGhostChip
+import com.yplay.player.ui.components.YProgressThumbnail
+import com.yplay.player.ui.components.YSectionLabel
 import com.yplay.player.ui.components.formatDurationMs
-import com.yplay.player.ui.icons.AbLoopIcon
+import com.yplay.player.ui.components.yPressScaleClickable
 import com.yplay.player.ui.icons.AbLoopPhase
+import com.yplay.player.ui.icons.ChevronIcon
 import com.yplay.player.ui.icons.EqualizerIcon
+import com.yplay.player.ui.icons.MoreVertIcon
 import com.yplay.player.ui.icons.PlayPauseIcon
-import com.yplay.player.ui.icons.Skip10Icon
+import com.yplay.player.ui.icons.PlaylistQueueIcon
+import com.yplay.player.ui.icons.RepeatIcon
+import com.yplay.player.ui.icons.ShuffleIcon
 import com.yplay.player.ui.icons.SkipTrackIcon
+import com.yplay.player.ui.icons.SleepTimerIcon
+import com.yplay.player.ui.icons.SpeedIcon
 import com.yplay.player.ui.icons.YPlayBrandMark
 import com.yplay.player.ui.icons.rememberReducedMotion
 import com.yplay.player.ui.icons.rememberYHaptics
 import com.yplay.player.ui.state.NativeUiState
 import com.yplay.player.ui.state.PlayerQueueItem
+import com.yplay.player.ui.state.RepeatMode
 import com.yplay.player.ui.state.YPlayController
 import com.yplay.player.ui.theme.LocalYPlayPalette
 import com.yplay.player.ui.theme.YTokens
@@ -81,13 +99,13 @@ import kotlin.math.abs
 import kotlin.math.sin
 
 /**
- * Live Audio Mode stage placed cleanly below top chrome / outside the video HUD:
- * - 36 thin 2.dp FFT equalizer stems (session Visualizer or smooth procedural cadence)
- * - Breathing cover art with carmine halo + optional beat haptics
- * - 2.dp hairline waveform scrubber with A/B markers + drag time bubble
- * - Synced lyrics/captions transcript with 1-tap seek + crossfade chip
- * - Calm static layout under Reduce Motion / Battery Saver
+ * Approved Page 3 Audio Now Playing experience (Part E):
+ * Collapse chevron + "Now playing" + More menu, 72% square continuous-corner album art
+ * with subtle bass halo, 24dp spacer, title & artist, 2dp FFT stems + waveform scrubber,
+ * Shuffle / Prev / 64dp crimson Play-Pause / Next / Repeat, EQ / Speed / Sleep / Queue strip,
+ * and interactive synced lyrics panel. Works seamlessly in both AMOLED Dark and Light themes.
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LiveAudioStage(
     activeItem: PlayerQueueItem,
@@ -97,6 +115,7 @@ fun LiveAudioStage(
     mediaEngine: NativeMediaEngine,
     controller: YPlayController,
     onOpenEq: () -> Unit,
+    onOpenSleepPresets: () -> Unit,
     onOpenSubtitles: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -112,6 +131,8 @@ fun LiveAudioStage(
     var prevBass by remember { mutableFloatStateOf(0f) }
     var lastBeatHapticMs by remember { mutableLongStateOf(0L) }
     var showRemainingTime by remember { mutableStateOf(false) }
+    var showMoreMenu by remember { mutableStateOf(false) }
+    var showQueueSheet by remember { mutableStateOf(false) }
 
     DisposableEffect(bridge) {
         onDispose { bridge.release() }
@@ -126,7 +147,6 @@ fun LiveAudioStage(
         )
     }
 
-    // 20 Hz UI/procedural fallback ticker (stops completely when not in Audio Mode or when calm)
     LaunchedEffect(ui.audioOnly, snap.isPlaying, calmFallback) {
         if (!ui.audioOnly) return@LaunchedEffect
         bridge.tickProceduralFallback(snap.positionMs, snap.isPlaying, calmIdle = calmFallback)
@@ -141,7 +161,7 @@ fun LiveAudioStage(
         }
     }
 
-    // Beat haptic pulse on rising bass transients
+    // Optional light haptic tick on bass transients
     LaunchedEffect(frame.bassEnergy, snap.isPlaying, settings.audioBeatHaptics, calmFallback) {
         if (!calmFallback && settings.audioBeatHaptics && snap.isPlaying) {
             val b = frame.bassEnergy
@@ -161,124 +181,239 @@ fun LiveAudioStage(
         thumbUrl = activeItem.thumbUrl,
         isLocal = activeItem.isLocal
     )
-    val scaleFactor = if (calmFallback || !snap.isPlaying) 1.0f else (1.0f + frame.bassEnergy * 0.055f)
-    val haloAlpha = if (calmFallback) 0.14f else (0.14f + frame.bassEnergy * 0.28f).coerceIn(0.12f, 0.45f)
+    val scaleFactor = if (calmFallback || !snap.isPlaying) 1.0f else (1.0f + frame.bassEnergy * 0.045f)
+    val haloAlpha = if (calmFallback) 0.14f else (0.14f + frame.bassEnergy * 0.24f).coerceIn(0.12f, 0.38f)
     val cues: List<SubtitleCue> = remember(snap.subtitleCuesCount, snap.positionMs / 500L) {
         mediaEngine.getSubtitleCuesSnapshot()
+    }
+    val artistSubtitle = remember(activeItem) {
+        val raw = activeItem.subtitle.trim()
+        when {
+            raw.equals("Local", ignoreCase = true) || raw.isBlank() -> {
+                if (activeItem.isLocal) "Local audio" else "Stream audio"
+            }
+            else -> raw
+        }
     }
 
     Column(
         modifier = modifier
-            .fillMaxWidth()
+            .fillMaxSize()
             .background(
                 Brush.verticalGradient(
                     listOf(
-                        p.accent.copy(alpha = haloAlpha),
-                        Color.Black
+                        p.accent.copy(alpha = haloAlpha * 0.85f),
+                        p.bg,
+                        p.bg
                     )
                 )
             )
-            .padding(horizontal = YTokens.Space16, vertical = YTokens.Space12),
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = YTokens.Space16, vertical = YTokens.Space8),
+        horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(YTokens.Space12)
     ) {
-        // Breathing artwork + title + live FFT status
+        // Minimal top header: collapse chevron left, "Now playing" center, More menu right
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(YTokens.Space16)
+            horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Box(
                 modifier = Modifier
-                    .size(96.dp)
-                    .graphicsLayer(scaleX = scaleFactor, scaleY = scaleFactor)
-                    .clip(RoundedCornerShape(YTokens.RadiusInner))
-                    .background(Brush.linearGradient(listOf(p.heroStart, Color(0xFF0A0A0E))))
-                    .border(1.dp, p.accent.copy(alpha = haloAlpha + 0.15f), RoundedCornerShape(YTokens.RadiusInner)),
+                    .defaultMinSize(minWidth = YTokens.TouchTargetMin, minHeight = YTokens.TouchTargetMin)
+                    .clip(CircleShape)
+                    .yPressScaleClickable {
+                        haptics.click()
+                        controller.minimizePlayer()
+                    },
                 contentAlignment = Alignment.Center
             ) {
-                if (thumbBitmap != null) {
-                    Image(
-                        bitmap = thumbBitmap!!,
-                        contentDescription = null,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize()
-                    )
-                } else {
-                    YPlayBrandMark(modifier = Modifier.size(34.dp), accent = p.accent)
-                }
+                ChevronIcon(
+                    down = true,
+                    size = 20.dp,
+                    tint = p.textPrimary,
+                    contentDescription = "Minimize player"
+                )
             }
 
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(
-                    text = activeItem.title,
-                    color = Color.White,
-                    fontSize = YTokens.TextTitle,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
+                    text = if (activeItem.isLive || snap.isLive) "Now playing · LIVE" else "Now playing",
+                    color = if (activeItem.isLive || snap.isLive) p.accentText else p.textPrimary,
+                    fontSize = YTokens.TextBody,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1
                 )
+                val statusMeta = when {
+                    calmFallback -> "Calm audio mode"
+                    frame.isLiveSessionActive -> "Live session FFT"
+                    settings.audioCrossfadeSec > 0 -> "Fade ${settings.audioCrossfadeSec}s"
+                    else -> "Float audio engine"
+                }
                 Text(
-                    text = activeItem.subtitle.ifBlank { if (activeItem.isLocal) "Local Audio" else "Stream Audio" },
-                    color = Color(0xFFB5BBC9),
-                    fontSize = YTokens.TextCaption,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    text = statusMeta,
+                    color = p.textSecondary,
+                    fontSize = 11.sp,
+                    maxLines = 1
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    if (!ui.hasRecordAudioPermission && settings.audioLiveFft && !calmFallback) {
-                        YGhostChip(
-                            label = "Live FFT mic opt-in",
-                            onClick = { controller.requestRecordAudioPermission() }
+            }
+
+            Box {
+                Box(
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = YTokens.TouchTargetMin, minHeight = YTokens.TouchTargetMin)
+                        .clip(CircleShape)
+                        .yPressScaleClickable { showMoreMenu = true },
+                    contentAlignment = Alignment.Center
+                ) {
+                    MoreVertIcon(tint = p.textPrimary, contentDescription = "Audio options")
+                }
+                DropdownMenu(
+                    expanded = showMoreMenu,
+                    onDismissRequest = { showMoreMenu = false }
+                ) {
+                    DropdownMenuItem(
+                        text = { Text("Switch to Video mode") },
+                        onClick = {
+                            showMoreMenu = false
+                            controller.toggleAudioOnly()
+                        }
+                    )
+                    DropdownMenuItem(
+                        text = { Text("+ Add to playlist") },
+                        onClick = {
+                            showMoreMenu = false
+                            controller.setPlaylistPickerFor(activeItem)
+                        }
+                    )
+                    if (!activeItem.isLocal) {
+                        DropdownMenuItem(
+                            text = { Text("Download audio / video") },
+                            onClick = {
+                                showMoreMenu = false
+                                controller.openDownloadSheet(activeItem)
+                            }
                         )
-                    } else {
-                        Text(
-                            text = when {
-                                calmFallback -> "Calm Audio Mode"
-                                frame.isLiveSessionActive -> "Live Session FFT"
-                                else -> "Audio Pulse"
-                            },
-                            color = p.accentText,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.SemiBold
+                        DropdownMenuItem(
+                            text = { Text("Share link") },
+                            onClick = {
+                                showMoreMenu = false
+                                controller.shareItemLink(activeItem)
+                            }
                         )
                     }
-                    if (settings.audioCrossfadeSec > 0) {
-                        Text(
-                            text = "· Fade ${settings.audioCrossfadeSec}s",
-                            color = Color(0xFFA0A7B8),
-                            fontSize = 11.sp
+                    DropdownMenuItem(
+                        text = {
+                            val fadeTxt = if (settings.audioCrossfadeSec == 0) "Off" else "${settings.audioCrossfadeSec}s"
+                            Text("Track crossfade: $fadeTxt")
+                        },
+                        onClick = {
+                            showMoreMenu = false
+                            val steps = listOf(0, 2, 4, 6)
+                            val next = steps[(steps.indexOf(settings.audioCrossfadeSec).let { if (it < 0) 0 else it } + 1) % steps.size]
+                            controller.settingsStore.update { it.copy(audioCrossfadeSec = next) }
+                        }
+                    )
+                    DropdownMenuItem(
+                        text = {
+                            val abTxt = when (ui.abPhase) {
+                                AbLoopPhase.OFF -> "Off"
+                                AbLoopPhase.A_SET -> "Point A set"
+                                AbLoopPhase.LOOP_ACTIVE -> "Active"
+                            }
+                            Text("A-B Loop ($abTxt)")
+                        },
+                        onClick = {
+                            showMoreMenu = false
+                            controller.cycleAbLoop()
+                        }
+                    )
+                    if (!ui.hasRecordAudioPermission && settings.audioLiveFft) {
+                        DropdownMenuItem(
+                            text = { Text("Enable live session mic") },
+                            onClick = {
+                                showMoreMenu = false
+                                controller.requestRecordAudioPermission()
+                            }
                         )
                     }
+                    DropdownMenuItem(
+                        text = { Text("Lyrics & captions") },
+                        onClick = {
+                            showMoreMenu = false
+                            onOpenSubtitles()
+                        }
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Close player") },
+                        onClick = {
+                            showMoreMenu = false
+                            controller.closePlayerCompletely()
+                        }
+                    )
                 }
             }
         }
 
-        // 36 slim 2.dp hairline FFT spectrum bars
-        Canvas(
+        // Centered 72% square artwork with 28dp Apple-style continuous rounded corners
+        Box(
+            modifier = Modifier
+                .fillMaxWidth(0.72f)
+                .widthIn(max = 280.dp)
+                .aspectRatio(1f)
+                .graphicsLayer(scaleX = scaleFactor, scaleY = scaleFactor)
+                .clip(RoundedCornerShape(YTokens.RadiusOuter))
+                .background(Brush.linearGradient(listOf(p.heroStart, p.surfaceSolid)))
+                .border(1.dp, p.accent.copy(alpha = haloAlpha + 0.14f), RoundedCornerShape(YTokens.RadiusOuter)),
+            contentAlignment = Alignment.Center
+        ) {
+            if (thumbBitmap != null) {
+                Image(
+                    bitmap = thumbBitmap!!,
+                    contentDescription = activeItem.title,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
+            } else {
+                YPlayBrandMark(modifier = Modifier.size(64.dp), accent = p.accent)
+            }
+        }
+
+        // Exact 20dp rhythm spacer above Title & Artist
+        Spacer(Modifier.height(YTokens.Space8))
+
+        // Track title (Display 22sp Bold, max 2 lines) & Artist (14sp Regular, 1 line)
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(48.dp)
+                .padding(horizontal = YTokens.Space8),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            val count = frame.bins.size.coerceAtLeast(1)
-            val strokePx = 2.dp.toPx()
-            val gap = size.width / count.toFloat()
-            val maxH = size.height
-            for (i in 0 until count) {
-                val amp = frame.bins[i].coerceIn(0.05f, 1f)
-                val barH = maxOf(4.dp.toPx(), maxH * amp)
-                val x = (i + 0.5f) * gap
-                val yTop = (maxH - barH) * 0.5f
-                drawLine(
-                    brush = Brush.verticalGradient(listOf(p.accentText, p.accent)),
-                    start = Offset(x, yTop),
-                    end = Offset(x, yTop + barH),
-                    strokeWidth = strokePx,
-                    cap = StrokeCap.Round
-                )
-            }
+            Text(
+                text = activeItem.title,
+                color = p.textPrimary,
+                fontSize = YTokens.TextDisplay,
+                fontWeight = FontWeight.Bold,
+                textAlign = TextAlign.Center,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = artistSubtitle,
+                color = p.textSecondary,
+                fontSize = YTokens.TextBody,
+                fontWeight = FontWeight.Normal,
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
         }
 
-        // 2.dp Hairline Waveform Scrubber (with Buffered, A/B markers, drag bubble & remaining toggle)
+        Spacer(Modifier.height(YTokens.Space4))
+
+        // 2.dp Hairline Waveform Scrubber (elapsed left, total/remaining right)
         AudioWaveformScrubber(
             posMs = snap.positionMs.coerceAtLeast(0L),
             durMs = snap.durationMs.coerceAtLeast(0L),
@@ -289,177 +424,282 @@ fun LiveAudioStage(
             abEndMs = ui.abEndMs,
             showRemaining = showRemainingTime,
             accentColor = p.accent,
+            activeTrackBg = p.textMuted.copy(alpha = 0.22f),
+            bufferedTrackBg = p.textMuted.copy(alpha = 0.48f),
+            primaryTextColor = p.textPrimary,
+            secondaryTextColor = p.textSecondary,
+            markerColor = p.textPrimary,
             onToggleRemaining = { showRemainingTime = !showRemainingTime },
             onScrubTick = { haptics.tick() },
             onCommitSeek = { ms -> mediaEngine.control("seek_ms", ms.toString()) }
         )
 
-        // Transport controls (-10s / Prev / Play-Pause / Next / +10s)
+        // 5-button primary transport row: Shuffle, Prev, 64dp crimson Play/Pause, Next, Repeat
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceEvenly,
+            horizontalArrangement = Arrangement.spacedBy(YTokens.Space16, Alignment.CenterHorizontally),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box(
                 modifier = Modifier
                     .defaultMinSize(YTokens.TouchTargetMin, YTokens.TouchTargetMin)
                     .clip(CircleShape)
-                    .clickable {
+                    .yPressScaleClickable {
                         haptics.tick()
-                        mediaEngine.control("seek_by", "-${settings.doubleTapSkipSec}")
+                        controller.toggleShuffle()
                     },
                 contentAlignment = Alignment.Center
             ) {
-                Skip10Icon(isForward = false, tapCount = 0, tint = Color.White)
+                ShuffleIcon(
+                    active = ui.shuffleEnabled,
+                    tint = if (ui.shuffleEnabled) p.accentText else p.textSecondary
+                )
             }
             Box(
                 modifier = Modifier
                     .defaultMinSize(YTokens.TouchTargetMin, YTokens.TouchTargetMin)
                     .clip(CircleShape)
-                    .clickable {
+                    .yPressScaleClickable {
                         haptics.click()
                         controller.playPrevInQueue()
                     },
                 contentAlignment = Alignment.Center
             ) {
-                SkipTrackIcon(next = false, size = 20.dp, tint = Color.White)
+                SkipTrackIcon(next = false, size = 24.dp, tint = p.textPrimary)
             }
             Box(
                 modifier = Modifier
-                    .size(56.dp)
+                    .size(64.dp)
                     .clip(CircleShape)
                     .background(p.accent)
-                    .clickable {
+                    .yPressScaleClickable {
                         haptics.click()
                         mediaEngine.control("toggle")
                     },
                 contentAlignment = Alignment.Center
             ) {
-                PlayPauseIcon(isPlaying = snap.isPlaying, tint = Color.White, onClick = { mediaEngine.control("toggle") })
+                PlayPauseIcon(
+                    isPlaying = snap.isPlaying,
+                    tint = Color.White,
+                    onClick = { mediaEngine.control("toggle") }
+                )
             }
             Box(
                 modifier = Modifier
                     .defaultMinSize(YTokens.TouchTargetMin, YTokens.TouchTargetMin)
                     .clip(CircleShape)
-                    .clickable {
+                    .yPressScaleClickable {
                         haptics.click()
                         controller.playNextInQueue()
                     },
                 contentAlignment = Alignment.Center
             ) {
-                SkipTrackIcon(next = true, size = 20.dp, tint = Color.White)
+                SkipTrackIcon(next = true, size = 24.dp, tint = p.textPrimary)
             }
             Box(
                 modifier = Modifier
                     .defaultMinSize(YTokens.TouchTargetMin, YTokens.TouchTargetMin)
                     .clip(CircleShape)
-                    .clickable {
+                    .yPressScaleClickable {
                         haptics.tick()
-                        mediaEngine.control("seek_by", "${settings.doubleTapSkipSec}")
+                        controller.cycleRepeatMode()
                     },
                 contentAlignment = Alignment.Center
             ) {
-                Skip10Icon(isForward = true, tapCount = 0, tint = Color.White)
+                RepeatIcon(
+                    active = ui.repeatMode != RepeatMode.OFF,
+                    repeatOne = ui.repeatMode == RepeatMode.ONE,
+                    tint = if (ui.repeatMode != RepeatMode.OFF) p.accentText else p.textSecondary
+                )
             }
         }
 
-        // Utility strip (EQ thin lines, Crossfade cycle, A-B Loop, Synced Lyrics toggle)
+        // Secondary 4-action strip: EQ, Speed, Sleep, Queue
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
+            horizontalArrangement = Arrangement.SpaceEvenly,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            YGhostChip(
-                label = "EQ",
-                leadingIcon = {
-                    EqualizerIcon(
-                        bandLevelsNormalized = settings.eqBandsDb.map { ((it + 12) / 24f).coerceIn(0f, 1f) },
-                        presetLabel = settings.eqPreset,
-                        tint = p.accentText,
-                        enforceTouchTarget = false
-                    )
-                },
-                onClick = onOpenEq
-            )
-            YGhostChip(
-                label = if (settings.audioCrossfadeSec == 0) "Fade: Off" else "Fade: ${settings.audioCrossfadeSec}s",
-                selected = settings.audioCrossfadeSec > 0,
-                onClick = {
-                    val steps = listOf(0, 2, 4, 6)
-                    val next = steps[(steps.indexOf(settings.audioCrossfadeSec).let { if (it < 0) 0 else it } + 1) % steps.size]
-                    controller.settingsStore.update { it.copy(audioCrossfadeSec = next) }
-                }
-            )
-            YGhostChip(
-                label = "A-B",
-                selected = ui.abPhase != AbLoopPhase.OFF,
-                leadingIcon = {
-                    AbLoopIcon(
-                        phase = ui.abPhase,
-                        tint = if (ui.abPhase != AbLoopPhase.OFF) p.accentText else Color.White,
-                        enforceTouchTarget = false
-                    )
-                },
-                onClick = { controller.cycleAbLoop() }
-            )
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .defaultMinSize(minHeight = YTokens.TouchTargetMin)
+                    .clip(RoundedCornerShape(YTokens.RadiusChip))
+                    .yPressScaleClickable {
+                        haptics.click()
+                        onOpenEq()
+                    }
+                    .padding(vertical = 4.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                EqualizerIcon(
+                    bandLevelsNormalized = YPlaySettings.toSixStemNormalized(settings.eqBandsDb),
+                    presetLabel = settings.eqPreset,
+                    tint = if (settings.eqEnabled) p.accentText else p.textPrimary,
+                    enforceTouchTarget = false,
+                    onClick = null
+                )
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = "EQ",
+                    color = if (settings.eqEnabled) p.accentText else p.textSecondary,
+                    fontSize = 11.sp,
+                    maxLines = 1
+                )
+            }
+
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .defaultMinSize(minHeight = YTokens.TouchTargetMin)
+                    .clip(RoundedCornerShape(YTokens.RadiusChip))
+                    .yPressScaleClickable {
+                        haptics.tick()
+                        val rates = listOf(0.5f, 1.0f, 1.5f, 2.0f, 3.0f)
+                        val curIdx = rates.indexOfFirst { abs(it - snap.playbackRate) < 0.1f }.let { if (it < 0) 1 else it }
+                        mediaEngine.control("set_rate", rates[(curIdx + 1) % rates.size].toString())
+                    }
+                    .padding(vertical = 4.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                SpeedIcon(
+                    speed = snap.playbackRate,
+                    tint = if (abs(snap.playbackRate - 1.0f) > 0.05f) p.accentText else p.textPrimary,
+                    onClick = null
+                )
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = "${snap.playbackRate}x",
+                    color = p.textSecondary,
+                    fontSize = 11.sp,
+                    maxLines = 1
+                )
+            }
+
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .defaultMinSize(minHeight = YTokens.TouchTargetMin)
+                    .clip(RoundedCornerShape(YTokens.RadiusChip))
+                    .yPressScaleClickable {
+                        haptics.click()
+                        onOpenSleepPresets()
+                    }
+                    .padding(vertical = 4.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                val sleepActive = ui.sleepRemainingMs > 0L || ui.sleepEndOfVideo
+                SleepTimerIcon(
+                    active = sleepActive,
+                    remainingFraction = if (ui.sleepTotalMs > 0L) ui.sleepRemainingMs.toFloat() / ui.sleepTotalMs.toFloat() else 0f,
+                    minutesLeft = (ui.sleepRemainingMs / 60_000L).toInt().coerceAtLeast(1),
+                    tint = if (sleepActive) p.accentText else p.textPrimary,
+                    onClick = null
+                )
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = when {
+                        ui.sleepEndOfVideo -> "End"
+                        ui.sleepRemainingMs > 0L -> "${ui.sleepRemainingMs / 60_000L + 1}m"
+                        else -> "Sleep"
+                    },
+                    color = if (sleepActive) p.accentText else p.textSecondary,
+                    fontSize = 11.sp,
+                    maxLines = 1
+                )
+            }
+
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .defaultMinSize(minHeight = YTokens.TouchTargetMin)
+                    .clip(RoundedCornerShape(YTokens.RadiusChip))
+                    .yPressScaleClickable {
+                        haptics.click()
+                        showQueueSheet = true
+                    }
+                    .padding(vertical = 4.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                PlaylistQueueIcon(
+                    size = 24.dp,
+                    tint = p.textPrimary,
+                    contentDescription = "Queue"
+                )
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = if (ui.queue.size > 1) "Queue (${ui.queue.size})" else "Queue",
+                    color = p.textSecondary,
+                    fontSize = 11.sp,
+                    maxLines = 1
+                )
+            }
         }
 
-        // Synced lyrics / caption lines (tap any line to seek immediately)
-        val liveCue = snap.activeCueText
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(106.dp)
-                .clip(RoundedCornerShape(YTokens.RadiusInner))
-                .background(Color.White.copy(alpha = 0.04f))
-                .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(YTokens.RadiusInner))
-                .padding(horizontal = YTokens.Space12, vertical = YTokens.Space8)
+        Spacer(Modifier.height(YTokens.Space8))
+    }
+
+    if (showQueueSheet) {
+        ModalBottomSheet(
+            onDismissRequest = { showQueueSheet = false },
+            containerColor = p.surfaceSolid
         ) {
-            when {
-                cues.isNotEmpty() -> {
-                    val activeIdx = cues.indexOfLast { snap.positionMs >= it.startMs }.coerceAtLeast(0)
-                    val windowCues = cues.subList(maxOf(0, activeIdx - 1), minOf(cues.size, activeIdx + 4))
-                    LazyColumn(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        itemsIndexed(windowCues, key = { idx, c -> "${c.startMs}_$idx" }) { _, cue ->
-                            val isCurrent = snap.positionMs in cue.startMs..cue.endMs
-                            Text(
-                                text = cue.text,
-                                color = if (isCurrent) Color.White else Color(0xFF8C93A4),
-                                fontSize = if (isCurrent) 14.sp else 12.sp,
-                                fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Normal,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable {
-                                        haptics.tick()
-                                        mediaEngine.control("seek_ms", cue.startMs.toString())
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = YTokens.Space16, vertical = YTokens.Space12),
+                verticalArrangement = Arrangement.spacedBy(YTokens.Space8)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    YSectionLabel("Up Next")
+                    Text("${ui.queue.size} tracks", color = p.textMuted, fontSize = YTokens.TextCaption)
+                }
+                if (ui.queue.isEmpty()) {
+                    Text("Only the active track is queued.", color = p.textSecondary, fontSize = YTokens.TextBody)
+                } else {
+                    LazyColumn(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(280.dp)
+                    ) {
+                        itemsIndexed(ui.queue, key = { idx, item -> "aq_${idx}_${item.id}" }) { idx, item ->
+                            val isCurrent = idx == ui.queueIndex
+                            YFlatListRow(
+                                title = item.title,
+                                subtitle = if (isCurrent) "Playing now · ${item.subtitle}" else item.subtitle,
+                                leading = {
+                                    YProgressThumbnail(
+                                        sourceUrl = item.sourceUrl,
+                                        thumbUrl = item.thumbUrl,
+                                        isLocal = item.isLocal,
+                                        isLive = item.isLive,
+                                        cornerRadius = YTokens.RadiusChip,
+                                        modifier = Modifier.width(64.dp)
+                                    )
+                                },
+                                trailing = if (isCurrent) {
+                                    {
+                                        Text(
+                                            text = "Active",
+                                            color = p.accentText,
+                                            fontSize = YTokens.TextCaption,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
                                     }
-                                    .padding(vertical = 2.dp)
+                                } else null,
+                                onClick = {
+                                    showQueueSheet = false
+                                    controller.startQueuePlayback(ui.queue, idx)
+                                }
                             )
                         }
                     }
                 }
-                !liveCue.isNullOrBlank() -> {
-                    Text(
-                        text = liveCue,
-                        color = Color.White,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Medium,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.align(Alignment.Center)
-                    )
-                }
-                else -> {
-                    Text(
-                        text = "Load synced lyrics or turn on CC to view interactive timed lines",
-                        color = Color(0xFF9EA5B5),
-                        fontSize = YTokens.TextCaption,
-                        modifier = Modifier
-                            .align(Alignment.Center)
-                            .clickable(onClick = onOpenSubtitles)
-                    )
-                }
+                Spacer(Modifier.height(YTokens.Space16))
             }
         }
     }
@@ -476,6 +716,11 @@ private fun AudioWaveformScrubber(
     abEndMs: Long,
     showRemaining: Boolean,
     accentColor: Color,
+    activeTrackBg: Color,
+    bufferedTrackBg: Color,
+    primaryTextColor: Color,
+    secondaryTextColor: Color,
+    markerColor: Color,
     onToggleRemaining: () -> Unit,
     onScrubTick: () -> Unit,
     onCommitSeek: (Long) -> Unit
@@ -539,7 +784,7 @@ private fun AudioWaveformScrubber(
                     },
                 contentAlignment = Alignment.Center
             ) {
-                Canvas(modifier = Modifier.fillMaxWidth().height(28.dp)) {
+                Canvas(modifier = Modifier.fillMaxWidth().height(26.dp)) {
                     val strokePx = 2.dp.toPx()
                     val step = size.width / waveHeights.size
                     val midY = size.height * 0.5f
@@ -547,8 +792,8 @@ private fun AudioWaveformScrubber(
                         val barFrac = i.toFloat() / waveHeights.size.toFloat()
                         val col = when {
                             barFrac <= frac -> accentColor
-                            barFrac <= bufFrac -> Color.White.copy(alpha = 0.42f)
-                            else -> Color.White.copy(alpha = 0.16f)
+                            barFrac <= bufFrac -> bufferedTrackBg
+                            else -> activeTrackBg
                         }
                         val h = waveHeights[i] * size.height * 0.85f
                         val x = (i + 0.5f) * step
@@ -556,11 +801,11 @@ private fun AudioWaveformScrubber(
                     }
                     if (abPhase != AbLoopPhase.OFF && abStartMs > 0L) {
                         val ax = (abStartMs.toFloat() / durMs.toFloat()).coerceIn(0f, 1f) * size.width
-                        drawLine(Color.White, Offset(ax, 0f), Offset(ax, size.height), strokeWidth = 2.dp.toPx())
+                        drawLine(markerColor, Offset(ax, 0f), Offset(ax, size.height), strokeWidth = 2.dp.toPx())
                     }
                     if (abPhase == AbLoopPhase.LOOP_ACTIVE && abEndMs > abStartMs) {
                         val bx = (abEndMs.toFloat() / durMs.toFloat()).coerceIn(0f, 1f) * size.width
-                        drawLine(Color.White, Offset(bx, 0f), Offset(bx, size.height), strokeWidth = 2.dp.toPx())
+                        drawLine(markerColor, Offset(bx, 0f), Offset(bx, size.height), strokeWidth = 2.dp.toPx())
                     }
                 }
             }
@@ -572,14 +817,14 @@ private fun AudioWaveformScrubber(
         ) {
             Text(
                 text = if (isLive) "LIVE" else formatDurationMs(displayedMs),
-                color = if (isDragging) accentColor else Color.White,
+                color = if (isDragging) accentColor else primaryTextColor,
                 fontSize = YTokens.TextCaption,
                 fontWeight = FontWeight.Medium
             )
             if (!isLive && durMs > 0L) {
                 Text(
                     text = if (showRemaining) "-${formatDurationMs((durMs - displayedMs).coerceAtLeast(0L))}" else formatDurationMs(durMs),
-                    color = Color(0xFFB5BBC9),
+                    color = secondaryTextColor,
                     fontSize = YTokens.TextCaption,
                     modifier = Modifier.clickable(onClick = onToggleRemaining)
                 )

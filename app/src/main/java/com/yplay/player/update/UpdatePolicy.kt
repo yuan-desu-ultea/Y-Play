@@ -18,17 +18,23 @@ object UpdatePolicy {
         currentVersionCode: Long,
         deviceSdkInt: Int,
         includeBeta: Boolean,
-        skippedVersionCode: Long
+        skippedVersionCode: Long,
+        allowSameVersionPackageSwitch: Boolean = false
     ): Boolean {
         if (!isHttpsUrl(manifest.apkUrl)) return false
         if (manifest.minSdk > deviceSdkInt) return false
-        if (manifest.versionCode <= currentVersionCode) return false
+        val versionTooOld = if (allowSameVersionPackageSwitch) {
+            manifest.versionCode < currentVersionCode
+        } else {
+            manifest.versionCode <= currentVersionCode
+        }
+        if (versionTooOld) return false
         val isBeta = manifest.channel.equals("beta", ignoreCase = true) ||
             manifest.versionName.contains("beta", ignoreCase = true) ||
             manifest.versionName.contains("alpha", ignoreCase = true) ||
             manifest.versionName.contains("rc", ignoreCase = true)
         if (!includeBeta && isBeta) return false
-        if (!manifest.mandatory && manifest.versionCode == skippedVersionCode) return false
+        if (!allowSameVersionPackageSwitch && !manifest.mandatory && manifest.versionCode == skippedVersionCode) return false
         return true
     }
 
@@ -37,11 +43,12 @@ object UpdatePolicy {
         if (!text.startsWith("{")) return null
         val versionCode = readJsonLong(text, "versionCode") ?: return null
         val versionName = readJsonString(text, "versionName").orEmpty()
-        var apkUrl = readJsonString(text, "apkUrl").orEmpty()
-        var sha256 = readJsonString(text, "sha256").orEmpty().trim().lowercase()
-        var sizeBytes = (readJsonLong(text, "sizeBytes") ?: 0L).coerceAtLeast(0L)
+        val topApkUrl = readJsonString(text, "apkUrl").orEmpty()
+        val topSha256 = readJsonString(text, "sha256").orEmpty().trim().lowercase()
+        val topSizeBytes = (readJsonLong(text, "sizeBytes") ?: 0L).coerceAtLeast(0L)
 
-        // Prefer per-ABI download from optional "abiUrls": { "arm64-v8a": "https://..." } or { "arm64-v8a": { "apkUrl": "..." } }
+        var smallVariant: UpdateApkVariant? = null
+        // Match first supported non-universal ABI from "abiUrls": { "arm64-v8a": "https://..." } or { "arm64-v8a": { "apkUrl": "..." } }
         if (supportedAbis.isNotEmpty()) {
             for (abi in supportedAbis) {
                 val abiBlock = readNestedObjectBlock(text, abi)
@@ -50,17 +57,91 @@ object UpdatePolicy {
                         ?: readJsonString(blk, "url")?.takeIf { isHttpsUrl(it) }
                 } ?: readJsonString(text, abi)?.takeIf { isHttpsUrl(it) }
                 if (abiUrl != null) {
-                    apkUrl = abiUrl
-                    if (abiBlock != null) {
-                        readJsonString(abiBlock, "sha256")?.trim()?.lowercase()?.takeIf { it.length == 64 }?.let { sha256 = it }
-                        readJsonLong(abiBlock, "sizeBytes")?.takeIf { it > 0L }?.let { sizeBytes = it }
+                    val isUni = abi.equals("universal", ignoreCase = true)
+                    // Never inherit universal SHA-256/sizeBytes onto a distinct ABI URL when metadata isn't inside abiBlock
+                    val abiSha = when {
+                        abiBlock != null -> readJsonString(abiBlock, "sha256")?.trim()?.lowercase()
+                            ?.takeIf { it.length == 64 }.orEmpty()
+                        abiUrl == topApkUrl -> topSha256
+                        else -> ""
                     }
+                    val abiSize = when {
+                        abiBlock != null -> (readJsonLong(abiBlock, "sizeBytes") ?: 0L).coerceAtLeast(0L)
+                        abiUrl == topApkUrl -> topSizeBytes
+                        else -> 0L
+                    }
+                    smallVariant = UpdateApkVariant(
+                        isUniversal = isUni,
+                        label = if (isUni) "Universal" else "Small ($abi)",
+                        abiTag = abi,
+                        apkUrl = abiUrl,
+                        sha256 = abiSha,
+                        sizeBytes = abiSize,
+                        recommended = !isUni
+                    )
                     break
                 }
             }
         }
 
-        if (versionName.isBlank() || !isHttpsUrl(apkUrl)) return null
+        val topLooksSingleAbi = isHttpsUrl(topApkUrl) && supportedAbis.any { abi ->
+            !abi.equals("universal", ignoreCase = true) && topApkUrl.contains(abi, ignoreCase = true)
+        } && !topApkUrl.contains("universal", ignoreCase = true)
+
+        val universalVariant = if (isHttpsUrl(topApkUrl) && !topLooksSingleAbi) {
+            UpdateApkVariant(
+                isUniversal = true,
+                label = "Universal",
+                abiTag = "universal",
+                apkUrl = topApkUrl,
+                sha256 = topSha256,
+                sizeBytes = topSizeBytes,
+                recommended = smallVariant == null
+            )
+        } else {
+            val uniBlock = readNestedObjectBlock(text, "universal")
+            val uniUrl = uniBlock?.let { blk ->
+                readJsonString(blk, "apkUrl")?.takeIf { isHttpsUrl(it) }
+                    ?: readJsonString(blk, "url")?.takeIf { isHttpsUrl(it) }
+            } ?: readJsonString(text, "universal")?.takeIf { isHttpsUrl(it) }
+            uniUrl?.let { uUrl ->
+                val uSha = uniBlock?.let {
+                    readJsonString(it, "sha256")?.trim()?.lowercase()?.takeIf { s -> s.length == 64 }
+                }.orEmpty()
+                val uSize = uniBlock?.let { (readJsonLong(it, "sizeBytes") ?: 0L).coerceAtLeast(0L) } ?: 0L
+                UpdateApkVariant(
+                    isUniversal = true,
+                    label = "Universal",
+                    abiTag = "universal",
+                    apkUrl = uUrl,
+                    sha256 = uSha,
+                    sizeBytes = uSize,
+                    recommended = smallVariant == null
+                )
+            }
+        }
+
+        val variants = buildList {
+            if (smallVariant != null) add(smallVariant)
+            if (universalVariant != null && universalVariant.apkUrl != smallVariant?.apkUrl) {
+                add(universalVariant)
+            }
+        }
+        val primaryVariant = variants.firstOrNull() ?: if (isHttpsUrl(topApkUrl)) {
+            UpdateApkVariant(
+                isUniversal = !topLooksSingleAbi,
+                label = if (topLooksSingleAbi) "Small" else "Universal",
+                abiTag = if (topLooksSingleAbi) "small" else "universal",
+                apkUrl = topApkUrl,
+                sha256 = topSha256,
+                sizeBytes = topSizeBytes,
+                recommended = true
+            )
+        } else {
+            return null
+        }
+
+        if (versionName.isBlank() || !isHttpsUrl(primaryVariant.apkUrl)) return null
         val channel = readJsonString(text, "channel")?.lowercase()?.takeIf { it.isNotBlank() } ?: "stable"
         val minSdk = (readJsonLong(text, "minSdk") ?: 29L).toInt().coerceAtLeast(21)
         val mandatory = readJsonBoolean(text, "mandatory") ?: false
@@ -72,14 +153,46 @@ object UpdatePolicy {
             channel = channel,
             versionName = versionName,
             versionCode = versionCode,
-            apkUrl = apkUrl,
-            sha256 = sha256,
-            sizeBytes = sizeBytes,
+            apkUrl = primaryVariant.apkUrl,
+            sha256 = primaryVariant.sha256,
+            sizeBytes = primaryVariant.sizeBytes,
             minSdk = minSdk,
             mandatory = mandatory,
             notes = notes,
-            releasePageUrl = releasePage
+            releasePageUrl = releasePage,
+            packageVariants = if (variants.isNotEmpty()) variants else listOf(primaryVariant),
+            selectedVariantAbi = primaryVariant.abiTag
         )
+    }
+
+    /**
+     * Resolves distinct (smallAbiIdx, universalIdx) inside a release asset list so users can pick
+     * either the smaller device-specific package or the universal all-ABI APK directly in-app.
+     */
+    fun pickVariantAssetIndices(assetNames: List<String>, supportedAbis: List<String>): Pair<Int, Int> {
+        if (assetNames.isEmpty()) return -1 to -1
+        var smallIdx = -1
+        for (abi in supportedAbis) {
+            if (abi.equals("universal", ignoreCase = true)) continue
+            val norm = abi.lowercase()
+            val idx = assetNames.indexOfFirst { name ->
+                name.endsWith(".apk", ignoreCase = true) &&
+                    name.contains(norm, ignoreCase = true) &&
+                    !name.contains("universal", ignoreCase = true)
+            }
+            if (idx >= 0) {
+                smallIdx = idx
+                break
+            }
+        }
+        val universalIdx = assetNames.indexOfFirst {
+            it.endsWith(".apk", ignoreCase = true) && it.contains("universal", ignoreCase = true)
+        }.let { explicit ->
+            if (explicit >= 0) explicit
+            else if (smallIdx < 0) assetNames.indexOfFirst { it.endsWith(".apk", ignoreCase = true) }
+            else -1
+        }
+        return smallIdx to universalIdx
     }
 
     fun extractSha256FromText(text: String, assetName: String = ""): String {

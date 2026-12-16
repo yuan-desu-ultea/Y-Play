@@ -87,9 +87,7 @@ class CookieStore private constructor(private val appContext: Context) {
             spec.domains.any { d -> host == d || host.endsWith(".$d") }
         } ?: return null
         val stored = prefs.getString(keyFor(matched.key), null)?.trim()
-        if (!stored.isNullOrBlank()) return stored
-        val cmCookie = runCatching { CookieManager.getInstance().getCookie(url) }.getOrNull()?.trim()
-        return cmCookie?.takeIf { it.isNotBlank() }
+        return stored?.takeIf { it.isNotBlank() }
     }
 
     private fun parseCookiePairs(raw: String, out: MutableMap<String, String>) {

@@ -274,14 +274,13 @@ fun StreamScreen(
                     )
                 }
 
-                // Single horizontal row of flat chips (YT Feed, Playlists, Downloads, Local)
+                // Single horizontal row of flat chips (Playlists, Downloads, Local) — Part C4
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(YTokens.Space8)
                 ) {
-                    YGhostChip(label = "YT Feed", onClick = { controller.openSubScreen(SubScreen.YT_FEED) })
                     YGhostChip(label = "Playlists", onClick = { showPlaylistImportDialog = true })
                     YGhostChip(label = "Downloads", onClick = { controller.openSubScreen(SubScreen.DOWNLOADS) })
                     YGhostChip(label = "Local", onClick = { controller.openSubScreen(SubScreen.LIBRARY) })
@@ -504,7 +503,7 @@ fun StreamScreen(
                         fontWeight = FontWeight.SemiBold
                     )
                     Text(
-                        text = "Paste a link above or browse YT Feed to start playback.",
+                        text = "Paste a link above or search YouTube on Home Discover.",
                         color = p.textSecondary,
                         fontSize = YTokens.TextCaption
                     )

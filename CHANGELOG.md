@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.3.5-BETA] — 2026-12-16 (`versionCode 10` — In-App Small / Universal Package Selector, 10-Band Float EQ, Navigation & Visual Refinements)
+
+### Added
+- **In-App Small vs Universal Package Selector (`AppUpdateManager` / `UpdatePolicy` / `UpdateSheetHost`):** Both `version.json` (`abiUrls`) and GitHub Releases API fallback now expose selectable **Small (Device ABI)** (`arm64-v8a`, `armeabi-v7a`, `x86_64`, `x86`) and **Universal (All ABIs)** packages with live MB sizes and verified SHA-256 checksums directly inside the update sheet. Added a `Default update package` preference (`Ask`, `Small`, `Universal`) and `Switch APK package` action in **Settings -> Open Beta & Updates** (`allowSameVersionPackageSwitch`), with per-ABI `.apk.part` download paths so switching packages never corrupts resumed bytes.
+- **32-Bit Float 10-Band Preamp Equalizer (`YPlayParametricEqProcessor` / `EqualizerPanel`):** Replaced Android framework `Equalizer`/`BassBoost` with a persistent Media3 `BaseAudioProcessor` pipeline running 10 RBJ peaking biquads (`31 Hz–16 kHz`, `±12 dB`, `25ms` ramp smoothing), manual preamp (`-12..+12 dB`), `Auto headroom` limiter + TPDF dither, underrun bypass guard, 8 presets (`Flat`, `Bass`, `Vocal`, `Treble`, `Rock`, `Pop`, `Classical`, `Podcast`) + Custom slot, and a live response-curve UI.
+- **XiTrue XT Card Upgrades & Instagram Story PNG Share (`XiTrueCardScreen` / `XiTrueSharePictureRenderer`):** Added thin sans-serif user name, numeric `"Tier #N · XT"` badge, active source + hour window summary (`mostActiveLine`), privacy-aware square `Top played` thumbnail (hidden in Incognito), left-grouped `WATCH / STREAK / PLAYS`, bold `"Card skins"` heading with lock icons + inline unlock hint tooltip, animated `Session mix` donut infographic, and `1080×1920` Story / `1080×1350` Feed offline PNG export with QR link verification.
+- **Dedicated Navigation Stacks & Device Adaptation (`OrientationController` / `DeviceTier`):** Wired Navigation Compose per-tab back stacks (`saveState`/`restoreState`) with miniplayer close orientation invariance, `singleTask` launch isolation for external links, `DeviceTier` extraction probe throttling on low-RAM phones, and a streamlined `LiveAudioStage` (`"Lyrics & captions"` and live session mic moved into `More`).
+
+### Fixed
+- **Updater & Intent Bugs:** Prevented flat `"abiUrls"` entries in `version.json` from inheriting universal `sha256`/`sizeBytes`; scoped `.apk.part` downloads by ABI tag; handled `EXTRA_OPEN_UPDATE_SHEET` / `EXTRA_TRIGGER_UPDATE_INSTALL` in `MainActivity.handleIncomingIntent()`; expanded `UpdateSheetHost` (`skipPartiallyExpanded = true`) so action buttons stay visible above the fold on smaller screens; and allowed `dismissForLater()` to recover cleanly from `NeedsUnknownAppsPermission`.
+- **Home & Audio Polish:** Centered compact morph-animated carousel dots (`YPillDotIndicator`), enforced uniform `192.dp` carousel card dimensions across all 3 cards, removed the boxed icon next to `Y PLAY` in root chrome, and removed the floating 36-bar FFT strip and bottom cue box from default `LiveAudioStage` for cleaner visual hierarchy.
+
 ## [1.3.0-BETA] — 2026-12-15 (`versionCode 9` — XiTrue XT Card Vault, Live Audio FFT Stage, YouTube Feed, `FixedScale` & Sniffer Hardening)
 
 ### Added

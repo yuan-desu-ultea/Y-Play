@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.webkit.CookieManager
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.os.Build
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -71,6 +72,7 @@ import com.yplay.player.ui.components.ServerBackendSelectorBlock
 import com.yplay.player.ui.components.YAccentButton
 import com.yplay.player.ui.components.YDivider
 import com.yplay.player.ui.components.YMatteCard
+import com.yplay.player.ui.components.YPlayTenBandEqPanel
 import com.yplay.player.ui.components.YSecondaryPill
 import com.yplay.player.ui.components.YSectionLabel
 import com.yplay.player.ui.components.YSegmentedPills
@@ -83,6 +85,7 @@ import com.yplay.player.ui.state.NativeUiState
 import com.yplay.player.ui.state.SettingsSubPage
 import com.yplay.player.ui.state.YPlayController
 import com.yplay.player.ui.theme.LocalYPlayPalette
+import com.yplay.player.update.UpdatePackageChoice
 import com.yplay.player.update.UpdateState
 import kotlin.math.roundToInt
 
@@ -122,6 +125,7 @@ fun SettingsScreen(
     var playbackOpen by rememberSaveable { mutableStateOf(false) }
     var appOpen by rememberSaveable { mutableStateOf(false) }
     var betaOpen by rememberSaveable { mutableStateOf(controller.settingsStore.isBetaOptIn()) }
+    var packageChoice by rememberSaveable { mutableStateOf(controller.updateManager.getPackageChoice().prefValue) }
 
     val q = query.trim().lowercase()
     val forceExpand = q.isNotEmpty()
@@ -308,6 +312,27 @@ fun SettingsScreen(
                     }
                 )
                 YDivider()
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Default update package", color = p.textPrimary, style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        text = "Choose Small (faster device-only ABI) or Universal (all ABIs)",
+                        color = p.textSecondary,
+                        fontSize = 12.sp
+                    )
+                    YSegmentedPills(
+                        options = listOf(
+                            UpdatePackageChoice.ASK.prefValue to "Ask",
+                            UpdatePackageChoice.SMALL.prefValue to "Small",
+                            UpdatePackageChoice.UNIVERSAL.prefValue to "Universal"
+                        ),
+                        selectedKey = packageChoice,
+                        onSelect = { raw ->
+                            packageChoice = raw
+                            controller.updateManager.setPackageChoice(UpdatePackageChoice.fromPref(raw))
+                        }
+                    )
+                }
+                YDivider()
                 val updateStatus = when (updateState) {
                     is UpdateState.Checking -> "Checking..."
                     is UpdateState.Available -> "v${updateState.manifest.versionName} ready"
@@ -324,6 +349,13 @@ fun SettingsScreen(
                     subtitle = "Verify SHA-256 signature and install inside Y Play",
                     valueBadge = updateStatus,
                     onClick = { controller.updateManager.checkManually() }
+                )
+                YDivider()
+                YSettingsNavRow(
+                    title = "Switch APK package",
+                    subtitle = "Install Small or Universal build directly inside Y Play",
+                    valueBadge = Build.SUPPORTED_ABIS.firstOrNull() ?: "APK",
+                    onClick = { controller.updateManager.openPackageSwitcher() }
                 )
                 YDivider()
                 YSettingsNavRow(
@@ -629,36 +661,17 @@ private fun SettingsSubPageHost(
 
                 SettingsSubPage.AUDIO -> {
                     YMatteCard {
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                            Text("6-Band Equalizer", color = p.textPrimary, style = MaterialTheme.typography.titleMedium)
-                            EqualizerIcon(
-                                bandLevelsNormalized = settings.eqBandsDb.map { ((it + 12) / 24f).coerceIn(0f, 1f) },
-                                presetLabel = settings.eqPreset,
-                                tint = p.accentText
-                            )
-                        }
-                        YToggleRow(
-                            title = "Enable Equalizer",
-                            checked = settings.eqEnabled,
-                            onCheckedChange = { c -> controller.settingsStore.update { it.copy(eqEnabled = c) } }
-                        )
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            YPlaySettings.EQ_PRESET_BANDS.forEach { (key, bands) ->
-                                YSecondaryPill(
-                                    text = key.replaceFirstChar { it.uppercase() },
-                                    selected = settings.eqPreset == key,
-                                    onClick = { controller.settingsStore.update { it.copy(eqPreset = key, eqBandsDb = bands) } }
-                                )
+                        YPlayTenBandEqPanel(
+                            settings = settings,
+                            onApplyLive = { enabled, preampDb, autoHeadroom, bandsDb ->
+                                controller.updateEqLive(enabled, preampDb, autoHeadroom, bandsDb)
+                            },
+                            onCommitSettings = { mutator ->
+                                controller.commitEqSettings(mutator)
+                            },
+                            onSaveCustomPreset = { preampDb, bandsDb ->
+                                controller.saveCustomEqPreset(preampDb, bandsDb)
                             }
-                        }
-                        var bassSlider by remember(settings.bassBoostPct) { mutableFloatStateOf(settings.bassBoostPct.toFloat()) }
-                        Text("Bass boost: ${bassSlider.roundToInt()}%", color = p.textPrimary)
-                        YHairlineSlider(
-                            value = bassSlider,
-                            valueRange = 0f..100f,
-                            accentColor = p.accent,
-                            onValueChange = { v -> bassSlider = v },
-                            onValueChangeFinished = { controller.settingsStore.update { it.copy(bassBoostPct = bassSlider.roundToInt()) } }
                         )
                         YDivider()
                         YSectionLabel("Live audio mode & crossfade")
@@ -705,7 +718,15 @@ private fun SettingsSubPageHost(
                                 onCheckedChange = { v -> controller.settingsStore.update { it.copy(webViewSnifferEnabled = v) } }
                             )
                             Spacer(Modifier.height(8.dp))
-                            YGhostChip(label = "Update yt-dlp extractor", onClick = { controller.checkYtdlpEngine() })
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                YGhostChip(label = "Update yt-dlp extractor", onClick = { controller.checkYtdlpEngine() })
+                                val verText = ui.resolverHealth?.ytdlpVersion?.takeIf { it.isNotBlank() } ?: "embedded"
+                                Text("yt-dlp $verText", color = p.textMuted, fontSize = 12.sp)
+                            }
                             if (ui.ytdlpStatusMessage.isNotBlank()) {
                                 Spacer(Modifier.height(4.dp))
                                 Text(ui.ytdlpStatusMessage, color = p.textSecondary, style = MaterialTheme.typography.bodyMedium)
@@ -774,8 +795,16 @@ private fun SettingsSubPageHost(
                     var activeLoginSite by remember { mutableStateOf<CookieStore.SiteSpec?>(null) }
                     var pasteSite by remember { mutableStateOf<CookieStore.SiteSpec?>(null) }
                     YMatteCard {
+                        YToggleRow(
+                            title = "Use saved cookies during extraction",
+                            subtitle = "Off by default (Guest mode). Enable only for private or member-gated streams.",
+                            checked = settings.allowOptionalSiteCookies,
+                            onCheckedChange = { v -> controller.settingsStore.update { it.copy(allowOptionalSiteCookies = v) } }
+                        )
+                        YDivider()
+                        Spacer(Modifier.height(4.dp))
                         Text(
-                            text = "Optional cookies are kept in app-private storage only and used for age/login-gated links.",
+                            text = "Optional cookies stay in app-private storage and are excluded from debug logs.",
                             color = p.textSecondary,
                             style = MaterialTheme.typography.bodyMedium
                         )

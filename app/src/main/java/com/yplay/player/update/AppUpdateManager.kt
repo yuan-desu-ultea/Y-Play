@@ -61,7 +61,22 @@ class AppUpdateManager private constructor(private val appContext: Context) {
     @Volatile
     private var downloadJob: Job? = null
 
+    @Volatile
+    private var pendingSameVersionSwitch: Boolean = false
+
     fun isBetaOptIn(): Boolean = prefs.getBoolean(KEY_INCLUDE_BETA, true)
+
+    fun getPackageChoice(): UpdatePackageChoice =
+        UpdatePackageChoice.fromPref(prefs.getString(KEY_PACKAGE_CHOICE, UpdatePackageChoice.ASK.prefValue))
+
+    fun setPackageChoice(choice: UpdatePackageChoice) {
+        prefs.edit().putString(KEY_PACKAGE_CHOICE, choice.prefValue).apply()
+        val cur = _state.value as? UpdateState.Available ?: return
+        val nextVariant = cur.manifest.preferredVariant(choice)
+        if (nextVariant != cur.selectedVariant) {
+            selectAvailableVariant(nextVariant)
+        }
+    }
 
     fun setBetaOptIn(enabled: Boolean) {
         prefs.edit()
@@ -74,12 +89,15 @@ class AppUpdateManager private constructor(private val appContext: Context) {
 
     fun skipVersion(manifest: UpdateManifest) {
         prefs.edit().putLong(KEY_SKIPPED_VERSION_CODE, manifest.versionCode).apply()
-        _state.value = UpdateState.UpToDate(BuildConfig.VERSION_NAME, if (isBetaOptIn()) "beta" else "stable")
+        _state.value = UpdateState.UpToDate(BuildConfig.VERSION_NAME, if (isBetaOptIn()) "Open Beta" else "Stable")
     }
 
     fun dismissForLater() {
         val cur = _state.value
-        if (cur is UpdateState.Available || cur is UpdateState.Failed) {
+        if (cur is UpdateState.Available ||
+            cur is UpdateState.Failed ||
+            cur is UpdateState.NeedsUnknownAppsPermission
+        ) {
             _state.value = UpdateState.Idle
         }
     }
@@ -109,11 +127,59 @@ class AppUpdateManager private constructor(private val appContext: Context) {
 
     fun checkManually() {
         scope.launch {
-            checkForUpdates(force = true, notifyIfAvailable = false)
+            checkForUpdates(force = true, notifyIfAvailable = false, allowSameVersionPackageSwitch = false)
         }
     }
 
-    fun checkForUpdates(force: Boolean, notifyIfAvailable: Boolean): UpdateManifest? {
+    fun openPackageSwitcher() {
+        scope.launch {
+            checkForUpdates(force = true, notifyIfAvailable = false, allowSameVersionPackageSwitch = true)
+        }
+    }
+
+    fun openUpdateFromNotification(triggerInstall: Boolean) {
+        val cur = _state.value
+        if (cur is UpdateState.Available) {
+            if (triggerInstall && getPackageChoice() != UpdatePackageChoice.ASK) {
+                startDownloadAndInstall(
+                    manifest = cur.manifest,
+                    variant = cur.selectedVariant,
+                    allowMetered = true,
+                    allowSameVersionPackageSwitch = cur.isPackageSwitch
+                )
+            }
+            return
+        }
+        scope.launch {
+            val found = checkForUpdates(force = true, notifyIfAvailable = false) ?: return@launch
+            if (triggerInstall && getPackageChoice() != UpdatePackageChoice.ASK) {
+                val chosen = found.preferredVariant(getPackageChoice())
+                startDownloadAndInstall(
+                    manifest = found,
+                    variant = chosen,
+                    allowMetered = true,
+                    allowSameVersionPackageSwitch = pendingSameVersionSwitch
+                )
+            }
+        }
+    }
+
+    fun selectAvailableVariant(variant: UpdateApkVariant) {
+        val cur = _state.value as? UpdateState.Available ?: return
+        val updatedManifest = cur.manifest.withSelectedVariant(variant)
+        val meteredConfirm = isMeteredNetwork() && (variant.sizeBytes <= 0L || variant.sizeBytes > METERED_PROMPT_THRESHOLD_BYTES)
+        _state.value = cur.copy(
+            manifest = updatedManifest,
+            selectedVariant = variant,
+            requiresMeteredConfirm = meteredConfirm
+        )
+    }
+
+    fun checkForUpdates(
+        force: Boolean,
+        notifyIfAvailable: Boolean,
+        allowSameVersionPackageSwitch: Boolean = false
+    ): UpdateManifest? {
         if (!force) {
             val now = System.currentTimeMillis()
             val last = prefs.getLong(KEY_LAST_CHECK_MS, 0L)
@@ -124,10 +190,10 @@ class AppUpdateManager private constructor(private val appContext: Context) {
         prefs.edit().putLong(KEY_LAST_CHECK_MS, System.currentTimeMillis()).apply()
 
         val includeBeta = isBetaOptIn()
-        val skippedCode = if (force) -1L else getSkippedVersionCode()
+        val skippedCode = if (force || allowSameVersionPackageSwitch) -1L else getSkippedVersionCode()
         val currentCode = BuildConfig.VERSION_CODE.toLong()
 
-        val fromPages = fetchPrimaryVersionJson(useConditionalHeaders = !force)
+        val fromPages = fetchPrimaryVersionJson(useConditionalHeaders = !force && !allowSameVersionPackageSwitch)
         val candidate = fromPages ?: fetchFromGitHubReleasesFallback(includeBeta)
 
         if (candidate == null) {
@@ -147,7 +213,8 @@ class AppUpdateManager private constructor(private val appContext: Context) {
             currentVersionCode = currentCode,
             deviceSdkInt = Build.VERSION.SDK_INT,
             includeBeta = includeBeta,
-            skippedVersionCode = skippedCode
+            skippedVersionCode = skippedCode,
+            allowSameVersionPackageSwitch = allowSameVersionPackageSwitch
         )
         if (!eligible) {
             if (force) {
@@ -161,32 +228,65 @@ class AppUpdateManager private constructor(private val appContext: Context) {
             return null
         }
 
-        val meteredConfirm = isMeteredNetwork() && (candidate.sizeBytes <= 0L || candidate.sizeBytes > METERED_PROMPT_THRESHOLD_BYTES)
-        _state.value = UpdateState.Available(candidate, requiresMeteredConfirm = meteredConfirm)
-        if (notifyIfAvailable) {
-            UpdateNotificationHelper.showUpdateReadyNotification(appContext, candidate)
+        val isSwitch = allowSameVersionPackageSwitch && candidate.versionCode == currentCode
+        pendingSameVersionSwitch = isSwitch
+        val selected = candidate.preferredVariant(getPackageChoice())
+        val effectiveCandidate = candidate.withSelectedVariant(selected)
+        val meteredConfirm = isMeteredNetwork() && (selected.sizeBytes <= 0L || selected.sizeBytes > METERED_PROMPT_THRESHOLD_BYTES)
+        _state.value = UpdateState.Available(
+            manifest = effectiveCandidate,
+            selectedVariant = selected,
+            requiresMeteredConfirm = meteredConfirm,
+            isPackageSwitch = isSwitch
+        )
+        if (notifyIfAvailable && !isSwitch) {
+            UpdateNotificationHelper.showUpdateReadyNotification(appContext, effectiveCandidate)
         }
-        return candidate
+        return effectiveCandidate
     }
 
-    fun startDownloadAndInstall(manifest: UpdateManifest, allowMetered: Boolean = false) {
-        if (!allowMetered && isMeteredNetwork()) {
-            _state.value = UpdateState.Available(manifest, requiresMeteredConfirm = true)
+    fun startDownloadAndInstall(
+        manifest: UpdateManifest,
+        variant: UpdateApkVariant = manifest.selectedOrPreferredVariant(getPackageChoice()),
+        allowMetered: Boolean = false,
+        allowSameVersionPackageSwitch: Boolean = pendingSameVersionSwitch
+    ) {
+        val targetManifest = manifest.withSelectedVariant(variant)
+        val isSwitch = allowSameVersionPackageSwitch && targetManifest.versionCode == BuildConfig.VERSION_CODE.toLong()
+        pendingSameVersionSwitch = isSwitch
+        if (!allowMetered && isMeteredNetwork() &&
+            (variant.sizeBytes <= 0L || variant.sizeBytes > METERED_PROMPT_THRESHOLD_BYTES)
+        ) {
+            _state.value = UpdateState.Available(
+                manifest = targetManifest,
+                selectedVariant = variant,
+                requiresMeteredConfirm = true,
+                isPackageSwitch = isSwitch
+            )
             return
         }
         if (!AppUpdateInstaller.canRequestPackageInstalls(appContext)) {
-            _state.value = UpdateState.NeedsUnknownAppsPermission(manifest)
+            _state.value = UpdateState.NeedsUnknownAppsPermission(targetManifest)
             return
         }
         downloadJob?.cancel()
         downloadJob = scope.launch {
-            runDownloadVerifyAndInstall(manifest, hashRetriesLeft = 1)
+            runDownloadVerifyAndInstall(
+                manifest = targetManifest,
+                hashRetriesLeft = 1,
+                allowSameVersionPackageSwitch = isSwitch
+            )
         }
     }
 
     fun resumePendingAfterPermission(manifest: UpdateManifest) {
         if (AppUpdateInstaller.canRequestPackageInstalls(appContext)) {
-            startDownloadAndInstall(manifest, allowMetered = true)
+            startDownloadAndInstall(
+                manifest = manifest,
+                variant = manifest.selectedOrPreferredVariant(getPackageChoice()),
+                allowMetered = true,
+                allowSameVersionPackageSwitch = pendingSameVersionSwitch
+            )
         }
     }
 
@@ -194,6 +294,18 @@ class AppUpdateManager private constructor(private val appContext: Context) {
         downloadJob?.cancel()
         downloadJob = null
         _state.value = UpdateState.Idle
+    }
+
+    internal fun showManifestForTestOrPreview(manifest: UpdateManifest, isPackageSwitch: Boolean = false) {
+        val selected = manifest.selectedOrPreferredVariant(getPackageChoice())
+        pendingSameVersionSwitch = isPackageSwitch
+        val metered = isMeteredNetwork() && (selected.sizeBytes <= 0L || selected.sizeBytes > METERED_PROMPT_THRESHOLD_BYTES)
+        _state.value = UpdateState.Available(
+            manifest = manifest.withSelectedVariant(selected),
+            selectedVariant = selected,
+            requiresMeteredConfirm = metered,
+            isPackageSwitch = isPackageSwitch
+        )
     }
 
     internal fun onInstallFailed(reason: String) {
@@ -210,15 +322,23 @@ class AppUpdateManager private constructor(private val appContext: Context) {
         _state.value = UpdateState.UpToDate(BuildConfig.VERSION_NAME, if (isBetaOptIn()) "Open Beta" else "Stable")
     }
 
-    private suspend fun runDownloadVerifyAndInstall(manifest: UpdateManifest, hashRetriesLeft: Int) {
+    private suspend fun runDownloadVerifyAndInstall(
+        manifest: UpdateManifest,
+        hashRetriesLeft: Int,
+        allowSameVersionPackageSwitch: Boolean = false
+    ) {
         if (!UpdatePolicy.isHttpsUrl(manifest.apkUrl)) {
             _state.value = UpdateState.Failed(manifest, "Update URL must use HTTPS.", canRetry = false)
             return
         }
 
         val updatesDir = AppUpdateInstaller.updatesDir(appContext)
-        val partFile = File(updatesDir, "yplay-${manifest.versionCode}.apk.part")
-        val finalFile = File(updatesDir, "yplay-${manifest.versionCode}.apk")
+        val pkgTag = manifest.selectedVariantAbi
+            .ifBlank { if (manifest.apkUrl.contains("universal", ignoreCase = true)) "universal" else "small" }
+            .lowercase()
+            .replace(Regex("[^a-z0-9._-]"), "_")
+        val partFile = File(updatesDir, "yplay-${manifest.versionCode}-$pkgTag.apk.part")
+        val finalFile = File(updatesDir, "yplay-${manifest.versionCode}-$pkgTag.apk")
 
         val availableBytes = runCatching { StatFs(updatesDir.path).availableBytes }.getOrDefault(Long.MAX_VALUE)
         val requiredBytes = (manifest.sizeBytes.takeIf { it > 0L } ?: 65_000_000L) * 2L
@@ -312,7 +432,14 @@ class AppUpdateManager private constructor(private val appContext: Context) {
         }
 
         _state.value = UpdateState.Verifying(manifest)
-        when (val verified = AppUpdateInstaller.verifyApkBeforeInstall(appContext, finalFile, manifest.sha256)) {
+        when (
+            val verified = AppUpdateInstaller.verifyApkBeforeInstall(
+                context = appContext,
+                apkFile = finalFile,
+                expectedSha256 = manifest.sha256,
+                allowSameVersionPackageSwitch = allowSameVersionPackageSwitch
+            )
+        ) {
             ApkVerifyResult.Valid -> {
                 _state.value = UpdateState.Installing(manifest, pendingUserAction = true)
                 val sessionRes = AppUpdateInstaller.startSessionInstall(appContext, finalFile, manifest)
@@ -332,7 +459,11 @@ class AppUpdateManager private constructor(private val appContext: Context) {
                 finalFile.delete()
                 partFile.delete()
                 if (hashRetriesLeft > 0) {
-                    runDownloadVerifyAndInstall(manifest, hashRetriesLeft - 1)
+                    runDownloadVerifyAndInstall(
+                        manifest = manifest,
+                        hashRetriesLeft = hashRetriesLeft - 1,
+                        allowSameVersionPackageSwitch = allowSameVersionPackageSwitch
+                    )
                 } else {
                     _state.value = UpdateState.Failed(
                         manifest = manifest,
@@ -411,17 +542,47 @@ class AppUpdateManager private constructor(private val appContext: Context) {
                         for (j in 0 until assets.length()) {
                             names += assets.optJSONObject(j)?.optSafeString("name").orEmpty()
                         }
-                        val chosenIdx = UpdatePolicy.pickPreferredApkIndex(names, Build.SUPPORTED_ABIS.toList())
-                        if (chosenIdx < 0) continue
-                        val assetObj = assets.optJSONObject(chosenIdx) ?: continue
-                        val apkUrl = assetObj.optSafeString("browser_download_url")
-                        if (!UpdatePolicy.isHttpsUrl(apkUrl)) continue
-                        val digestHeader = assetObj.optSafeString("digest")
-                        val sha256 = if (digestHeader.startsWith("sha256:", true)) {
-                            digestHeader.substringAfter(":").lowercase()
-                        } else {
-                            UpdatePolicy.extractSha256FromText(body, names[chosenIdx])
+                        val (smallIdx, universalIdx) = UpdatePolicy.pickVariantAssetIndices(
+                            names,
+                            Build.SUPPORTED_ABIS.toList()
+                        )
+                        fun assetToVariant(idx: Int, isUniversal: Boolean): UpdateApkVariant? {
+                            if (idx < 0) return null
+                            val assetObj = assets.optJSONObject(idx) ?: return null
+                            val url = assetObj.optSafeString("browser_download_url")
+                            if (!UpdatePolicy.isHttpsUrl(url)) return null
+                            val name = names[idx]
+                            val digestHeader = assetObj.optSafeString("digest")
+                            val sha = if (digestHeader.startsWith("sha256:", true)) {
+                                digestHeader.substringAfter(":").lowercase()
+                            } else {
+                                UpdatePolicy.extractSha256FromText(body, name)
+                            }
+                            val abiTag = if (isUniversal) {
+                                "universal"
+                            } else {
+                                Build.SUPPORTED_ABIS.firstOrNull { abi ->
+                                    !abi.equals("universal", true) && name.contains(abi, ignoreCase = true)
+                                } ?: "small"
+                            }
+                            return UpdateApkVariant(
+                                isUniversal = isUniversal,
+                                label = if (isUniversal) "Universal" else "Small ($abiTag)",
+                                abiTag = abiTag,
+                                apkUrl = url,
+                                sha256 = sha,
+                                sizeBytes = assetObj.optLong("size", 0L),
+                                recommended = !isUniversal
+                            )
                         }
+                        val variants = buildList {
+                            assetToVariant(smallIdx, isUniversal = false)?.let { add(it) }
+                            val uni = assetToVariant(universalIdx, isUniversal = true)
+                            if (uni != null && none { it.apkUrl == uni.apkUrl }) {
+                                add(uni.copy(recommended = isEmpty()))
+                            }
+                        }
+                        val primaryVariant = variants.firstOrNull() ?: continue
                         val notes = body.lines()
                             .map { it.trim().removePrefix("- ").removePrefix("* ") }
                             .filter { it.isNotEmpty() && !it.startsWith("#") }
@@ -430,13 +591,15 @@ class AppUpdateManager private constructor(private val appContext: Context) {
                             channel = if (pre) "beta" else "stable",
                             versionName = verName,
                             versionCode = codeFromBody,
-                            apkUrl = apkUrl,
-                            sha256 = sha256,
-                            sizeBytes = assetObj.optLong("size", 0L),
+                            apkUrl = primaryVariant.apkUrl,
+                            sha256 = primaryVariant.sha256,
+                            sizeBytes = primaryVariant.sizeBytes,
                             minSdk = 29,
                             mandatory = false,
                             notes = notes,
-                            releasePageUrl = rel.optSafeString("html_url").ifBlank { releasesPage }
+                            releasePageUrl = rel.optSafeString("html_url").ifBlank { releasesPage },
+                            packageVariants = variants,
+                            selectedVariantAbi = primaryVariant.abiTag
                         )
                     }
                     null
@@ -455,6 +618,7 @@ class AppUpdateManager private constructor(private val appContext: Context) {
     companion object {
         private const val PREFS_NAME = "yplay_update_prefs"
         private const val KEY_INCLUDE_BETA = "include_beta"
+        private const val KEY_PACKAGE_CHOICE = "update_package_choice"
         private const val KEY_SKIPPED_VERSION_CODE = "skipped_version_code"
         private const val KEY_LAST_CHECK_MS = "last_check_ms"
         private const val KEY_ETAG = "version_json_etag"

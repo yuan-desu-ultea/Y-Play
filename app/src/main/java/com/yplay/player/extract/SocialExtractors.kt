@@ -3,6 +3,7 @@ package com.yplay.player.extract
 import android.content.Context
 import android.util.Log
 import com.yplay.player.data.CookieStore
+import com.yplay.player.data.SettingsStore
 import com.yplay.player.extractor.SharedHttpClient
 import com.yplay.player.extractor.StreamPicker
 import kotlinx.coroutines.Dispatchers
@@ -93,7 +94,9 @@ private fun siteHeaders(context: Context, targetUrl: String, referer: String, or
     put("User-Agent", SharedHttpClient.DEFAULT_USER_AGENT)
     if (referer.isNotBlank()) put("Referer", referer)
     if (origin.isNotBlank()) put("Origin", origin)
-    CookieStore.get(context).cookieHeaderForUrl(targetUrl)?.takeIf { it.isNotBlank() }?.let { put("Cookie", it) }
+    if (SettingsStore.get(context).current.allowOptionalSiteCookies) {
+        CookieStore.get(context).cookieHeaderForUrl(targetUrl)?.takeIf { it.isNotBlank() }?.let { put("Cookie", it) }
+    }
 }
 
 /** Extracts X / Twitter videos via public syndication/fxtwitter JSON API or optional yt-dlp fallback. */
@@ -420,9 +423,12 @@ class InstagramExtractor(
             }
         }
 
-        val ytdlpResult = runCatching { fallbackResolver(target, "https://www.instagram.com/") }.getOrNull()
-        if (ytdlpResult != null && ytdlpResult.candidates.isNotEmpty()) {
-            return@withContext ytdlpResult.copy(pageUrl = url)
+        val guestMode = !SettingsStore.get(context).current.allowOptionalSiteCookies
+        if (!guestMode) {
+            val ytdlpResult = runCatching { fallbackResolver(target, "https://www.instagram.com/") }.getOrNull()
+            if (ytdlpResult != null && ytdlpResult.candidates.isNotEmpty()) {
+                return@withContext ytdlpResult.copy(pageUrl = url)
+            }
         }
 
         for (embedUrl in StreamPicker.buildInstagramEmbedUrls(target)) {
@@ -451,6 +457,13 @@ class InstagramExtractor(
                     candidates = generic.candidates.map { MediaCandidate(it.url, it.kind, it.mime, it.score, streamHeaders) },
                     extractorName = "$name:Sniff"
                 )
+            }
+        }
+
+        if (guestMode) {
+            val ytdlpResult = runCatching { fallbackResolver(target, "https://www.instagram.com/") }.getOrNull()
+            if (ytdlpResult != null && ytdlpResult.candidates.isNotEmpty()) {
+                return@withContext ytdlpResult.copy(pageUrl = url)
             }
         }
         Log.w("YPlaySocial", "Instagram extraction exhausted for $target")

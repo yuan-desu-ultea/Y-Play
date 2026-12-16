@@ -472,30 +472,43 @@ fun YPillDotIndicator(
     modifier: Modifier = Modifier
 ) {
     val p = LocalYPlayPalette.current
+    val reduced = rememberReducedMotion()
     Row(
-        modifier = modifier,
-        horizontalArrangement = Arrangement.spacedBy(2.dp),
+        modifier = modifier
+            .defaultMinSize(minHeight = 36.dp)
+            .clip(CircleShape)
+            .background(p.pill.copy(alpha = 0.72f))
+            .border(0.5.dp, p.border.copy(alpha = 0.75f), CircleShape)
+            .padding(horizontal = 10.dp, vertical = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         for (i in 0 until pageCount) {
             val active = i == currentPage
             val width by androidx.compose.animation.core.animateDpAsState(
-                targetValue = if (active) 22.dp else 7.dp,
-                animationSpec = if (rememberReducedMotion()) snap() else YSpring.spec(YSpringFeel.Snappy),
+                targetValue = if (active) 20.dp else 6.dp,
+                animationSpec = if (reduced) snap() else YSpring.spec(YSpringFeel.Snappy),
                 label = "pillDotW"
+            )
+            val dotColor by androidx.compose.animation.animateColorAsState(
+                targetValue = if (active) p.accent else p.textMuted.copy(alpha = 0.55f),
+                animationSpec = if (reduced) snap() else YSpring.spec(YSpringFeel.Smooth),
+                label = "pillDotColor"
             )
             Box(
                 modifier = Modifier
-                    .defaultMinSize(minWidth = 36.dp, minHeight = YTokens.TouchTargetMin)
+                    .defaultMinSize(minHeight = 20.dp)
+                    .clip(CircleShape)
                     .clickable { onSelectPage(i) }
-                    .semantics { contentDescription = "Card ${i + 1} of $pageCount" },
+                    .semantics { contentDescription = "Card ${i + 1} of $pageCount" }
+                    .padding(horizontal = 2.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Box(
                     modifier = Modifier
                         .size(width = width, height = 6.dp)
                         .clip(CircleShape)
-                        .background(if (active) p.accent else p.border.copy(alpha = 0.65f))
+                        .background(dotColor)
                 )
             }
         }
@@ -789,12 +802,6 @@ fun YTopChromeBar(
             )
         } else {
             if (showLogoWhenRoot) {
-                YPlayBrandMark(
-                    modifier = Modifier.size(28.dp),
-                    accent = p.accent,
-                    showBadgeBackdrop = true
-                )
-                Spacer(Modifier.width(9.dp))
                 YPlayWordmarkText(modifier = Modifier.weight(1f))
             } else {
                 Text(

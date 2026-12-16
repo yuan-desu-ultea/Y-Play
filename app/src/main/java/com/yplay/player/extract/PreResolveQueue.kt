@@ -38,13 +38,15 @@ data class PlaylistPageResult(
  */
 class PreResolveQueue(
     private val resolver: StreamResolver,
-    private val maxLookahead: Int = 2
+    private val maxLookahead: Int = 2,
+    maxThreads: Int = 2
 ) {
     private val inFlight = Collections.synchronizedSet(HashSet<String>())
     private val workerSeq = AtomicInteger(1)
+    private val boundedThreads = maxThreads.coerceIn(1, 2)
     private val executor = ThreadPoolExecutor(
         1,
-        2,
+        boundedThreads,
         30L,
         TimeUnit.SECONDS,
         LinkedBlockingQueue(8),

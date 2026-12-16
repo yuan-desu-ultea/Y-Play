@@ -1,5 +1,7 @@
 package com.yplay.player.xitrue
 
+import com.yplay.player.data.XiTrueEngine
+import com.yplay.player.data.XiTrueStatBucket
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -107,5 +109,70 @@ class XiTruePayloadAndCardTest {
             isBurned = { false }
         )
         assertTrue(newer is XiTrueOpenVerdict.Refused && newer.message.contains("Update Y Play"))
+    }
+
+    @Test
+    fun sharePictureConfigRespectsDimensionsStatCapAndPublicQrUrl() {
+        assertEquals(1080, ShareAspectFormat.STORY_9_16.widthPx)
+        assertEquals(1920, ShareAspectFormat.STORY_9_16.heightPx)
+        assertEquals(1080, ShareAspectFormat.FEED_4_5.widthPx)
+        assertEquals(1350, ShareAspectFormat.FEED_4_5.heightPx)
+        assertEquals(
+            "https://github.com/yuan-desu-ultea/Y-Play/releases?utm_source=xt_card",
+            XiTrueSharePictureRenderer.GET_YPLAY_URL
+        )
+
+        val cfg = XiTrueShareConfig(
+            selectedStats = listOf(
+                ShareStatOption.WATCH,
+                ShareStatOption.STREAK,
+                ShareStatOption.PLAYS,
+                ShareStatOption.AUDIO_PCT,
+                ShareStatOption.SCORE
+            )
+        )
+        assertEquals(3, cfg.normalizedStats().size)
+        assertEquals(
+            listOf(ShareStatOption.WATCH, ShareStatOption.STREAK, ShareStatOption.PLAYS),
+            cfg.normalizedStats()
+        )
+    }
+
+    @Test
+    fun peakHourWindowAndMostActiveSummaryReflectUsage() {
+        assertEquals("8 PM–10 PM", XiTrueEngine.formatHourWindow(20))
+        val emptySummary = XiTrueEngine.computeSummary(
+            buckets = emptyList(),
+            offlineVaultCount = 0,
+            playlistsCount = 0,
+            todayKey = "2026-12-16"
+        )
+        assertTrue(emptySummary.mostActiveLine().contains("Ready to track"))
+
+        val activeSummary = XiTrueEngine.computeSummary(
+            buckets = listOf(
+                XiTrueStatBucket(
+                    dayKey = "2026-12-16",
+                    sourceCategory = "YouTube",
+                    watchSeconds = 5400L,
+                    audioSeconds = 1800L,
+                    videoSeconds = 3600L,
+                    bgSeconds = 600L,
+                    tapsCount = 12,
+                    playsCount = 4,
+                    pausesCount = 1,
+                    completedCount = 2,
+                    peakHour = 21,
+                    updatedAt = 1_700_000_000_000L
+                )
+            ),
+            offlineVaultCount = 1,
+            playlistsCount = 1,
+            todayKey = "2026-12-16"
+        )
+        val line = activeSummary.mostActiveLine()
+        assertTrue(line.contains("YouTube"))
+        assertTrue(line.contains("9 PM–11 PM"))
+        assertTrue(line.contains("1h 30m"))
     }
 }

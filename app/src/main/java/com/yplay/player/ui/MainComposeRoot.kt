@@ -43,6 +43,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.navigation
+import androidx.navigation.compose.rememberNavController
 import com.yplay.player.data.XiTrueEngine
 import com.yplay.player.playback.NativeMediaEngine
 import com.yplay.player.ui.components.ServerBackendPickerSheet
@@ -70,6 +75,7 @@ import com.yplay.player.ui.screens.ShareSheetHost
 import com.yplay.player.ui.screens.StreamScreen
 import com.yplay.player.ui.screens.UpdateSheetHost
 import com.yplay.player.ui.screens.XiTrueCardSheetHost
+import com.yplay.player.ui.screens.XtTopPlayedPreview
 import com.yplay.player.ui.screens.YouTubeFeedScreen
 import com.yplay.player.ui.state.SettingsSubPage
 import com.yplay.player.ui.state.SubScreen
@@ -112,6 +118,31 @@ fun MainComposeRoot(
             playlistsCount = playlists.size
         )
     }
+    val topPlayedPreview = remember(watchProgress, recentStreams, settings.incognitoMode) {
+        if (settings.incognitoMode) {
+            null
+        } else {
+            val topProg = watchProgress.maxByOrNull { it.positionMs }
+            when {
+                topProg != null -> XtTopPlayedPreview(
+                    title = topProg.title,
+                    sourceUrl = topProg.sourceUrl,
+                    thumbUrl = topProg.thumbUrl,
+                    isLocal = topProg.isLocal
+                )
+                recentStreams.isNotEmpty() -> {
+                    val rec = recentStreams.first()
+                    XtTopPlayedPreview(
+                        title = rec.title,
+                        sourceUrl = rec.sourceUrl,
+                        thumbUrl = rec.thumbUrl,
+                        isLocal = false
+                    )
+                }
+                else -> null
+            }
+        }
+    }
 
     val isDark = when (settings.themeMode) {
         "light" -> false
@@ -127,9 +158,9 @@ fun MainComposeRoot(
     BackHandler(
         enabled = ui.isPlayerOpen ||
             ui.showXiTrueViewer || ui.showXiTrueScanner ||
+            ui.pendingShareUrl != null ||
             ui.subScreen != SubScreen.NONE ||
             (ui.navTab == MainNavTab.SETTINGS && ui.settingsSubPage != SettingsSubPage.ROOT) ||
-            ui.navTab != MainNavTab.STREAM ||
             ui.showQualitySheet || ui.showAudioEqSheet || ui.showSubtitlesSheet ||
             ui.showAboutDialog || ui.showXiTrueCard || ui.showHoloDevOverlay ||
             ui.showPlaylistPickerFor != null ||
@@ -199,68 +230,72 @@ fun MainComposeRoot(
                                     onBack = chromeBack
                                 )
 
-                                // Bottom clearance = nav height (64 + 12) + 16dp gap (+ mini player when docked)
+                                // Bottom clearance = nav overlay height (108dp) + 8dp gap (+ mini player when docked)
                                 val bottomPad = PaddingValues(
-                                    bottom = if (ui.activeItem != null && !ui.isPlayerOpen) 168.dp else 92.dp
+                                    bottom = if (ui.activeItem != null && !ui.isPlayerOpen) 180.dp else 116.dp
                                 )
 
                                 Box(modifier = Modifier.weight(1f)) {
-                                    AnimatedContent(
-                                        targetState = Triple(ui.navTab, ui.subScreen, ui.settingsSubPage),
-                                        transitionSpec = {
-                                            if (forceReduced || settings.perfMode == "lite") {
-                                                fadeIn(snap()) togetherWith fadeOut(snap())
-                                            } else {
-                                                val dir = when {
-                                                    targetState.second != initialState.second ->
-                                                        if (targetState.second != SubScreen.NONE) 1 else -1
-                                                    targetState.third != initialState.third ->
-                                                        if (targetState.third != SettingsSubPage.ROOT) 1 else -1
-                                                    else -> targetState.first.ordinal.compareTo(initialState.first.ordinal)
-                                                }.let { if (it == 0) 1 else it }
-                                                val slideSpec = YSpring.adaptiveSpec<IntOffset>(YSpringFeel.Smooth, settings.motionMode, forceReduced)
-                                                val fadeSpec = YSpring.adaptiveSpec<Float>(YSpringFeel.Smooth, settings.motionMode, forceReduced)
-                                                (slideInHorizontally(slideSpec) { w -> (w / 4) * dir } + fadeIn(fadeSpec)) togetherWith
-                                                    (slideOutHorizontally(slideSpec) { w -> -(w / 5) * dir } + fadeOut(fadeSpec))
+                                    val navController = rememberNavController()
+                                    val desiredGraph = when (ui.navTab) {
+                                        MainNavTab.HOME -> "home_graph"
+                                        MainNavTab.STREAM -> "stream_graph"
+                                        MainNavTab.SETTINGS -> "settings_graph"
+                                    }
+                                    val desiredRoute = navRouteFor(ui.navTab, ui.subScreen, ui.settingsSubPage)
+                                    LaunchedEffect(desiredGraph, desiredRoute) {
+                                        val curDest = navController.currentBackStackEntry?.destination
+                                        val curRoute = curDest?.route
+                                        val curGraph = curDest?.parent?.route
+                                        if (curRoute == desiredRoute) return@LaunchedEffect
+                                        if (curGraph != desiredGraph) {
+                                            navController.navigate(desiredGraph) {
+                                                popUpTo(navController.graph.findStartDestination().id) {
+                                                    saveState = true
+                                                }
+                                                launchSingleTop = true
+                                                restoreState = true
                                             }
+                                        }
+                                        val afterGraphRoute = navController.currentBackStackEntry?.destination?.route
+                                        if (afterGraphRoute != desiredRoute) {
+                                            val popped = runCatching {
+                                                navController.popBackStack(desiredRoute, inclusive = false)
+                                            }.getOrDefault(false)
+                                            if (!popped) {
+                                                navController.navigate(desiredRoute) {
+                                                    launchSingleTop = true
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    val slideSpec = YSpring.adaptiveSpec<IntOffset>(YSpringFeel.Smooth, settings.motionMode, forceReduced)
+                                    val fadeSpec = YSpring.adaptiveSpec<Float>(YSpringFeel.Smooth, settings.motionMode, forceReduced)
+
+                                    NavHost(
+                                        navController = navController,
+                                        startDestination = "stream_graph",
+                                        enterTransition = {
+                                            if (forceReduced || settings.perfMode == "lite") fadeIn(snap())
+                                            else slideInHorizontally(slideSpec) { it / 5 } + fadeIn(fadeSpec)
                                         },
-                                        label = "mainScreenNav"
-                                    ) { (tab, sub, _) ->
-                                        when (sub) {
-                                            SubScreen.LIBRARY -> LibraryScreen(
-                                                ui = ui,
-                                                savedStreams = savedStreams,
-                                                controller = controller,
-                                                bottomPadding = bottomPad
-                                            )
-                                            SubScreen.PLAYLISTS, SubScreen.PLAYLIST_DETAIL -> PlaylistsScreen(
-                                                ui = ui,
-                                                playlists = playlists,
-                                                controller = controller,
-                                                bottomPadding = bottomPad
-                                            )
-                                            SubScreen.DOWNLOADS -> DownloadsScreen(
-                                                settings = settings,
-                                                downloadJobs = downloadJobs,
-                                                controller = controller,
-                                                bottomPadding = bottomPad
-                                            )
-                                            SubScreen.SEARCH -> SearchScreen(
-                                                ui = ui,
-                                                recentStreams = recentStreams,
-                                                playlists = playlists,
-                                                searchHistory = searchHistory,
-                                                controller = controller,
-                                                bottomPadding = bottomPad
-                                            )
-                                            SubScreen.YT_FEED -> YouTubeFeedScreen(
-                                                ui = ui,
-                                                settings = settings,
-                                                controller = controller,
-                                                bottomPadding = bottomPad
-                                            )
-                                            SubScreen.NONE -> when (tab) {
-                                                MainNavTab.HOME -> HomeScreen(
+                                        exitTransition = {
+                                            if (forceReduced || settings.perfMode == "lite") fadeOut(snap())
+                                            else slideOutHorizontally(slideSpec) { -it / 6 } + fadeOut(fadeSpec)
+                                        },
+                                        popEnterTransition = {
+                                            if (forceReduced || settings.perfMode == "lite") fadeIn(snap())
+                                            else slideInHorizontally(slideSpec) { -it / 5 } + fadeIn(fadeSpec)
+                                        },
+                                        popExitTransition = {
+                                            if (forceReduced || settings.perfMode == "lite") fadeOut(snap())
+                                            else slideOutHorizontally(slideSpec) { it / 5 } + fadeOut(fadeSpec)
+                                        }
+                                    ) {
+                                        navigation(startDestination = "home/root", route = "home_graph") {
+                                            composable("home/root") {
+                                                HomeScreen(
                                                     ui = ui,
                                                     settings = settings,
                                                     watchProgress = watchProgress,
@@ -276,27 +311,67 @@ fun MainComposeRoot(
                                                         !ui.showXiTrueCard &&
                                                         !ui.showHoloDevOverlay
                                                 )
-                                                MainNavTab.STREAM -> StreamScreen(
-                                                    ui = ui,
-                                                    settings = settings,
-                                                    watchProgress = watchProgress,
-                                                    recentStreams = recentStreams,
-                                                    downloadJobs = downloadJobs,
-                                                    controller = controller,
-                                                    bottomPadding = bottomPad
-                                                )
-                                                MainNavTab.SETTINGS -> SettingsScreen(
-                                                    ui = ui,
-                                                    settings = settings,
-                                                    cookieStatuses = cookieStatuses,
-                                                    updateState = updateState,
-                                                    snap = snap,
-                                                    lastBackupMs = lastBackupMs,
-                                                    xithruSummary = xitrueSummary,
-                                                    diagnostics = diagnostics,
-                                                    controller = controller,
-                                                    bottomPadding = bottomPad
-                                                )
+                                            }
+                                            composable("home/library") {
+                                                LibraryScreen(ui = ui, savedStreams = savedStreams, controller = controller, bottomPadding = bottomPad)
+                                            }
+                                            composable("home/playlists") {
+                                                PlaylistsScreen(ui = ui, playlists = playlists, controller = controller, bottomPadding = bottomPad)
+                                            }
+                                            composable("home/playlist_detail") {
+                                                PlaylistsScreen(ui = ui, playlists = playlists, controller = controller, bottomPadding = bottomPad)
+                                            }
+                                            composable("home/downloads") {
+                                                DownloadsScreen(settings = settings, downloadJobs = downloadJobs, controller = controller, bottomPadding = bottomPad)
+                                            }
+                                            composable("home/search") {
+                                                SearchScreen(ui = ui, recentStreams = recentStreams, playlists = playlists, searchHistory = searchHistory, controller = controller, bottomPadding = bottomPad)
+                                            }
+                                            composable("home/yt_feed") {
+                                                YouTubeFeedScreen(ui = ui, settings = settings, controller = controller, bottomPadding = bottomPad)
+                                            }
+                                        }
+
+                                        navigation(startDestination = "stream/root", route = "stream_graph") {
+                                            composable("stream/root") {
+                                                StreamScreen(ui = ui, settings = settings, watchProgress = watchProgress, recentStreams = recentStreams, downloadJobs = downloadJobs, controller = controller, bottomPadding = bottomPad)
+                                            }
+                                            composable("stream/library") {
+                                                LibraryScreen(ui = ui, savedStreams = savedStreams, controller = controller, bottomPadding = bottomPad)
+                                            }
+                                            composable("stream/playlists") {
+                                                PlaylistsScreen(ui = ui, playlists = playlists, controller = controller, bottomPadding = bottomPad)
+                                            }
+                                            composable("stream/playlist_detail") {
+                                                PlaylistsScreen(ui = ui, playlists = playlists, controller = controller, bottomPadding = bottomPad)
+                                            }
+                                            composable("stream/downloads") {
+                                                DownloadsScreen(settings = settings, downloadJobs = downloadJobs, controller = controller, bottomPadding = bottomPad)
+                                            }
+                                            composable("stream/search") {
+                                                SearchScreen(ui = ui, recentStreams = recentStreams, playlists = playlists, searchHistory = searchHistory, controller = controller, bottomPadding = bottomPad)
+                                            }
+                                            composable("stream/yt_feed") {
+                                                YouTubeFeedScreen(ui = ui, settings = settings, controller = controller, bottomPadding = bottomPad)
+                                            }
+                                        }
+
+                                        navigation(startDestination = "settings/ROOT", route = "settings_graph") {
+                                            SettingsSubPage.entries.forEach { page ->
+                                                composable("settings/${page.name}") {
+                                                    SettingsScreen(
+                                                        ui = ui,
+                                                        settings = settings,
+                                                        cookieStatuses = cookieStatuses,
+                                                        updateState = updateState,
+                                                        snap = snap,
+                                                        lastBackupMs = lastBackupMs,
+                                                        xithruSummary = xitrueSummary,
+                                                        diagnostics = diagnostics,
+                                                        controller = controller,
+                                                        bottomPadding = bottomPad
+                                                    )
+                                                }
                                             }
                                         }
                                     }
@@ -436,6 +511,7 @@ fun MainComposeRoot(
                             summary = xitrueSummary,
                             settings = settings,
                             savedCards = savedXtCards,
+                            topPlayedItem = topPlayedPreview,
                             controller = controller,
                             onDismiss = { controller.setShowXiTrueCard(false) }
                         )
@@ -476,4 +552,26 @@ fun MainComposeRoot(
             }
         }
     }
+}
+
+private fun navRouteFor(tab: MainNavTab, sub: SubScreen, settingsSub: SettingsSubPage): String = when (tab) {
+    MainNavTab.HOME -> when (sub) {
+        SubScreen.LIBRARY -> "home/library"
+        SubScreen.PLAYLISTS -> "home/playlists"
+        SubScreen.PLAYLIST_DETAIL -> "home/playlist_detail"
+        SubScreen.DOWNLOADS -> "home/downloads"
+        SubScreen.SEARCH -> "home/search"
+        SubScreen.YT_FEED -> "home/yt_feed"
+        SubScreen.NONE -> "home/root"
+    }
+    MainNavTab.STREAM -> when (sub) {
+        SubScreen.LIBRARY -> "stream/library"
+        SubScreen.PLAYLISTS -> "stream/playlists"
+        SubScreen.PLAYLIST_DETAIL -> "stream/playlist_detail"
+        SubScreen.DOWNLOADS -> "stream/downloads"
+        SubScreen.SEARCH -> "stream/search"
+        SubScreen.YT_FEED -> "stream/yt_feed"
+        SubScreen.NONE -> "stream/root"
+    }
+    MainNavTab.SETTINGS -> "settings/${settingsSub.name}"
 }

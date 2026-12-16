@@ -32,9 +32,12 @@ class YPlayApplication : Application() {
         appScope.launch {
             diagnostics.ingestPendingCrashIfAny()
             val cookieStore = CookieStore.get(applicationContext)
-            SharedHttpClient.instance.cookieHeaderProvider = cookieStore::cookieHeaderForUrl
+            SharedHttpClient.instance.cookieHeaderProvider = { url ->
+                if (settingsStore.current.allowOptionalSiteCookies) cookieStore.cookieHeaderForUrl(url) else null
+            }
             SharedHttpClient.instance.initCache(applicationContext.cacheDir)
             streamResolver.getHealth()
+            streamResolver.syncYtDlpIfStaleAsync()
             AppUpdateManager.get(applicationContext).scheduleBackgroundChecks()
             XiTrueTempCleanupWorker.purgeExpiredTempFiles(applicationContext)
             XiTrueTempCleanupWorker.scheduleSweep(applicationContext)

@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -27,6 +28,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -38,6 +40,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -60,11 +63,13 @@ import com.yplay.player.ui.icons.DownloadMorphPhase
 import com.yplay.player.ui.icons.LinkStatusIcon
 import com.yplay.player.ui.icons.LinkStatusPhase
 import com.yplay.player.ui.icons.YPlayBrandMark
+import com.yplay.player.ui.icons.rememberYHaptics
 import com.yplay.player.ui.state.NativeUiState
 import com.yplay.player.ui.state.PlayerQueueItem
 import com.yplay.player.ui.state.YPlayController
 import com.yplay.player.ui.theme.LocalYPlayPalette
 import com.yplay.player.update.AppUpdateInstaller
+import com.yplay.player.update.UpdateApkVariant
 import com.yplay.player.update.UpdateState
 import kotlin.math.roundToInt
 
@@ -88,6 +93,7 @@ fun UpdateSheetHost(
 
     if (!showSheet) return
 
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ModalBottomSheet(
         onDismissRequest = {
             when (updateState) {
@@ -96,23 +102,36 @@ fun UpdateSheetHost(
                 else -> mgr.dismissForLater()
             }
         },
+        sheetState = sheetState,
         containerColor = p.surfaceSolid
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 12.dp)
+                .padding(horizontal = 20.dp, vertical = 10.dp)
                 .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             when (updateState) {
                 is UpdateState.Available -> {
                     val m = updateState.manifest
+                    val variants = m.resolvedVariants()
+                    val selected = updateState.selectedVariant
+                    val haptics = rememberYHaptics()
+
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         YPlayBrandMark(modifier = Modifier.size(32.dp), accent = p.accent)
                         Column(modifier = Modifier.weight(1f)) {
-                            Text("Update available", color = p.textPrimary, style = MaterialTheme.typography.headlineSmall)
-                            Text("v${m.versionName} • ${formatBytesMb(m.sizeBytes)}", color = p.textSecondary, style = MaterialTheme.typography.bodyMedium)
+                            Text(
+                                text = if (updateState.isPackageSwitch) "Choose install package" else "Update available",
+                                color = p.textPrimary,
+                                style = MaterialTheme.typography.headlineSmall
+                            )
+                            Text(
+                                text = "v${m.versionName} • ${selected.label} • ${formatBytesMb(selected.sizeBytes)}",
+                                color = p.textSecondary,
+                                style = MaterialTheme.typography.bodyMedium
+                            )
                         }
                         if (m.channel.equals("beta", true)) {
                             Box(
@@ -123,6 +142,28 @@ fun UpdateSheetHost(
                                     .padding(horizontal = 10.dp, vertical = 3.dp)
                             ) {
                                 Text("Open Beta", color = p.accentText, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+
+                    if (variants.isNotEmpty()) {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            YSectionLabel("Package build")
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                variants.forEach { variant ->
+                                    UpdatePackageOptionCard(
+                                        variant = variant,
+                                        selected = variant.abiTag == selected.abiTag && variant.isUniversal == selected.isUniversal,
+                                        modifier = Modifier.weight(1f),
+                                        onClick = {
+                                            haptics.click()
+                                            mgr.selectAvailableVariant(variant)
+                                        }
+                                    )
+                                }
                             }
                         }
                     }
@@ -146,22 +187,34 @@ fun UpdateSheetHost(
 
                     if (updateState.requiresMeteredConfirm) {
                         Text(
-                            text = "You are on mobile data (${formatBytesMb(m.sizeBytes)} download). Confirm to download now.",
+                            text = "You are on mobile data (${formatBytesMb(selected.sizeBytes)} download). Confirm to download now.",
                             color = p.accentText,
                             style = MaterialTheme.typography.bodyMedium
                         )
                     }
 
                     Text(
-                        text = "Y Play restarts after the update.",
+                        text = "Verified SHA-256 & signature before install. Y Play restarts when done.",
                         color = p.textMuted,
                         fontSize = 12.sp
                     )
 
+                    val actionLabel = when {
+                        updateState.requiresMeteredConfirm -> "Download ${selected.label} on Mobile Data"
+                        updateState.isPackageSwitch -> "Install ${selected.label}"
+                        else -> "Update now · ${selected.label}"
+                    }
                     YAccentButton(
-                        text = if (updateState.requiresMeteredConfirm) "Download on Mobile Data" else "Update now",
-                        modifier = Modifier.fillMaxWidth(),
-                        onClick = { mgr.startDownloadAndInstall(m, allowMetered = true) }
+                        text = actionLabel,
+                        modifier = Modifier.fillMaxWidth().testTag("updatePrimaryActionButton"),
+                        onClick = {
+                            mgr.startDownloadAndInstall(
+                                manifest = m,
+                                variant = selected,
+                                allowMetered = true,
+                                allowSameVersionPackageSwitch = updateState.isPackageSwitch
+                            )
+                        }
                     )
 
                     Row(
@@ -173,7 +226,7 @@ fun UpdateSheetHost(
                             modifier = Modifier.weight(1f),
                             onClick = { mgr.dismissForLater() }
                         )
-                        if (!m.mandatory) {
+                        if (!m.mandatory && !updateState.isPackageSwitch) {
                             YSecondaryPill(
                                 text = "Skip this version",
                                 modifier = Modifier.weight(1f),
@@ -271,10 +324,17 @@ fun UpdateSheetHost(
                     Text(updateState.reason, color = p.textSecondary, style = MaterialTheme.typography.bodyMedium)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                         if (updateState.canRetry && updateState.manifest != null) {
+                            val retryVariant = updateState.manifest.selectedOrPreferredVariant(mgr.getPackageChoice())
                             YAccentButton(
                                 text = "Retry",
                                 modifier = Modifier.weight(1f),
-                                onClick = { mgr.startDownloadAndInstall(updateState.manifest, allowMetered = true) }
+                                onClick = {
+                                    mgr.startDownloadAndInstall(
+                                        manifest = updateState.manifest,
+                                        variant = retryVariant,
+                                        allowMetered = true
+                                    )
+                                }
                             )
                         }
                         YSecondaryPill(
@@ -652,8 +712,76 @@ fun DownloadConfigSheetHost(
     }
 }
 
+@Composable
+private fun UpdatePackageOptionCard(
+    variant: UpdateApkVariant,
+    selected: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    val p = LocalYPlayPalette.current
+    val shape = RoundedCornerShape(16.dp)
+    val bg = if (selected) p.accentSoft else p.pill
+    val borderColor = if (selected) p.accent else p.border
+    val borderWidth = if (selected) 1.5.dp else 1.dp
+
+    Column(
+        modifier = modifier
+            .defaultMinSize(minHeight = 76.dp)
+            .clip(shape)
+            .background(bg)
+            .border(borderWidth, borderColor, shape)
+            .clickable(onClick = onClick)
+            .padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(
+                text = if (variant.isUniversal) "Universal" else "Small",
+                color = if (selected) p.accentText else p.textPrimary,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 14.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            if (variant.recommended && !variant.isUniversal) {
+                Box(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(p.accent)
+                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                ) {
+                    Text(
+                        text = "Best",
+                        color = androidx.compose.ui.graphics.Color.White,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+        }
+        Text(
+            text = formatBytesMb(variant.sizeBytes),
+            color = p.textPrimary,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.Medium
+        )
+        Text(
+            text = if (variant.isUniversal) "All device ABIs" else "${variant.abiTag} only",
+            color = p.textSecondary,
+            fontSize = 11.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
 private fun formatBytesMb(bytes: Long): String {
-    if (bytes <= 0L) return "Unknown size"
+    if (bytes <= 0L) return "Size TBD"
     val mb = bytes / (1024.0 * 1024.0)
     return String.format(java.util.Locale.US, "%.1f MB", mb)
 }

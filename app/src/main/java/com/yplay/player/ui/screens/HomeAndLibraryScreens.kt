@@ -26,6 +26,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -39,6 +40,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
@@ -96,186 +98,354 @@ fun HomeScreen(
 ) {
     val p = LocalYPlayPalette.current
     val videos = ui.deviceVideos
+    val searchingDiscover = ui.discoverQuery.isNotBlank()
 
     LazyColumn(
-        modifier = modifier.fillMaxSize(),
+        modifier = modifier.fillMaxSize().testTag("homeLazyList"),
         contentPadding = PaddingValues(
             top = YTokens.Space4,
             bottom = bottomPadding.calculateBottomPadding() + YTokens.Space16
         ),
         verticalArrangement = Arrangement.spacedBy(YTokens.Space12)
     ) {
-        // 3-card swipe carousel (~83% width with next card peek)
-        item("home_carousel") {
-            HomeCarousel(
-                summary = xitrueSummary,
-                settings = settings,
-                deviceVideosCount = videos.size,
-                playlistsCount = playlists.size,
-                isAppForeground = isCarouselActive,
-                onOpenFullXiTrue = { controller.setShowXiTrueCard(true) },
-                onShareXiTrue = { controller.shareXiTrueCardHtml(xitrueSummary, XiTrueExpiryMode.HOURS_24) },
-                onOpenStream = { controller.selectMainTab(MainNavTab.STREAM) }
-            )
-        }
-
-        // Continue watching row
-        if (watchProgress.isNotEmpty()) {
-            item("home_continue_header") {
+        // Dedicated YouTube Discover search bar (YouTube videos only — no history chips or suggestions)
+        item("home_discover_search") {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = YTokens.Space16),
+                verticalArrangement = Arrangement.spacedBy(YTokens.Space8)
+            ) {
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = YTokens.Space16),
+                    modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    YSectionLabel("Continue watching")
+                    YSectionLabel("Discover")
                     Text(
-                        text = "Clear",
+                        text = "YouTube Feed",
                         color = p.accentText,
                         fontSize = YTokens.TextCaption,
                         fontWeight = FontWeight.SemiBold,
                         modifier = Modifier
-                            .defaultMinSize(minHeight = YTokens.TouchTargetMin)
-                            .clickable { controller.dataRepo.clearWatchPositionsOnly() }
-                            .padding(horizontal = YTokens.Space8, vertical = 14.dp)
+                            .clickable { controller.openSubScreen(SubScreen.YT_FEED) }
+                            .padding(horizontal = 4.dp, vertical = 2.dp)
+                    )
+                }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = YTokens.TouchTargetMin)
+                        .clip(RoundedCornerShape(YTokens.RadiusInner))
+                        .background(p.input)
+                        .border(1.dp, p.border, RoundedCornerShape(YTokens.RadiusInner))
+                        .padding(start = YTokens.Space16, end = YTokens.Space4),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(modifier = Modifier.weight(1f)) {
+                        if (ui.discoverQuery.isEmpty()) {
+                            Text(
+                                text = "Search YouTube videos",
+                                color = p.textMuted,
+                                fontSize = YTokens.TextBody,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        BasicTextField(
+                            value = ui.discoverQuery,
+                            onValueChange = { controller.updateDiscoverQuery(it, immediate = false) },
+                            singleLine = true,
+                            textStyle = MaterialTheme.typography.bodyMedium.copy(
+                                color = p.textPrimary,
+                                fontSize = YTokens.TextBody
+                            ),
+                            cursorBrush = SolidColor(p.accent),
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                            keyboardActions = KeyboardActions(
+                                onSearch = { controller.updateDiscoverQuery(ui.discoverQuery, immediate = true) }
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("homeDiscoverInput")
+                        )
+                    }
+                    SearchCloseIcon(
+                        isCloseMode = searchingDiscover,
+                        tint = p.textSecondary,
+                        onClick = {
+                            if (searchingDiscover) {
+                                controller.clearDiscoverSearch()
+                            } else {
+                                controller.openSubScreen(SubScreen.YT_FEED)
+                            }
+                        }
                     )
                 }
             }
-            item("home_continue_strip") {
-                LazyRow(
-                    horizontalArrangement = Arrangement.spacedBy(YTokens.Space12),
-                    contentPadding = PaddingValues(horizontal = YTokens.Space16)
-                ) {
-                    items(watchProgress.take(10), key = { it.mediaId }) { w ->
-                        Column(
-                            modifier = Modifier
-                                .width(196.dp)
-                                .yPressScaleClickable {
-                                    if (w.isLocal) {
-                                        val found = videos.firstOrNull { it.id == w.mediaId }
-                                        if (found != null) {
-                                            controller.playLocalVideo(found)
-                                        } else {
-                                            controller.startQueuePlayback(
-                                                listOf(
-                                                    PlayerQueueItem(
-                                                        id = w.mediaId,
-                                                        title = w.title,
-                                                        subtitle = w.subtitle,
-                                                        sourceUrl = w.sourceUrl,
-                                                        thumbUrl = w.thumbUrl,
-                                                        durationSec = w.durationMs / 1000L,
-                                                        isLocal = true,
-                                                        localUri = runCatching { Uri.parse(w.sourceUrl) }.getOrNull()
-                                                    )
-                                                ),
-                                                0
-                                            )
-                                        }
-                                    } else {
-                                        controller.playStreamUrl(w.sourceUrl, w.title)
-                                    }
-                                },
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
+        }
+
+        if (searchingDiscover) {
+            if (ui.discoverLoading) {
+                item("discover_loading") {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = YTokens.Space16, vertical = YTokens.Space24),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        CircularProgressIndicator(
+                            color = p.accent,
+                            modifier = Modifier.size(24.dp),
+                            strokeWidth = 2.dp
+                        )
+                        Spacer(Modifier.width(YTokens.Space12))
+                        Text("Searching YouTube...", color = p.textSecondary, fontSize = YTokens.TextBody)
+                    }
+                }
+            } else if (ui.discoverError.isNotBlank() && ui.discoverResults.isEmpty()) {
+                item("discover_error") {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = YTokens.Space16, vertical = YTokens.Space16),
+                        verticalArrangement = Arrangement.spacedBy(YTokens.Space8)
+                    ) {
+                        Text(ui.discoverError, color = p.destructiveText, fontSize = YTokens.TextBody)
+                        YGhostChip(
+                            label = "Retry search",
+                            onClick = { controller.updateDiscoverQuery(ui.discoverQuery, immediate = true) }
+                        )
+                    }
+                }
+            } else if (ui.discoverResults.isEmpty()) {
+                item("discover_empty") {
+                    Text(
+                        text = "No YouTube videos found for \"${ui.discoverQuery.trim()}\".",
+                        color = p.textSecondary,
+                        fontSize = YTokens.TextBody,
+                        modifier = Modifier.padding(horizontal = YTokens.Space16, vertical = YTokens.Space16)
+                    )
+                }
+            } else {
+                items(ui.discoverResults, key = { "disc_${it.id}" }) { entry ->
+                    val meta = buildString {
+                        append(entry.channel)
+                        if (entry.isLive) append(" · LIVE")
+                        else if (entry.durationSec > 0L) append(" · ${formatDurationSec(entry.durationSec)}")
+                    }
+                    val queueItem = remember(entry.url) { controller.queueItemForFeedEntry(entry) }
+                    YFlatListRow(
+                        title = entry.title,
+                        subtitle = meta,
+                        modifier = Modifier.padding(horizontal = YTokens.Space16),
+                        leading = {
                             YProgressThumbnail(
-                                sourceUrl = w.sourceUrl,
-                                thumbUrl = w.thumbUrl,
-                                isLocal = w.isLocal,
-                                progress = w.progressFraction,
-                                isLive = w.isLive,
-                                cornerRadius = YTokens.RadiusInner,
-                                modifier = Modifier.fillMaxWidth()
+                                sourceUrl = entry.url,
+                                thumbUrl = entry.thumbUrl,
+                                isLive = entry.isLive,
+                                cornerRadius = YTokens.RadiusChip,
+                                modifier = Modifier.width(108.dp)
                             )
-                            Text(
-                                text = w.title,
-                                color = p.textPrimary,
-                                fontSize = YTokens.TextBody,
-                                fontWeight = FontWeight.SemiBold,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            val meta = if (w.isLive) {
-                                "Live · ${if (w.isLocal) "Local" else "Stream"}"
-                            } else {
-                                "Resume ${formatDurationMs(w.positionMs)} · ${if (w.isLocal) "Local" else "Stream"}"
+                        },
+                        trailing = {
+                            Box(
+                                modifier = Modifier
+                                    .defaultMinSize(minWidth = YTokens.TouchTargetMin, minHeight = YTokens.TouchTargetMin)
+                                    .yPressScaleClickable { controller.setPlaylistPickerFor(queueItem) },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                PlaylistQueueIcon(
+                                    size = YTokens.IconSm,
+                                    tint = p.textSecondary,
+                                    contentDescription = "Add to playlist"
+                                )
                             }
-                            Text(
-                                text = meta,
-                                color = p.accentText,
-                                fontSize = YTokens.TextCaption,
-                                fontWeight = FontWeight.Medium,
-                                maxLines = 1
-                            )
+                        },
+                        onClick = { controller.playYouTubeFeedEntry(entry, ui.discoverResults) }
+                    )
+                }
+            }
+        } else {
+            // 3-card swipe carousel (~83% width with next card peek)
+            item("home_carousel") {
+                HomeCarousel(
+                    summary = xitrueSummary,
+                    settings = settings,
+                    deviceVideosCount = videos.size,
+                    playlistsCount = playlists.size,
+                    isAppForeground = isCarouselActive,
+                    onOpenFullXiTrue = { controller.setShowXiTrueCard(true) },
+                    onShareXiTrue = { controller.shareXiTrueCardHtml(xitrueSummary, XiTrueExpiryMode.HOURS_24) },
+                    onOpenStream = { controller.selectMainTab(MainNavTab.STREAM) }
+                )
+            }
+
+            // Continue watching row
+            if (watchProgress.isNotEmpty()) {
+                item("home_continue_header") {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = YTokens.Space16),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        YSectionLabel("Continue watching")
+                        Text(
+                            text = "Clear",
+                            color = p.accentText,
+                            fontSize = YTokens.TextCaption,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = YTokens.TouchTargetMin)
+                                .clickable { controller.dataRepo.clearWatchPositionsOnly() }
+                                .padding(horizontal = YTokens.Space8, vertical = 14.dp)
+                        )
+                    }
+                }
+                item("home_continue_strip") {
+                    LazyRow(
+                        horizontalArrangement = Arrangement.spacedBy(YTokens.Space12),
+                        contentPadding = PaddingValues(horizontal = YTokens.Space16)
+                    ) {
+                        items(watchProgress.take(10), key = { it.mediaId }) { w ->
+                            Column(
+                                modifier = Modifier
+                                    .width(196.dp)
+                                    .yPressScaleClickable {
+                                        if (w.isLocal) {
+                                            val found = videos.firstOrNull { it.id == w.mediaId }
+                                            if (found != null) {
+                                                controller.playLocalVideo(found)
+                                            } else {
+                                                controller.startQueuePlayback(
+                                                    listOf(
+                                                        PlayerQueueItem(
+                                                            id = w.mediaId,
+                                                            title = w.title,
+                                                            subtitle = w.subtitle,
+                                                            sourceUrl = w.sourceUrl,
+                                                            thumbUrl = w.thumbUrl,
+                                                            durationSec = w.durationMs / 1000L,
+                                                            isLocal = true,
+                                                            localUri = runCatching { Uri.parse(w.sourceUrl) }.getOrNull()
+                                                        )
+                                                    ),
+                                                    0
+                                                )
+                                            }
+                                        } else {
+                                            controller.playStreamUrl(w.sourceUrl, w.title)
+                                        }
+                                    },
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                YProgressThumbnail(
+                                    sourceUrl = w.sourceUrl,
+                                    thumbUrl = w.thumbUrl,
+                                    isLocal = w.isLocal,
+                                    progress = w.progressFraction,
+                                    isLive = w.isLive,
+                                    cornerRadius = YTokens.RadiusInner,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                                Text(
+                                    text = w.title,
+                                    color = p.textPrimary,
+                                    fontSize = YTokens.TextBody,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                val meta = if (w.isLive) {
+                                    "Live · ${if (w.isLocal) "Local" else "Stream"}"
+                                } else {
+                                    "Resume ${formatDurationMs(w.positionMs)} · ${if (w.isLocal) "Local" else "Stream"}"
+                                }
+                                Text(
+                                    text = meta,
+                                    color = p.accentText,
+                                    fontSize = YTokens.TextCaption,
+                                    fontWeight = FontWeight.Medium,
+                                    maxLines = 1
+                                )
+                            }
                         }
                     }
                 }
             }
-        }
 
-        // Flat list rows with chevrons: YT Feed, Library, Playlists, Downloads
-        item("home_nav_rows") {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = YTokens.Space16)
-            ) {
-                YFlatListRow(
-                    title = "YouTube Feed",
-                    subtitle = "${settings.effectiveCountryCode()} · Trending, Music, Gaming & Live",
-                    trailing = { ChevronIcon(tint = p.textMuted) },
-                    onClick = { controller.openSubScreen(SubScreen.YT_FEED) }
-                )
-                YFlatListRow(
-                    title = "Library",
-                    subtitle = if (videos.isEmpty()) "Tap to browse device videos or grant permission" else "${videos.size} device videos",
-                    leading = { LibraryStackIcon(size = YTokens.IconSm, tint = p.accentText) },
-                    trailing = { ChevronIcon(tint = p.textMuted) },
-                    onClick = { controller.openSubScreen(SubScreen.LIBRARY) }
-                )
-                YFlatListRow(
-                    title = "Playlists",
-                    subtitle = "${playlists.size} lists",
-                    leading = { PlaylistQueueIcon(size = YTokens.IconSm, tint = p.accentText) },
-                    trailing = { ChevronIcon(tint = p.textMuted) },
-                    onClick = { controller.openSubScreen(SubScreen.PLAYLISTS) }
-                )
-                YFlatListRow(
-                    title = "Downloads",
-                    subtitle = if (downloadJobs.isEmpty()) "Save MP4 video or MP3 / Opus / M4A audio" else "${downloadJobs.size} queued or saved",
-                    leading = { DownloadBadgeIcon(size = YTokens.IconSm, tint = p.accentText) },
-                    trailing = { ChevronIcon(tint = p.textMuted) },
-                    showDivider = false,
-                    onClick = { controller.openSubScreen(SubScreen.DOWNLOADS) }
-                )
-            }
-        }
-
-        // Bottom action row above nav: red "+ Add videos" plus a folder icon button
-        item("home_action_row") {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = YTokens.Space16),
-                horizontalArrangement = Arrangement.spacedBy(YTokens.Space8),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                YAccentButton(
-                    text = "+ Add videos",
-                    modifier = Modifier.weight(1f),
-                    onClick = { controller.launchVideoPicker() }
-                )
-                Box(
+            // Single-line flat list rows with right counts + chevrons: Library, Playlists, Downloads
+            item("home_nav_rows") {
+                Column(
                     modifier = Modifier
-                        .size(YTokens.TouchTargetMin)
-                        .clip(RoundedCornerShape(YTokens.RadiusInner))
-                        .background(p.pill)
-                        .border(1.dp, p.border, RoundedCornerShape(YTokens.RadiusInner))
-                        .yPressScaleClickable { controller.launchFolderPicker() },
-                    contentAlignment = Alignment.Center
+                        .fillMaxWidth()
+                        .padding(horizontal = YTokens.Space16)
                 ) {
-                    FolderOpenIcon(size = YTokens.IconSm, tint = p.textPrimary, contentDescription = "Pick video folder")
+                    YFlatListRow(
+                        title = "Library",
+                        leading = { LibraryStackIcon(size = YTokens.IconSm, tint = p.accentText) },
+                        trailing = {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text("${videos.size}", color = p.textMuted, fontSize = YTokens.TextCaption)
+                                ChevronIcon(tint = p.textMuted)
+                            }
+                        },
+                        onClick = { controller.openSubScreen(SubScreen.LIBRARY) }
+                    )
+                    YFlatListRow(
+                        title = "Playlists",
+                        leading = { PlaylistQueueIcon(size = YTokens.IconSm, tint = p.accentText) },
+                        trailing = {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text("${playlists.size}", color = p.textMuted, fontSize = YTokens.TextCaption)
+                                ChevronIcon(tint = p.textMuted)
+                            }
+                        },
+                        onClick = { controller.openSubScreen(SubScreen.PLAYLISTS) }
+                    )
+                    YFlatListRow(
+                        title = "Downloads",
+                        leading = { DownloadBadgeIcon(size = YTokens.IconSm, tint = p.accentText) },
+                        trailing = {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text("${downloadJobs.size}", color = p.textMuted, fontSize = YTokens.TextCaption)
+                                ChevronIcon(tint = p.textMuted)
+                            }
+                        },
+                        showDivider = false,
+                        onClick = { controller.openSubScreen(SubScreen.DOWNLOADS) }
+                    )
+                }
+            }
+
+            // Bottom action row above nav: red "+ Add videos" plus a folder icon button
+            item("home_action_row") {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = YTokens.Space16),
+                    horizontalArrangement = Arrangement.spacedBy(YTokens.Space8),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    YAccentButton(
+                        text = "+ Add videos",
+                        modifier = Modifier.weight(1f),
+                        onClick = { controller.launchVideoPicker() }
+                    )
+                    Box(
+                        modifier = Modifier
+                            .size(YTokens.TouchTargetMin)
+                            .clip(RoundedCornerShape(YTokens.RadiusInner))
+                            .background(p.pill)
+                            .border(1.dp, p.border, RoundedCornerShape(YTokens.RadiusInner))
+                            .yPressScaleClickable { controller.launchFolderPicker() },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        FolderOpenIcon(size = YTokens.IconSm, tint = p.textPrimary, contentDescription = "Pick video folder")
+                    }
                 }
             }
         }

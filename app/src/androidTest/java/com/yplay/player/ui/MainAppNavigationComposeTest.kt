@@ -6,6 +6,8 @@ import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
@@ -15,12 +17,11 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
-import androidx.compose.ui.test.printToLog
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
-import androidx.compose.ui.test.click
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.yplay.player.MainActivity
 import com.yplay.player.playback.synthesizePlayableMp4
@@ -58,10 +59,10 @@ class MainAppNavigationComposeTest {
             rule.onAllNodesWithText("Paste a link").fetchSemanticsNodes().isNotEmpty()
         }
         rule.onNodeWithText("Paste a link").assertIsDisplayed()
-        rule.onNodeWithText("YT Feed").assertIsDisplayed()
         rule.onNodeWithText("Playlists").assertIsDisplayed()
         rule.onNodeWithText("Downloads").assertIsDisplayed()
         rule.onNodeWithText("Local").assertIsDisplayed()
+        rule.onAllNodesWithText("YT Feed").assertCountEquals(0)
         rule.onAllNodesWithText("Extension repos", ignoreCase = true).assertCountEquals(0)
         rule.onAllNodesWithContentDescription("Switch to light theme").assertCountEquals(0)
         snap("qa_stream_dark")
@@ -109,13 +110,17 @@ class MainAppNavigationComposeTest {
         rule.onNodeWithText("Back").performClick()
         rule.waitForIdle()
 
-        rule.onNodeWithText("Library").performScrollTo().performClick()
+        rule.onNodeWithTag("homeLazyList").performScrollToNode(hasText("+ Add videos"))
+        rule.waitForIdle()
+        rule.onNodeWithText("Library").performClick()
         rule.waitForIdle()
         rule.onNodeWithText("Folders").assertIsDisplayed()
         snap("qa_library_dark")
         rule.onNodeWithText("Back").performClick()
         rule.waitForIdle()
-        rule.onNodeWithText("Downloads").performScrollTo().performClick()
+        rule.onNodeWithTag("homeLazyList").performScrollToNode(hasText("+ Add videos"))
+        rule.waitForIdle()
+        rule.onNodeWithText("Downloads").performClick()
         rule.waitForIdle()
         rule.onNodeWithText("Offline Media & Audio").assertIsDisplayed()
         snap("qa_downloads_dark")
@@ -184,7 +189,7 @@ class MainAppNavigationComposeTest {
         rule.onNodeWithText("EQ").performScrollTo().performClick()
         rule.waitForIdle()
         rule.onNodeWithText("Equalizer").assertIsDisplayed()
-        rule.onNodeWithText("Enable Equalizer & Bass Boost").assertIsDisplayed()
+        rule.onNodeWithText("Auto headroom").assertIsDisplayed()
         rule.runOnUiThread { rule.activity.composeController.setShowAudioEqSheet(false) }
         rule.waitForIdle()
 
@@ -230,15 +235,17 @@ class MainAppNavigationComposeTest {
         rule.onNodeWithText("Off").performClick()
         rule.waitForIdle()
 
-        // Toggle Audio Mode -> verify LiveAudioStage (waveform scrubber, FFT status, synced cue list) -> capture -> back
+        // Toggle Audio Mode -> verify LiveAudioStage (Now playing Page 3) -> capture -> switch back to video
         rule.runOnUiThread { rule.activity.composeController.dismissToast() }
         rule.onNodeWithText("Audio").performClick()
         rule.waitUntil(3_000) {
-            rule.onAllNodesWithText("Audio On").fetchSemanticsNodes().isNotEmpty()
+            rule.onAllNodesWithText("Now playing").fetchSemanticsNodes().isNotEmpty()
         }
         rule.waitForIdle()
         snap("qa_audio_mode_dark")
-        rule.onNodeWithText("Audio On").performClick()
+        rule.onNodeWithContentDescription("Audio options").performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText("Switch to Video mode").performClick()
         rule.waitUntil(3_000) {
             rule.onAllNodesWithText("Audio").fetchSemanticsNodes().isNotEmpty()
         }
@@ -261,7 +268,9 @@ class MainAppNavigationComposeTest {
         rule.waitForIdle()
         rule.onNodeWithText("See full card").performScrollTo().assertIsDisplayed().performClick()
         rule.waitForIdle()
-        rule.onNodeWithText("Share .html card").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText("Share to Instagram").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText("Send private card (.html)").performScrollTo().performClick()
+        rule.waitForIdle()
         rule.onNodeWithText("Show QR").performScrollTo().performClick()
         rule.waitForIdle()
         snap("qa_xitrue_dark", isDialogSheet = true)

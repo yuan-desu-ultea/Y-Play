@@ -1,6 +1,8 @@
 package com.yplay.player.playback
 
 import android.content.Context
+import android.os.Handler
+import android.os.Looper
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
@@ -9,6 +11,7 @@ import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DefaultDataSource
+import androidx.media3.datasource.HttpDataSource
 import androidx.media3.datasource.cache.Cache
 import androidx.media3.datasource.cache.CacheDataSink
 import androidx.media3.datasource.cache.CacheDataSource
@@ -22,24 +25,62 @@ import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import com.yplay.player.extract.MediaCandidate
 import com.yplay.player.extract.MediaKind
 import com.yplay.player.extractor.SharedHttpClient
+import com.yplay.player.extractor.StreamPicker
+import java.io.IOException
 
 /**
- * Builds a Media3 source carrying upstream Referer / Origin / User-Agent / Cookie headers directly
- * via the shared OkHttp HTTP/2 pool, optionally backed by disk SimpleCache (zero local proxy hop).
+ * Returns true if the URL is a valid playable stream/local URI (rejects browser-only blob:/data: schemes).
+ */
+fun isPlayableMediaUri(rawUrl: String): Boolean {
+    val u = rawUrl.trim()
+    val low = u.lowercase()
+    if (low.isEmpty() || low.startsWith("blob:") || low.startsWith("data:") || low.startsWith("javascript:")) {
+        return false
+    }
+    return low.startsWith("http://") ||
+        low.startsWith("https://") ||
+        low.startsWith("content://") ||
+        low.startsWith("file://") ||
+        low.startsWith("/")
+}
+
+/**
+ * Extracts HTTP status code + short reason from Media3 exceptions when upstream returns HTTP errors.
  */
 @androidx.annotation.OptIn(UnstableApi::class)
-fun MediaCandidate.toMediaSource(cache: Cache? = null, context: Context? = null): MediaSource {
-    val ua = headers.entries.firstOrNull { it.key.equals("User-Agent", ignoreCase = true) }?.value
+fun extractHttpErrorCode(error: PlaybackException): Int? {
+    var cur: Throwable? = error
+    var hops = 0
+    while (cur != null && hops++ < 8) {
+        if (cur is HttpDataSource.InvalidResponseCodeException) {
+            return cur.responseCode
+        }
+        cur = cur.cause
+    }
+    return null
+}
+
+/**
+ * Builds a Media3 source carrying sanitized per-host headers directly via shared OkHttp HTTP/2 pool
+ * and optional disk SimpleCache (B5).
+ */
+@androidx.annotation.OptIn(UnstableApi::class)
+fun MediaCandidate.toMediaSource(cache: Cache? = null, context: Context): MediaSource {
+    require(isPlayableMediaUri(url)) { "Unsupported stream URI scheme: ${url.take(24)}" }
+
+    val pageRef = headers.entries.firstOrNull { it.key.equals("Referer", ignoreCase = true) }?.value
+    val cleaned = StreamPicker.sanitizeStreamHeaders(headers, pageUrl = pageRef, targetMediaUrl = url)
+    val ua = cleaned.entries.firstOrNull { it.key.equals("User-Agent", ignoreCase = true) }?.value
         ?: SharedHttpClient.DEFAULT_USER_AGENT
-    val extra = headers.filterKeys { !it.equals("User-Agent", ignoreCase = true) }
+    val extra = cleaned.filterKeys { !it.equals("User-Agent", ignoreCase = true) }
 
     val http = OkHttpDataSource.Factory(SharedHttpClient.instance.client)
         .setUserAgent(ua)
         .setDefaultRequestProperties(extra)
 
     val isHttp = url.startsWith("http://", ignoreCase = true) || url.startsWith("https://", ignoreCase = true)
-    val baseUpstream: DataSource.Factory = if (!isHttp && context != null) {
-        DefaultDataSource.Factory(context, http)
+    val baseUpstream: DataSource.Factory = if (!isHttp) {
+        DefaultDataSource.Factory(context.applicationContext, http)
     } else if (cache == null) {
         http
     } else {
@@ -73,8 +114,18 @@ fun MediaCandidate.toMediaSource(cache: Cache? = null, context: Context? = null)
     val mainSource = buildMain(item, kind)
     val pairedAud = sanitizePairedAudioUrl(audioUrl, url)
     return if (pairedAud != null && kind == MediaKind.VIDEO) {
-        val audSource = ProgressiveMediaSource.Factory(baseUpstream)
-            .createMediaSource(MediaItem.fromUri(pairedAud))
+        val audHeaders = StreamPicker.sanitizeStreamHeaders(headers, pageUrl = pageRef, targetMediaUrl = pairedAud)
+        val audExtra = audHeaders.filterKeys { !it.equals("User-Agent", ignoreCase = true) }
+        val audFactory = OkHttpDataSource.Factory(SharedHttpClient.instance.client)
+            .setUserAgent(ua)
+            .setDefaultRequestProperties(audExtra)
+        val audUpstream = if (cache != null && (pairedAud.startsWith("http://", true) || pairedAud.startsWith("https://", true))) {
+            CacheDataSource.Factory().setCache(cache).setUpstreamDataSourceFactory(audFactory)
+                .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
+        } else {
+            DefaultDataSource.Factory(context.applicationContext, audFactory)
+        }
+        val audSource = ProgressiveMediaSource.Factory(audUpstream).createMediaSource(MediaItem.fromUri(pairedAud))
         MergingMediaSource(true, true, mainSource, audSource)
     } else {
         mainSource
@@ -89,12 +140,7 @@ internal fun sanitizePairedAudioUrl(audioUrl: String?, mainUrl: String): String?
     if (trimmed.isEmpty() || trimmed.equals("null", ignoreCase = true) || trimmed == mainUrl) {
         return null
     }
-    val hasScheme = trimmed.startsWith("http://", ignoreCase = true) ||
-        trimmed.startsWith("https://", ignoreCase = true) ||
-        trimmed.startsWith("file://", ignoreCase = true) ||
-        trimmed.startsWith("content://", ignoreCase = true) ||
-        trimmed.startsWith("/")
-    return if (hasScheme) trimmed else null
+    return if (isPlayableMediaUri(trimmed)) trimmed else null
 }
 
 /**
@@ -135,26 +181,37 @@ internal fun computeAspectScale(
 }
 
 /**
- * Plays ranked MediaCandidates directly; on playback error automatically falls through to the next candidate.
+ * Plays ranked MediaCandidates directly with transient retry, HTTP status classification,
+ * blob:/data: filtering, and automatic fallback through remaining candidates (B5).
  */
 @androidx.annotation.OptIn(UnstableApi::class)
 class CandidateFallback(
     private val player: ExoPlayer,
-    private val candidates: List<MediaCandidate>,
+    rawCandidates: List<MediaCandidate>,
     private val cache: Cache? = null,
-    private val context: Context? = null,
+    private val context: Context,
     private val startPositionMs: Long = C.TIME_UNSET,
+    private val isLiveStream: Boolean = false,
     private val onCandidateActive: (index: Int, candidate: MediaCandidate, fallbackFromError: String?) -> Unit = { _, _, _ -> },
     private val onExhausted: (lastError: String) -> Unit = {}
 ) : Player.Listener {
 
+    private val candidates: List<MediaCandidate> = rawCandidates.filter { isPlayableMediaUri(it.url) }
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private var pendingRetry: Runnable? = null
+
     var index: Int = 0
         private set
     private var attached = false
+    private var retriesForCurrent = 0
 
     fun start(initialIndex: Int = 0) {
-        if (candidates.isEmpty()) return
+        if (candidates.isEmpty()) {
+            onExhausted("No playable stream URIs (skipped blob/data candidates)")
+            return
+        }
         index = initialIndex.coerceIn(0, candidates.lastIndex)
+        retriesForCurrent = 0
         if (!attached) {
             player.addListener(this)
             attached = true
@@ -164,6 +221,8 @@ class CandidateFallback(
 
     fun selectIndex(targetIndex: Int): Boolean {
         if (targetIndex !in candidates.indices) return false
+        cancelPendingRetry()
+        retriesForCurrent = 0
         val curPos = player.currentPosition.coerceAtLeast(0L)
         index = targetIndex
         loadCurrent(fallbackError = null, seekMs = curPos)
@@ -172,6 +231,8 @@ class CandidateFallback(
 
     fun tryNext(reason: String? = null): Boolean {
         if (index + 1 >= candidates.size) return false
+        cancelPendingRetry()
+        retriesForCurrent = 0
         index++
         val pos = player.currentPosition.coerceAtLeast(0L)
         loadCurrent(fallbackError = reason, seekMs = if (pos > 0L) pos else startPositionMs)
@@ -179,28 +240,61 @@ class CandidateFallback(
     }
 
     fun detach() {
+        cancelPendingRetry()
         if (attached) {
             player.removeListener(this)
             attached = false
         }
     }
 
+    private fun cancelPendingRetry() {
+        pendingRetry?.let { mainHandler.removeCallbacks(it) }
+        pendingRetry = null
+    }
+
     private fun loadCurrent(fallbackError: String?, seekMs: Long) {
         val cand = candidates[index]
         onCandidateActive(index, cand, fallbackError)
-        player.setMediaSource(cand.toMediaSource(cache, context))
+        val source = cand.toMediaSource(cache, context)
         if (seekMs != C.TIME_UNSET && seekMs > 0L) {
-            player.seekTo(seekMs)
+            player.setMediaSource(source, seekMs)
+        } else {
+            player.setMediaSource(source, true)
         }
         player.prepare()
         player.playWhenReady = true
     }
 
     override fun onPlayerError(error: PlaybackException) {
-        val msg = error.errorCodeName + (error.cause?.message?.let { ": $it" } ?: "")
+        val httpCode = extractHttpErrorCode(error)
+        val transientHttp = httpCode != null && (httpCode == 408 || httpCode in 500..599)
+        val transientIo = error.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED ||
+            error.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT ||
+            error.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW
+        if ((transientHttp || transientIo || isLiveStream) && retriesForCurrent < MAX_TRANSIENT_RETRIES) {
+            retriesForCurrent++
+            val resumeAt = player.currentPosition.coerceAtLeast(0L).let { if (it > 0L && !isLiveStream) it else startPositionMs }
+            cancelPendingRetry()
+            val retryTask = Runnable {
+                if (attached) {
+                    loadCurrent(fallbackError = "Retrying stream (attempt $retriesForCurrent)", seekMs = resumeAt)
+                }
+            }
+            pendingRetry = retryTask
+            mainHandler.postDelayed(retryTask, RETRY_BACKOFF_MS * retriesForCurrent)
+            return
+        }
+
+        val httpTag = httpCode?.let { "HTTP $it · " } ?: ""
+        val msg = "$httpTag${error.errorCodeName}" + (error.cause?.message?.let { ": $it" } ?: "")
         if (!tryNext(msg)) {
             detach()
             onExhausted(msg)
         }
+    }
+
+    companion object {
+        private const val MAX_TRANSIENT_RETRIES = 2
+        private const val RETRY_BACKOFF_MS = 650L
     }
 }

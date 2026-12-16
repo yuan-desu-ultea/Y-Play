@@ -42,14 +42,18 @@ import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import com.yplay.player.diagnostics.DiagnosticsManager
+import com.yplay.player.extract.WebViewNetworkSniffer
 import com.yplay.player.media.DeviceMediaScanner
 import com.yplay.player.playback.NativeMediaEngine
 import com.yplay.player.playback.YPlayPlaybackService
 import com.yplay.player.ui.MainComposeRoot
 import com.yplay.player.ui.state.HostActivityCallbacks
+import com.yplay.player.ui.state.OrientationController
 import com.yplay.player.ui.state.YPlayController
 import com.yplay.player.update.AppUpdateInstaller
 import com.yplay.player.update.AppUpdateManager
+import com.yplay.player.update.UpdateNotificationHelper
 import com.yplay.player.update.UpdateState
 import java.io.ByteArrayOutputStream
 import java.nio.charset.StandardCharsets
@@ -75,6 +79,11 @@ class MainActivity : AppCompatActivity() {
     private var awaitingUnknownAppsPermission = false
     private var onCameraPermissionResult: ((Boolean) -> Unit)? = null
     private var onRecordAudioPermissionResult: ((Boolean) -> Unit)? = null
+    private val orientationController by lazy {
+        OrientationController { event, detail ->
+            DiagnosticsManager.get(applicationContext).recordTrace("Orientation", event, detail)
+        }
+    }
 
     private val commandReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -218,6 +227,15 @@ class MainActivity : AppCompatActivity() {
         nativeStageContainer.addView(nativeSurfaceView)
         nativeStageContainer.addView(nativeTextureView)
 
+        val snifferHost = FrameLayout(this).apply {
+            layoutParams = FrameLayout.LayoutParams(1, 1)
+            alpha = 0f
+            isClickable = false
+            isFocusable = false
+        }
+        (window.decorView as? ViewGroup)?.addView(snifferHost)
+        WebViewNetworkSniffer.setHostContainer(snifferHost)
+
         nativeMediaEngine = NativeMediaEngine(
             context = this,
             stageContainer = nativeStageContainer,
@@ -311,6 +329,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        WebViewNetworkSniffer.setHostContainer(null)
         runCatching { unregisterReceiver(commandReceiver) }
         runCatching { nativeMediaEngine.release() }
         YPlayPlaybackService.stop(this)
@@ -326,6 +345,16 @@ class MainActivity : AppCompatActivity() {
         if (!isInPictureInPictureMode) {
             updatePipParams(inPlayerContext, playerIsPlaying, lastVideoWidth, lastVideoHeight)
         }
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        DiagnosticsManager.get(applicationContext).recordTrace(
+            "Orientation",
+            "config_changed",
+            "ori=${newConfig.orientation} wDp=${newConfig.screenWidthDp} hDp=${newConfig.screenHeightDp}"
+        )
+        applySystemBarTheme(lastIsDarkTheme)
     }
 
     private fun hasMediaAccess(): Boolean {
@@ -397,20 +426,35 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun applyFullscreenState(fullscreen: Boolean, orientationMode: String) {
-        val controller = WindowInsetsControllerCompat(window, window.decorView)
-        if (fullscreen) {
-            controller.systemBarsBehavior =
-                WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-            controller.hide(WindowInsetsCompat.Type.systemBars())
-            requestedOrientation = when (orientationMode.lowercase()) {
-                "landscape" -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-                "portrait" -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
-                else -> ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        val decision = orientationController.onEnterOrUpdateFullscreen(
+            fullscreen = fullscreen,
+            orientationMode = orientationMode,
+            currentActivityOrientation = requestedOrientation
+        )
+        applyOrientationDecision(decision)
+    }
+
+    private fun exitFullscreenIfNeeded(wasFullscreen: Boolean) {
+        val decision = orientationController.onMinimizeOrClose(wasFullscreen)
+        applyOrientationDecision(decision)
+    }
+
+    private fun applyOrientationDecision(decision: OrientationController.Decision) {
+        if (decision.shouldApplySystemBars) {
+            val controller = WindowInsetsControllerCompat(window, window.decorView)
+            if (decision.hideSystemBars) {
+                controller.systemBarsBehavior =
+                    WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                controller.hide(WindowInsetsCompat.Type.systemBars())
+            } else {
+                controller.show(WindowInsetsCompat.Type.systemBars())
+                applySystemBarTheme(lastIsDarkTheme)
             }
-        } else {
-            controller.show(WindowInsetsCompat.Type.systemBars())
-            requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
-            applySystemBarTheme(lastIsDarkTheme)
+        }
+        decision.requestedOrientation?.let { target ->
+            if (requestedOrientation != target) {
+                requestedOrientation = target
+            }
         }
     }
 
@@ -490,6 +534,13 @@ class MainActivity : AppCompatActivity() {
 
     private fun handleIncomingIntent(intent: Intent?) {
         if (intent == null) return
+        val triggerUpdateInstall = intent.getBooleanExtra(UpdateNotificationHelper.EXTRA_TRIGGER_UPDATE_INSTALL, false)
+        val openUpdateSheet = intent.getBooleanExtra(UpdateNotificationHelper.EXTRA_OPEN_UPDATE_SHEET, false)
+        if (triggerUpdateInstall || openUpdateSheet) {
+            intent.removeExtra(UpdateNotificationHelper.EXTRA_TRIGGER_UPDATE_INSTALL)
+            intent.removeExtra(UpdateNotificationHelper.EXTRA_OPEN_UPDATE_SHEET)
+            AppUpdateManager.get(applicationContext).openUpdateFromNotification(triggerInstall = triggerUpdateInstall)
+        }
         when (intent.action) {
             Intent.ACTION_SEND -> {
                 val sharedText = intent.getStringExtra(Intent.EXTRA_TEXT).orEmpty().trim()
@@ -627,6 +678,7 @@ class MainActivity : AppCompatActivity() {
         override fun pickXiTrueFile() = pickXiTrueLauncher.launch(arrayOf("text/html", "application/xhtml+xml", "image/*", "*/*"))
         override fun applySystemBars(isDark: Boolean) = applySystemBarTheme(isDark)
         override fun applyFullscreen(fullscreen: Boolean, orientationMode: String) = applyFullscreenState(fullscreen, orientationMode)
+        override fun exitFullscreenIfNeeded(wasFullscreen: Boolean) = this@MainActivity.exitFullscreenIfNeeded(wasFullscreen)
         override fun enterPip(playing: Boolean, width: Int, height: Int) = enterPlayerPip(playing, width, height)
         override fun updatePipParams(inPlayer: Boolean, playing: Boolean, width: Int, height: Int) =
             this@MainActivity.updatePipParams(inPlayer, playing, width, height)
@@ -649,6 +701,16 @@ class MainActivity : AppCompatActivity() {
             val uri = FileProvider.getUriForFile(this@MainActivity, "$packageName.fileprovider", file)
             val send = Intent(Intent.ACTION_SEND).apply {
                 type = "text/html"
+                putExtra(Intent.EXTRA_SUBJECT, title)
+                putExtra(Intent.EXTRA_STREAM, uri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            runCatching { startActivity(Intent.createChooser(send, title)) }
+        }
+        override fun shareImageFile(title: String, file: File) {
+            val uri = FileProvider.getUriForFile(this@MainActivity, "$packageName.fileprovider", file)
+            val send = Intent(Intent.ACTION_SEND).apply {
+                type = "image/png"
                 putExtra(Intent.EXTRA_SUBJECT, title)
                 putExtra(Intent.EXTRA_STREAM, uri)
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)

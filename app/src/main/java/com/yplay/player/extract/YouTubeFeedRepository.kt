@@ -83,8 +83,34 @@ object YouTubeFeedRepository {
             }
         }
 
-        return items
-            .asSequence()
+        return items.toYtFeedVideos(limit)
+    }
+
+    /**
+     * Dedicated YouTube video search for Home Discover (YouTube videos only, no local files or suggestions).
+     */
+    fun searchVideos(
+        query: String,
+        region: String = "IN",
+        lang: String = "en",
+        limit: Int = 24
+    ): List<YtFeedVideo> {
+        val trimmed = query.trim()
+        if (trimmed.isBlank()) return emptyList()
+        val cleanRegion = region.trim().uppercase(Locale.US).take(2).ifBlank { "US" }
+        val cleanLang = lang.trim().lowercase(Locale.US).take(5).ifBlank { "en" }
+        runCatching {
+            NewPipe.setupLocalization(Localization(cleanLang, cleanRegion), ContentCountry(cleanRegion))
+        }
+        val search = ServiceList.YouTube.getSearchExtractor(trimmed, listOf("videos"), "")
+        search.fetchPage()
+        return search.initialPage.items
+            .filterIsInstance<StreamInfoItem>()
+            .toYtFeedVideos(limit)
+    }
+
+    private fun List<StreamInfoItem>.toYtFeedVideos(limit: Int): List<YtFeedVideo> {
+        return asSequence()
             .filter { !it.url.isNullOrBlank() }
             .distinctBy { it.url }
             .take(limit.coerceIn(4, 40))
