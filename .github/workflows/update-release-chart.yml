@@ -1,0 +1,44 @@
+name: Auto-Update Release Chart
+
+on:
+  schedule:
+    # Refresh every 6 hours automatically (jittered off the hour)
+    - cron: "17 */6 * * *"
+  release:
+    types: [published, edited, released, deleted]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-chart-sync
+  cancel-in-progress: true
+
+jobs:
+  update-chart:
+    name: Sync GitHub Release Graph
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Regenerate release evolution SVG & README table
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+        run: node scripts/update-release-chart.mjs
+
+      - name: Commit and push updated chart if counts changed
+        run: |
+          git diff --quiet README.md docs/release-evolution-dark.svg && exit 0
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add README.md docs/release-evolution-dark.svg
+          git commit -m "docs(readme): sync GitHub release downloads chart [skip ci]"
+          git push origin HEAD:main
