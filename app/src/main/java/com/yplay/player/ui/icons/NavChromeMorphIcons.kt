@@ -1,5 +1,6 @@
 package com.yplay.player.ui.icons
 
+import android.os.Build
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.fadeIn
@@ -19,6 +20,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Text
@@ -31,6 +33,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -162,9 +165,13 @@ fun NavPillBar(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 24.dp)
+            .widthIn(max = 460.dp)
+            .padding(horizontal = 16.dp)
             .height(64.dp)
-            .shadow(elevation = if (palette.isDark) 18.dp else 12.dp, shape = outerShape)
+            .let {
+                if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.TIRAMISU) it
+                else it.shadow(elevation = if (palette.isDark) 18.dp else 12.dp, shape = outerShape)
+            }
             .clip(outerShape)
             .background(palette.navOuter)
             .border(1.dp, rimBrush, outerShape)
@@ -194,7 +201,7 @@ fun NavPillBar(
                             interactionSource = remember { MutableInteractionSource() },
                             indication = null
                         ) { onSelect(tab) }
-                        .padding(horizontal = lerp(16f, 20f, prog).dp),
+                        .padding(horizontal = lerp(10f, 14f, prog).dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.Center
                 ) {
@@ -206,16 +213,17 @@ fun NavPillBar(
                             fadeOut(YSpring.adaptiveSpec(YSpringFeel.Smooth, motionMode, reduced))
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            NavTabCanvasIcon(tab = tab, tint = fgColor, modifier = Modifier.size(20.dp))
-                            Box(modifier = Modifier.size(7.dp))
+                            NavTabCanvasIcon(tab = tab, tint = fgColor, modifier = Modifier.size(18.dp))
+                            Box(modifier = Modifier.size(5.dp))
                         }
                     }
                     Text(
                         text = tab.label,
                         color = fgColor,
-                        fontSize = 14.sp,
+                        fontSize = 13.5.sp,
                         fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
-                        maxLines = 1
+                        maxLines = 1,
+                        softWrap = false
                     )
                 }
             }
@@ -229,20 +237,20 @@ private fun NavTabCanvasIcon(
     tint: Color,
     modifier: Modifier = Modifier
 ) {
+    val homePath = remember { Path() }
     Canvas(modifier = modifier) {
         val s = size.minDimension / 24f
         val stroke = Stroke(width = YIconDefaults.StrokeWidthDp * s, cap = StrokeCap.Round, join = StrokeJoin.Round)
         when (tab) {
             MainNavTab.HOME -> {
-                val p = Path().apply {
-                    moveTo(4f * s, 11f * s)
-                    lineTo(12f * s, 4f * s)
-                    lineTo(20f * s, 11f * s)
-                    lineTo(20f * s, 20f * s)
-                    lineTo(4f * s, 20f * s)
-                    close()
-                }
-                drawPath(p, color = tint, style = stroke)
+                homePath.rewind()
+                homePath.moveTo(4f * s, 11f * s)
+                homePath.lineTo(12f * s, 4f * s)
+                homePath.lineTo(20f * s, 11f * s)
+                homePath.lineTo(20f * s, 20f * s)
+                homePath.lineTo(4f * s, 20f * s)
+                homePath.close()
+                drawPath(homePath, color = tint, style = stroke)
             }
             MainNavTab.STREAM -> {
                 val c = Offset(12f * s, 12f * s)
@@ -272,80 +280,81 @@ fun YPlayBrandMark(
     triangleColor: Color = Color.White,
     showBadgeBackdrop: Boolean = true
 ) {
-    Canvas(modifier = modifier) {
-        val w = size.minDimension
-        val s = w / 108f
-        if (showBadgeBackdrop) {
-            drawRoundRect(
-                brush = Brush.radialGradient(
+    Box(
+        modifier = modifier.drawWithCache {
+            val w = size.minDimension
+            val s = w / 108f
+            val corner = CornerRadius(26f * s, 26f * s)
+            val backdropBrush = if (showBadgeBackdrop) {
+                Brush.radialGradient(
                     colors = listOf(Color(0xFF292B30), Color(0xFF15161A), Color(0xFF070709)),
                     center = Offset(24f * s, 20f * s),
                     radius = 104f * s
-                ),
-                cornerRadius = CornerRadius(26f * s, 26f * s)
-            )
-            drawRoundRect(
-                color = Color.White.copy(alpha = 0.14f),
-                cornerRadius = CornerRadius(26f * s, 26f * s),
-                style = Stroke(width = 1.5f * s)
-            )
-        }
-        val whiteArmStem = Path().apply {
-            moveTo(28.6f * s, 28.0f * s)
-            lineTo(40.2f * s, 28.0f * s)
-            quadraticTo(42.8f * s, 28.0f * s, 44.3f * s, 30.2f * s)
-            lineTo(55.4f * s, 45.6f * s)
-            quadraticTo(56.8f * s, 44.4f * s, 58.2f * s, 45.2f * s)
-            lineTo(62.4f * s, 49.8f * s)
-            quadraticTo(63.9f * s, 51.6f * s, 62.6f * s, 53.8f * s)
-            lineTo(61.5f * s, 55.8f * s)
-            lineTo(61.5f * s, 77.6f * s)
-            quadraticTo(61.5f * s, 81.0f * s, 58.0f * s, 81.0f * s)
-            lineTo(50.4f * s, 81.0f * s)
-            quadraticTo(46.9f * s, 81.0f * s, 46.9f * s, 77.6f * s)
-            lineTo(46.9f * s, 56.8f * s)
-            lineTo(26.4f * s, 32.2f * s)
-            quadraticTo(24.7f * s, 28.0f * s, 28.6f * s, 28.0f * s)
-            close()
-        }
-        drawPath(
-            whiteArmStem,
-            brush = Brush.linearGradient(
+                )
+            } else null
+            val rimStroke = Stroke(width = 1.5f * s)
+            val whiteArmStem = Path().apply {
+                moveTo(28.6f * s, 28.0f * s)
+                lineTo(40.2f * s, 28.0f * s)
+                quadraticTo(42.8f * s, 28.0f * s, 44.3f * s, 30.2f * s)
+                lineTo(55.4f * s, 45.6f * s)
+                quadraticTo(56.8f * s, 44.4f * s, 58.2f * s, 45.2f * s)
+                lineTo(62.4f * s, 49.8f * s)
+                quadraticTo(63.9f * s, 51.6f * s, 62.6f * s, 53.8f * s)
+                lineTo(61.5f * s, 55.8f * s)
+                lineTo(61.5f * s, 77.6f * s)
+                quadraticTo(61.5f * s, 81.0f * s, 58.0f * s, 81.0f * s)
+                lineTo(50.4f * s, 81.0f * s)
+                quadraticTo(46.9f * s, 81.0f * s, 46.9f * s, 77.6f * s)
+                lineTo(46.9f * s, 56.8f * s)
+                lineTo(26.4f * s, 32.2f * s)
+                quadraticTo(24.7f * s, 28.0f * s, 28.6f * s, 28.0f * s)
+                close()
+            }
+            val stemBrush = Brush.linearGradient(
                 colors = listOf(triangleColor, triangleColor.copy(alpha = 0.90f)),
                 start = Offset(28f * s, 28f * s),
                 end = Offset(62f * s, 81f * s)
             )
-        )
-
-        val redTriTop = Color(
-            red = (accent.red * 1.05f).coerceIn(0f, 1f),
-            green = (accent.green + 0.16f).coerceIn(0f, 1f),
-            blue = (accent.blue + 0.14f).coerceIn(0f, 1f),
-            alpha = accent.alpha
-        )
-        val redTriBot = Color(
-            red = (accent.red * 0.82f).coerceIn(0f, 1f),
-            green = (accent.green * 0.65f).coerceIn(0f, 1f),
-            blue = (accent.blue * 0.75f).coerceIn(0f, 1f),
-            alpha = accent.alpha
-        )
-        val tri = Path().apply {
-            moveTo(54.8f * s, 28.0f * s)
-            lineTo(79.6f * s, 28.0f * s)
-            quadraticTo(83.2f * s, 28.0f * s, 81.4f * s, 31.3f * s)
-            lineTo(69.4f * s, 49.1f * s)
-            quadraticTo(67.2f * s, 52.0f * s, 64.9f * s, 49.1f * s)
-            lineTo(53.0f * s, 31.3f * s)
-            quadraticTo(51.2f * s, 28.0f * s, 54.8f * s, 28.0f * s)
-            close()
-        }
-        drawPath(
-            tri,
-            brush = Brush.verticalGradient(
+            val redTriTop = Color(
+                red = (accent.red * 1.05f).coerceIn(0f, 1f),
+                green = (accent.green + 0.16f).coerceIn(0f, 1f),
+                blue = (accent.blue + 0.14f).coerceIn(0f, 1f),
+                alpha = accent.alpha
+            )
+            val redTriBot = Color(
+                red = (accent.red * 0.82f).coerceIn(0f, 1f),
+                green = (accent.green * 0.65f).coerceIn(0f, 1f),
+                blue = (accent.blue * 0.75f).coerceIn(0f, 1f),
+                alpha = accent.alpha
+            )
+            val tri = Path().apply {
+                moveTo(54.8f * s, 28.0f * s)
+                lineTo(79.6f * s, 28.0f * s)
+                quadraticTo(83.2f * s, 28.0f * s, 81.4f * s, 31.3f * s)
+                lineTo(69.4f * s, 49.1f * s)
+                quadraticTo(67.2f * s, 52.0f * s, 64.9f * s, 49.1f * s)
+                lineTo(53.0f * s, 31.3f * s)
+                quadraticTo(51.2f * s, 28.0f * s, 54.8f * s, 28.0f * s)
+                close()
+            }
+            val triBrush = Brush.verticalGradient(
                 colors = listOf(redTriTop, accent, redTriBot),
                 startY = 28f * s,
                 endY = 51f * s
             )
-        )
-    }
+            onDrawBehind {
+                if (backdropBrush != null) {
+                    drawRoundRect(brush = backdropBrush, cornerRadius = corner)
+                    drawRoundRect(
+                        color = Color.White.copy(alpha = 0.14f),
+                        cornerRadius = corner,
+                        style = rimStroke
+                    )
+                }
+                drawPath(whiteArmStem, brush = stemBrush)
+                drawPath(tri, brush = triBrush)
+            }
+        }
+    )
 }

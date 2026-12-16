@@ -27,6 +27,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -95,6 +97,10 @@ import com.yplay.player.ui.icons.YSpringFeel
 import com.yplay.player.ui.icons.rememberReducedMotion
 import com.yplay.player.ui.icons.rememberYHaptics
 import com.yplay.player.ui.theme.LocalYPlayPalette
+import android.os.Build
+import androidx.compose.runtime.collectAsState
+import com.yplay.player.playback.NativePlaybackSnapshot
+import kotlinx.coroutines.flow.StateFlow
 
 /** Applies the matte 0.965 press scale spec + optional tactile click with reduced-motion safeguard. */
 fun Modifier.yPressScaleClickable(
@@ -592,6 +598,7 @@ fun YSecondaryPill(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun YSegmentedPills(
     options: List<Pair<String, String>>,
@@ -599,12 +606,10 @@ fun YSegmentedPills(
     onSelect: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .horizontalScroll(rememberScrollState()),
+    FlowRow(
+        modifier = modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         options.forEach { (key, label) ->
             YSecondaryPill(
@@ -827,7 +832,7 @@ fun YTopChromeBar(
             }
         }
 
-        if (showSearch) {
+        if (showSearch && onBack == null) {
             SearchCloseIcon(
                 isCloseMode = false,
                 tint = p.textPrimary,
@@ -835,15 +840,17 @@ fun YTopChromeBar(
             )
         }
 
-        Box(
-            modifier = Modifier
-                .defaultMinSize(minWidth = YIconDefaults.TouchTarget, minHeight = YIconDefaults.TouchTarget)
-                .clip(CircleShape)
-                .yPressScaleClickable(onClick = onOpenDownloads)
-                .semantics { contentDescription = "Open downloads" },
-            contentAlignment = Alignment.Center
-        ) {
-            DownloadBadgeIcon(tint = p.textPrimary, contentDescription = null)
+        if (onBack == null) {
+            Box(
+                modifier = Modifier
+                    .defaultMinSize(minWidth = YIconDefaults.TouchTarget, minHeight = YIconDefaults.TouchTarget)
+                    .clip(CircleShape)
+                    .yPressScaleClickable(onClick = onOpenDownloads)
+                    .semantics { contentDescription = "Open downloads" },
+                contentAlignment = Alignment.Center
+            ) {
+                DownloadBadgeIcon(tint = p.textPrimary, contentDescription = null)
+            }
         }
 
         Box {
@@ -981,7 +988,8 @@ fun YMiniPlayerBar(
     thumbUrl: String = "",
     isLocal: Boolean = false,
     positionMs: Long = 0L,
-    durationMs: Long = 0L
+    durationMs: Long = 0L,
+    snapshotFlow: StateFlow<NativePlaybackSnapshot>? = null
 ) {
     val p = LocalYPlayPalette.current
     val shape = RoundedCornerShape(20.dp)
@@ -990,7 +998,6 @@ fun YMiniPlayerBar(
         thumbUrl = thumbUrl,
         isLocal = isLocal
     )
-    val fraction = if (!isLive && durationMs > 0L) (positionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f) else 0f
 
     Surface(
         modifier = modifier
@@ -1002,7 +1009,7 @@ fun YMiniPlayerBar(
         color = p.navOuter,
         shape = shape,
         border = BorderStroke(1.dp, p.navBorder),
-        shadowElevation = if (p.isDark) 4.dp else 8.dp
+        shadowElevation = if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.TIRAMISU) 0.dp else if (p.isDark) 4.dp else 8.dp
     ) {
         androidx.compose.foundation.layout.Column {
             Row(
@@ -1040,19 +1047,12 @@ fun YMiniPlayerBar(
                         overflow = TextOverflow.Ellipsis
                     )
                     Spacer(Modifier.height(1.dp))
-                    val subLabel = when {
-                        isLive -> "LIVE • $subtitle"
-                        durationMs > 0L -> "${formatDurationMs(positionMs)} / ${formatDurationMs(durationMs)} • $subtitle"
-                        else -> subtitle
-                    }
-                    Text(
-                        text = subLabel,
-                        color = if (isLive) p.accentText else p.textSecondary,
-                        style = MaterialTheme.typography.bodySmall,
-                        fontSize = 11.5.sp,
-                        fontWeight = if (isLive) FontWeight.Bold else FontWeight.Medium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                    YMiniPlayerSubtitleLeaf(
+                        subtitle = subtitle,
+                        isLive = isLive,
+                        fallbackPositionMs = positionMs,
+                        fallbackDurationMs = durationMs,
+                        snapshotFlow = snapshotFlow
                     )
                 }
                 PlayPauseIcon(
@@ -1071,21 +1071,71 @@ fun YMiniPlayerBar(
                     CloseIcon(size = 16.dp, tint = p.textSecondary, contentDescription = null)
                 }
             }
-            if (isLive || fraction > 0.005f) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(2.5.dp)
-                        .background(p.border.copy(alpha = 0.35f))
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth(if (isLive) 1f else fraction)
-                            .height(2.5.dp)
-                            .background(p.accent)
-                    )
-                }
-            }
+            YMiniPlayerProgressStripLeaf(
+                isLive = isLive,
+                fallbackPositionMs = positionMs,
+                fallbackDurationMs = durationMs,
+                snapshotFlow = snapshotFlow
+            )
+        }
+    }
+}
+
+@Composable
+private fun YMiniPlayerSubtitleLeaf(
+    subtitle: String,
+    isLive: Boolean,
+    fallbackPositionMs: Long,
+    fallbackDurationMs: Long,
+    snapshotFlow: StateFlow<NativePlaybackSnapshot>?
+) {
+    val p = LocalYPlayPalette.current
+    val snap = snapshotFlow?.collectAsState()?.value
+    val live = isLive || (snap?.isLive == true)
+    val posMs = snap?.positionMs ?: fallbackPositionMs
+    val durMs = snap?.durationMs?.takeIf { it > 0L } ?: fallbackDurationMs
+    val subLabel = when {
+        live -> "LIVE • $subtitle"
+        durMs > 0L -> "${formatDurationMs(posMs)} / ${formatDurationMs(durMs)} • $subtitle"
+        else -> subtitle
+    }
+    Text(
+        text = subLabel,
+        color = if (live) p.accentText else p.textSecondary,
+        style = MaterialTheme.typography.bodySmall,
+        fontSize = 11.5.sp,
+        fontWeight = if (live) FontWeight.Bold else FontWeight.Medium,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis
+    )
+}
+
+@Composable
+private fun YMiniPlayerProgressStripLeaf(
+    isLive: Boolean,
+    fallbackPositionMs: Long,
+    fallbackDurationMs: Long,
+    snapshotFlow: StateFlow<NativePlaybackSnapshot>?
+) {
+    val p = LocalYPlayPalette.current
+    val snap = snapshotFlow?.collectAsState()?.value
+    val live = isLive || (snap?.isLive == true)
+    val posMs = snap?.positionMs ?: fallbackPositionMs
+    val durMs = snap?.durationMs?.takeIf { it > 0L } ?: fallbackDurationMs
+    val fraction = if (!live && durMs > 0L) (posMs.toFloat() / durMs.toFloat()).coerceIn(0f, 1f) else 0f
+    if (live || fraction > 0.005f) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(2.5.dp)
+                .background(p.border.copy(alpha = 0.35f))
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth(if (isLive) 1f else fraction)
+                    .height(2.5.dp)
+                    .background(p.accent)
+            )
         }
     }
 }

@@ -89,6 +89,8 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -97,6 +99,8 @@ import com.yplay.player.data.DownloadJobState
 import com.yplay.player.data.YPlaySettings
 import com.yplay.player.playback.NativeMediaEngine
 import com.yplay.player.playback.NativePlaybackSnapshot
+import com.yplay.player.playback.NativePlaybackStatus
+import kotlinx.coroutines.flow.StateFlow
 import com.yplay.player.ui.components.YDivider
 import com.yplay.player.ui.components.YHairlineSlider
 import com.yplay.player.ui.components.YMatteCard
@@ -142,7 +146,8 @@ private enum class ActiveGestureMode { NONE, BRIGHTNESS, VOLUME, SEEK }
 fun PlayerScreen(
     ui: NativeUiState,
     settings: YPlaySettings,
-    snap: NativePlaybackSnapshot,
+    status: NativePlaybackStatus,
+    snapshotFlow: StateFlow<NativePlaybackSnapshot>,
     downloadJobs: List<DownloadJobState>,
     mediaEngine: NativeMediaEngine,
     controller: YPlayController,
@@ -194,13 +199,9 @@ fun PlayerScreen(
     var lockedHintVisible by remember { mutableStateOf(false) }
 
     val activeItem = ui.activeItem ?: return
-    val isLive = activeItem.isLive || snap.isLive
-    val durMs = snap.durationMs.coerceAtLeast(0L)
-    val posMs = snap.positionMs.coerceAtLeast(0L)
-    val latestDurMs by rememberUpdatedState(durMs)
-    val latestPosMs by rememberUpdatedState(posMs)
+    val isLive = activeItem.isLive || status.isLive
     val latestIsLive by rememberUpdatedState(isLive)
-    val latestRate by rememberUpdatedState(snap.playbackRate)
+    val latestRate by rememberUpdatedState(status.playbackRate)
 
     LaunchedEffect(activeItem.id) {
         zoomScale = 1.0f
@@ -210,8 +211,8 @@ fun PlayerScreen(
     }
 
     // Auto-hide HUD timer when playing and unlocked (0L == Never)
-    LaunchedEffect(hudVisible, snap.isPlaying, lastHudInteractionMs, ui.hudLocked, settings.hudHideDelayMs) {
-        if (settings.hudHideDelayMs > 0L && hudVisible && snap.isPlaying && !ui.hudLocked && gestureMode == ActiveGestureMode.NONE && !isHolding2x) {
+    LaunchedEffect(hudVisible, status.isPlaying, lastHudInteractionMs, ui.hudLocked, settings.hudHideDelayMs) {
+        if (settings.hudHideDelayMs > 0L && hudVisible && status.isPlaying && !ui.hudLocked && gestureMode == ActiveGestureMode.NONE && !isHolding2x) {
             delay(settings.hudHideDelayMs)
             hudVisible = false
         }
@@ -238,10 +239,10 @@ fun PlayerScreen(
         hudVisible = true
     }
 
-    val qualityBadgeText = remember(ui.selectedQualityId, snap.videoHeight, ui.audioOnly) {
+    val qualityBadgeText = remember(ui.selectedQualityId, status.videoHeight, ui.audioOnly) {
         when {
             ui.audioOnly -> "Audio"
-            ui.selectedQualityId == "auto" -> if (snap.videoHeight > 0) "Auto · ${snap.videoHeight}p" else "Auto"
+            ui.selectedQualityId == "auto" -> if (status.videoHeight > 0) "Auto · ${status.videoHeight}p" else "Auto"
             else -> {
                 val chosen = ui.availableQualities.firstOrNull { it.id == ui.selectedQualityId }
                 chosen?.label?.substringBefore(' ') ?: ui.selectedQualityId
@@ -346,7 +347,8 @@ fun PlayerScreen(
                 activeItem = activeItem,
                 ui = ui,
                 settings = settings,
-                snap = snap,
+                status = status,
+                snapshotFlow = snapshotFlow,
                 mediaEngine = mediaEngine,
                 controller = controller,
                 onOpenEq = { controller.setShowAudioEqSheet(true) },
@@ -410,12 +412,12 @@ fun PlayerScreen(
             // Loading / Resolving / Buffering stage overlay (replaces black screen during cold start or rebuffer)
             val showLoadingStage = !ui.audioOnly && (
                 ui.resolvingStream ||
-                    snap.playbackState == Player.STATE_BUFFERING ||
-                    (snap.playbackState == Player.STATE_IDLE && snap.lastError == null && ui.resolvingError.isBlank()) ||
-                    (snap.timings.ttffMs < 0L && snap.playbackState != Player.STATE_READY && snap.lastError == null && ui.resolvingError.isBlank())
+                    status.playbackState == Player.STATE_BUFFERING ||
+                    (status.playbackState == Player.STATE_IDLE && status.lastError == null && ui.resolvingError.isBlank()) ||
+                    (status.timings.ttffMs < 0L && status.playbackState != Player.STATE_READY && status.lastError == null && ui.resolvingError.isBlank())
                 )
-            if (ui.resolvingError.isNotBlank() || !snap.lastError.isNullOrBlank()) {
-                val errText = ui.resolvingError.ifBlank { snap.lastError.orEmpty() }
+            if (ui.resolvingError.isNotBlank() || !status.lastError.isNullOrBlank()) {
+                val errText = ui.resolvingError.ifBlank { status.lastError.orEmpty() }
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
@@ -455,7 +457,7 @@ fun PlayerScreen(
             }
 
             // Non-blocking background quality preparation pill while current stream keeps playing
-            snap.switchingQualityLabel?.takeIf { it.isNotBlank() }?.let { nextQ ->
+            status.switchingQualityLabel?.takeIf { it.isNotBlank() }?.let { nextQ ->
                 Box(
                     modifier = Modifier
                         .align(Alignment.TopCenter)
@@ -604,7 +606,7 @@ fun PlayerScreen(
                             var startPos = Offset.Zero
                             var baseBrightness = liveBrightness
                             var baseVol = audioMgr.getStreamVolume(AudioManager.STREAM_MUSIC)
-                            var baseSeekMs = latestPosMs
+                            var baseSeekMs = mediaEngine.snapshot.value.positionMs.coerceAtLeast(0L)
                             var lastSeekStepBucket = 0
 
                             detectDragGestures(
@@ -623,9 +625,9 @@ fun PlayerScreen(
                                     }
                                     baseBrightness = liveBrightness
                                     baseVol = audioMgr.getStreamVolume(AudioManager.STREAM_MUSIC)
-                                    baseSeekMs = latestPosMs
+                                    baseSeekMs = mediaEngine.snapshot.value.positionMs.coerceAtLeast(0L)
                                     lastSeekStepBucket = (baseSeekMs / 5000L).toInt()
-                                    val dMs = latestDurMs
+                                    val dMs = mediaEngine.status.value.durationMs.coerceAtLeast(0L)
                                     val liveNow = latestIsLive
                                     gestureMode = when {
                                         settings.brightnessSwipe && offset.x <= safeMarginPx + stripWidthPx -> ActiveGestureMode.BRIGHTNESS
@@ -639,7 +641,7 @@ fun PlayerScreen(
                                     change.consume()
                                     val totalDx = change.position.x - startPos.x
                                     val totalDy = startPos.y - change.position.y
-                                    val dMs = latestDurMs
+                                    val dMs = mediaEngine.status.value.durationMs.coerceAtLeast(0L)
                                     when (gestureMode) {
                                         ActiveGestureMode.BRIGHTNESS -> {
                                             if (abs(totalDy) > abs(totalDx)) {
@@ -677,7 +679,7 @@ fun PlayerScreen(
                                     }
                                 },
                                 onDragEnd = {
-                                    if (gestureMode == ActiveGestureMode.SEEK && latestDurMs > 0L) {
+                                    if (gestureMode == ActiveGestureMode.SEEK && mediaEngine.status.value.durationMs > 0L) {
                                         mediaEngine.control("seek_ms", seekPreviewMs.toString())
                                     }
                                     gestureMode = ActiveGestureMode.NONE
@@ -690,30 +692,17 @@ fun PlayerScreen(
                 )
             }
 
-            // Captions overlay synced cleanly by position-driven Kotlin CueIndex (avoids center portrait HUD overlap)
-            val cueText = snap.activeCueText
-            if (settings.subtitlesEnabled && !cueText.isNullOrBlank() && !ui.isPipMode && (!hudVisible || ui.isFullscreen || ui.hudLocked)) {
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .padding(
-                            bottom = if (hudVisible && !ui.hudLocked) 70.dp else 14.dp,
-                            start = 24.dp,
-                            end = 24.dp
-                        )
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(Color.Black.copy(alpha = settings.captionBgAlpha))
-                        .padding(horizontal = 10.dp, vertical = 5.dp)
-                ) {
-                    Text(
-                        text = cueText,
-                        color = Color.White,
-                        fontSize = settings.captionSizeSp.sp,
-                        fontWeight = FontWeight.Medium,
-                        textAlign = TextAlign.Center
-                    )
-                }
-            }
+            // Captions overlay isolated in a tiny leaf composable so cue ticks never recompose the player stage
+            PlayerCaptionOverlayLeaf(
+                snapshotFlow = snapshotFlow,
+                subtitlesEnabled = settings.subtitlesEnabled,
+                isPipMode = ui.isPipMode,
+                hudVisible = hudVisible,
+                isFullscreen = ui.isFullscreen,
+                hudLocked = ui.hudLocked,
+                captionBgAlpha = settings.captionBgAlpha,
+                captionSizeSp = settings.captionSizeSp
+            )
 
             // Live Drag Feedback Overlay + thin 2dp edge Volume/Brightness telemetry strip
             if (gestureMode == ActiveGestureMode.BRIGHTNESS || gestureMode == ActiveGestureMode.VOLUME) {
@@ -966,50 +955,59 @@ fun PlayerScreen(
                             }
                         }
 
-                        Row(verticalAlignment = Alignment.CenterVertically) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
                             if (ui.isFullscreen) {
-                                HeadphonesIcon(
-                                    active = ui.audioOnly,
-                                    size = 20.dp,
-                                    tint = if (ui.audioOnly) hudSkinAccent else Color.White,
-                                    contentDescription = "Audio Mode",
-                                    modifier = Modifier
-                                        .defaultMinSize(YTokens.TouchTargetMin, YTokens.TouchTargetMin)
-                                        .clickable { controller.toggleAudioOnly() }
-                                )
-                                PipIcon(
-                                    expanded = ui.isPipMode,
-                                    tint = Color.White,
-                                    onClick = { controller.enterPipMode() }
-                                )
+                                HudIconButtonContainer {
+                                    HeadphonesIcon(
+                                        active = ui.audioOnly,
+                                        size = 20.dp,
+                                        tint = if (ui.audioOnly) hudSkinAccent else Color.White,
+                                        contentDescription = "Audio Mode",
+                                        modifier = Modifier
+                                            .defaultMinSize(YTokens.TouchTargetMin, YTokens.TouchTargetMin)
+                                            .clickable { controller.toggleAudioOnly() }
+                                    )
+                                }
+                                HudIconButtonContainer {
+                                    PipIcon(
+                                        expanded = ui.isPipMode,
+                                        tint = Color.White,
+                                        onClick = { controller.enterPipMode() }
+                                    )
+                                }
                             }
                             if (settings.hudShowCc) {
-                                CaptionsIcon(
-                                    enabled = settings.subtitlesEnabled,
-                                    tint = if (settings.subtitlesEnabled) hudSkinAccent else Color.White,
-                                    onClick = {
-                                        touchBump()
-                                        haptics.click()
-                                        if (ui.availableSubtitles.size > 1) {
-                                            controller.setShowSubtitlesSheet(true)
-                                        } else {
-                                            val nextEn = !settings.subtitlesEnabled
-                                            controller.settingsStore.update { it.copy(subtitlesEnabled = nextEn) }
-                                            mediaEngine.setEmbeddedCaptionsEnabled(nextEn)
-                                            if (nextEn) {
-                                                val builtInSub = activeItem.resolvedPayload?.subtitle
-                                                if (builtInSub != null) {
-                                                    mediaEngine.loadSubtitlesFromUrl(builtInSub.url, builtInSub.headers)
-                                                    controller.showToast("Captions enabled")
-                                                } else if (snap.activeCueText.isNullOrBlank()) {
-                                                    controller.setShowSubtitlesSheet(true)
-                                                }
+                                HudIconButtonContainer {
+                                    CaptionsIcon(
+                                        enabled = settings.subtitlesEnabled,
+                                        tint = if (settings.subtitlesEnabled) hudSkinAccent else Color.White,
+                                        onClick = {
+                                            touchBump()
+                                            haptics.click()
+                                            if (ui.availableSubtitles.size > 1) {
+                                                controller.setShowSubtitlesSheet(true)
                                             } else {
-                                                controller.showToast("Captions hidden")
+                                                val nextEn = !settings.subtitlesEnabled
+                                                controller.settingsStore.update { it.copy(subtitlesEnabled = nextEn) }
+                                                mediaEngine.setEmbeddedCaptionsEnabled(nextEn)
+                                                if (nextEn) {
+                                                    val builtInSub = activeItem.resolvedPayload?.subtitle
+                                                    if (builtInSub != null) {
+                                                        mediaEngine.loadSubtitlesFromUrl(builtInSub.url, builtInSub.headers)
+                                                        controller.showToast("Captions enabled")
+                                                    } else if (mediaEngine.snapshot.value.activeCueText.isNullOrBlank()) {
+                                                        controller.setShowSubtitlesSheet(true)
+                                                    }
+                                                } else {
+                                                    controller.showToast("Captions hidden")
+                                                }
                                             }
                                         }
-                                    }
-                                )
+                                    )
+                                }
                             }
                             if (settings.hudShowQuality && !activeItem.isLocal) {
                                 QualityBadgeIcon(
@@ -1024,14 +1022,16 @@ fun PlayerScreen(
                                     }
                                 )
                             }
-                            GestureLockIcon(
-                                locked = false,
-                                tint = Color.White,
-                                onClick = {
-                                    haptics.hold()
-                                    controller.setHudLocked(true)
-                                }
-                            )
+                            HudIconButtonContainer {
+                                GestureLockIcon(
+                                    locked = false,
+                                    tint = Color.White,
+                                    onClick = {
+                                        haptics.hold()
+                                        controller.setHudLocked(true)
+                                    }
+                                )
+                            }
                         }
                     }
 
@@ -1081,12 +1081,9 @@ fun PlayerScreen(
                             contentAlignment = Alignment.Center
                         ) {
                             PlayPauseIcon(
-                                isPlaying = snap.isPlaying,
+                                isPlaying = status.isPlaying,
                                 tint = Color.White,
-                                onClick = {
-                                    touchBump()
-                                    mediaEngine.control("toggle")
-                                }
+                                onClick = null
                             )
                         }
 
@@ -1124,11 +1121,9 @@ fun PlayerScreen(
                         showProgress = settings.hudShowProgress,
                         showTime = settings.hudShowTime,
                         isLive = isLive,
-                        posMs = posMs,
-                        durMs = durMs,
-                        bufferedMs = snap.bufferedMs.coerceAtLeast(0L),
+                        snapshotFlow = snapshotFlow,
                         isFullscreen = ui.isFullscreen,
-                        playbackRate = snap.playbackRate,
+                        playbackRate = status.playbackRate,
                         abPhase = ui.abPhase,
                         abStartMs = ui.abStartMs,
                         abEndMs = ui.abEndMs,
@@ -1148,7 +1143,7 @@ fun PlayerScreen(
                         onCycleSpeed = {
                             haptics.tick()
                             val rates = listOf(0.5f, 1.0f, 1.5f, 2.0f, 3.0f)
-                            val curIdx = rates.indexOfFirst { abs(it - snap.playbackRate) < 0.1f }.let { if (it < 0) 1 else it }
+                            val curIdx = rates.indexOfFirst { abs(it - status.playbackRate) < 0.1f }.let { if (it < 0) 1 else it }
                             mediaEngine.control("set_rate", rates[(curIdx + 1) % rates.size].toString())
                         },
                         onCycleAb = {
@@ -1218,9 +1213,9 @@ fun PlayerScreen(
                                 else -> it
                             }
                         }
-                        val qualStr = snap.activeLabel.ifBlank { qualityBadgeText }.let {
+                        val qualStr = status.activeLabel.ifBlank { qualityBadgeText }.let {
                             if (activeItem.isLocal && it.equals("Local", ignoreCase = true)) {
-                                if (snap.videoHeight > 0) "${snap.videoHeight}p" else ""
+                                if (status.videoHeight > 0) "${status.videoHeight}p" else ""
                             } else it
                         }
                         Text(
@@ -1229,7 +1224,7 @@ fun PlayerScreen(
                             style = MaterialTheme.typography.bodyMedium
                         )
                     }
-                    if (!activeItem.isLocal && snap.candidateCount > 1) {
+                    if (!activeItem.isLocal && status.candidateCount > 1) {
                         YSecondaryPill(
                             text = activeItem.subtitle.substringBefore(" •").ifBlank { "Media3" },
                             onClick = { mediaEngine.control("next_candidate") }
@@ -1239,7 +1234,7 @@ fun PlayerScreen(
 
                 // Developer latency HUD badge when enabled in Settings > Developer
                 if (settings.showHudTimings) {
-                    val t = snap.timings
+                    val t = status.timings
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1321,18 +1316,18 @@ fun PlayerScreen(
                                 .clip(RoundedCornerShape(12.dp))
                                 .clickable {
                                     val rates = listOf(0.5f, 1.0f, 1.5f, 2.0f, 3.0f)
-                                    val curIdx = rates.indexOfFirst { abs(it - snap.playbackRate) < 0.1f }.let { if (it < 0) 1 else it }
+                                    val curIdx = rates.indexOfFirst { abs(it - status.playbackRate) < 0.1f }.let { if (it < 0) 1 else it }
                                     mediaEngine.control("set_rate", rates[(curIdx + 1) % rates.size].toString())
                                 }
                                 .padding(vertical = 4.dp),
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
                             SpeedIcon(
-                                speed = snap.playbackRate,
+                                speed = status.playbackRate,
                                 tint = p.textPrimary,
                                 onClick = null
                             )
-                            Text("${snap.playbackRate}x", color = p.textSecondary, fontSize = 11.sp, maxLines = 1)
+                            Text("${status.playbackRate}x", color = p.textSecondary, fontSize = 11.sp, maxLines = 1)
                         }
                         Column(
                             modifier = Modifier
@@ -1489,8 +1484,9 @@ fun PlayerScreen(
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Text("Quality", color = p.textPrimary, style = MaterialTheme.typography.headlineSmall)
-                Text(
-                    text = "Buffered ${(snap.bufferedMs / 1000L)}s • Live ${snap.videoHeight}p",
+                PlayerQualityBufferLineLeaf(
+                    snapshotFlow = snapshotFlow,
+                    videoHeight = status.videoHeight,
                     color = p.textSecondary,
                     style = MaterialTheme.typography.bodyMedium
                 )
@@ -1689,15 +1685,87 @@ fun PlayerScreen(
 }
 
 @Composable
+private fun HudIconButtonContainer(
+    modifier: Modifier = Modifier,
+    scrimAlpha: Float = 0.46f,
+    content: @Composable BoxScope.() -> Unit
+) {
+    Box(
+        modifier = modifier.defaultMinSize(minWidth = YTokens.TouchTargetMin, minHeight = YTokens.TouchTargetMin),
+        contentAlignment = Alignment.Center
+    ) {
+        Box(
+            modifier = Modifier
+                .size(36.dp)
+                .clip(CircleShape)
+                .background(Color.Black.copy(alpha = scrimAlpha))
+                .border(0.75.dp, Color.White.copy(alpha = 0.14f), CircleShape)
+        )
+        content()
+    }
+}
+
+@Composable
+private fun BoxScope.PlayerCaptionOverlayLeaf(
+    snapshotFlow: StateFlow<NativePlaybackSnapshot>,
+    subtitlesEnabled: Boolean,
+    isPipMode: Boolean,
+    hudVisible: Boolean,
+    isFullscreen: Boolean,
+    hudLocked: Boolean,
+    captionBgAlpha: Float,
+    captionSizeSp: Int
+) {
+    if (!subtitlesEnabled || isPipMode || (hudVisible && !isFullscreen && !hudLocked)) return
+    val snap by snapshotFlow.collectAsState()
+    val cueText = snap.activeCueText
+    if (!cueText.isNullOrBlank()) {
+        Box(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(
+                    bottom = if (hudVisible && !hudLocked) 70.dp else 14.dp,
+                    start = 24.dp,
+                    end = 24.dp
+                )
+                .clip(RoundedCornerShape(8.dp))
+                .background(Color.Black.copy(alpha = captionBgAlpha))
+                .padding(horizontal = 10.dp, vertical = 5.dp)
+        ) {
+            Text(
+                text = cueText,
+                color = Color.White,
+                fontSize = captionSizeSp.sp,
+                fontWeight = FontWeight.Medium,
+                textAlign = TextAlign.Center
+            )
+        }
+    }
+}
+
+@Composable
+private fun PlayerQualityBufferLineLeaf(
+    snapshotFlow: StateFlow<NativePlaybackSnapshot>,
+    videoHeight: Int,
+    color: Color,
+    style: androidx.compose.ui.text.TextStyle
+) {
+    val snap by snapshotFlow.collectAsState()
+    Text(
+        text = "Buffered ${(snap.bufferedMs / 1000L)}s • Live ${videoHeight}p",
+        color = color,
+        style = style
+    )
+}
+
+@Composable
 private fun PlayerTimeAndScrubberBar(
     hudBgAlpha: Float,
     accentColor: Color,
     showProgress: Boolean,
     showTime: Boolean,
     isLive: Boolean,
-    posMs: Long,
-    durMs: Long,
-    bufferedMs: Long,
+    snapshotFlow: StateFlow<NativePlaybackSnapshot>,
     isFullscreen: Boolean,
     playbackRate: Float,
     abPhase: com.yplay.player.ui.icons.AbLoopPhase,
@@ -1723,8 +1791,13 @@ private fun PlayerTimeAndScrubberBar(
     onToggleFullscreen: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val snap by snapshotFlow.collectAsState()
+    val posMs = snap.positionMs.coerceAtLeast(0L)
+    val durMs = snap.durationMs.coerceAtLeast(0L)
+    val bufferedMs = snap.bufferedMs.coerceAtLeast(0L)
+    val liveNow = isLive || snap.isLive
     var isDragging by remember { mutableStateOf(false) }
-    var dragPreviewMs by remember { mutableLongStateOf(posMs) }
+    var dragPreviewMs by remember { mutableLongStateOf(0L) }
     var lastDetentBucket by remember { mutableIntStateOf(0) }
     var showRemaining by remember { mutableStateOf(false) }
     val latestDurMs by rememberUpdatedState(durMs)
@@ -1737,12 +1810,12 @@ private fun PlayerTimeAndScrubberBar(
             .fillMaxWidth()
             .background(
                 Brush.verticalGradient(
-                    listOf(Color.Transparent, Color.Black.copy(alpha = hudBgAlpha))
+                    listOf(Color.Transparent, Color.Black.copy(alpha = hudBgAlpha.coerceAtLeast(0.76f)))
                 )
             )
             .padding(horizontal = 10.dp, vertical = 6.dp)
     ) {
-        if (showProgress && !isLive && durMs > 0L) {
+        if (showProgress && !liveNow && durMs > 0L) {
             val fraction = (displayedMs.toFloat() / durMs.toFloat()).coerceIn(0f, 1f)
             val bufferedFrac = (bufferedMs.toFloat() / durMs.toFloat()).coerceIn(0f, 1f)
             BoxWithConstraints(
@@ -1868,88 +1941,109 @@ private fun PlayerTimeAndScrubberBar(
         }
         Row(
             modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
+            verticalAlignment = Alignment.CenterVertically
         ) {
             if (showTime) {
                 val timeLabel = when {
-                    isLive -> "LIVE"
+                    liveNow -> "LIVE"
                     showRemaining && durMs > 0L -> "-${formatDurationMs((durMs - displayedMs).coerceAtLeast(0L))} / ${formatDurationMs(durMs)}"
                     else -> "${formatDurationMs(displayedMs)} / ${formatDurationMs(durMs)}"
                 }
-                Text(
-                    text = timeLabel,
-                    color = if (isDragging) accentColor else Color.White,
-                    fontSize = 12.sp,
-                    fontWeight = if (isDragging) FontWeight.Bold else FontWeight.Medium,
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 36.dp)
-                        .clickable { showRemaining = !showRemaining }
-                        .padding(horizontal = 4.dp, vertical = 8.dp)
-                )
-            } else {
-                Spacer(Modifier.width(1.dp))
-            }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                VolumeIcon(
-                    levelStep = volStep,
-                    muted = isMuted,
-                    volumePercent = volumePercent,
-                    isDragging = false,
-                    tint = if (isMuted) accentColor else Color.White,
-                    onClick = {
-                        onTouchBump()
-                        onToggleMute()
-                    }
-                )
-                SpeedIcon(
-                    speed = playbackRate,
-                    tint = Color.White,
-                    onClick = {
-                        onTouchBump()
-                        onCycleSpeed()
-                    }
-                )
                 Box(
                     modifier = Modifier
-                        .defaultMinSize(44.dp, 44.dp)
+                        .defaultMinSize(minHeight = 36.dp)
                         .clip(CircleShape)
-                        .clickable {
-                            onTouchBump()
-                            onCycleAspect()
-                        },
+                        .background(Color.Black.copy(alpha = 0.44f))
+                        .clickable { showRemaining = !showRemaining }
+                        .padding(horizontal = 10.dp, vertical = 6.dp),
                     contentAlignment = Alignment.Center
                 ) {
-                    AspectFitIcon(
-                        mode = aspectMode,
-                        size = 20.dp,
-                        tint = if (aspectMode != "contain") accentColor else Color.White
+                    Text(
+                        text = timeLabel,
+                        color = if (isDragging) accentColor else Color.White,
+                        fontSize = 12.sp,
+                        fontWeight = if (isDragging) FontWeight.Bold else FontWeight.Medium,
+                        maxLines = 1,
+                        softWrap = false
                     )
                 }
+            }
+            Spacer(Modifier.weight(1f))
+            Row(
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                HudIconButtonContainer(scrimAlpha = 0.44f) {
+                    VolumeIcon(
+                        levelStep = volStep,
+                        muted = isMuted,
+                        volumePercent = volumePercent,
+                        isDragging = false,
+                        tint = if (isMuted) accentColor else Color.White,
+                        onClick = {
+                            onTouchBump()
+                            onToggleMute()
+                        }
+                    )
+                }
+                HudIconButtonContainer(scrimAlpha = 0.44f) {
+                    SpeedIcon(
+                        speed = playbackRate,
+                        tint = Color.White,
+                        onClick = {
+                            onTouchBump()
+                            onCycleSpeed()
+                        }
+                    )
+                }
+                HudIconButtonContainer(scrimAlpha = 0.44f) {
+                    Box(
+                        modifier = Modifier
+                            .defaultMinSize(44.dp, 44.dp)
+                            .clip(CircleShape)
+                            .clickable {
+                                onTouchBump()
+                                onCycleAspect()
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        AspectFitIcon(
+                            mode = aspectMode,
+                            size = 20.dp,
+                            tint = if (aspectMode != "contain") accentColor else Color.White
+                        )
+                    }
+                }
                 if (isFullscreen) {
-                    AbLoopIcon(
-                        phase = abPhase,
-                        tint = if (abPhase != com.yplay.player.ui.icons.AbLoopPhase.OFF) accentColor else Color.White,
-                        onClick = {
-                            onTouchBump()
-                            onCycleAb()
-                        }
-                    )
-                    SleepTimerIcon(
-                        active = sleepRemainingMs > 0L || sleepEndOfVideo,
-                        remainingFraction = if (sleepTotalMs > 0L) sleepRemainingMs.toFloat() / sleepTotalMs.toFloat() else 0f,
-                        minutesLeft = (sleepRemainingMs / 60_000L).toInt().coerceAtLeast(1),
-                        tint = if (sleepRemainingMs > 0L || sleepEndOfVideo) accentColor else Color.White,
-                        onClick = {
-                            onTouchBump()
-                            onOpenSleepPresets()
-                        }
-                    )
+                    HudIconButtonContainer(scrimAlpha = 0.44f) {
+                        AbLoopIcon(
+                            phase = abPhase,
+                            tint = if (abPhase != com.yplay.player.ui.icons.AbLoopPhase.OFF) accentColor else Color.White,
+                            onClick = {
+                                onTouchBump()
+                                onCycleAb()
+                            }
+                        )
+                    }
+                    HudIconButtonContainer(scrimAlpha = 0.44f) {
+                        SleepTimerIcon(
+                            active = sleepRemainingMs > 0L || sleepEndOfVideo,
+                            remainingFraction = if (sleepTotalMs > 0L) sleepRemainingMs.toFloat() / sleepTotalMs.toFloat() else 0f,
+                            minutesLeft = (sleepRemainingMs / 60_000L).toInt().coerceAtLeast(1),
+                            tint = if (sleepRemainingMs > 0L || sleepEndOfVideo) accentColor else Color.White,
+                            onClick = {
+                                onTouchBump()
+                                onOpenSleepPresets()
+                            }
+                        )
+                    }
                     Box(
                         modifier = Modifier
                             .defaultMinSize(minHeight = 36.dp)
                             .clip(CircleShape)
-                            .background(Color.White.copy(alpha = 0.14f))
+                            .background(Color.Black.copy(alpha = 0.48f))
+                            .border(0.75.dp, Color.White.copy(alpha = 0.14f), CircleShape)
                             .clickable {
                                 onTouchBump()
                                 onCycleOrientation()
@@ -1969,14 +2063,16 @@ private fun PlayerTimeAndScrubberBar(
                         )
                     }
                 }
-                FullscreenIcon(
-                    isFullscreen = isFullscreen,
-                    tint = Color.White,
-                    onClick = {
-                        onTouchBump()
-                        onToggleFullscreen()
-                    }
-                )
+                HudIconButtonContainer(scrimAlpha = 0.44f) {
+                    FullscreenIcon(
+                        isFullscreen = isFullscreen,
+                        tint = Color.White,
+                        onClick = {
+                            onTouchBump()
+                            onToggleFullscreen()
+                        }
+                    )
+                }
             }
         }
     }

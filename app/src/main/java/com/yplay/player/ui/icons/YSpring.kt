@@ -148,15 +148,16 @@ fun readSystemAnimatorScale(context: Context): Float {
     }.getOrDefault(1f)
 }
 
+/**
+ * Reads the cached root reduced-motion composition local without querying Settings.Global on every recompose.
+ * Hosts should provide [LocalForceReducedMotion] once using [readSystemAnimatorScale].
+ */
 @Composable
 @ReadOnlyComposable
 fun rememberReducedMotion(forceReduced: Boolean = false): Boolean {
-    if (forceReduced || LocalForceReducedMotion.current || LocalYPlayMotionMode.current.equals("off", ignoreCase = true)) {
-        return true
-    }
-    if (LocalInspectionMode.current) return false
-    val ctx = LocalContext.current
-    return readSystemAnimatorScale(ctx) <= 0f
+    return forceReduced ||
+        LocalForceReducedMotion.current ||
+        LocalYPlayMotionMode.current.equals("off", ignoreCase = true)
 }
 
 @Composable

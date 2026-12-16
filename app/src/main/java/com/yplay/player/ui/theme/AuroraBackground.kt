@@ -9,16 +9,20 @@ import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PointMode
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.unit.dp
 
 /**
- * Translucent Obsidian-Crimson / Ice-Frost glass backdrop with a cached static Dot-Matrix grid.
- * Computed once via drawWithCache so live/scrolling pages consume 0 continuous GPU/CPU frames.
+ * Obsidian-Crimson / Ice-Frost glass backdrop with batched point lattice.
+ * In [liteBackdrop] mode (Android 10-13 auto-profile / Lite perfMode), uses a single lightweight
+ * vertical vignette with 0 radial orb passes and 0 dot draws to maximize GPU fill-rate headroom.
  */
 @Composable
 fun YPlayAuroraSurface(
     modifier: Modifier = Modifier,
     @Suppress("UNUSED_PARAMETER") animated: Boolean = false,
+    liteBackdrop: Boolean = false,
     content: @Composable () -> Unit
 ) {
     val palette = LocalYPlayPalette.current
@@ -32,63 +36,81 @@ fun YPlayAuroraSurface(
             .drawWithCache {
                 val w = size.width
                 val h = size.height
-                val secondaryGlow = if (palette.isDark) Color(0xFFFF606E) else Color(0xFF6EC8EB)
-                val deepGlow = if (palette.isDark) Color(0xFF780C16) else Color(0xFFB5E4F7)
-                val orbs = listOf(
-                    Triple(
-                        Offset(w * 0.12f, h * 0.06f),
-                        w * 0.60f,
-                        accent.copy(alpha = 0.22f * baseAlphaScale)
-                    ),
-                    Triple(
-                        Offset(w * 0.90f, h * 0.36f),
-                        w * 0.50f,
-                        secondaryGlow.copy(alpha = 0.18f * baseAlphaScale)
-                    ),
-                    Triple(
-                        Offset(w * 0.08f, h * 0.82f),
-                        w * 0.54f,
-                        deepGlow.copy(alpha = 0.24f * baseAlphaScale)
-                    )
-                ).map { (center, radius, color) ->
-                    Triple(
-                        center,
-                        radius.coerceAtLeast(1f),
-                        Brush.radialGradient(
-                            colors = listOf(color, Color.Transparent),
-                            center = center,
-                            radius = radius.coerceAtLeast(1f)
+                if (liteBackdrop) {
+                    val washBrush = Brush.verticalGradient(
+                        colors = listOf(
+                            accent.copy(alpha = 0.08f * baseAlphaScale),
+                            Color.Transparent,
+                            Color.Transparent
                         )
                     )
-                }
+                    onDrawBehind {
+                        drawRect(brush = washBrush)
+                    }
+                } else {
+                    val secondaryGlow = if (palette.isDark) Color(0xFFFF606E) else Color(0xFF6EC8EB)
+                    val deepGlow = if (palette.isDark) Color(0xFF780C16) else Color(0xFFB5E4F7)
+                    val orbs = listOf(
+                        Triple(
+                            Offset(w * 0.12f, h * 0.06f),
+                            (w * 0.58f).coerceAtLeast(1f),
+                            accent.copy(alpha = 0.20f * baseAlphaScale)
+                        ),
+                        Triple(
+                            Offset(w * 0.90f, h * 0.36f),
+                            (w * 0.48f).coerceAtLeast(1f),
+                            secondaryGlow.copy(alpha = 0.16f * baseAlphaScale)
+                        ),
+                        Triple(
+                            Offset(w * 0.08f, h * 0.82f),
+                            (w * 0.52f).coerceAtLeast(1f),
+                            deepGlow.copy(alpha = 0.22f * baseAlphaScale)
+                        )
+                    ).map { (center, radius, color) ->
+                        Triple(
+                            center,
+                            radius,
+                            Brush.radialGradient(
+                                colors = listOf(color, Color.Transparent),
+                                center = center,
+                                radius = radius
+                            )
+                        )
+                    }
 
-                // Cached sparse Dot Matrix field concentrated lightly at top & bottom vignette
-                val dotStep = 16.dp.toPx().coerceAtLeast(12f)
-                val dotRadius = 0.95.dp.toPx().coerceAtLeast(1f)
-                val dotColor = if (palette.isDark) Color.White else Color(0xFF0F233A)
-                val edgeBandTop = h * 0.28f
-                val edgeBandBottom = h * 0.72f
-                val dotOffsets = ArrayList<Offset>(180)
-                var y = dotStep * 0.5f
-                while (y < h) {
-                    if (y < edgeBandTop || y > edgeBandBottom) {
-                        var x = dotStep * 0.5f
-                        while (x < w) {
-                            dotOffsets += Offset(x, y)
-                            x += dotStep
+                    // Batched single-call PointMode.Points lattice instead of 180 individual drawCircle passes
+                    val dotStep = 18.dp.toPx().coerceAtLeast(14f)
+                    val dotDiameter = 1.8.dp.toPx().coerceAtLeast(1.8f)
+                    val dotColor = if (palette.isDark) Color.White else Color(0xFF0F233A)
+                    val edgeBandTop = h * 0.25f
+                    val edgeBandBottom = h * 0.75f
+                    val dotOffsets = ArrayList<Offset>(140)
+                    var y = dotStep * 0.5f
+                    while (y < h) {
+                        if (y < edgeBandTop || y > edgeBandBottom) {
+                            var x = dotStep * 0.5f
+                            while (x < w) {
+                                dotOffsets += Offset(x, y)
+                                x += dotStep
+                            }
                         }
+                        y += dotStep
                     }
-                    y += dotStep
-                }
+                    val dotPaint = dotColor.copy(alpha = if (palette.isDark) 0.042f else 0.055f)
 
-                onDrawBehind {
-                    for ((center, radius, brush) in orbs) {
-                        drawCircle(brush = brush, center = center, radius = radius)
-                    }
-                    val dotAlpha = if (palette.isDark) 0.042f else 0.055f
-                    val dotPaint = dotColor.copy(alpha = dotAlpha)
-                    for (pt in dotOffsets) {
-                        drawCircle(color = dotPaint, radius = dotRadius, center = pt)
+                    onDrawBehind {
+                        for ((center, radius, brush) in orbs) {
+                            drawCircle(brush = brush, center = center, radius = radius)
+                        }
+                        if (dotOffsets.isNotEmpty()) {
+                            drawPoints(
+                                points = dotOffsets,
+                                pointMode = PointMode.Points,
+                                color = dotPaint,
+                                strokeWidth = dotDiameter,
+                                cap = StrokeCap.Round
+                            )
+                        }
                     }
                 }
             }

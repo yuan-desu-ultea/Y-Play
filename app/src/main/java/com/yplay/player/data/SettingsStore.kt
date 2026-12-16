@@ -16,6 +16,7 @@ data class YPlaySettings(
     // Appearance & Motion
     val themeMode: String = "dark", // "dark" | "light" | "system"
     val accentHex: String = DEFAULT_ACCENT_HEX,
+    val uiScalePreset: String = "default", // "v_small" | "small" | "default" | "large"
     val motionMode: String = "smooth", // "smooth" | "snappy" | "off"
     val perfMode: String = "auto", // "auto" | "balanced" | "lite"
     val lowRamBuffer: Boolean = true,
@@ -199,6 +200,13 @@ data class YPlaySettings(
                 else -> List(10) { idx -> raw.getOrElse(idx) { 0 }.coerceIn(-12, 12) }
             }
         }
+
+        fun normalizeUiScalePreset(raw: String?): String = when (raw?.trim()?.lowercase()) {
+            "v_small", "vsmall", "xs" -> "v_small"
+            "small", "s" -> "small"
+            "large", "l" -> "large"
+            else -> "default"
+        }
     }
 }
 
@@ -279,6 +287,7 @@ class SettingsStore private constructor(private val appContext: Context) {
         val fixedBands = YPlaySettings.migrateOrClampEqBands(s.eqBandsDb)
         val fixedCustomBands = YPlaySettings.migrateOrClampEqBands(s.eqCustomBandsDb)
         return s.copy(
+            uiScalePreset = YPlaySettings.normalizeUiScalePreset(s.uiScalePreset),
             defaultSpeed = s.defaultSpeed.coerceIn(0.25f, 4.0f),
             startBufferMs = s.startBufferMs.coerceIn(100, 5000),
             maxBufferSec = s.maxBufferSec.coerceIn(10, 120),
@@ -325,6 +334,7 @@ class SettingsStore private constructor(private val appContext: Context) {
             YPlaySettings(
                 themeMode = o.optString("themeMode", d.themeMode).ifBlank { d.themeMode },
                 accentHex = o.optString("accentHex", d.accentHex).ifBlank { d.accentHex },
+                uiScalePreset = o.optString("uiScalePreset", d.uiScalePreset).ifBlank { d.uiScalePreset },
                 motionMode = o.optString("motionMode", d.motionMode).ifBlank { d.motionMode },
                 perfMode = o.optString("perfMode", d.perfMode).ifBlank { d.perfMode },
                 lowRamBuffer = o.optBoolean("lowRamBuffer", d.lowRamBuffer),
@@ -416,6 +426,7 @@ class SettingsStore private constructor(private val appContext: Context) {
     private fun toJson(s: YPlaySettings): JSONObject = JSONObject().apply {
         put("themeMode", s.themeMode)
         put("accentHex", s.accentHex)
+        put("uiScalePreset", s.uiScalePreset)
         put("motionMode", s.motionMode)
         put("perfMode", s.perfMode)
         put("lowRamBuffer", s.lowRamBuffer)

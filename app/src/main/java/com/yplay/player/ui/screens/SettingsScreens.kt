@@ -67,7 +67,7 @@ import com.yplay.player.ui.components.YHairlineSlider
 import com.yplay.player.ui.icons.PlayTriangleIcon
 import com.yplay.player.ui.theme.YTokens
 import org.json.JSONArray
-import com.yplay.player.playback.NativePlaybackSnapshot
+import com.yplay.player.playback.NativePlaybackStatus
 import com.yplay.player.ui.components.ServerBackendSelectorBlock
 import com.yplay.player.ui.components.YAccentButton
 import com.yplay.player.ui.components.YDivider
@@ -95,7 +95,7 @@ fun SettingsScreen(
     settings: YPlaySettings,
     cookieStatuses: List<SiteCookieStatus>,
     updateState: UpdateState,
-    snap: NativePlaybackSnapshot,
+    playbackStatus: NativePlaybackStatus,
     lastBackupMs: Long,
     xithruSummary: XiTrueSummary,
     diagnostics: List<DiagnosticEntry>,
@@ -109,7 +109,7 @@ fun SettingsScreen(
             ui = ui,
             settings = settings,
             cookieStatuses = cookieStatuses,
-            snap = snap,
+            snap = playbackStatus,
             lastBackupMs = lastBackupMs,
             xithruSummary = xithruSummary,
             diagnostics = diagnostics,
@@ -389,7 +389,7 @@ private fun SettingsSubPageHost(
     ui: NativeUiState,
     settings: YPlaySettings,
     cookieStatuses: List<SiteCookieStatus>,
-    snap: NativePlaybackSnapshot,
+    snap: NativePlaybackStatus,
     lastBackupMs: Long,
     xithruSummary: XiTrueSummary,
     diagnostics: List<DiagnosticEntry>,
@@ -441,6 +441,18 @@ private fun SettingsSubPageHost(
                                 )
                             }
                         }
+                        Spacer(Modifier.height(12.dp))
+                        YSectionLabel("Display size")
+                        YSegmentedPills(
+                            options = listOf(
+                                "v_small" to "V Small",
+                                "small" to "Small",
+                                "default" to "Default",
+                                "large" to "Large"
+                            ),
+                            selectedKey = settings.uiScalePreset,
+                            onSelect = { preset -> controller.settingsStore.update { it.copy(uiScalePreset = preset) } }
+                        )
                         Spacer(Modifier.height(12.dp))
                         YSectionLabel("Motion & performance")
                         YSegmentedPills(
@@ -1054,7 +1066,7 @@ private fun SettingsSubPageHost(
                     DeveloperProfileAndDiagScreen(
                         ui = ui,
                         settings = settings,
-                        snap = snap,
+                        status = snap,
                         xithru = xithruSummary,
                         diagnostics = diagnostics,
                         controller = controller

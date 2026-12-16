@@ -19,11 +19,30 @@ data class DeviceExtractionTier(
 )
 
 object DeviceTierProfile {
+    /**
+     * Resolves actual runtime thermal/GPU tier:
+     * Under "auto", Android 10-13 (API 29-33) or <=4-core devices step down to "balanced"
+     * and Android 10-11 low-RAM / <=4-core devices step down to "lite" to stop jank & heat.
+     */
+    fun resolvePerfMode(setting: String, context: Context): String {
+        val norm = setting.trim().lowercase()
+        if (norm == "balanced" || norm == "lite") return norm
+        val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
+        val lowRam = runCatching { am?.isLowRamDevice == true }.getOrDefault(false)
+        val cores = Runtime.getRuntime().availableProcessors().coerceAtLeast(1)
+        val sdk = Build.VERSION.SDK_INT
+        return when {
+            lowRam || (sdk <= Build.VERSION_CODES.R && cores <= 4) -> "lite"
+            sdk <= Build.VERSION_CODES.TIRAMISU || cores <= 4 -> "balanced"
+            else -> "balanced_high"
+        }
+    }
+
     fun detect(context: Context): DeviceExtractionTier {
         val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
         val lowRam = runCatching { am?.isLowRamDevice == true }.getOrDefault(false)
         val cores = Runtime.getRuntime().availableProcessors().coerceAtLeast(1)
-        val constrained = lowRam || cores <= 4 || Build.VERSION.SDK_INT < Build.VERSION_CODES.S
+        val constrained = lowRam || cores <= 4 || Build.VERSION.SDK_INT <= Build.VERSION_CODES.TIRAMISU
         return if (constrained) {
             DeviceExtractionTier(
                 isLowRam = lowRam,

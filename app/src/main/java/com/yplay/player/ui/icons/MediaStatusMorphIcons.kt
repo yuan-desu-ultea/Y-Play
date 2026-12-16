@@ -131,6 +131,9 @@ fun AbLoopIcon(
         .yIconSemantics(label, l)
 
     Box(modifier = mod, contentAlignment = Alignment.Center) {
+        val fullLoop = remember { Path() }
+        val partialLoop = remember { Path() }
+        val loopMeasure = remember { PathMeasure() }
         Canvas(modifier = Modifier.size(YIconDefaults.GridSize)) {
             val s = size.minDimension / 24f
             val stroke = Stroke(width = YIconDefaults.StrokeWidthDp * s, cap = StrokeCap.Round, join = StrokeJoin.Round)
@@ -150,15 +153,13 @@ fun AbLoopIcon(
 
             // Connecting return loop arc measured smoothly with PathMeasure.getSegment
             if (l > 0.02f) {
-                val fullLoop = Path().apply {
-                    moveTo(17.5f * s, 8.2f * s)
-                    cubicTo(17.5f * s, 3.6f * s, 6.5f * s, 3.6f * s, 6.5f * s, 8.2f * s)
-                }
-                val partial = Path()
-                val pm = PathMeasure()
-                pm.setPath(fullLoop, false)
-                pm.getSegment(0f, pm.length * l.coerceIn(0f, 1f), partial, true)
-                drawPath(partial, color = tint, style = stroke)
+                fullLoop.rewind()
+                fullLoop.moveTo(17.5f * s, 8.2f * s)
+                fullLoop.cubicTo(17.5f * s, 3.6f * s, 6.5f * s, 3.6f * s, 6.5f * s, 8.2f * s)
+                partialLoop.rewind()
+                loopMeasure.setPath(fullLoop, false)
+                loopMeasure.getSegment(0f, loopMeasure.length * l.coerceIn(0f, 1f), partialLoop, true)
+                drawPath(partialLoop, color = tint, style = stroke)
             }
         }
     }
@@ -195,6 +196,7 @@ fun SleepTimerIcon(
         .yIconSemantics(label, r)
 
     Box(modifier = mod, contentAlignment = Alignment.Center) {
+        val moonPath = remember { Path() }
         Canvas(modifier = Modifier.size(YIconDefaults.GridSize)) {
             val s = size.minDimension / 24f
             val stroke = Stroke(width = YIconDefaults.StrokeWidthDp * s, cap = StrokeCap.Round, join = StrokeJoin.Round)
@@ -224,13 +226,12 @@ fun SleepTimerIcon(
             val moonScale = lerp(1.0f, 0.78f, m)
             val moonAlpha = lerp(1.0f, 0.72f, m)
             scale(moonScale, moonScale, pivot = center) {
-                val moonPath = Path().apply {
-                    moveTo(15.8f * s, 13.6f * s)
-                    cubicTo(11.6f * s, 14.0f * s, 8.8f * s, 10.6f * s, 10.4f * s, 6.2f * s)
-                    cubicTo(6.6f * s, 7.0f * s, 5.2f * s, 11.4f * s, 7.2f * s, 14.8f * s)
-                    cubicTo(9.2f * s, 18.0f * s, 13.8f * s, 18.0f * s, 15.8f * s, 13.6f * s)
-                    close()
-                }
+                moonPath.rewind()
+                moonPath.moveTo(15.8f * s, 13.6f * s)
+                moonPath.cubicTo(11.6f * s, 14.0f * s, 8.8f * s, 10.6f * s, 10.4f * s, 6.2f * s)
+                moonPath.cubicTo(6.6f * s, 7.0f * s, 5.2f * s, 11.4f * s, 7.2f * s, 14.8f * s)
+                moonPath.cubicTo(9.2f * s, 18.0f * s, 13.8f * s, 18.0f * s, 15.8f * s, 13.6f * s)
+                moonPath.close()
                 drawPath(moonPath, color = tint.copy(alpha = moonAlpha), style = stroke)
             }
         }
@@ -296,6 +297,9 @@ fun LinkStatusIcon(
             .yIconSemantics(a11yLabel, k),
         contentAlignment = Alignment.Center
     ) {
+        val fullPath = remember { Path() }
+        val segPath = remember { Path() }
+        val pathMeasure = remember { PathMeasure() }
         Canvas(modifier = Modifier.size(YIconDefaults.GridSize)) {
             val sc = size.minDimension / 24f
             val stroke = Stroke(width = 2.0f * sc, cap = StrokeCap.Round, join = StrokeJoin.Round)
@@ -326,30 +330,26 @@ fun LinkStatusIcon(
             }
 
             if (k > 0.02f) {
-                val checkPath = Path().apply {
-                    moveTo(5.5f * sc, 12.2f * sc)
-                    lineTo(10.0f * sc, 16.8f * sc)
-                    lineTo(18.8f * sc, 7.2f * sc)
-                }
-                val seg = Path()
-                val pm = PathMeasure()
-                pm.setPath(checkPath, false)
-                pm.getSegment(0f, pm.length * k.coerceIn(0f, 1f), seg, true)
-                drawPath(seg, color = palette.success.copy(alpha = k.coerceIn(0f, 1f)), style = stroke)
+                fullPath.rewind()
+                fullPath.moveTo(5.5f * sc, 12.2f * sc)
+                fullPath.lineTo(10.0f * sc, 16.8f * sc)
+                fullPath.lineTo(18.8f * sc, 7.2f * sc)
+                segPath.rewind()
+                pathMeasure.setPath(fullPath, false)
+                pathMeasure.getSegment(0f, pathMeasure.length * k.coerceIn(0f, 1f), segPath, true)
+                drawPath(segPath, color = palette.success.copy(alpha = k.coerceIn(0f, 1f)), style = stroke)
             }
 
             if (x > 0.02f) {
                 val c = palette.destructiveText.copy(alpha = x.coerceIn(0f, 1f))
                 drawCircle(color = c.copy(alpha = c.alpha * 0.85f), radius = 8.4f * sc * x.coerceAtMost(1f), center = center, style = stroke)
-                val stem = Path().apply {
-                    moveTo(12f * sc, 7.6f * sc)
-                    lineTo(12f * sc, 13.0f * sc)
-                }
-                val seg = Path()
-                val pm = PathMeasure()
-                pm.setPath(stem, false)
-                pm.getSegment(0f, pm.length * x.coerceIn(0f, 1f), seg, true)
-                drawPath(seg, color = c, style = stroke)
+                fullPath.rewind()
+                fullPath.moveTo(12f * sc, 7.6f * sc)
+                fullPath.lineTo(12f * sc, 13.0f * sc)
+                segPath.rewind()
+                pathMeasure.setPath(fullPath, false)
+                pathMeasure.getSegment(0f, pathMeasure.length * x.coerceIn(0f, 1f), segPath, true)
+                drawPath(segPath, color = c, style = stroke)
                 if (x > 0.5f) {
                     drawCircle(color = c, radius = 1.0f * sc, center = Offset(12f * sc, 16.4f * sc))
                 }
@@ -413,6 +413,10 @@ fun DownloadIcon(
         .yIconSemantics(label, p)
 
     Box(modifier = mod, contentAlignment = Alignment.Center) {
+        val head = remember { Path() }
+        val check = remember { Path() }
+        val seg = remember { Path() }
+        val pm = remember { PathMeasure() }
         Canvas(modifier = Modifier.size(YIconDefaults.GridSize)) {
             val sc = size.minDimension / 24f
             val stroke = Stroke(width = YIconDefaults.StrokeWidthDp * sc, cap = StrokeCap.Round, join = StrokeJoin.Round)
@@ -422,11 +426,10 @@ fun DownloadIcon(
             if (a > 0.02f) {
                 val ac = tint.copy(alpha = a.coerceIn(0f, 1f))
                 drawLine(ac, Offset(12f * sc, 4.8f * sc), Offset(12f * sc, 14.5f * sc), stroke.width, StrokeCap.Round)
-                val head = Path().apply {
-                    moveTo(7.8f * sc, 10.8f * sc)
-                    lineTo(12f * sc, 15.0f * sc)
-                    lineTo(16.2f * sc, 10.8f * sc)
-                }
+                head.rewind()
+                head.moveTo(7.8f * sc, 10.8f * sc)
+                head.lineTo(12f * sc, 15.0f * sc)
+                head.lineTo(16.2f * sc, 10.8f * sc)
                 drawPath(head, color = ac, style = stroke)
                 drawLine(ac, Offset(5.2f * sc, 18.8f * sc), Offset(18.8f * sc, 18.8f * sc), stroke.width, StrokeCap.Round)
             }
@@ -463,13 +466,11 @@ fun DownloadIcon(
 
             // Completion check drawn via PathMeasure
             if (c > 0.02f) {
-                val check = Path().apply {
-                    moveTo(5.6f * sc, 12.2f * sc)
-                    lineTo(10.0f * sc, 16.8f * sc)
-                    lineTo(18.6f * sc, 7.6f * sc)
-                }
-                val seg = Path()
-                val pm = PathMeasure()
+                check.rewind()
+                check.moveTo(5.6f * sc, 12.2f * sc)
+                check.lineTo(10.0f * sc, 16.8f * sc)
+                check.lineTo(18.6f * sc, 7.6f * sc)
+                seg.rewind()
                 pm.setPath(check, false)
                 pm.getSegment(0f, pm.length * c.coerceIn(0f, 1f), seg, true)
                 drawPath(seg, color = palette.success.copy(alpha = c.coerceIn(0f, 1f)), style = stroke)

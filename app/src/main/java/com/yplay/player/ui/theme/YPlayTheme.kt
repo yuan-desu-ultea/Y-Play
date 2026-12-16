@@ -47,13 +47,13 @@ data class YPlayPalette(
     companion object {
         val DefaultCarmine = Color(0xFFC61826)
 
-        fun dark(accent: Color = DefaultCarmine): YPlayPalette {
+        fun dark(accent: Color = DefaultCarmine, liteSurface: Boolean = false): YPlayPalette {
             val softAccent = accent.copy(alpha = 0.24f)
             val lighterAccentText = lerp(accent, Color(0xFFFF8A92), 0.42f)
             return YPlayPalette(
                 isDark = true,
                 bg = Color(0xFF000000),
-                surface = Color(0xCC111116),
+                surface = if (liteSurface) Color(0xFF0E0E12) else Color(0xCC111116),
                 surfaceSolid = Color(0xFF0E0E12),
                 pill = Color(0xFF16161C),
                 input = Color(0xFF09090D),
@@ -76,12 +76,12 @@ data class YPlayPalette(
             )
         }
 
-        fun light(accent: Color = DefaultCarmine): YPlayPalette {
+        fun light(accent: Color = DefaultCarmine, liteSurface: Boolean = false): YPlayPalette {
             val darkerAccent = lerp(accent, Color(0xFF8A0E18), 0.15f)
             return YPlayPalette(
                 isDark = false,
                 bg = Color(0xFFEEF4F9),
-                surface = Color(0xE6F7FBFF),
+                surface = if (liteSurface) Color(0xFFFFFFFF) else Color(0xE6F7FBFF),
                 surfaceSolid = Color(0xFFFFFFFF),
                 pill = Color(0xF0FFFFFF),
                 input = Color(0xFFEAF1F7),
@@ -166,9 +166,12 @@ private val YPlayShapes = Shapes(
 fun YPlayTheme(
     darkTheme: Boolean = true,
     accentColor: Color = YPlayPalette.DefaultCarmine,
+    liteSurface: Boolean = false,
     content: @Composable () -> Unit
 ) {
-    val palette = if (darkTheme) YPlayPalette.dark(accentColor) else YPlayPalette.light(accentColor)
+    val palette = androidx.compose.runtime.remember(darkTheme, accentColor, liteSurface) {
+        if (darkTheme) YPlayPalette.dark(accentColor, liteSurface) else YPlayPalette.light(accentColor, liteSurface)
+    }
     val m3Scheme = if (darkTheme) {
         darkColorScheme(
             primary = palette.accent,

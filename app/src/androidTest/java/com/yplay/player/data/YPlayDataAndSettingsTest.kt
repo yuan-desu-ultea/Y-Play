@@ -158,6 +158,30 @@ class YPlayDataAndSettingsTest {
     }
 
     @Test
+    fun uiScalePresetAndPerfModeNormalizeAndRoundTripAcrossBackup() {
+        val store = SettingsStore.get(context)
+        store.resetAll()
+        assertEquals("default", store.settings.value.uiScalePreset)
+
+        for ((raw, expected) in listOf("v_small" to "v_small", "small" to "small", "large" to "large", "bogus" to "default")) {
+            val saved = store.update { it.copy(uiScalePreset = raw) }
+            assertEquals(expected, saved.uiScalePreset)
+        }
+
+        assertTrue(store.importJson("""{"uiScalePreset":"xs"}"""))
+        assertEquals("v_small", store.settings.value.uiScalePreset)
+        assertTrue(store.exportJson().contains(""""uiScalePreset":"v_small""""))
+
+        assertEquals("lite", com.yplay.player.extract.DeviceTierProfile.resolvePerfMode("lite", context))
+        assertEquals("balanced", com.yplay.player.extract.DeviceTierProfile.resolvePerfMode("balanced", context))
+        val autoMode = com.yplay.player.extract.DeviceTierProfile.resolvePerfMode("auto", context)
+        if (android.os.Build.VERSION.SDK_INT <= android.os.Build.VERSION_CODES.TIRAMISU) {
+            assertTrue("Expected API <= 33 auto perf mode to step down, got $autoMode", autoMode == "balanced" || autoMode == "lite")
+        }
+        store.resetAll()
+    }
+
+    @Test
     fun yplayDatabaseV3PersistsXiTrueCountersAndDiagnosticsVault() {
         val repo = YPlayDataRepository.get(context)
         repo.clearWatchHistory()

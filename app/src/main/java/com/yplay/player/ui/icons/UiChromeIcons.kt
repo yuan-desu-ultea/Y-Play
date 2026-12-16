@@ -1,10 +1,13 @@
 package com.yplay.player.ui.icons
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -30,20 +33,23 @@ fun BackArrowIcon(
     tint: Color = LocalContentColor.current,
     contentDescription: String? = "Back"
 ) {
-    Canvas(
+    Box(
         modifier = modifier
             .size(size)
             .let { if (contentDescription != null) it.semantics { this.contentDescription = contentDescription } else it }
-    ) {
-        val s = this.size.minDimension / 24f
-        val stroke = Stroke(width = YIconDefaults.StrokeWidthDp * s, cap = StrokeCap.Round, join = StrokeJoin.Round)
-        val chevron = Path().apply {
-            moveTo(15.2f * s, 5.5f * s)
-            lineTo(8.5f * s, 12f * s)
-            lineTo(15.2f * s, 18.5f * s)
-        }
-        drawPath(chevron, color = tint, style = stroke)
-    }
+            .drawWithCache {
+                val s = this.size.minDimension / 24f
+                val stroke = Stroke(width = YIconDefaults.StrokeWidthDp * s, cap = StrokeCap.Round, join = StrokeJoin.Round)
+                val chevron = Path().apply {
+                    moveTo(15.2f * s, 5.5f * s)
+                    lineTo(8.5f * s, 12f * s)
+                    lineTo(15.2f * s, 18.5f * s)
+                }
+                onDrawBehind {
+                    drawPath(chevron, color = tint, style = stroke)
+                }
+            }
+    )
 }
 
 @Composable
@@ -496,28 +502,31 @@ fun FolderOpenIcon(
     tint: Color = LocalContentColor.current,
     contentDescription: String? = "Folder"
 ) {
-    Canvas(
+    Box(
         modifier = modifier
             .size(size)
             .let { if (contentDescription != null) it.semantics { this.contentDescription = contentDescription } else it }
-    ) {
-        val s = this.size.minDimension / 24f
-        val stroke = Stroke(width = YIconDefaults.StrokeWidthDp * s, cap = StrokeCap.Round, join = StrokeJoin.Round)
-        val path = Path().apply {
-            moveTo(3.6f * s, 6.2f * s)
-            cubicTo(3.6f * s, 5.2f * s, 4.3f * s, 4.6f * s, 5.3f * s, 4.6f * s)
-            lineTo(9.4f * s, 4.6f * s)
-            lineTo(11.3f * s, 7.0f * s)
-            lineTo(18.7f * s, 7.0f * s)
-            cubicTo(19.7f * s, 7.0f * s, 20.4f * s, 7.7f * s, 20.4f * s, 8.7f * s)
-            lineTo(20.4f * s, 17.6f * s)
-            cubicTo(20.4f * s, 18.6f * s, 19.7f * s, 19.4f * s, 18.7f * s, 19.4f * s)
-            lineTo(5.3f * s, 19.4f * s)
-            cubicTo(4.3f * s, 19.4f * s, 3.6f * s, 18.6f * s, 3.6f * s, 17.6f * s)
-            close()
-        }
-        drawPath(path, color = tint, style = stroke)
-    }
+            .drawWithCache {
+                val s = this.size.minDimension / 24f
+                val stroke = Stroke(width = YIconDefaults.StrokeWidthDp * s, cap = StrokeCap.Round, join = StrokeJoin.Round)
+                val path = Path().apply {
+                    moveTo(3.6f * s, 6.2f * s)
+                    cubicTo(3.6f * s, 5.2f * s, 4.3f * s, 4.6f * s, 5.3f * s, 4.6f * s)
+                    lineTo(9.4f * s, 4.6f * s)
+                    lineTo(11.3f * s, 7.0f * s)
+                    lineTo(18.7f * s, 7.0f * s)
+                    cubicTo(19.7f * s, 7.0f * s, 20.4f * s, 7.7f * s, 20.4f * s, 8.7f * s)
+                    lineTo(20.4f * s, 17.6f * s)
+                    cubicTo(20.4f * s, 18.6f * s, 19.7f * s, 19.4f * s, 18.7f * s, 19.4f * s)
+                    lineTo(5.3f * s, 19.4f * s)
+                    cubicTo(4.3f * s, 19.4f * s, 3.6f * s, 18.6f * s, 3.6f * s, 17.6f * s)
+                    close()
+                }
+                onDrawBehind {
+                    drawPath(path, color = tint, style = stroke)
+                }
+            }
+    )
 }
 
 @Composable
@@ -528,39 +537,42 @@ fun ShuffleIcon(
     tint: Color = LocalContentColor.current
 ) {
     val label = if (active) "Shuffle on" else "Shuffle off"
-    Canvas(
+    Box(
         modifier = modifier
             .size(size)
             .semantics { contentDescription = label }
-    ) {
-        val s = this.size.minDimension / 24f
-        val stroke = Stroke(width = YIconDefaults.StrokeWidthDp * s, cap = StrokeCap.Round, join = StrokeJoin.Round)
-        val p1 = Path().apply {
-            moveTo(3.8f * s, 17.0f * s)
-            cubicTo(9.2f * s, 17.0f * s, 14.8f * s, 7.0f * s, 20.0f * s, 7.0f * s)
-        }
-        val p2 = Path().apply {
-            moveTo(3.8f * s, 7.0f * s)
-            cubicTo(9.2f * s, 7.0f * s, 14.8f * s, 17.0f * s, 20.0f * s, 17.0f * s)
-        }
-        drawPath(p1, color = tint, style = stroke)
-        drawPath(p2, color = tint, style = stroke)
-        val headTop = Path().apply {
-            moveTo(17.2f * s, 4.4f * s)
-            lineTo(20.2f * s, 7.0f * s)
-            lineTo(17.2f * s, 9.6f * s)
-        }
-        val headBot = Path().apply {
-            moveTo(17.2f * s, 14.4f * s)
-            lineTo(20.2f * s, 17.0f * s)
-            lineTo(17.2f * s, 19.6f * s)
-        }
-        drawPath(headTop, color = tint, style = stroke)
-        drawPath(headBot, color = tint, style = stroke)
-        if (active) {
-            drawCircle(tint, radius = 1.4f * s, center = Offset(12f * s, 20.8f * s))
-        }
-    }
+            .drawWithCache {
+                val s = this.size.minDimension / 24f
+                val stroke = Stroke(width = YIconDefaults.StrokeWidthDp * s, cap = StrokeCap.Round, join = StrokeJoin.Round)
+                val p1 = Path().apply {
+                    moveTo(3.8f * s, 17.0f * s)
+                    cubicTo(9.2f * s, 17.0f * s, 14.8f * s, 7.0f * s, 20.0f * s, 7.0f * s)
+                }
+                val p2 = Path().apply {
+                    moveTo(3.8f * s, 7.0f * s)
+                    cubicTo(9.2f * s, 7.0f * s, 14.8f * s, 17.0f * s, 20.0f * s, 17.0f * s)
+                }
+                val headTop = Path().apply {
+                    moveTo(17.2f * s, 4.4f * s)
+                    lineTo(20.2f * s, 7.0f * s)
+                    lineTo(17.2f * s, 9.6f * s)
+                }
+                val headBot = Path().apply {
+                    moveTo(17.2f * s, 14.4f * s)
+                    lineTo(20.2f * s, 17.0f * s)
+                    lineTo(17.2f * s, 19.6f * s)
+                }
+                onDrawBehind {
+                    drawPath(p1, color = tint, style = stroke)
+                    drawPath(p2, color = tint, style = stroke)
+                    drawPath(headTop, color = tint, style = stroke)
+                    drawPath(headBot, color = tint, style = stroke)
+                    if (active) {
+                        drawCircle(tint, radius = 1.4f * s, center = Offset(12f * s, 20.8f * s))
+                    }
+                }
+            }
+    )
 }
 
 @Composable
@@ -576,45 +588,48 @@ fun RepeatIcon(
         active -> "Repeat all"
         else -> "Repeat off"
     }
-    Canvas(
+    Box(
         modifier = modifier
             .size(size)
             .semantics { contentDescription = label }
-    ) {
-        val s = this.size.minDimension / 24f
-        val stroke = Stroke(width = YIconDefaults.StrokeWidthDp * s, cap = StrokeCap.Round, join = StrokeJoin.Round)
-        val topLoop = Path().apply {
-            moveTo(4.2f * s, 11.4f * s)
-            lineTo(4.2f * s, 9.2f * s)
-            cubicTo(4.2f * s, 7.5f * s, 5.5f * s, 6.4f * s, 7.2f * s, 6.4f * s)
-            lineTo(19.2f * s, 6.4f * s)
-        }
-        val botLoop = Path().apply {
-            moveTo(19.8f * s, 12.6f * s)
-            lineTo(19.8f * s, 14.8f * s)
-            cubicTo(19.8f * s, 16.5f * s, 18.5f * s, 17.6f * s, 16.8f * s, 17.6f * s)
-            lineTo(4.8f * s, 17.6f * s)
-        }
-        drawPath(topLoop, color = tint, style = stroke)
-        drawPath(botLoop, color = tint, style = stroke)
-        val topHead = Path().apply {
-            moveTo(16.6f * s, 3.8f * s)
-            lineTo(19.6f * s, 6.4f * s)
-            lineTo(16.6f * s, 9.0f * s)
-        }
-        val botHead = Path().apply {
-            moveTo(7.4f * s, 15.0f * s)
-            lineTo(4.4f * s, 17.6f * s)
-            lineTo(7.4f * s, 20.2f * s)
-        }
-        drawPath(topHead, color = tint, style = stroke)
-        drawPath(botHead, color = tint, style = stroke)
-        if (repeatOne) {
-            drawLine(tint, Offset(12f * s, 9.4f * s), Offset(12f * s, 14.6f * s), stroke.width, StrokeCap.Round)
-        } else if (active) {
-            drawCircle(tint, radius = 1.4f * s, center = Offset(12f * s, 21.0f * s))
-        }
-    }
+            .drawWithCache {
+                val s = this.size.minDimension / 24f
+                val stroke = Stroke(width = YIconDefaults.StrokeWidthDp * s, cap = StrokeCap.Round, join = StrokeJoin.Round)
+                val topLoop = Path().apply {
+                    moveTo(4.2f * s, 11.4f * s)
+                    lineTo(4.2f * s, 9.2f * s)
+                    cubicTo(4.2f * s, 7.5f * s, 5.5f * s, 6.4f * s, 7.2f * s, 6.4f * s)
+                    lineTo(19.2f * s, 6.4f * s)
+                }
+                val botLoop = Path().apply {
+                    moveTo(19.8f * s, 12.6f * s)
+                    lineTo(19.8f * s, 14.8f * s)
+                    cubicTo(19.8f * s, 16.5f * s, 18.5f * s, 17.6f * s, 16.8f * s, 17.6f * s)
+                    lineTo(4.8f * s, 17.6f * s)
+                }
+                val topHead = Path().apply {
+                    moveTo(16.6f * s, 3.8f * s)
+                    lineTo(19.6f * s, 6.4f * s)
+                    lineTo(16.6f * s, 9.0f * s)
+                }
+                val botHead = Path().apply {
+                    moveTo(7.4f * s, 15.0f * s)
+                    lineTo(4.4f * s, 17.6f * s)
+                    lineTo(7.4f * s, 20.2f * s)
+                }
+                onDrawBehind {
+                    drawPath(topLoop, color = tint, style = stroke)
+                    drawPath(botLoop, color = tint, style = stroke)
+                    drawPath(topHead, color = tint, style = stroke)
+                    drawPath(botHead, color = tint, style = stroke)
+                    if (repeatOne) {
+                        drawLine(tint, Offset(12f * s, 9.4f * s), Offset(12f * s, 14.6f * s), stroke.width, StrokeCap.Round)
+                    } else if (active) {
+                        drawCircle(tint, radius = 1.4f * s, center = Offset(12f * s, 21.0f * s))
+                    }
+                }
+            }
+    )
 }
 
 @Composable
@@ -624,26 +639,29 @@ fun SmallLockIcon(
     tint: Color = LocalContentColor.current,
     contentDescription: String? = "Locked"
 ) {
-    Canvas(
+    Box(
         modifier = modifier
             .size(size)
             .let { if (contentDescription != null) it.semantics { this.contentDescription = contentDescription } else it }
-    ) {
-        val s = this.size.minDimension / 24f
-        val stroke = Stroke(width = YIconDefaults.StrokeWidthDp * s, cap = StrokeCap.Round, join = StrokeJoin.Round)
-        drawRoundRect(
-            color = tint,
-            topLeft = Offset(5.2f * s, 10.6f * s),
-            size = Size(13.6f * s, 9.6f * s),
-            cornerRadius = CornerRadius(2.4f * s, 2.4f * s),
-            style = stroke
-        )
-        val shackle = Path().apply {
-            moveTo(8.2f * s, 10.6f * s)
-            lineTo(8.2f * s, 7.6f * s)
-            cubicTo(8.2f * s, 4.9f * s, 15.8f * s, 4.9f * s, 15.8f * s, 7.6f * s)
-            lineTo(15.8f * s, 10.6f * s)
-        }
-        drawPath(shackle, color = tint, style = stroke)
-    }
+            .drawWithCache {
+                val s = this.size.minDimension / 24f
+                val stroke = Stroke(width = YIconDefaults.StrokeWidthDp * s, cap = StrokeCap.Round, join = StrokeJoin.Round)
+                val shackle = Path().apply {
+                    moveTo(8.2f * s, 10.6f * s)
+                    lineTo(8.2f * s, 7.6f * s)
+                    cubicTo(8.2f * s, 4.9f * s, 15.8f * s, 4.9f * s, 15.8f * s, 7.6f * s)
+                    lineTo(15.8f * s, 10.6f * s)
+                }
+                onDrawBehind {
+                    drawRoundRect(
+                        color = tint,
+                        topLeft = Offset(5.2f * s, 10.6f * s),
+                        size = Size(13.6f * s, 9.6f * s),
+                        cornerRadius = CornerRadius(2.4f * s, 2.4f * s),
+                        style = stroke
+                    )
+                    drawPath(shackle, color = tint, style = stroke)
+                }
+            }
+    )
 }

@@ -7,6 +7,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -14,6 +15,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -113,13 +115,14 @@ fun HomeCarousel(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(YTokens.Space8)
     ) {
-        Box(modifier = Modifier.fillMaxWidth().systemGestureExclusion()) {
-            val cardWidth = 300.dp // ~83% of 360dp reference canvas so next card peeks
+        BoxWithConstraints(modifier = Modifier.fillMaxWidth().systemGestureExclusion()) {
+            val cardWidth = (maxWidth * 0.83f).coerceIn(248.dp, 318.dp)
             HorizontalPager(
                 state = pagerState,
                 pageSize = PageSize.Fixed(cardWidth),
                 pageSpacing = YTokens.Space12,
                 contentPadding = PaddingValues(horizontal = YTokens.Space16),
+                verticalAlignment = Alignment.Top,
                 modifier = Modifier.fillMaxWidth()
             ) { page ->
                 when (page) {
@@ -201,7 +204,7 @@ private fun XtTeaserCard(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .height(192.dp)
+            .heightIn(min = 200.dp)
             .clip(shape)
             .background(
                 Brush.linearGradient(
@@ -336,7 +339,7 @@ private fun CapabilitiesCarouselCard(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .height(192.dp)
+            .heightIn(min = 200.dp)
             .clip(shape)
             .background(p.surfaceSolid)
             .border(1.dp, p.border, shape)
@@ -347,45 +350,55 @@ private fun CapabilitiesCarouselCard(
             text = "What Y Play does",
             color = p.textPrimary,
             fontSize = YTokens.TextTitle,
-            fontWeight = FontWeight.Bold
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
         )
-        val lines = listOf(
-            "Instant stream (<300 ms start)",
-            "10-band float EQ · auto headroom",
-            "PiP, safe margins & brightness swipe",
-            "A-B loop & offline downloads"
-        )
-        lines.forEach { item ->
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(6.dp)
-                        .clip(CircleShape)
-                        .background(p.accent)
-                )
-                Text(
-                    text = item,
-                    color = p.textSecondary,
-                    fontSize = YTokens.TextCaption,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+        Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            val lines = listOf(
+                "Instant stream (<300 ms start)",
+                "10-band float EQ · auto headroom",
+                "PiP, safe margins & brightness swipe",
+                "A-B loop & offline downloads"
+            )
+            lines.forEach { item ->
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(6.dp)
+                            .clip(CircleShape)
+                            .background(p.accent)
+                    )
+                    Text(
+                        text = item,
+                        color = p.textSecondary,
+                        fontSize = YTokens.TextCaption,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
         }
-        Spacer(Modifier.height(2.dp))
-        Text(
-            text = "Open Stream",
-            color = p.accentText,
-            fontSize = YTokens.TextCaption,
-            fontWeight = FontWeight.SemiBold,
+        Row(
             modifier = Modifier
-                .defaultMinSize(minHeight = YTokens.TouchTargetMin)
-                .clickable(onClick = onTryStream)
-                .padding(top = 6.dp)
-        )
+                .fillMaxWidth()
+                .defaultMinSize(minHeight = 32.dp)
+                .clickable(onClick = onTryStream),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.End
+        ) {
+            Text(
+                text = "Open Stream",
+                color = p.accentText,
+                fontSize = YTokens.TextCaption,
+                fontWeight = FontWeight.SemiBold
+            )
+            Spacer(Modifier.width(4.dp))
+            ChevronIcon(size = 14.dp, tint = p.accentText)
+        }
     }
 }
 
@@ -405,7 +418,7 @@ private fun ProfileCarouselCard(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .height(192.dp)
+            .heightIn(min = 200.dp)
             .clip(shape)
             .background(p.surfaceSolid)
             .border(1.dp, p.border, shape)

@@ -382,4 +382,123 @@ class MainAppNavigationComposeTest {
             assertTrue("Expected non-empty $f.png", File(qaDir, "$f.png").length() > 1024L)
         }
     }
+
+    @Test
+    fun systemBackNeverBouncesAndDisplaySizePresetsScaleAllScreensCleanly() {
+        val qaDir = File(rule.activity.filesDir, "qa_compose").apply { mkdirs() }
+        fun snap(name: String) {
+            rule.waitForIdle()
+            val bmp = rule.onRoot().captureToImage().asAndroidBitmap()
+            FileOutputStream(File(qaDir, "$name.png")).use { out ->
+                bmp.compress(Bitmap.CompressFormat.PNG, 92, out)
+            }
+        }
+
+        // Start at Stream -> switch to Home -> open Library -> press REAL system Back -> must return to Home (never bounce to Library)
+        rule.waitUntil(5_000) {
+            rule.onAllNodesWithText("Paste a link").fetchSemanticsNodes().isNotEmpty()
+        }
+        rule.onNodeWithContentDescription("Home").performClick()
+        rule.waitForIdle()
+        rule.onNodeWithTag("homeLazyList").performScrollToNode(hasText("+ Add videos"))
+        rule.waitForIdle()
+        rule.onNodeWithText("Library").performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText("Folders").assertIsDisplayed()
+
+        rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
+        rule.waitForIdle()
+        rule.onNodeWithText("XiTrue Card").assertIsDisplayed()
+        rule.onAllNodesWithText("Folders").assertCountEquals(0)
+
+        // Open Settings -> Appearance -> test Display size presets (Large & V Small) + stacked system Back
+        rule.onNodeWithContentDescription("Settings").performClick()
+        rule.waitForIdle()
+        if (rule.onAllNodesWithText("Appearance").fetchSemanticsNodes().isEmpty()) {
+            rule.onNodeWithText("Theme, region, privacy, backup, docs, dev").performScrollTo().performClick()
+            rule.waitForIdle()
+        }
+        rule.onNodeWithText("Appearance").performScrollTo().performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText("Display size").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText("V Small").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText("Small").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText("Default").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText("Large").performScrollTo().assertIsDisplayed()
+
+        // Switch to Large -> capture Appearance & Home -> verify no clipping on "See full card" / "+ Add videos"
+        rule.onNodeWithText("Large").performScrollTo().performClick()
+        rule.waitForIdle()
+        snap("qa_settings_appearance_large_dark")
+
+        // System Back from Appearance must return to Settings Root without bouncing
+        rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
+        rule.waitForIdle()
+        rule.onAllNodesWithText("Display size").assertCountEquals(0)
+        rule.onNodeWithText("Join Open Beta").assertIsDisplayed()
+
+        // System Back from Settings Root returns directly to previous tab (Home) without bouncing
+        rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
+        rule.waitForIdle()
+        rule.onNodeWithText("See full card").assertIsDisplayed()
+        snap("qa_home_large_dark")
+
+        // Switch to V Small -> verify Home renders cleanly -> restore Default
+        rule.onNodeWithContentDescription("Settings").performClick()
+        rule.waitForIdle()
+        if (rule.onAllNodesWithText("Appearance").fetchSemanticsNodes().isEmpty()) {
+            rule.onNodeWithText("Theme, region, privacy, backup, docs, dev").performScrollTo().performClick()
+            rule.waitForIdle()
+        }
+        rule.onNodeWithText("Appearance").performScrollTo().performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText("V Small").performScrollTo().performClick()
+        rule.waitForIdle()
+
+        rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
+        rule.waitForIdle()
+        rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
+        rule.waitForIdle()
+        rule.onNodeWithText("See full card").assertIsDisplayed()
+        snap("qa_home_vsmall_dark")
+
+        // Restore Default so device settings stay clean
+        rule.onNodeWithContentDescription("Settings").performClick()
+        rule.waitForIdle()
+        if (rule.onAllNodesWithText("Appearance").fetchSemanticsNodes().isEmpty()) {
+            rule.onNodeWithText("Theme, region, privacy, backup, docs, dev").performScrollTo().performClick()
+            rule.waitForIdle()
+        }
+        rule.onNodeWithText("Appearance").performScrollTo().performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText("Default").performScrollTo().performClick()
+        rule.waitForIdle()
+        rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
+        rule.waitForIdle()
+        rule.onNodeWithText("Join Open Beta").assertIsDisplayed()
+
+        // Test 4-deep stacked System Back: Sources -> Settings Root -> Home -> Stream without bouncing
+        rule.onNodeWithText("Playback").performScrollTo().performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText("Sources and extractors").performScrollTo().performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText("Extension repos & playlists").performScrollTo().assertIsDisplayed()
+
+        rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
+        rule.waitForIdle()
+        rule.onAllNodesWithText("Extension repos & playlists").assertCountEquals(0)
+        rule.onNodeWithText("Join Open Beta").assertIsDisplayed()
+
+        rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
+        rule.waitForIdle()
+        rule.onNodeWithText("See full card").assertIsDisplayed()
+
+        rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
+        rule.waitForIdle()
+        rule.onNodeWithText("Paste a link").assertIsDisplayed()
+
+        for (f in listOf("qa_settings_appearance_large_dark", "qa_home_large_dark", "qa_home_vsmall_dark")) {
+            assertTrue("Expected non-empty $f.png", File(qaDir, "$f.png").length() > 1024L)
+        }
+    }
 }

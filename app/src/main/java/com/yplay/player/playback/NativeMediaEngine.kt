@@ -3,6 +3,7 @@ package com.yplay.player.playback
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Matrix
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -14,6 +15,7 @@ import android.view.TextureView
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
+import androidx.compose.runtime.Immutable
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.PlaybackException
@@ -46,6 +48,7 @@ import java.io.File
 import kotlin.math.roundToInt
 import kotlin.math.roundToLong
 
+@Immutable
 data class PlaybackTimings(
     val tapElapsedMs: Long = 0L,
     val resolveMs: Long = 0L,
@@ -55,6 +58,27 @@ data class PlaybackTimings(
     val sourceLabel: String = ""
 )
 
+@Immutable
+data class NativePlaybackStatus(
+    val playbackSessionId: Long = 0L,
+    val audioSessionId: Int = 0,
+    val isPlaying: Boolean = false,
+    val playbackState: Int = Player.STATE_IDLE,
+    val durationMs: Long = 0L,
+    val videoWidth: Int = 16,
+    val videoHeight: Int = 9,
+    val isLive: Boolean = false,
+    val playbackRate: Float = 1.0f,
+    val candidateIndex: Int = 0,
+    val candidateCount: Int = 0,
+    val activeLabel: String = "",
+    val subtitleCuesCount: Int = 0,
+    val switchingQualityLabel: String? = null,
+    val timings: PlaybackTimings = PlaybackTimings(),
+    val lastError: String? = null
+)
+
+@Immutable
 data class NativePlaybackSnapshot(
     val playbackSessionId: Long = 0L,
     val audioSessionId: Int = 0,
@@ -174,6 +198,11 @@ class NativeMediaEngine(
     private val _snapshot = MutableStateFlow(NativePlaybackSnapshot())
     val snapshot: StateFlow<NativePlaybackSnapshot> = _snapshot.asStateFlow()
 
+    private val _status = MutableStateFlow(NativePlaybackStatus())
+    val status: StateFlow<NativePlaybackStatus> = _status.asStateFlow()
+
+    internal var emitJsonEvents: Boolean = false
+
     @Volatile
     private var subtitleCues: List<SubtitleCue> = emptyList()
     @Volatile
@@ -228,7 +257,12 @@ class NativeMediaEngine(
         override fun run() {
             if (!parkedWarm && player.isPlaying) {
                 emitEvent("timeupdate")
-                val intervalMs = if (subtitleCues.isNotEmpty()) 250L else 400L
+                val hasActiveCaptions = subtitleCues.isNotEmpty() || (embeddedCaptionsEnabled && embeddedCueText != null)
+                val intervalMs = when {
+                    hasActiveCaptions -> 250L
+                    Build.VERSION.SDK_INT <= Build.VERSION_CODES.TIRAMISU -> 500L
+                    else -> 400L
+                }
                 mainHandler.postDelayed(this, intervalMs)
             }
         }
@@ -280,8 +314,9 @@ class NativeMediaEngine(
 
     private fun buildWarmPlayer(appCtx: Context, eqProcessor: YPlayParametricEqProcessor): ExoPlayer {
         val s = SettingsStore.get(appCtx).current
-        val maxBufMs = if (s.lowRamBuffer) {
-            minOf(s.maxBufferSec * 1000, 28_000).coerceAtLeast(12_000)
+        val isLegacyOrLowRam = s.lowRamBuffer || Build.VERSION.SDK_INT <= Build.VERSION_CODES.TIRAMISU
+        val maxBufMs = if (isLegacyOrLowRam) {
+            minOf(s.maxBufferSec * 1000, 24_000).coerceAtLeast(10_000)
         } else {
             (s.maxBufferSec * 1000).coerceIn(15_000, 120_000)
         }
@@ -1252,6 +1287,24 @@ class NativeMediaEngine(
             cacheHit = resolveCacheHit,
             sourceLabel = resolveSourceLabel
         )
+        _status.value = NativePlaybackStatus(
+            playbackSessionId = activeSessionId,
+            audioSessionId = sessionId,
+            isPlaying = !parkedWarm && player.isPlaying,
+            playbackState = player.playbackState,
+            durationMs = durMs,
+            videoWidth = videoWidth,
+            videoHeight = videoHeight,
+            isLive = isLiveStream || player.isCurrentMediaItemLive,
+            playbackRate = currentRate,
+            candidateIndex = activeCandidateIndex,
+            candidateCount = candidates.size,
+            activeLabel = candLabel,
+            subtitleCuesCount = subtitleCues.size,
+            switchingQualityLabel = switchingQualityLabel,
+            timings = timings,
+            lastError = lastErrorMsg
+        )
         _snapshot.value = NativePlaybackSnapshot(
             playbackSessionId = activeSessionId,
             audioSessionId = sessionId,
@@ -1274,6 +1327,7 @@ class NativeMediaEngine(
             lastError = lastErrorMsg
         )
 
+        if (!emitJsonEvents) return
         val json = JSONObject().apply {
             put("type", type)
             put("playbackState", player.playbackState)
@@ -1299,6 +1353,7 @@ class NativeMediaEngine(
 
     private fun emitCandidateEvent(idx: Int, cand: MediaCandidate, fallbackErr: String?) {
         Log.i("YPlayPerf", "Candidate active idx=$idx/${candidates.size} kind=${cand.kind} url=${cand.url} err=${fallbackErr ?: "none"}")
+        if (!emitJsonEvents) return
         val json = JSONObject().apply {
             put("type", "candidate")
             put("index", idx)
@@ -1314,6 +1369,7 @@ class NativeMediaEngine(
     private fun emitError(message: String, fatal: Boolean) {
         if (fatal) {
             lastErrorMsg = message
+            _status.value = _status.value.copy(lastError = message)
             _snapshot.value = _snapshot.value.copy(lastError = message)
             DiagnosticsManager.get(context).recordFeatureFailure(
                 area = "Player",
@@ -1321,6 +1377,7 @@ class NativeMediaEngine(
                 detail = "candidate=$activeCandidateIndex label=${candidates.getOrNull(activeCandidateIndex)?.qualityLabel.orEmpty()}"
             )
         }
+        if (!emitJsonEvents) return
         val json = JSONObject().apply {
             put("type", "error")
             put("message", message)

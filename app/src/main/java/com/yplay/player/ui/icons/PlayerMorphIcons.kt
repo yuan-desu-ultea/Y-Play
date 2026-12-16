@@ -32,16 +32,14 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.scale
-import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp as lerpColor
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -83,35 +81,37 @@ fun PlayPauseIcon(
         .yIconSemantics(label, p)
 
     Box(modifier = baseMod, contentAlignment = Alignment.Center) {
+        val leftPath = remember { Path() }
+        val rightPath = remember { Path() }
         Canvas(modifier = Modifier.size(YIconDefaults.GridSize)) {
             val s = size.minDimension / 24f
             fun pt(ax: Float, ay: Float, bx: Float, by: Float) =
                 Offset(lerp(ax, bx, p) * s, lerp(ay, by, p) * s)
 
             // Shape 1: left half of triangle -> left vertical bar
-            val leftPath = Path().apply {
-                val p0 = pt(6.5f, 4.5f, 6.2f, 5f)
-                val p1 = pt(13.0f, 8.25f, 9.8f, 5f)
-                val p2 = pt(13.0f, 15.75f, 9.8f, 19f)
-                val p3 = pt(6.5f, 19.5f, 6.2f, 19f)
-                moveTo(p0.x, p0.y)
-                lineTo(p1.x, p1.y)
-                lineTo(p2.x, p2.y)
-                lineTo(p3.x, p3.y)
-                close()
-            }
+            leftPath.rewind()
+            val p0 = pt(6.5f, 4.5f, 6.2f, 5f)
+            val p1 = pt(13.0f, 8.25f, 9.8f, 5f)
+            val p2 = pt(13.0f, 15.75f, 9.8f, 19f)
+            val p3 = pt(6.5f, 19.5f, 6.2f, 19f)
+            leftPath.moveTo(p0.x, p0.y)
+            leftPath.lineTo(p1.x, p1.y)
+            leftPath.lineTo(p2.x, p2.y)
+            leftPath.lineTo(p3.x, p3.y)
+            leftPath.close()
+
             // Shape 2: right triangle tip -> right vertical bar
-            val rightPath = Path().apply {
-                val q0 = pt(12.8f, 8.15f, 14.2f, 5f)
-                val q1 = pt(19.5f, 12.0f, 17.8f, 5f)
-                val q2 = pt(19.5f, 12.0f, 17.8f, 19f)
-                val q3 = pt(12.8f, 15.85f, 14.2f, 19f)
-                moveTo(q0.x, q0.y)
-                lineTo(q1.x, q1.y)
-                lineTo(q2.x, q2.y)
-                lineTo(q3.x, q3.y)
-                close()
-            }
+            rightPath.rewind()
+            val q0 = pt(12.8f, 8.15f, 14.2f, 5f)
+            val q1 = pt(19.5f, 12.0f, 17.8f, 5f)
+            val q2 = pt(19.5f, 12.0f, 17.8f, 19f)
+            val q3 = pt(12.8f, 15.85f, 14.2f, 19f)
+            rightPath.moveTo(q0.x, q0.y)
+            rightPath.lineTo(q1.x, q1.y)
+            rightPath.lineTo(q2.x, q2.y)
+            rightPath.lineTo(q3.x, q3.y)
+            rightPath.close()
+
             drawPath(leftPath, color = tint)
             drawPath(rightPath, color = tint)
         }
@@ -153,6 +153,7 @@ fun VolumeIcon(
         .yIconSemantics(label, l)
 
     Box(modifier = baseMod, contentAlignment = Alignment.Center) {
+        val body = remember { Path() }
         Canvas(modifier = Modifier.size(YIconDefaults.GridSize)) {
             val s = size.minDimension / 24f
             val stroke = Stroke(
@@ -162,15 +163,14 @@ fun VolumeIcon(
             )
 
             // Speaker body
-            val body = Path().apply {
-                moveTo(3.2f * s, 9.5f * s)
-                lineTo(7.0f * s, 9.5f * s)
-                lineTo(11.4f * s, 5.4f * s)
-                lineTo(11.4f * s, 18.6f * s)
-                lineTo(7.0f * s, 14.5f * s)
-                lineTo(3.2f * s, 14.5f * s)
-                close()
-            }
+            body.rewind()
+            body.moveTo(3.2f * s, 9.5f * s)
+            body.lineTo(7.0f * s, 9.5f * s)
+            body.lineTo(11.4f * s, 5.4f * s)
+            body.lineTo(11.4f * s, 18.6f * s)
+            body.lineTo(7.0f * s, 14.5f * s)
+            body.lineTo(3.2f * s, 14.5f * s)
+            body.close()
             drawPath(body, color = tint, style = stroke)
 
             // 3 concentric waves fading sequentially with `l` and suppressed by mute `m`
@@ -285,6 +285,9 @@ fun Skip10Icon(
         .yIconSemantics(label, angle)
 
     Box(modifier = mod, contentAlignment = Alignment.Center) {
+        val arrow = remember { Path() }
+        val density = LocalDensity.current
+        val tenFontSp = remember(density.fontScale) { (8.5f / density.fontScale.coerceAtLeast(1f)).sp }
         Canvas(modifier = Modifier.size(YIconDefaults.GridSize)) {
             val s = size.minDimension / 24f
             val strokeW = YIconDefaults.StrokeWidthDp * s
@@ -302,11 +305,10 @@ fun Skip10Icon(
                         style = Stroke(width = strokeW, cap = StrokeCap.Round, join = StrokeJoin.Round)
                     )
                     // Arrow head at top-right (-60deg) when mirror == -1 -> flipped nicely
-                    val arrow = Path().apply {
-                        moveTo(8.5f * s, 2.2f * s)
-                        lineTo(5.2f * s, 5.0f * s)
-                        lineTo(8.8f * s, 7.2f * s)
-                    }
+                    arrow.rewind()
+                    arrow.moveTo(8.5f * s, 2.2f * s)
+                    arrow.lineTo(5.2f * s, 5.0f * s)
+                    arrow.lineTo(8.8f * s, 7.2f * s)
                     drawPath(
                         arrow,
                         color = tint,
@@ -318,8 +320,9 @@ fun Skip10Icon(
         Text(
             text = "10",
             color = tint,
-            fontSize = 8.5.sp,
-            fontWeight = FontWeight.Bold
+            fontSize = tenFontSp,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1
         )
     }
 }
@@ -351,27 +354,26 @@ fun CaptionsIcon(
         .let { if (onClick != null) it.clickable(onClick = onClick) else it }
         .yIconSemantics(label, f)
 
+    val fillLuminance = 0.2126f * tint.red + 0.7152f * tint.green + 0.0722f * tint.blue
+    val filledInk = if (fillLuminance > 0.52f) Color(0xFF0E1016) else Color.White
+
     Box(modifier = mod, contentAlignment = Alignment.Center) {
-        Canvas(
-            modifier = Modifier
-                .size(YIconDefaults.GridSize)
-                .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
-        ) {
+        Canvas(modifier = Modifier.size(YIconDefaults.GridSize)) {
             val s = size.minDimension / 24f
             val stroke = Stroke(width = YIconDefaults.StrokeWidthDp * s, cap = StrokeCap.Round, join = StrokeJoin.Round)
             val boxRect = Rect(3f * s, 5.2f * s, 21f * s, 18.8f * s)
             val corner = CornerRadius(3.5f * s, 3.5f * s)
 
-            // Filled plate when `f > 0`
+            // Filled plate when `f > 0` without offscreen FBO allocation
             if (f > 0.02f) {
                 drawRoundRect(
-                    color = tint.copy(alpha = f),
+                    color = tint.copy(alpha = f.coerceIn(0f, 1f)),
                     topLeft = boxRect.topLeft,
                     size = boxRect.size,
                     cornerRadius = corner
                 )
             }
-            // Outer stroke for Off state and clean crisp edge
+            // Outer stroke for Off state and crisp edge
             drawRoundRect(
                 color = tint,
                 topLeft = boxRect.topLeft,
@@ -380,39 +382,29 @@ fun CaptionsIcon(
                 style = stroke
             )
 
-            // Letters C and C
-            fun drawCc(c: Color, blend: BlendMode = BlendMode.SrcOver) {
-                val cLeft = Rect(6.5f * s, 9.2f * s, 11.2f * s, 14.8f * s)
-                val cRight = Rect(12.8f * s, 9.2f * s, 17.5f * s, 14.8f * s)
-                val ccStroke = Stroke(width = 1.6f * s, cap = StrokeCap.Round)
-                drawArc(
-                    color = c,
-                    startAngle = 45f,
-                    sweepAngle = 270f,
-                    useCenter = false,
-                    topLeft = cLeft.topLeft,
-                    size = cLeft.size,
-                    style = ccStroke,
-                    blendMode = blend
-                )
-                drawArc(
-                    color = c,
-                    startAngle = 45f,
-                    sweepAngle = 270f,
-                    useCenter = false,
-                    topLeft = cRight.topLeft,
-                    size = cRight.size,
-                    style = ccStroke,
-                    blendMode = blend
-                )
-            }
-
-            if (f < 0.98f) {
-                drawCc(tint.copy(alpha = 1f - f), BlendMode.SrcOver)
-            }
-            if (f > 0.02f) {
-                drawCc(Color.Black.copy(alpha = f), BlendMode.DstOut)
-            }
+            // Letters C and C morphing smoothly to high-contrast ink as plate fills
+            val ccColor = lerpColor(tint, filledInk, f.coerceIn(0f, 1f))
+            val cLeft = Rect(6.5f * s, 9.2f * s, 11.2f * s, 14.8f * s)
+            val cRight = Rect(12.8f * s, 9.2f * s, 17.5f * s, 14.8f * s)
+            val ccStroke = Stroke(width = 1.6f * s, cap = StrokeCap.Round)
+            drawArc(
+                color = ccColor,
+                startAngle = 45f,
+                sweepAngle = 270f,
+                useCenter = false,
+                topLeft = cLeft.topLeft,
+                size = cLeft.size,
+                style = ccStroke
+            )
+            drawArc(
+                color = ccColor,
+                startAngle = 45f,
+                sweepAngle = 270f,
+                useCenter = false,
+                topLeft = cRight.topLeft,
+                size = cRight.size,
+                style = ccStroke
+            )
         }
     }
 }
@@ -452,6 +444,7 @@ fun QualityBadgeIcon(
     ) {
         Box(
             modifier = Modifier
+                .defaultMinSize(minWidth = 54.dp)
                 .height(34.dp)
                 .clip(shape)
                 .background(resolvedBg)
@@ -464,13 +457,7 @@ fun QualityBadgeIcon(
                 targetState = displayLabel,
                 transitionSpec = {
                     val anim = if (reduced) snap<Float>() else YSpring.spec<Float>(YSpringFeel.Smooth)
-                    val sizeAnim = if (reduced) snap<androidx.compose.ui.unit.IntSize>() else YSpring.spec(YSpringFeel.Smooth)
-                    (fadeIn(anim) togetherWith fadeOut(anim)).using(
-                        SizeTransform(
-                            clip = false,
-                            sizeAnimationSpec = { _, _ -> sizeAnim }
-                        )
-                    )
+                    fadeIn(anim) togetherWith fadeOut(anim)
                 },
                 label = "qualityLabelMorph"
             ) { label ->
@@ -514,18 +501,18 @@ fun FullscreenIcon(
         .yIconSemantics(label, e)
 
     Box(modifier = mod, contentAlignment = Alignment.Center) {
+        val cornerPath = remember { Path() }
         Canvas(modifier = Modifier.size(YIconDefaults.GridSize)) {
             val s = size.minDimension / 24f
             val stroke = Stroke(width = YIconDefaults.StrokeWidthDp * s, cap = StrokeCap.Round, join = StrokeJoin.Round)
             fun corner(vxOut: Float, vyOut: Float, vxIn: Float, vyIn: Float, lx1: Float, ly1: Float, lx2: Float, ly2: Float) {
                 val vx = lerp(vxOut, vxIn, e) * s
                 val vy = lerp(vyOut, vyIn, e) * s
-                val p = Path().apply {
-                    moveTo(lx1 * s, ly1 * s)
-                    lineTo(vx, vy)
-                    lineTo(lx2 * s, ly2 * s)
-                }
-                drawPath(p, color = tint, style = stroke)
+                cornerPath.rewind()
+                cornerPath.moveTo(lx1 * s, ly1 * s)
+                cornerPath.lineTo(vx, vy)
+                cornerPath.lineTo(lx2 * s, ly2 * s)
+                drawPath(cornerPath, color = tint, style = stroke)
             }
             corner(4f, 4f, 8.8f, 8.8f, 4f, 8.8f, 8.8f, 4f)
             corner(20f, 4f, 15.2f, 8.8f, 15.2f, 4f, 20f, 8.8f)
@@ -616,6 +603,7 @@ fun GestureLockIcon(
         .yIconSemantics(label, u)
 
     Box(modifier = mod, contentAlignment = Alignment.Center) {
+        val shackle = remember { Path() }
         Canvas(modifier = Modifier.size(YIconDefaults.GridSize)) {
             val s = size.minDimension / 24f
             val stroke = Stroke(width = YIconDefaults.StrokeWidthDp * s, cap = StrokeCap.Round, join = StrokeJoin.Round)
@@ -632,18 +620,16 @@ fun GestureLockIcon(
             // Shackle rises (`-2.4f * u`) and right leg lifts cleanly open
             val liftY = -2.4f * u
             val rightLegBottom = 11f - 3.6f * u
-            val shackle = Path().apply {
-                moveTo(8f * s, (11f) * s)
-                lineTo(8f * s, (8f + liftY) * s)
-                // Top semicircle arc from left leg to right leg
-                arcTo(
-                    rect = Rect(8f * s, (4f + liftY) * s, 16f * s, (12f + liftY) * s),
-                    startAngleDegrees = 180f,
-                    sweepAngleDegrees = 180f,
-                    forceMoveTo = false
-                )
-                lineTo(16f * s, rightLegBottom.coerceAtLeast(8f + liftY) * s)
-            }
+            shackle.rewind()
+            shackle.moveTo(8f * s, 11f * s)
+            shackle.lineTo(8f * s, (8f + liftY) * s)
+            shackle.arcTo(
+                rect = Rect(8f * s, (4f + liftY) * s, 16f * s, (12f + liftY) * s),
+                startAngleDegrees = 180f,
+                sweepAngleDegrees = 180f,
+                forceMoveTo = false
+            )
+            shackle.lineTo(16f * s, rightLegBottom.coerceAtLeast(8f + liftY) * s)
             drawPath(shackle, color = tint, style = stroke)
         }
     }

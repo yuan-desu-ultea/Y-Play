@@ -23,22 +23,22 @@ Follow these exact steps in order so self-updating builds remain verifiable and 
    {
      "channel": "beta",
      "versionName": "1.3.5-BETA",
-     "versionCode": 10,
+     "versionCode": 11,
      "apkUrl": "https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.3.5-BETA/yplay-v1.3.5-BETA-universal-release-signed.apk",
-     "sha256": "94f618ff3a664ba7926ca442d48e618e2107246b1267748f1cee3839c250d62f",
-     "sizeBytes": 212685767,
+     "sha256": "f9a514b06f44ae425b9f12ce5eaa8a83c4285a6465c62fc3adf2fe1c9ef7788a",
+     "sizeBytes": 212698055,
      "minSdk": 29,
      "mandatory": false,
      "notes": [
-       "Choose Small (device ABI) or Universal (all ABIs) directly inside the in-app updater",
-       "32-bit float 10-band preamp Equalizer with RBJ curve and auto-headroom limiter",
-       "Minor bugs fixed across Home, Audio Now Playing, XiTrue XT Card & notification updates"
+       "Android 10-13 optimization: leaf progress state, batched starfield & non-FBO morph icons",
+       "Single-owner Back stack fixes overlapping/stalled Back navigation",
+       "Display size presets (V Small, Small, Default, Large) in Settings -> Appearance"
      ],
      "abiUrls": {
        "arm64-v8a": {
          "apkUrl": "https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.3.5-BETA/yplay-v1.3.5-BETA-arm64-v8a-release-signed.apk",
-         "sha256": "3053c9b4ba6cea64c14395edb5437638f1073c279b3fd4021a73a9ed450a65b9",
-         "sizeBytes": 67238869
+         "sha256": "29328ffe243e7dca6b7ee36637752611fa6b860367412e771347b849db89ab7e",
+         "sizeBytes": 67251157
        }
      }
    }

@@ -54,6 +54,7 @@ import com.yplay.player.media.WebpThumbnailCache
 import com.yplay.player.playback.NativeMediaCache
 import com.yplay.player.playback.NativeMediaEngine
 import com.yplay.player.playback.NativePlaybackSnapshot
+import com.yplay.player.playback.NativePlaybackStatus
 import com.yplay.player.playback.YPlayPlaybackService
 import com.yplay.player.ui.icons.AbLoopPhase
 import com.yplay.player.ui.icons.LinkStatusPhase
@@ -230,7 +231,8 @@ data class NativeUiState(
     val nativeCacheBytes: Long = 0L,
     val streamCacheEntries: Int = 0,
     val ytdlpStatusMessage: String = "",
-    val toastMessage: String? = null
+    val toastMessage: String? = null,
+    val hasTabBackStack: Boolean = false
 ) {
     val activeItem: PlayerQueueItem?
         get() = queue.getOrNull(queueIndex)
@@ -288,6 +290,7 @@ class YPlayController(
     val cookieStatuses: StateFlow<List<SiteCookieStatus>> = cookieStore.statuses
     val updateState: StateFlow<UpdateState> = updateManager.state
     val playbackSnapshot: StateFlow<NativePlaybackSnapshot> = mediaEngine.snapshot
+    val playbackStatus: StateFlow<NativePlaybackStatus> = mediaEngine.status
 
     private val _ui = MutableStateFlow(NativeUiState())
     val ui: StateFlow<NativeUiState> = _ui.asStateFlow()
@@ -313,6 +316,7 @@ class YPlayController(
         MainNavTab.STREAM to ArrayDeque<SubScreen>()
     )
     private val settingsPageStack = ArrayDeque<SettingsSubPage>()
+    private val tabBackStack = ArrayDeque<MainNavTab>()
 
     init {
         refreshResolverAndCacheStats()
@@ -344,18 +348,28 @@ class YPlayController(
         } else {
             _ui.value.settingsSubPage
         }
+        tabBackStack.remove(tab)
+        tabBackStack.remove(currentTab)
+        tabBackStack.addLast(currentTab)
         _ui.update {
             it.copy(
                 navTab = tab,
                 subScreen = restoredSub,
-                settingsSubPage = restoredSettings
+                settingsSubPage = restoredSettings,
+                hasTabBackStack = tabBackStack.isNotEmpty()
             )
         }
         diagnosticsManager.recordTrace("Nav", "switch_tab", "to=${tab.name} restored=$restoredSub")
     }
 
     fun openSubScreen(screen: SubScreen, playlistId: String? = null) {
-        val tab = if (_ui.value.navTab == MainNavTab.SETTINGS) MainNavTab.HOME else _ui.value.navTab
+        val currentTab = _ui.value.navTab
+        val tab = if (currentTab == MainNavTab.SETTINGS) MainNavTab.HOME else currentTab
+        if (currentTab == MainNavTab.SETTINGS) {
+            tabBackStack.remove(MainNavTab.HOME)
+            tabBackStack.remove(MainNavTab.SETTINGS)
+            tabBackStack.addLast(MainNavTab.SETTINGS)
+        }
         val stack = tabSubStacks.getOrPut(tab) { ArrayDeque() }
         if (screen == SubScreen.NONE) {
             stack.clear()
@@ -366,7 +380,8 @@ class YPlayController(
             it.copy(
                 navTab = tab,
                 subScreen = screen,
-                activePlaylistId = playlistId ?: it.activePlaylistId
+                activePlaylistId = playlistId ?: it.activePlaylistId,
+                hasTabBackStack = tabBackStack.isNotEmpty()
             )
         }
         if (screen == SubScreen.LIBRARY && _ui.value.deviceVideos.isEmpty()) {
@@ -380,6 +395,12 @@ class YPlayController(
     }
 
     fun openSettingsSubPage(sub: SettingsSubPage) {
+        val currentTab = _ui.value.navTab
+        if (currentTab != MainNavTab.SETTINGS) {
+            tabBackStack.remove(MainNavTab.SETTINGS)
+            tabBackStack.remove(currentTab)
+            tabBackStack.addLast(currentTab)
+        }
         if (sub == SettingsSubPage.ROOT) {
             settingsPageStack.clear()
         } else if (settingsPageStack.lastOrNull() != sub) {
@@ -389,7 +410,8 @@ class YPlayController(
             it.copy(
                 navTab = MainNavTab.SETTINGS,
                 subScreen = SubScreen.NONE,
-                settingsSubPage = sub
+                settingsSubPage = sub,
+                hasTabBackStack = tabBackStack.isNotEmpty()
             )
         }
         if (sub == SettingsSubPage.DEVELOPER || sub == SettingsSubPage.SPEED) {
@@ -438,32 +460,72 @@ class YPlayController(
         if (st.navTab != MainNavTab.SETTINGS) {
             val stack = tabSubStacks[st.navTab]
             if (stack != null && stack.isNotEmpty()) {
-                stack.removeLast()
-                val prev = stack.lastOrNull() ?: SubScreen.NONE
+                var poppedSame = false
+                while (stack.isNotEmpty() && stack.lastOrNull() == st.subScreen) {
+                    stack.removeLast()
+                    poppedSame = true
+                }
+                if (!poppedSame && stack.isNotEmpty()) {
+                    stack.removeLast()
+                }
+                val prev = stack.lastOrNull()?.takeIf { it != st.subScreen } ?: SubScreen.NONE
                 _ui.update { it.copy(subScreen = prev) }
                 return true
             }
-        }
-        if (st.subScreen == SubScreen.PLAYLIST_DETAIL) {
-            _ui.update { it.copy(subScreen = SubScreen.PLAYLISTS) }
-            return true
-        }
-        if (st.subScreen != SubScreen.NONE) {
-            _ui.update { it.copy(subScreen = SubScreen.NONE) }
-            return true
-        }
-        if (st.navTab == MainNavTab.HOME && st.subScreen == SubScreen.NONE && st.discoverQuery.isNotBlank()) {
-            clearDiscoverSearch()
-            return true
-        }
-        if (st.navTab == MainNavTab.SETTINGS) {
+            if (st.subScreen == SubScreen.PLAYLIST_DETAIL) {
+                _ui.update { it.copy(subScreen = SubScreen.PLAYLISTS) }
+                return true
+            }
+            if (st.subScreen != SubScreen.NONE) {
+                _ui.update { it.copy(subScreen = SubScreen.NONE) }
+                return true
+            }
+            if (st.navTab == MainNavTab.HOME && st.discoverQuery.isNotBlank()) {
+                clearDiscoverSearch()
+                return true
+            }
+        } else {
             if (settingsPageStack.isNotEmpty()) {
-                settingsPageStack.removeLast()
-                val prevSettings = settingsPageStack.lastOrNull() ?: SettingsSubPage.ROOT
+                var poppedSame = false
+                while (settingsPageStack.isNotEmpty() && settingsPageStack.lastOrNull() == st.settingsSubPage) {
+                    settingsPageStack.removeLast()
+                    poppedSame = true
+                }
+                if (!poppedSame && settingsPageStack.isNotEmpty()) {
+                    settingsPageStack.removeLast()
+                }
+                val prevSettings = settingsPageStack.lastOrNull()?.takeIf { it != st.settingsSubPage } ?: SettingsSubPage.ROOT
                 _ui.update { it.copy(settingsSubPage = prevSettings) }
                 return true
             } else if (st.settingsSubPage != SettingsSubPage.ROOT) {
                 _ui.update { it.copy(settingsSubPage = SettingsSubPage.ROOT) }
+                return true
+            }
+        }
+        if (tabBackStack.isNotEmpty()) {
+            var prevTab = tabBackStack.removeLast()
+            while (prevTab == st.navTab && tabBackStack.isNotEmpty()) {
+                prevTab = tabBackStack.removeLast()
+            }
+            if (prevTab != st.navTab) {
+                val restoredSub = if (prevTab == MainNavTab.SETTINGS) {
+                    SubScreen.NONE
+                } else {
+                    tabSubStacks[prevTab]?.lastOrNull() ?: SubScreen.NONE
+                }
+                val restoredSettings = if (prevTab == MainNavTab.SETTINGS) {
+                    settingsPageStack.lastOrNull() ?: SettingsSubPage.ROOT
+                } else {
+                    st.settingsSubPage
+                }
+                _ui.update {
+                    it.copy(
+                        navTab = prevTab,
+                        subScreen = restoredSub,
+                        settingsSubPage = restoredSettings,
+                        hasTabBackStack = tabBackStack.isNotEmpty()
+                    )
+                }
                 return true
             }
         }

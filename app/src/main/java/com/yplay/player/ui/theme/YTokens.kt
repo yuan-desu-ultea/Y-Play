@@ -36,14 +36,32 @@ object YTokens {
 
     val TabletMaxWidth: Dp = 480.dp
     const val ReferenceCanvasWidthDp: Float = 360f
+
+    fun presetMultiplier(preset: String): Float = when (preset.trim().lowercase()) {
+        "v_small", "vsmall", "xs" -> 0.84f
+        "small", "s" -> 0.92f
+        "large", "l" -> 1.10f
+        else -> 1.00f
+    }
+
+    fun presetDisplayLabel(preset: String): String = when (preset.trim().lowercase()) {
+        "v_small", "vsmall", "xs" -> "V Small"
+        "small", "s" -> "Small"
+        "large", "l" -> "Large"
+        else -> "Default"
+    }
 }
 
 /**
  * Scales the Compose density once at the root against a 360dp reference canvas
- * (using the shorter side in landscape) with clamped system font scale (0.9..1.15).
+ * (using the shorter side in landscape) combined with user display-size preset
+ * (v_small, small, default, large) and clamped system font scale.
  */
 @Composable
-fun FixedScale(content: @Composable () -> Unit) {
+fun FixedScale(
+    uiScalePreset: String = "default",
+    content: @Composable () -> Unit
+) {
     val d = LocalDensity.current
     val containerPx = LocalWindowInfo.current.containerSize
     val shortSideDp = if (containerPx.width > 0 && containerPx.height > 0 && d.density > 0f) {
@@ -51,11 +69,14 @@ fun FixedScale(content: @Composable () -> Unit) {
     } else {
         YTokens.ReferenceCanvasWidthDp
     }
-    val k = (shortSideDp / YTokens.ReferenceCanvasWidthDp).coerceIn(0.9f, 1.3f)
+    val baseScale = (shortSideDp / YTokens.ReferenceCanvasWidthDp).coerceIn(0.86f, 1.28f)
+    val userMult = YTokens.presetMultiplier(uiScalePreset)
+    val k = (baseScale * userMult).coerceIn(0.76f, 1.38f)
+    val maxFontScale = if (uiScalePreset.equals("large", ignoreCase = true)) 1.10f else 1.12f
     CompositionLocalProvider(
         LocalDensity provides Density(
             density = d.density * k,
-            fontScale = d.fontScale.coerceIn(0.9f, 1.15f)
+            fontScale = d.fontScale.coerceIn(0.9f, maxFontScale)
         )
     ) {
         content()

@@ -87,7 +87,7 @@ import com.yplay.player.R
 import com.yplay.player.data.DiagnosticEntry
 import com.yplay.player.data.XiTrueSummary
 import com.yplay.player.data.YPlaySettings
-import com.yplay.player.playback.NativePlaybackSnapshot
+import com.yplay.player.playback.NativePlaybackStatus
 import com.yplay.player.ui.components.YAccentButton
 import com.yplay.player.ui.components.YDivider
 import com.yplay.player.ui.components.YMatteCard
@@ -983,7 +983,7 @@ fun HoloDevCardOverlayHost(
 fun DeveloperProfileAndDiagScreen(
     ui: NativeUiState,
     settings: YPlaySettings,
-    snap: NativePlaybackSnapshot,
+    status: NativePlaybackStatus,
     xithru: XiTrueSummary,
     diagnostics: List<DiagnosticEntry>,
     controller: YPlayController
@@ -1172,13 +1172,13 @@ fun DeveloperProfileAndDiagScreen(
             ) {
                 Column {
                     Text("Engine Diagnostics & Extractor Test", color = p.textPrimary, style = MaterialTheme.typography.titleMedium)
-                    Text("${diagnostics.size} captured events · ${snap.timings.ttffMs} ms last frame", color = p.textSecondary, fontSize = 12.sp)
+                    Text("${diagnostics.size} captured events · ${status.timings.ttffMs} ms last frame", color = p.textSecondary, fontSize = 12.sp)
                 }
                 ChevronIcon(down = showEngineTools, tint = p.textMuted)
             }
             AnimatedVisibility(visible = showEngineTools) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 10.dp)) {
-                    val t = snap.timings
+                    val t = status.timings
                     Text(
                         text = "Resolve: ${t.resolveMs} ms | Ready: ${t.playerReadyMs} ms | 1stFrame: ${t.ttffMs} ms | Cache: ${t.cacheHit}",
                         color = p.textPrimary,

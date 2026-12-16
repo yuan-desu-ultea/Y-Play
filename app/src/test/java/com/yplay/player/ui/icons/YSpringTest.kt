@@ -2,12 +2,33 @@ package com.yplay.player.ui.icons
 
 import androidx.compose.animation.core.SnapSpec
 import androidx.compose.animation.core.SpringSpec
+import com.yplay.player.data.YPlaySettings
+import com.yplay.player.ui.theme.YTokens
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.math.abs
 
 class YSpringTest {
+
+    @Test
+    fun displaySizePresetsNormalizeAndScaleDeterministically() {
+        assertEquals("v_small", YPlaySettings.normalizeUiScalePreset("v_small"))
+        assertEquals("v_small", YPlaySettings.normalizeUiScalePreset("xs"))
+        assertEquals("small", YPlaySettings.normalizeUiScalePreset("SMALL"))
+        assertEquals("large", YPlaySettings.normalizeUiScalePreset("l"))
+        assertEquals("default", YPlaySettings.normalizeUiScalePreset("unknown_value"))
+
+        assertEquals(0.84f, YTokens.presetMultiplier("v_small"), 0.0001f)
+        assertEquals(0.92f, YTokens.presetMultiplier("small"), 0.0001f)
+        assertEquals(1.00f, YTokens.presetMultiplier("default"), 0.0001f)
+        assertEquals(1.10f, YTokens.presetMultiplier("large"), 0.0001f)
+
+        assertEquals("V Small", YTokens.presetDisplayLabel("v_small"))
+        assertEquals("Small", YTokens.presetDisplayLabel("small"))
+        assertEquals("Default", YTokens.presetDisplayLabel("default"))
+        assertEquals("Large", YTokens.presetDisplayLabel("large"))
+    }
 
     @Test
     fun snapsImmediatelyWhenReducedMotionOrScaleZero() {

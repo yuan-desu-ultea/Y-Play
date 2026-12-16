@@ -66,7 +66,8 @@ import com.yplay.player.media.rememberWebpThumbnailState
 import com.yplay.player.playback.AudioVisualizerBridge
 import com.yplay.player.playback.NativeMediaEngine
 import com.yplay.player.playback.NativePlaybackSnapshot
-import com.yplay.player.playback.SubtitleCue
+import com.yplay.player.playback.NativePlaybackStatus
+import kotlinx.coroutines.flow.StateFlow
 import com.yplay.player.ui.components.YFlatListRow
 import com.yplay.player.ui.components.YGhostChip
 import com.yplay.player.ui.components.YProgressThumbnail
@@ -111,7 +112,8 @@ fun LiveAudioStage(
     activeItem: PlayerQueueItem,
     ui: NativeUiState,
     settings: YPlaySettings,
-    snap: NativePlaybackSnapshot,
+    status: NativePlaybackStatus,
+    snapshotFlow: StateFlow<NativePlaybackSnapshot>,
     mediaEngine: NativeMediaEngine,
     controller: YPlayController,
     onOpenEq: () -> Unit,
@@ -125,7 +127,7 @@ fun LiveAudioStage(
     val reducedMotion = rememberReducedMotion()
     val bridge = remember(ctx) { AudioVisualizerBridge(ctx.applicationContext) }
     val frame by bridge.frame.collectAsState()
-    val batterySaver = remember(ui.audioOnly, snap.isPlaying) { bridge.isBatterySaverActive() }
+    val batterySaver = remember(ui.audioOnly, status.isPlaying) { bridge.isBatterySaverActive() }
     val calmFallback = reducedMotion || batterySaver || !settings.audioLiveFft
 
     var prevBass by remember { mutableFloatStateOf(0f) }
@@ -138,18 +140,22 @@ fun LiveAudioStage(
         onDispose { bridge.release() }
     }
 
-    LaunchedEffect(ui.audioOnly, snap.audioSessionId, snap.isPlaying, settings.audioLiveFft, reducedMotion, ui.hasRecordAudioPermission) {
+    LaunchedEffect(ui.audioOnly, status.audioSessionId, status.isPlaying, settings.audioLiveFft, reducedMotion, ui.hasRecordAudioPermission) {
         bridge.updateSession(
-            audioSessionId = snap.audioSessionId,
-            isPlaying = snap.isPlaying,
+            audioSessionId = status.audioSessionId,
+            isPlaying = status.isPlaying,
             enabled = settings.audioLiveFft && ui.audioOnly,
             reducedMotion = reducedMotion
         )
     }
 
-    LaunchedEffect(ui.audioOnly, snap.isPlaying, calmFallback) {
+    LaunchedEffect(ui.audioOnly, status.isPlaying, calmFallback) {
         if (!ui.audioOnly) return@LaunchedEffect
-        bridge.tickProceduralFallback(snap.positionMs, snap.isPlaying, calmIdle = calmFallback)
+        bridge.tickProceduralFallback(
+            positionMs = mediaEngine.snapshot.value.positionMs,
+            isPlaying = status.isPlaying,
+            calmIdle = calmFallback
+        )
         if (calmFallback) return@LaunchedEffect
         while (isActive) {
             delay(50L)
@@ -162,8 +168,8 @@ fun LiveAudioStage(
     }
 
     // Optional light haptic tick on bass transients
-    LaunchedEffect(frame.bassEnergy, snap.isPlaying, settings.audioBeatHaptics, calmFallback) {
-        if (!calmFallback && settings.audioBeatHaptics && snap.isPlaying) {
+    LaunchedEffect(frame.bassEnergy, status.isPlaying, settings.audioBeatHaptics, calmFallback) {
+        if (!calmFallback && settings.audioBeatHaptics && status.isPlaying) {
             val b = frame.bassEnergy
             val now = System.currentTimeMillis()
             if (b > 0.62f && prevBass <= 0.56f && now - lastBeatHapticMs >= 420L) {
@@ -181,11 +187,8 @@ fun LiveAudioStage(
         thumbUrl = activeItem.thumbUrl,
         isLocal = activeItem.isLocal
     )
-    val scaleFactor = if (calmFallback || !snap.isPlaying) 1.0f else (1.0f + frame.bassEnergy * 0.045f)
+    val scaleFactor = if (calmFallback || !status.isPlaying) 1.0f else (1.0f + frame.bassEnergy * 0.045f)
     val haloAlpha = if (calmFallback) 0.14f else (0.14f + frame.bassEnergy * 0.24f).coerceIn(0.12f, 0.38f)
-    val cues: List<SubtitleCue> = remember(snap.subtitleCuesCount, snap.positionMs / 500L) {
-        mediaEngine.getSubtitleCuesSnapshot()
-    }
     val artistSubtitle = remember(activeItem) {
         val raw = activeItem.subtitle.trim()
         when {
@@ -239,8 +242,8 @@ fun LiveAudioStage(
 
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(
-                    text = if (activeItem.isLive || snap.isLive) "Now playing · LIVE" else "Now playing",
-                    color = if (activeItem.isLive || snap.isLive) p.accentText else p.textPrimary,
+                    text = if (activeItem.isLive || status.isLive) "Now playing · LIVE" else "Now playing",
+                    color = if (activeItem.isLive || status.isLive) p.accentText else p.textPrimary,
                     fontSize = YTokens.TextBody,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1
@@ -414,11 +417,10 @@ fun LiveAudioStage(
         Spacer(Modifier.height(YTokens.Space4))
 
         // 2.dp Hairline Waveform Scrubber (elapsed left, total/remaining right)
-        AudioWaveformScrubber(
-            posMs = snap.positionMs.coerceAtLeast(0L),
-            durMs = snap.durationMs.coerceAtLeast(0L),
-            bufferedMs = snap.bufferedMs.coerceAtLeast(0L),
-            isLive = activeItem.isLive || snap.isLive,
+        AudioWaveformScrubberLeaf(
+            snapshotFlow = snapshotFlow,
+            activeItemIsLive = activeItem.isLive,
+            statusIsLive = status.isLive,
             abPhase = ui.abPhase,
             abStartMs = ui.abStartMs,
             abEndMs = ui.abEndMs,
@@ -479,9 +481,9 @@ fun LiveAudioStage(
                 contentAlignment = Alignment.Center
             ) {
                 PlayPauseIcon(
-                    isPlaying = snap.isPlaying,
+                    isPlaying = status.isPlaying,
                     tint = Color.White,
-                    onClick = { mediaEngine.control("toggle") }
+                    onClick = null
                 )
             }
             Box(
@@ -556,20 +558,20 @@ fun LiveAudioStage(
                     .yPressScaleClickable {
                         haptics.tick()
                         val rates = listOf(0.5f, 1.0f, 1.5f, 2.0f, 3.0f)
-                        val curIdx = rates.indexOfFirst { abs(it - snap.playbackRate) < 0.1f }.let { if (it < 0) 1 else it }
+                        val curIdx = rates.indexOfFirst { abs(it - status.playbackRate) < 0.1f }.let { if (it < 0) 1 else it }
                         mediaEngine.control("set_rate", rates[(curIdx + 1) % rates.size].toString())
                     }
                     .padding(vertical = 4.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 SpeedIcon(
-                    speed = snap.playbackRate,
-                    tint = if (abs(snap.playbackRate - 1.0f) > 0.05f) p.accentText else p.textPrimary,
+                    speed = status.playbackRate,
+                    tint = if (abs(status.playbackRate - 1.0f) > 0.05f) p.accentText else p.textPrimary,
                     onClick = null
                 )
                 Spacer(Modifier.height(2.dp))
                 Text(
-                    text = "${snap.playbackRate}x",
+                    text = "${status.playbackRate}x",
                     color = p.textSecondary,
                     fontSize = 11.sp,
                     maxLines = 1
@@ -703,6 +705,47 @@ fun LiveAudioStage(
             }
         }
     }
+}
+
+@Composable
+private fun AudioWaveformScrubberLeaf(
+    snapshotFlow: StateFlow<NativePlaybackSnapshot>,
+    activeItemIsLive: Boolean,
+    statusIsLive: Boolean,
+    abPhase: AbLoopPhase,
+    abStartMs: Long,
+    abEndMs: Long,
+    showRemaining: Boolean,
+    accentColor: Color,
+    activeTrackBg: Color,
+    bufferedTrackBg: Color,
+    primaryTextColor: Color,
+    secondaryTextColor: Color,
+    markerColor: Color,
+    onToggleRemaining: () -> Unit,
+    onScrubTick: () -> Unit,
+    onCommitSeek: (Long) -> Unit
+) {
+    val snap by snapshotFlow.collectAsState()
+    AudioWaveformScrubber(
+        posMs = snap.positionMs.coerceAtLeast(0L),
+        durMs = snap.durationMs.coerceAtLeast(0L),
+        bufferedMs = snap.bufferedMs.coerceAtLeast(0L),
+        isLive = activeItemIsLive || statusIsLive || snap.isLive,
+        abPhase = abPhase,
+        abStartMs = abStartMs,
+        abEndMs = abEndMs,
+        showRemaining = showRemaining,
+        accentColor = accentColor,
+        activeTrackBg = activeTrackBg,
+        bufferedTrackBg = bufferedTrackBg,
+        primaryTextColor = primaryTextColor,
+        secondaryTextColor = secondaryTextColor,
+        markerColor = markerColor,
+        onToggleRemaining = onToggleRemaining,
+        onScrubTick = onScrubTick,
+        onCommitSeek = onCommitSeek
+    )
 }
 
 @Composable
