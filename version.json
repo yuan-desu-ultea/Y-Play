@@ -1,39 +1,39 @@
 {
   "channel": "beta",
-  "versionName": "1.3.5-BETA",
-  "versionCode": 11,
-  "apkUrl": "https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.3.5-BETA/yplay-v1.3.5-BETA-universal-release-signed.apk",
-  "sha256": "f9a514b06f44ae425b9f12ce5eaa8a83c4285a6465c62fc3adf2fe1c9ef7788a",
-  "sizeBytes": 212698055,
+  "versionName": "1.4.0-BETA",
+  "versionCode": 12,
+  "apkUrl": "https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.4.0-BETA/yplay-v1.4.0-BETA-universal-release-signed.apk",
+  "sha256": "01559d7bae8880e7f17b348f68bedf9b4cfcd8ed3c871740bc0fdf05c48b455c",
+  "sizeBytes": 212816839,
   "minSdk": 29,
   "mandatory": false,
-  "releasePageUrl": "https://github.com/yuan-desu-ultea/Y-Play/releases/tag/v1.3.5-BETA",
+  "releasePageUrl": "https://github.com/yuan-desu-ultea/Y-Play/releases/tag/v1.4.0-BETA",
   "notes": [
-    "Android 10-13 optimization: leaf playback state, batched Canvas & non-FBO morph icons",
-    "Single-owner Back stack fixes bouncing and early exit across stacked screens",
-    "Display size presets (V Small, Small, Default, Large) in Settings -> Appearance",
-    "Top/bottom video HUD contrast scrims plus Small/Universal update package chooser"
+    "Settings Network category with friendly Private DNS selection (AdGuard DNS default)",
+    "Un-mirrored Seeker icons with Snappy spring double-tap spin, Headphones HUD polish and top EQ/Download controls",
+    "1 ms miniplayer-close landscape orientation glitch fixed with Portrait lock on compact phones",
+    "7-tier 3D material badges (Wood to Purple Ruby), swipeable User Profile inside Home Carousel, and circular Back chrome"
   ],
   "abiUrls": {
     "arm64-v8a": {
-      "apkUrl": "https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.3.5-BETA/yplay-v1.3.5-BETA-arm64-v8a-release-signed.apk",
-      "sha256": "29328ffe243e7dca6b7ee36637752611fa6b860367412e771347b849db89ab7e",
-      "sizeBytes": 67251157
+      "apkUrl": "https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.4.0-BETA/yplay-v1.4.0-BETA-arm64-v8a-release-signed.apk",
+      "sha256": "5ace3c1857a00fddc287901ce8bd79115553b4c1ac6430dc1f2d491b7e2fb526",
+      "sizeBytes": 67369941
     },
     "armeabi-v7a": {
-      "apkUrl": "https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.3.5-BETA/yplay-v1.3.5-BETA-armeabi-v7a-release-signed.apk",
-      "sha256": "46fe62b41c2ce12ce3d4bd8dc0daa769b6bf9e9e9a72c0995414f5f9e31e73fa",
-      "sizeBytes": 60595175
+      "apkUrl": "https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.4.0-BETA/yplay-v1.4.0-BETA-armeabi-v7a-release-signed.apk",
+      "sha256": "b174e8e466d96b931b808ab5f69b5fa4bc35a67435636468574290baae9253a8",
+      "sizeBytes": 60713959
     },
     "x86_64": {
-      "apkUrl": "https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.3.5-BETA/yplay-v1.3.5-BETA-x86_64-release-signed.apk",
-      "sha256": "0dece4cd9fc0a8d6a6e100fa305bd671ec18497e33422c9bd5a1f5d28e643a6d",
-      "sizeBytes": 70253498
+      "apkUrl": "https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.4.0-BETA/yplay-v1.4.0-BETA-x86_64-release-signed.apk",
+      "sha256": "1ec6aeccf17f6ab98f70d9b753fe11c35a55eb2c6c692ab8ac457c4586c9c950",
+      "sizeBytes": 70368186
     },
     "x86": {
-      "apkUrl": "https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.3.5-BETA/yplay-v1.3.5-BETA-x86-release-signed.apk",
-      "sha256": "e89e11c0b65788dd6319e701c01f9bc27eed8bb8548975e1d13efa66acea12be",
-      "sizeBytes": 65842079
+      "apkUrl": "https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.4.0-BETA/yplay-v1.4.0-BETA-x86-release-signed.apk",
+      "sha256": "10519c1592c1e5ffc2667fc391fa7c697dc340071ef24dad613e18f7c499adae",
+      "sizeBytes": 65960863
     }
   }
 }
