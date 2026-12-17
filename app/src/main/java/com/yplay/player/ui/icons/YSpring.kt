@@ -137,6 +137,7 @@ var SemanticsPropertyReceiver.yMorphProgress by YMorphProgressKey
 val LocalForceReducedMotion = compositionLocalOf { false }
 val LocalYPlayMotionMode = compositionLocalOf { "smooth" }
 val LocalYPlayHapticsEnabled = compositionLocalOf { true }
+val LocalYPlayAmbientEffectsActive = compositionLocalOf { true }
 
 fun readSystemAnimatorScale(context: Context): Float {
     return runCatching {
@@ -158,6 +159,12 @@ fun rememberReducedMotion(forceReduced: Boolean = false): Boolean {
     return forceReduced ||
         LocalForceReducedMotion.current ||
         LocalYPlayMotionMode.current.equals("off", ignoreCase = true)
+}
+
+@Composable
+@ReadOnlyComposable
+fun rememberAmbientMotionActive(): Boolean {
+    return !rememberReducedMotion() && LocalYPlayAmbientEffectsActive.current
 }
 
 @Composable

@@ -11,15 +11,17 @@ enum class XiTrueRank(
     val unlockLabel: String,
     val skinId: String
 ) {
-    ROOKIE("Rookie", 0, "Obsidian Holo base card", "obsidian_holo"),
-    PULSE("Pulse", 15, "Carmine Foil XT Card skin", "carmine_foil"),
-    SURGE("Surge", 50, "Crimson Mesh skin + Amber Glow HUD", "crimson_mesh"),
-    APEX("Apex", 120, "Noir Line Precision HUD skin", "noir_line"),
-    LEGEND("Legend", 250, "Royal Sigil Foil + Deep Stats view", "royal_sigil");
+    WOOD("Wood", 0, "Walnut Matte base card", "obsidian_holo"),
+    SILVER("Silver", 15, "Sterling Silver XT Card skin", "carmine_foil"),
+    GOLD("Gold", 45, "Burnished Gold skin + Amber HUD", "crimson_mesh"),
+    PLATINUM("Platinum", 90, "Platinum Precision HUD skin", "noir_line"),
+    DIAMOND("Diamond", 150, "Prism Diamond Foil card skin", "royal_sigil"),
+    RUBY("Ruby", 230, "Ruby Signature Card + Crest", "ruby_core"),
+    PURPLE_RUBY("Purple Ruby", 340, "Sovereign Purple Ruby Collection", "purple_ruby");
 
     companion object {
         fun forScore(score: Int): XiTrueRank {
-            return entries.lastOrNull { score >= it.minScore } ?: ROOKIE
+            return entries.lastOrNull { score >= it.minScore } ?: WOOD
         }
     }
 }
@@ -90,12 +92,41 @@ data class XiTrueSummary(
     val offlineVaultCount: Int,
     val playlistsCount: Int,
     val personaTitle: String,
-    val personaTagline: String
+    val personaTagline: String,
+    val longestStreakDays: Int = 0,
+    val firstActiveDayKey: String = "",
+    val bestDaySeconds: Long = 0L
 ) {
+    val bestDayMinutes: Long
+        get() = (bestDaySeconds.coerceAtLeast(0L) / 60L)
+
+    fun formattedCompactTime(): String {
+        val h = totalMinutes / 60L
+        val m = totalMinutes % 60L
+        return when {
+            h > 0L -> String.format(Locale.US, "%.1fh", totalSeconds / 3600.0)
+            totalMinutes > 0L -> "${m}m"
+            else -> "0m"
+        }
+    }
+
+    fun formattedAllTimeHoursAndMinutes(): String = formatMinutesAndHours(totalSeconds)
+
+    fun formattedBestDayHoursAndMinutes(): String = formatMinutesAndHours(bestDaySeconds)
+
     fun formattedTotalTime(): String {
         val h = totalMinutes / 60L
         val m = totalMinutes % 60L
         return if (h > 0L) "${h}h ${m}m" else "${m}m"
+    }
+
+    private fun formatMinutesAndHours(seconds: Long): String {
+        val safeSec = seconds.coerceAtLeast(0L)
+        val mins = safeSec / 60L
+        val hrs = safeSec / 3600.0
+        val minText = java.text.NumberFormat.getIntegerInstance(Locale.US).format(mins)
+        val hrText = String.format(Locale.US, "%.1f", hrs)
+        return "$minText mins · $hrText hrs"
     }
 
     fun formattedHoursDecimal(): String {
@@ -202,26 +233,30 @@ object XiTrueEngine {
         var pauses = 0
         var completed = 0
         val sourceTotals = LinkedHashMap<String, Long>()
+        val daySeconds = LinkedHashMap<String, Long>()
         val hourTotals = LongArray(24)
         val activeDays = HashSet<String>()
 
         for (b in buckets) {
-            totalSec += b.watchSeconds.coerceAtLeast(0L)
+            val wSec = b.watchSeconds.coerceAtLeast(0L)
+            totalSec += wSec
             videoSec += b.videoSeconds.coerceAtLeast(0L)
             audioSec += b.audioSeconds.coerceAtLeast(0L)
             bgSec += b.bgSeconds.coerceAtLeast(0L)
-            if (b.dayKey == todayKey) todaySec += b.watchSeconds.coerceAtLeast(0L)
+            if (b.dayKey == todayKey) todaySec += wSec
             taps += b.tapsCount.coerceAtLeast(0)
             plays += b.playsCount.coerceAtLeast(0)
             pauses += b.pausesCount.coerceAtLeast(0)
             completed += b.completedCount.coerceAtLeast(0)
-            if (b.watchSeconds > 0L || b.playsCount > 0 || b.tapsCount > 0) activeDays += b.dayKey
-            if (b.watchSeconds > 0L) {
-                sourceTotals[b.sourceCategory] = (sourceTotals[b.sourceCategory] ?: 0L) + b.watchSeconds
+            if (wSec > 0L || b.playsCount > 0 || b.tapsCount > 0) activeDays += b.dayKey
+            if (wSec > 0L) {
+                daySeconds[b.dayKey] = (daySeconds[b.dayKey] ?: 0L) + wSec
+                sourceTotals[b.sourceCategory] = (sourceTotals[b.sourceCategory] ?: 0L) + wSec
                 val h = b.peakHour.coerceIn(0, 23)
-                hourTotals[h] += b.watchSeconds
+                hourTotals[h] += wSec
             }
         }
+        val bestDaySec = daySeconds.values.maxOrNull() ?: 0L
 
         val totalMin = (totalSec / 60L).coerceAtLeast(0L)
         val videoMin = (videoSec / 60L).coerceAtLeast(0L)
@@ -236,6 +271,8 @@ object XiTrueEngine {
         val topHour = hourTotals.indices.maxByOrNull { hourTotals[it] } ?: hourOfDayFromMs()
         val windowLabel = peakWindowLabel(topHour)
         val streak = computeStreakDays(activeDays, todayKey)
+        val longestStreak = maxOf(streak, computeLongestStreakDays(activeDays))
+        val firstDayKey = activeDays.minOrNull().orEmpty()
 
         val score = computeRankScore(streak, totalSec, activeDays.size)
         val rank = XiTrueRank.forScore(score)
@@ -283,8 +320,309 @@ object XiTrueEngine {
             offlineVaultCount = offlineVaultCount,
             playlistsCount = playlistsCount,
             personaTitle = persona,
-            personaTagline = tagline
+            personaTagline = tagline,
+            longestStreakDays = longestStreak,
+            firstActiveDayKey = firstDayKey,
+            bestDaySeconds = bestDaySec
         )
+    }
+
+    @Immutable
+    data class XtAchievement(
+        val id: String,
+        val title: String,
+        val progressLabel: String,
+        val unlocked: Boolean
+    )
+
+    @Immutable
+    data class XtNextTierBenefit(
+        val nextTierNumber: Int,
+        val nextTierName: String,
+        val pointsNeeded: Int,
+        val benefits: List<String>
+    )
+
+    @Immutable
+    data class XtTierMission(
+        val id: String,
+        val title: String,
+        val rewardBadge: String
+    )
+
+    fun nextTierMissionsFor(summary: XiTrueSummary): List<XtTierMission> {
+        summary.nextRank ?: return emptyList()
+        val minsToNextHour = (60L - (summary.totalMinutes % 60L)).coerceIn(1L, 60L)
+        val nextDayTarget = summary.streakDays + 1
+        return listOf(
+            XtTierMission(
+                id = "watch_hour",
+                title = "Watch or listen $minsToNextHour more mins",
+                rewardBadge = "+1 XT"
+            ),
+            XtTierMission(
+                id = "daily_streak",
+                title = if (summary.todayMinutes > 0L) {
+                    "Come back tomorrow for ${nextDayTarget}d streak"
+                } else {
+                    "Play a video today to extend streak"
+                },
+                rewardBadge = "+2 XT"
+            ),
+            XtTierMission(
+                id = "three_day_run",
+                title = "Keep a 3-day active streak run",
+                rewardBadge = "+3 XT"
+            )
+        )
+    }
+
+    fun computeAchievements(summary: XiTrueSummary): List<XtAchievement> = listOf(
+        XtAchievement(
+            id = "first_stream",
+            title = "First Stream",
+            progressLabel = if (summary.playsCount >= 1) "Unlocked" else "0 / 1 play",
+            unlocked = summary.playsCount >= 1
+        ),
+        XtAchievement(
+            id = "week_streak",
+            title = "7-Day Streak",
+            progressLabel = if (summary.longestStreakDays >= 7) "Unlocked" else "${summary.longestStreakDays} / 7 days",
+            unlocked = summary.longestStreakDays >= 7
+        ),
+        XtAchievement(
+            id = "ten_hours",
+            title = "600m Watch",
+            progressLabel = if (summary.totalMinutes >= 600L) "Unlocked" else "${summary.totalMinutes} / 600 mins",
+            unlocked = summary.totalMinutes >= 600L
+        ),
+        XtAchievement(
+            id = "audio_pro",
+            title = "60m Audio",
+            progressLabel = if (summary.audioMinutes >= 60L) "Unlocked" else "${summary.audioMinutes} / 60 mins",
+            unlocked = summary.audioMinutes >= 60L
+        )
+    )
+
+    fun nextTierBenefitsFor(summary: XiTrueSummary): XtNextTierBenefit? {
+        val next = summary.nextRank ?: return null
+        val left = (next.minScore - summary.rankScore).coerceAtLeast(1)
+        val perks = when (next) {
+            XiTrueRank.WOOD -> listOf(next.unlockLabel)
+            XiTrueRank.SILVER -> listOf(
+                next.unlockLabel,
+                "Tier #2 Silver 3D Medallion"
+            )
+            XiTrueRank.GOLD -> listOf(
+                "Burnished Gold XT Card skin",
+                "Amber Precision HUD accent"
+            )
+            XiTrueRank.PLATINUM -> listOf(
+                "Platinum Clean Line HUD skin",
+                "Tier #4 Platinum 3D Crest"
+            )
+            XiTrueRank.DIAMOND -> listOf(
+                "Faceted Diamond card finish",
+                "Deep Stats Insight badge"
+            )
+            XiTrueRank.RUBY -> listOf(
+                "Carmine Ruby Signature card",
+                "Tier #6 Ruby Faceted Crest"
+            )
+            XiTrueRank.PURPLE_RUBY -> listOf(
+                "Sovereign Purple Ruby card skin",
+                "Full 7-Tier 3D Badge collection"
+            )
+        }
+        return XtNextTierBenefit(
+            nextTierNumber = next.ordinal + 1,
+            nextTierName = next.displayName,
+            pointsNeeded = left,
+            benefits = perks
+        )
+    }
+
+    @Immutable
+    data class XtHeatmapCell(
+        val dayKey: String,
+        val totalSeconds: Long,
+        val playsCount: Int,
+        val level: Int, // 0 = empty, 1..4 = activity intensity, -1 = future cell
+        val isFuture: Boolean
+    )
+
+    @Immutable
+    data class XtHeatmapGrid(
+        val columns: List<List<XtHeatmapCell>>, // columns[week][0..6 Monday..Sunday]
+        val rangeLabel: String,
+        val canGoNewer: Boolean
+    )
+
+    @Immutable
+    data class XtDailyRecord(
+        val dayKey: String,
+        val monthHeader: String,
+        val dayLabel: String,
+        val topSource: String,
+        val totalSeconds: Long,
+        val playsCount: Int,
+        val peakHourLabel: String
+    )
+
+    fun buildHeatmapGrid(
+        buckets: List<XiTrueStatBucket>,
+        todayKey: String = dayKeyFromMs(),
+        weeks: Int = 14,
+        weekOffset: Int = 0
+    ): XtHeatmapGrid {
+        val secByDay = HashMap<String, Long>()
+        val playsByDay = HashMap<String, Int>()
+        for (b in buckets) {
+            if (b.watchSeconds > 0L || b.playsCount > 0 || b.tapsCount > 0) {
+                secByDay[b.dayKey] = (secByDay[b.dayKey] ?: 0L) + b.watchSeconds.coerceAtLeast(0L)
+                playsByDay[b.dayKey] = (playsByDay[b.dayKey] ?: 0) + b.playsCount.coerceAtLeast(0)
+            }
+        }
+        val safeWeeks = weeks.coerceIn(4, 24)
+        val safeOffset = weekOffset.coerceAtLeast(0)
+
+        val todayCal = parseDayCalendar(todayKey) ?: Calendar.getInstance()
+        val windowEndCal = (todayCal.clone() as Calendar).apply {
+            firstDayOfWeek = Calendar.MONDAY
+            // Move to Sunday of the current (or shifted) ISO week
+            val dow = get(Calendar.DAY_OF_WEEK)
+            val daysFromMon = (dow - Calendar.MONDAY + 7) % 7
+            add(Calendar.DAY_OF_YEAR, (6 - daysFromMon) - safeOffset * 7)
+        }
+        val startCal = (windowEndCal.clone() as Calendar).apply {
+            add(Calendar.DAY_OF_YEAR, -(safeWeeks * 7 - 1))
+        }
+
+        val maxDaySec = secByDay.values.maxOrNull()?.coerceAtLeast(60L) ?: 60L
+        val cols = ArrayList<List<XtHeatmapCell>>(safeWeeks)
+        val cursor = startCal.clone() as Calendar
+
+        repeat(safeWeeks) {
+            val rowCells = ArrayList<XtHeatmapCell>(7)
+            repeat(7) {
+                val key = dayKeyFromMs(cursor.timeInMillis)
+                val isFuture = key > todayKey
+                val sec = secByDay[key] ?: 0L
+                val plays = playsByDay[key] ?: 0
+                val level = when {
+                    isFuture -> -1
+                    sec <= 0L && plays <= 0 -> 0
+                    else -> {
+                        val ratio = sec.toFloat() / maxDaySec.toFloat()
+                        when {
+                            ratio >= 0.72f -> 4
+                            ratio >= 0.42f -> 3
+                            ratio >= 0.16f -> 2
+                            else -> 1
+                        }
+                    }
+                }
+                rowCells += XtHeatmapCell(
+                    dayKey = key,
+                    totalSeconds = sec,
+                    playsCount = plays,
+                    level = level,
+                    isFuture = isFuture
+                )
+                cursor.add(Calendar.DAY_OF_YEAR, 1)
+            }
+            cols += rowCells
+        }
+
+        val fmt = java.text.SimpleDateFormat("MMM d, yyyy", Locale.US)
+        val startStr = fmt.format(startCal.time)
+        val displayEndCal = if (safeOffset == 0 && todayCal.timeInMillis < windowEndCal.timeInMillis) todayCal else windowEndCal
+        val endStr = fmt.format(displayEndCal.time)
+        return XtHeatmapGrid(
+            columns = cols,
+            rangeLabel = "$startStr — $endStr",
+            canGoNewer = safeOffset > 0
+        )
+    }
+
+    fun buildRecentDailyRecords(
+        buckets: List<XiTrueStatBucket>,
+        limit: Int = 16
+    ): List<XtDailyRecord> {
+        val grouped = buckets.groupBy { it.dayKey }
+        val monthFmt = java.text.SimpleDateFormat("MMMM yyyy", Locale.US)
+        val dayFmt = java.text.SimpleDateFormat("MMM d", Locale.US)
+        return grouped.entries
+            .mapNotNull { (dayKey, dayBuckets) ->
+                val totalSec = dayBuckets.sumOf { it.watchSeconds.coerceAtLeast(0L) }
+                val totalPlays = dayBuckets.sumOf { it.playsCount.coerceAtLeast(0) }
+                if (totalSec <= 0L && totalPlays <= 0) return@mapNotNull null
+                val topBucket = dayBuckets.maxByOrNull { it.watchSeconds } ?: dayBuckets.first()
+                val cal = parseDayCalendar(dayKey)
+                val monthHeader = cal?.let { monthFmt.format(it.time) } ?: dayKey.take(7)
+                val dayLabel = cal?.let { dayFmt.format(it.time) } ?: dayKey
+                XtDailyRecord(
+                    dayKey = dayKey,
+                    monthHeader = monthHeader,
+                    dayLabel = dayLabel,
+                    topSource = topBucket.sourceCategory,
+                    totalSeconds = totalSec,
+                    playsCount = totalPlays,
+                    peakHourLabel = formatHourSingle(topBucket.peakHour)
+                )
+            }
+            .sortedByDescending { it.dayKey }
+            .take(limit)
+    }
+
+    fun formatShortDateLabel(dayKey: String): String {
+        val cal = parseDayCalendar(dayKey) ?: return "Today"
+        return java.text.SimpleDateFormat("MMM d", Locale.US).format(cal.time)
+    }
+
+    fun formatHourSingle(hour: Int): String {
+        val norm = ((hour % 24) + 24) % 24
+        val suffix = if (norm < 12) "AM" else "PM"
+        val h12 = when (val m = norm % 12) {
+            0 -> 12
+            else -> m
+        }
+        return "$h12:00 $suffix"
+    }
+
+    private fun parseDayCalendar(dayKey: String): Calendar? {
+        val parts = dayKey.split('-')
+        if (parts.size != 3) return null
+        val y = parts[0].toIntOrNull() ?: return null
+        val m = parts[1].toIntOrNull() ?: return null
+        val d = parts[2].toIntOrNull() ?: return null
+        return Calendar.getInstance().apply {
+            set(Calendar.YEAR, y)
+            set(Calendar.MONTH, m - 1)
+            set(Calendar.DAY_OF_MONTH, d)
+            set(Calendar.HOUR_OF_DAY, 12)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }
+    }
+
+    internal fun computeLongestStreakDays(activeDays: Set<String>): Int {
+        if (activeDays.isEmpty()) return 0
+        val sortedDays = activeDays.mapNotNull { parseDayCalendar(it)?.timeInMillis }.sorted().distinct()
+        if (sortedDays.isEmpty()) return 0
+        var best = 1
+        var run = 1
+        for (i in 1 until sortedDays.size) {
+            val diffDays = ((sortedDays[i] - sortedDays[i - 1]) + 43_200_000L) / 86_400_000L
+            if (diffDays == 1L) {
+                run++
+                if (run > best) best = run
+            } else if (diffDays > 1L) {
+                run = 1
+            }
+        }
+        return best
     }
 
     internal fun computeStreakDays(activeDays: Set<String>, todayKey: String): Int {

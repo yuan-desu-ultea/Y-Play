@@ -23,6 +23,24 @@ class OrientationController(
     var activeMode: String = "auto"
         private set
 
+    companion object {
+        fun isLandscapeOrientation(orientation: Int): Boolean = when (orientation) {
+            ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE,
+            ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE,
+            ActivityInfo.SCREEN_ORIENTATION_REVERSE_LANDSCAPE,
+            ActivityInfo.SCREEN_ORIENTATION_USER_LANDSCAPE -> true
+            else -> false
+        }
+
+        fun sanitizePortraitRestore(saved: Int?): Int = when (saved) {
+            ActivityInfo.SCREEN_ORIENTATION_PORTRAIT,
+            ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT,
+            ActivityInfo.SCREEN_ORIENTATION_USER_PORTRAIT,
+            ActivityInfo.SCREEN_ORIENTATION_REVERSE_PORTRAIT -> saved
+            else -> ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+        }
+    }
+
     fun onEnterOrUpdateFullscreen(
         fullscreen: Boolean,
         orientationMode: String,
@@ -31,7 +49,7 @@ class OrientationController(
         val normalizedMode = orientationMode.trim().lowercase().ifBlank { "auto" }
         if (fullscreen) {
             if (!isFullscreenActive) {
-                savedOrientationBeforeFullscreen = currentActivityOrientation
+                savedOrientationBeforeFullscreen = sanitizePortraitRestore(currentActivityOrientation)
             }
             isFullscreenActive = true
             activeMode = normalizedMode
@@ -52,14 +70,14 @@ class OrientationController(
             )
         }
 
-        // Exiting fullscreen cleanly back to saved caller orientation (never forcibly rotating on miniplayer close)
+        // Exiting fullscreen cleanly back to saved caller portrait orientation (never UNSPECIFIED/landscape on miniplayer close)
         val wasFs = isFullscreenActive
         isFullscreenActive = false
         activeMode = "auto"
         val restoreOri = if (wasFs) {
             val prev = savedOrientationBeforeFullscreen
             savedOrientationBeforeFullscreen = null
-            prev ?: ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+            sanitizePortraitRestore(prev)
         } else {
             null
         }
@@ -73,10 +91,16 @@ class OrientationController(
     }
 
     /**
-     * Closing miniplayer when already minimized or non-fullscreen must NEVER trigger rotation.
+     * Closing miniplayer when already minimized or non-fullscreen must NEVER trigger landscape rotation,
+     * and recovers cleanly back to portrait if a rapid 1ms minimize/close overlapped a landscape transition.
      */
-    fun onMinimizeOrClose(wasFullscreen: Boolean): Decision {
-        if (!wasFullscreen && !isFullscreenActive) {
+    fun onMinimizeOrClose(
+        wasFullscreen: Boolean,
+        currentActivityOrientation: Int = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED,
+        inLandscapeConfig: Boolean = false
+    ): Decision {
+        val landscapeActive = isLandscapeOrientation(currentActivityOrientation) || inLandscapeConfig
+        if (!wasFullscreen && !isFullscreenActive && !landscapeActive) {
             onTrace("minimize_or_close", "noop_no_orientation_change")
             return Decision(
                 shouldApplySystemBars = false,
@@ -85,10 +109,21 @@ class OrientationController(
                 reason = "miniplayer_close_preserve_orientation"
             )
         }
-        return onEnterOrUpdateFullscreen(
-            fullscreen = false,
-            orientationMode = "auto",
-            currentActivityOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        val wasFsState = wasFullscreen || isFullscreenActive
+        isFullscreenActive = false
+        activeMode = "auto"
+        val prev = savedOrientationBeforeFullscreen
+        savedOrientationBeforeFullscreen = null
+        val restoreOri = sanitizePortraitRestore(prev)
+        onTrace(
+            "minimize_or_close_recover",
+            "wasFullscreen=$wasFullscreen wasFsState=$wasFsState landscapeActive=$landscapeActive restoreOri=$restoreOri"
+        )
+        return Decision(
+            shouldApplySystemBars = wasFsState,
+            hideSystemBars = false,
+            requestedOrientation = restoreOri,
+            reason = if (wasFsState) "exit_fullscreen" else "miniplayer_close_recover_portrait"
         )
     }
 }

@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
@@ -32,6 +33,7 @@ import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -277,6 +279,7 @@ class MorphIconsComposeTest {
 
         // Verify settled exact semantics and final progress
         rule.onNodeWithTag("icon_play").assert(descAndProgressNear("Play", 0f))
+        rule.onNodeWithTag("icon_skip10").assert(descAndProgressNear("Forward 10 seconds", 0f, tol = 0.25f))
         rule.onNodeWithTag("icon_captions").assert(descAndProgressNear("Captions off", 0f))
         rule.onNodeWithTag("icon_fullscreen").assert(descAndProgressNear("Fullscreen", 0f))
         rule.onNodeWithTag("icon_lock").assert(descAndProgressNear("Controls unlocked", 1f))
@@ -382,6 +385,56 @@ class MorphIconsComposeTest {
         assertTrue("Expected high foreground/background contrast ratio in light mode, got $lightLum", lightLum >= 4.5)
     }
 
+    @Test
+    fun skipSeekerIconShowsConfiguredSecondsAndSpringsBackToZero() {
+        rule.mainClock.autoAdvance = false
+        var tapCount by mutableIntStateOf(0)
+        rule.setContent {
+            CompositionLocalProvider(LocalForceReducedMotion provides false) {
+                YPlayTheme(darkTheme = true) {
+                    val palette = LocalYPlayPalette.current
+                    Surface(color = palette.bg, contentColor = palette.textPrimary) {
+                        Row {
+                            Skip10Icon(
+                                isForward = false,
+                                tapCount = tapCount,
+                                skipSeconds = 15,
+                                modifier = Modifier.testTag("custom_rew_15")
+                            )
+                            Skip10Icon(
+                                isForward = true,
+                                tapCount = tapCount,
+                                skipSeconds = 30,
+                                modifier = Modifier.testTag("custom_fwd_30")
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        rule.mainClock.advanceTimeByFrame()
+        rule.onNodeWithTag("custom_rew_15").assert(descAndProgressNear("Back 15 seconds", 0f))
+        rule.onNodeWithTag("custom_fwd_30").assert(descAndProgressNear("Forward 30 seconds", 0f))
+        rule.onNodeWithText("15").assertExists()
+        rule.onNodeWithText("30").assertExists()
+
+        // Trigger double-tap impulse: icon must rotate in seek direction then spring back cleanly to 0 deg
+        rule.runOnUiThread { tapCount = 1 }
+        rule.mainClock.advanceTimeBy(64L)
+        val rewMid = rule.onNodeWithTag("custom_rew_15").fetchSemanticsNode().config.let { cfg ->
+            if (cfg.contains(YMorphProgressKey)) cfg[YMorphProgressKey] else 0f
+        }
+        val fwdMid = rule.onNodeWithTag("custom_fwd_30").fetchSemanticsNode().config.let { cfg ->
+            if (cfg.contains(YMorphProgressKey)) cfg[YMorphProgressKey] else 0f
+        }
+        assertTrue("Rewind ring should rotate counter-clockwise (< -5 deg), got $rewMid", rewMid < -5f)
+        assertTrue("Forward ring should rotate clockwise (> +5 deg), got $fwdMid", fwdMid > 5f)
+
+        rule.mainClock.advanceTimeBy(900L)
+        rule.onNodeWithTag("custom_rew_15").assert(descAndProgressNear("Back 15 seconds", 0f, tol = 0.25f))
+        rule.onNodeWithTag("custom_fwd_30").assert(descAndProgressNear("Forward 30 seconds", 0f, tol = 0.25f))
+    }
+
     private fun measureLuminanceContrast(bitmap: Bitmap): Double {
         var minLum = 1.0
         var maxLum = 0.0
@@ -411,6 +464,6 @@ class MorphIconsComposeTest {
         abs(p - expected) <= tol
     }
 
-    private fun descAndProgressNear(expectedDesc: String, expectedProgress: Float) =
-        hasDescription(expectedDesc) and progressNear(expectedProgress)
+    private fun descAndProgressNear(expectedDesc: String, expectedProgress: Float, tol: Float = 0.02f) =
+        hasDescription(expectedDesc) and progressNear(expectedProgress, tol)
 }

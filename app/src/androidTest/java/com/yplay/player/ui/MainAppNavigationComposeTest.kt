@@ -107,7 +107,7 @@ class MainAppNavigationComposeTest {
         rule.waitForIdle()
         rule.onNodeWithText("Trending").assertIsDisplayed()
         snap("qa_yt_feed_dark")
-        rule.onNodeWithText("Back").performClick()
+        rule.onNodeWithContentDescription("Back").performClick()
         rule.waitForIdle()
 
         rule.onNodeWithTag("homeLazyList").performScrollToNode(hasText("+ Add videos"))
@@ -116,7 +116,7 @@ class MainAppNavigationComposeTest {
         rule.waitForIdle()
         rule.onNodeWithText("Folders").assertIsDisplayed()
         snap("qa_library_dark")
-        rule.onNodeWithText("Back").performClick()
+        rule.onNodeWithContentDescription("Back").performClick()
         rule.waitForIdle()
         rule.onNodeWithTag("homeLazyList").performScrollToNode(hasText("+ Add videos"))
         rule.waitForIdle()
@@ -124,7 +124,7 @@ class MainAppNavigationComposeTest {
         rule.waitForIdle()
         rule.onNodeWithText("Offline Media & Audio").assertIsDisplayed()
         snap("qa_downloads_dark")
-        rule.onNodeWithText("Back").performClick()
+        rule.onNodeWithContentDescription("Back").performClick()
         rule.waitForIdle()
 
         // 4. Open native portrait Player with real clip + subtitle + HUD -> capture Player screenshot -> close
@@ -268,10 +268,10 @@ class MainAppNavigationComposeTest {
         rule.waitForIdle()
         rule.onNodeWithText("See full card").performScrollTo().assertIsDisplayed().performClick()
         rule.waitForIdle()
-        rule.onNodeWithText("Share to Instagram").performScrollTo().assertIsDisplayed()
-        rule.onNodeWithText("Send private card (.html)").performScrollTo().performClick()
+        rule.onNodeWithText("Share Card PNG").assertIsDisplayed()
+        rule.onNodeWithText("Private .html").performClick()
         rule.waitForIdle()
-        rule.onNodeWithText("Show QR").performScrollTo().performClick()
+        rule.onNodeWithText("Show QR").assertIsDisplayed().performClick()
         rule.waitForIdle()
         snap("qa_xitrue_dark", isDialogSheet = true)
         rule.runOnUiThread { rule.activity.composeController.setShowXiTrueCard(false) }
@@ -291,10 +291,13 @@ class MainAppNavigationComposeTest {
         rule.onNodeWithText("Sources and extractors").performScrollTo().performClick()
         rule.waitForIdle()
         rule.onNodeWithText("Extension repos & playlists").performScrollTo().assertIsDisplayed()
-        rule.onNodeWithText("Back").performClick()
+        rule.onNodeWithContentDescription("Back").performClick()
         rule.waitForIdle()
 
         rule.onNodeWithText("Theme, region, privacy, backup, docs, dev").performScrollTo().performClick()
+        rule.waitForIdle()
+        // Scroll the card below App ("Join Open Beta") into view so "Developer" sits well above floating NavPillBar
+        rule.onNodeWithText("Join Open Beta").performScrollTo()
         rule.waitForIdle()
         rule.onNodeWithText("Developer").performScrollTo().performClick()
         rule.waitForIdle()
@@ -333,7 +336,7 @@ class MainAppNavigationComposeTest {
         }
         rule.waitForIdle()
         rule.onNodeWithText("Developer & Release Card").assertIsDisplayed()
-        rule.onNodeWithText("Back").performClick()
+        rule.onNodeWithContentDescription("Back").performClick()
         rule.waitForIdle()
 
         rule.onNodeWithContentDescription("More options").performClick()
@@ -341,7 +344,7 @@ class MainAppNavigationComposeTest {
         rule.onNodeWithText("How to use Y Play (Docs)").performClick()
         rule.waitForIdle()
         snap("qa_docs_dark")
-        rule.onNodeWithText("Back").performClick()
+        rule.onNodeWithContentDescription("Back").performClick()
         rule.waitForIdle()
 
         rule.onNodeWithText("Join Open Beta").performScrollTo().assertIsDisplayed()
@@ -359,7 +362,7 @@ class MainAppNavigationComposeTest {
         rule.onNodeWithText("Switch to Light theme").performClick()
         rule.waitForIdle()
         snap("qa_gestures_light")
-        rule.onNodeWithText("Back").performClick()
+        rule.onNodeWithContentDescription("Back").performClick()
         rule.waitForIdle()
         rule.onNodeWithContentDescription("Home").performClick()
         rule.waitForIdle()

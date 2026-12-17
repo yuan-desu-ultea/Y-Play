@@ -65,6 +65,7 @@ import com.yplay.player.ui.components.YMiniPlayerBar
 import com.yplay.player.ui.components.YTopChromeBar
 import com.yplay.player.ui.icons.DownloadMorphPhase
 import com.yplay.player.ui.icons.LocalForceReducedMotion
+import com.yplay.player.ui.icons.LocalYPlayAmbientEffectsActive
 import com.yplay.player.ui.icons.LocalYPlayHapticsEnabled
 import com.yplay.player.ui.icons.LocalYPlayMotionMode
 import com.yplay.player.ui.icons.MainNavTab
@@ -85,6 +86,7 @@ import com.yplay.player.ui.screens.SettingsScreen
 import com.yplay.player.ui.screens.ShareSheetHost
 import com.yplay.player.ui.screens.StreamScreen
 import com.yplay.player.ui.screens.UpdateSheetHost
+import com.yplay.player.ui.screens.UserProfileScreen
 import com.yplay.player.ui.screens.XiTrueCardSheetHost
 import com.yplay.player.ui.screens.XtTopPlayedPreview
 import com.yplay.player.ui.screens.YouTubeFeedScreen
@@ -227,8 +229,28 @@ fun MainComposeRoot(
     LaunchedEffect(isDark) {
         onApplySystemBars(isDark)
     }
+    LaunchedEffect(ui.isPlayerOpen, ui.activeItem != null, ui.isPipMode) {
+        if ((!ui.isPlayerOpen || ui.activeItem == null) && !ui.isPipMode) {
+            controller.ensureWindowedOrientation()
+        }
+    }
 
     val forceReduced = systemAnimatorReduced || settings.motionMode.equals("off", ignoreCase = true)
+    var isAppStarted by remember {
+        mutableStateOf(lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED))
+    }
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_START -> isAppStarted = true
+                Lifecycle.Event.ON_STOP -> isAppStarted = false
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+    val ambientEffectsActive = isAppStarted && !ui.isPlayerOpen && effectivePerf != "lite" && !forceReduced
 
     // Single authoritative Back owner cleanly synchronized with ViewModel stacks (no NavHost BackHandler trap)
     val canPopInternal = ui.isPlayerOpen ||
@@ -250,7 +272,8 @@ fun MainComposeRoot(
         CompositionLocalProvider(
             LocalForceReducedMotion provides forceReduced,
             LocalYPlayMotionMode provides settings.motionMode,
-            LocalYPlayHapticsEnabled provides settings.hapticFeedback
+            LocalYPlayHapticsEnabled provides settings.hapticFeedback,
+            LocalYPlayAmbientEffectsActive provides ambientEffectsActive
         ) {
             YPlayTheme(
                 darkTheme = isDark,
@@ -288,6 +311,7 @@ fun MainComposeRoot(
                                     ui.subScreen == SubScreen.DOWNLOADS -> "Downloads"
                                     ui.subScreen == SubScreen.SEARCH -> "Search"
                                     ui.subScreen == SubScreen.YT_FEED -> "YT Feed"
+                                    ui.subScreen == SubScreen.PROFILE -> "My Profile"
                                     ui.navTab == MainNavTab.SETTINGS && ui.settingsSubPage != SettingsSubPage.ROOT -> ui.settingsSubPage.title
                                     isSettingsRoot -> "Settings"
                                     else -> "Y PLAY"
@@ -302,8 +326,12 @@ fun MainComposeRoot(
                                     onOpenSettingsDeveloper = { controller.openSettingsSubPage(SettingsSubPage.DEVELOPER) },
                                     onOpenInfo = { controller.setShowHoloDevOverlay(true) },
                                     onCheckUpdates = { controller.updateManager.checkManually() },
+                                    onOpenProfile = { controller.openSubScreen(SubScreen.PROFILE) },
+                                    profileDisplayName = settings.xitrueDisplayName,
+                                    profileAvatarPath = settings.profileAvatarPath,
+                                    showProfileButton = false,
                                     showInfoButton = ui.navTab == MainNavTab.SETTINGS,
-                                    showSearch = !isSettingsRoot && ui.subScreen != SubScreen.SEARCH,
+                                    showSearch = false,
                                     showLogoWhenRoot = !isSettingsRoot && ui.subScreen == SubScreen.NONE,
                                     onBack = chromeBack
                                 )
@@ -372,6 +400,13 @@ fun MainComposeRoot(
                                                         controller = controller,
                                                         bottomPadding = bottomPad
                                                     )
+                                                    SubScreen.PROFILE -> UserProfileScreen(
+                                                        ui = ui,
+                                                        settings = settings,
+                                                        xitrueSummary = xitrueSummary,
+                                                        controller = controller,
+                                                        bottomPadding = bottomPad
+                                                    )
                                                     SubScreen.NONE -> HomeScreen(
                                                         ui = ui,
                                                         settings = settings,
@@ -420,6 +455,13 @@ fun MainComposeRoot(
                                                     SubScreen.YT_FEED -> YouTubeFeedScreen(
                                                         ui = ui,
                                                         settings = settings,
+                                                        controller = controller,
+                                                        bottomPadding = bottomPad
+                                                    )
+                                                    SubScreen.PROFILE -> UserProfileScreen(
+                                                        ui = ui,
+                                                        settings = settings,
+                                                        xitrueSummary = xitrueSummary,
                                                         controller = controller,
                                                         bottomPadding = bottomPad
                                                     )
@@ -484,7 +526,7 @@ fun MainComposeRoot(
                                 val slideSpec = YSpring.adaptiveSpec<IntOffset>(YSpringFeel.Smooth, settings.motionMode, forceReduced)
                                 val fadeSpec = YSpring.adaptiveSpec<Float>(YSpringFeel.Smooth, settings.motionMode, forceReduced)
                                 AnimatedVisibility(
-                                    visible = active != null,
+                                    visible = active != null && !ui.isPlayerOpen,
                                     enter = slideInVertically(animationSpec = slideSpec) { it / 2 } + fadeIn(animationSpec = fadeSpec),
                                     exit = slideOutVertically(animationSpec = slideSpec) { it / 2 } + fadeOut(animationSpec = fadeSpec)
                                 ) {
@@ -571,6 +613,7 @@ fun MainComposeRoot(
                                 settings = settings,
                                 onSelectMode = { mode -> controller.settingsStore.update { it.copy(serverMode = mode) } },
                                 onUpdateUrl = { url -> controller.settingsStore.update { it.copy(customServerUrl = url) } },
+                                onSelectDns = { dns -> controller.settingsStore.update { it.copy(dnsMode = dns) } },
                                 onOpenStreamingSettings = { controller.openSettingsSubPage(SettingsSubPage.STREAMING) },
                                 onDismiss = { controller.setShowServerPickerSheet(false) }
                             )
@@ -584,8 +627,8 @@ fun MainComposeRoot(
                             visible = ui.showXiTrueCard,
                             summary = xitrueSummary,
                             settings = settings,
-                            savedCards = savedXtCards,
                             topPlayedItem = topPlayedPreview,
+                            userIdTag = ui.userIdTag,
                             controller = controller,
                             onDismiss = { controller.setShowXiTrueCard(false) }
                         )

@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.4.0-BETA] — 2026-12-17 (`versionCode 12` — Final Open Beta: Network Private DNS Category, 7-Tier 3D Badges, Swipeable User Profile, Un-Mirrored Spring Seeker HUD & 1ms Orientation Fix)
+
+### Added
+- **Settings `Network` Category & Private DNS (`AdGuard DNS` Default):** Added a dedicated **Network** category card and `SettingsSubPage.NETWORK` screen hosting Private DNS selection (friendly provider names only, defaulting to `AdGuard DNS` / DoH), `Data saver on mobile`, `Audio only on mobile data`, and an `Extractor & stream server` shortcut; cleaned Private DNS out of `Privacy`.
+- **7-Tier 3D Material Badges & Light/Dark Shine Smear:** Implemented `Wood`, `Silver`, `Gold`, `Platinum`, `Diamond`, `Ruby`, and `Purple Ruby` 3D beveled Vector badges (`TierBadgeIcon`) with clean roundness, thin hairline strokes, no fuzzy glow, and ambient diagonal shine smear across XiTrue / User Profile cards in both light and dark modes.
+- **Swipeable User Profile Manager & Dot-Matrix Card Enhancements (`UserProfileScreen`, `HomeCarousel`):** Upgraded User Profile to a 3-page swipeable `HorizontalPager` (`Overview`, `Badges & Tiers`, `Achievements`) with spring morph indicators, non-spoofable local Vault User ID, mission-driven next-tier suggestions, corner radial dot-matrix textures, safe-margined offline PNG share cards, and clean placement inside Card 3 of the Home Carousel.
+
+### Changed & Fixed
+- **1 ms Miniplayer-Close Orientation Glitch Fix (`OrientationController`, `MainActivity`, `YPlayViewModel`):** Fixed the landscape orientation flash when closing the Player HUD and immediately tapping miniplayer close within 1 ms by locking compact phones (`smallestScreenWidthDp < 600`) to `SCREEN_ORIENTATION_PORTRAIT`, restoring explicit Portrait rather than `UNSPECIFIED` on fullscreen exit, gating `toggleFullscreen()` on active open player state, and enforcing `ensureWindowedOrientation()` on minimize/close/configuration changes.
+- **Un-Mirrored Seeker Icons & Spring Double-Tap HUD (`PlayerMorphIcons`, `PlayerScreen`):** Replaced horizontally mirrored `Skip10Icon` geometry with true CCW Back and CW Forward arcs anchored at 12 o'clock with tangent arrowheads and non-mirrored configurable second numerals (`tnum`), paired with Snappy spring rotation impulses (`±46° -> 0°`), text scale pops, cumulative double-tap skip streaks, crisp `44dp`-target `HeadphonesIcon` centering inside its HUD circle, `Equalizer` + `Download` quick buttons in Portrait/Landscape top HUD chrome, and `ui.isPlayerOpen` click guards.
+- **Top Chrome Cleanup & CPU/Memory Optimizations (`MainComposeRoot`, `YPlayComponents`, `AudioVisualizerBridge`, `NativeMediaEngine`, `YPlayDnsResolver`):** Converted `YTopChromeBar` back action to a compact circular `<` icon-only button, removed redundant global top-bar Search and Profile badge (moved into Home Carousel), gated `YMiniPlayerBar` while fullscreen Player is open, introduced `LocalYPlayAmbientEffectsActive` to pause infinite shimmer/dot-matrix animations while offscreen or during video playback, removed per-frame `FloatArray(36)` / `Matrix` allocations in `AudioVisualizerBridge` & `NativeMediaEngine`, bounded DNS `hostLocks`, and keyed `searchHistory` `LazyRow` items.
+
 ## [1.3.5-BETA] — 2026-12-16 (`versionCode 11` — Android 10–13 Optimization, Single-Owner Back Navigation, Display Size Presets & HUD Polish)
 
 ### Added (`versionCode 11` Re-Release)

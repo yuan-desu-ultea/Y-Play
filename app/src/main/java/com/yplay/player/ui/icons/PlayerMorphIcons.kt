@@ -2,7 +2,9 @@ package com.yplay.player.ui.icons
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
@@ -38,16 +40,18 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
-import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp as lerpColor
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.lerp
 import com.yplay.player.ui.theme.LocalYPlayPalette
+import kotlinx.coroutines.launch
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.roundToInt
@@ -254,75 +258,141 @@ fun BrightnessIcon(
 }
 
 /**
- * 4. Skip 10s: Ring spins one full turn per tap; mirror passes cleanly through zero to flip direction.
+ * 4. Skip N seconds (Back / Forward):
+ *    - Dedicated un-mirrored counter-clockwise (Back) and clockwise (Forward) circular arcs with
+ *      tangent-aligned top arrowheads (no horizontal scaleX mirroring).
+ *    - Displays the caller's configured `skipSeconds` upright in tabular numerals.
+ *    - Fires a Snappy spring rotate-and-return impulse (`±46°` -> `0°` via `k=260, c=24`)
+ *      with subtle text scale pop on each tap; reduced motion settles immediately.
  */
 @Composable
 fun Skip10Icon(
     isForward: Boolean,
     tapCount: Int,
     modifier: Modifier = Modifier,
+    skipSeconds: Int = 10,
     tint: Color = LocalContentColor.current,
     onClick: (() -> Unit)? = null
 ) {
-    val dirTarget = if (isForward) 1f else -1f
-    val targetAngle = tapCount * 360f * dirTarget
-    val angle = rememberSpringFloat(targetAngle, YSpringFeel.Snappy)
-    val mirror = rememberSpringFloat(dirTarget, YSpringFeel.Snappy)
+    val secs = skipSeconds.coerceIn(1, 99)
+    val reduced = rememberReducedMotion()
+    val motionMode = LocalYPlayMotionMode.current
+    val ringAngle = remember { Animatable(0f) }
+    val pulseScale = remember { Animatable(1f) }
     val haptic = LocalHapticFeedback.current
     var prevTaps by remember { mutableIntStateOf(tapCount) }
 
-    LaunchedEffect(tapCount) {
+    LaunchedEffect(tapCount, isForward, reduced, motionMode) {
         if (tapCount != prevTaps) {
+            val incremented = tapCount > prevTaps
             prevTaps = tapCount
-            performIconTick(haptic, heavy = false)
+            if (incremented) {
+                performIconTick(haptic, heavy = false)
+                if (reduced) {
+                    ringAngle.snapTo(0f)
+                    pulseScale.snapTo(1f)
+                } else {
+                    val kickDeg = if (isForward) 46f else -46f
+                    val returnSpec = YSpring.adaptiveSpec<Float>(YSpringFeel.Snappy, motionMode, false)
+                    val kickJob = launch {
+                        ringAngle.animateTo(
+                            targetValue = kickDeg,
+                            animationSpec = spring(dampingRatio = 0.80f, stiffness = 920f)
+                        )
+                        ringAngle.animateTo(
+                            targetValue = 0f,
+                            animationSpec = returnSpec
+                        )
+                    }
+                    val scaleJob = launch {
+                        pulseScale.animateTo(
+                            targetValue = 1.14f,
+                            animationSpec = spring(dampingRatio = 0.78f, stiffness = 920f)
+                        )
+                        pulseScale.animateTo(
+                            targetValue = 1f,
+                            animationSpec = returnSpec
+                        )
+                    }
+                    kickJob.join()
+                    scaleJob.join()
+                }
+            }
         }
     }
 
-    val label = if (isForward) "Forward 10 seconds" else "Back 10 seconds"
+    val label = if (isForward) "Forward $secs seconds" else "Back $secs seconds"
     val mod = modifier
         .defaultMinSize(minWidth = YIconDefaults.TouchTarget, minHeight = YIconDefaults.TouchTarget)
         .let { if (onClick != null) it.clickable(onClick = onClick) else it }
-        .yIconSemantics(label, angle)
+        .yIconSemantics(label, ringAngle.value)
 
     Box(modifier = mod, contentAlignment = Alignment.Center) {
         val arrow = remember { Path() }
         val density = LocalDensity.current
-        val tenFontSp = remember(density.fontScale) { (8.5f / density.fontScale.coerceAtLeast(1f)).sp }
+        val secFontSp = remember(density.fontScale) { (7.6f / density.fontScale.coerceAtLeast(1f)).sp }
         Canvas(modifier = Modifier.size(YIconDefaults.GridSize)) {
             val s = size.minDimension / 24f
             val strokeW = YIconDefaults.StrokeWidthDp * s
-            val center = Offset(12f * s, 12f * s)
-            scale(scaleX = if (abs(mirror) < 0.04f) 0.04f else mirror, scaleY = 1f, pivot = center) {
-                rotate(degrees = angle, pivot = center) {
-                    val r = 8.2f * s
+            val center = Offset(12f * s, 12.3f * s)
+            val r = 8.4f * s
+            val tipX = center.x
+            val tipY = center.y - r
+
+            rotate(degrees = ringAngle.value, pivot = center) {
+                if (isForward) {
+                    // Clockwise sweep from 2:10 (-22 deg) around bottom to 12:00 (270 deg)
                     drawArc(
                         color = tint,
-                        startAngle = -60f,
-                        sweepAngle = 285f,
+                        startAngle = -22f,
+                        sweepAngle = 292f,
                         useCenter = false,
                         topLeft = Offset(center.x - r, center.y - r),
                         size = Size(r * 2f, r * 2f),
                         style = Stroke(width = strokeW, cap = StrokeCap.Round, join = StrokeJoin.Round)
                     )
-                    // Arrow head at top-right (-60deg) when mirror == -1 -> flipped nicely
+                    // Clockwise tangent arrowhead at 12:00 pointing right
                     arrow.rewind()
-                    arrow.moveTo(8.5f * s, 2.2f * s)
-                    arrow.lineTo(5.2f * s, 5.0f * s)
-                    arrow.lineTo(8.8f * s, 7.2f * s)
-                    drawPath(
-                        arrow,
+                    arrow.moveTo(tipX - 2.65f * s, tipY - 2.35f * s)
+                    arrow.lineTo(tipX, tipY)
+                    arrow.lineTo(tipX - 2.65f * s, tipY + 2.35f * s)
+                } else {
+                    // Counter-clockwise sweep from 9:50 (-158 deg) around bottom to 12:00 (-90 deg)
+                    drawArc(
                         color = tint,
+                        startAngle = -158f,
+                        sweepAngle = -292f,
+                        useCenter = false,
+                        topLeft = Offset(center.x - r, center.y - r),
+                        size = Size(r * 2f, r * 2f),
                         style = Stroke(width = strokeW, cap = StrokeCap.Round, join = StrokeJoin.Round)
                     )
+                    // Counter-clockwise tangent arrowhead at 12:00 pointing left
+                    arrow.rewind()
+                    arrow.moveTo(tipX + 2.65f * s, tipY - 2.35f * s)
+                    arrow.lineTo(tipX, tipY)
+                    arrow.lineTo(tipX + 2.65f * s, tipY + 2.35f * s)
                 }
+                drawPath(
+                    arrow,
+                    color = tint,
+                    style = Stroke(width = strokeW, cap = StrokeCap.Round, join = StrokeJoin.Round)
+                )
             }
         }
         Text(
-            text = "10",
+            text = secs.toString(),
             color = tint,
-            fontSize = tenFontSp,
+            fontSize = secFontSp,
             fontWeight = FontWeight.Bold,
-            maxLines = 1
+            style = TextStyle(fontFeatureSettings = "tnum"),
+            maxLines = 1,
+            modifier = Modifier
+                .padding(top = 1.dp)
+                .graphicsLayer {
+                    scaleX = pulseScale.value
+                    scaleY = pulseScale.value
+                }
         )
     }
 }

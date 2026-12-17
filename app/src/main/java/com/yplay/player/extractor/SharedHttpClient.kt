@@ -28,12 +28,22 @@ class SharedHttpClient private constructor() : Downloader() {
 
     private val warmedHosts = ConcurrentHashMap<String, Long>()
 
+    val dnsResolver: YPlayDnsResolver = YPlayDnsResolver()
+
     @Volatile
     var client: OkHttpClient = buildClient(null)
         private set
 
     @Volatile
     var cookieHeaderProvider: ((String) -> String?)? = null
+
+    fun setDnsMode(modeId: String) {
+        val changed = dnsResolver.setMode(modeId)
+        if (changed) {
+            runCatching { client.connectionPool.evictAll() }
+            warmedHosts.clear()
+        }
+    }
 
     fun initCache(cacheRootDir: File) {
         if (cacheInitialized) return
@@ -51,6 +61,7 @@ class SharedHttpClient private constructor() : Downloader() {
 
     private fun buildClient(diskCache: Cache?): OkHttpClient {
         val builder = OkHttpClient.Builder()
+            .dns(dnsResolver)
             .connectionPool(ConnectionPool(8, 3, TimeUnit.MINUTES))
             .protocols(listOf(Protocol.HTTP_2, Protocol.HTTP_1_1))
             .connectTimeout(10, TimeUnit.SECONDS)

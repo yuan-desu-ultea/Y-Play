@@ -17,6 +17,7 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import com.yplay.player.data.CookieStore
 import com.yplay.player.data.SettingsStore
+import com.yplay.player.extractor.SharedHttpClient
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -252,6 +253,12 @@ class WebViewNetworkSniffer(
                     ): WebResourceResponse? {
                         val reqUrl = request?.url?.toString()?.trim().orEmpty()
                         if (reqUrl.startsWith("http")) {
+                            val reqHost = request?.url?.host?.trim().orEmpty()
+                            if (request?.isForMainFrame == false && reqHost.isNotEmpty() &&
+                                SharedHttpClient.instance.dnsResolver.isHostKnownBlocked(reqHost)
+                            ) {
+                                return WebResourceResponse("text/plain", "utf-8", java.io.ByteArrayInputStream(ByteArray(0)))
+                            }
                             val hdrs = LinkedHashMap<String, String>()
                             var acceptMime: String? = null
                             request?.requestHeaders?.forEach { (k, v) ->

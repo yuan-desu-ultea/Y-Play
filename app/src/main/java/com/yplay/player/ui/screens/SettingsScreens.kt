@@ -61,9 +61,12 @@ import com.yplay.player.data.ExtensionRepoRecord
 import com.yplay.player.data.SiteCookieStatus
 import com.yplay.player.data.XiTrueSummary
 import com.yplay.player.data.YPlaySettings
+import com.yplay.player.extractor.YPlayDnsCatalog
+import com.yplay.player.ui.components.DnsSelectorBlock
 import com.yplay.player.ui.components.YFlatListRow
 import com.yplay.player.ui.components.YGhostChip
 import com.yplay.player.ui.components.YHairlineSlider
+import com.yplay.player.ui.components.YProfileAvatarBadge
 import com.yplay.player.ui.icons.PlayTriangleIcon
 import com.yplay.player.ui.theme.YTokens
 import org.json.JSONArray
@@ -83,6 +86,7 @@ import com.yplay.player.ui.icons.EqualizerIcon
 import com.yplay.player.ui.icons.SearchCloseIcon
 import com.yplay.player.ui.state.NativeUiState
 import com.yplay.player.ui.state.SettingsSubPage
+import com.yplay.player.ui.state.SubScreen
 import com.yplay.player.ui.state.YPlayController
 import com.yplay.player.ui.theme.LocalYPlayPalette
 import com.yplay.player.update.UpdatePackageChoice
@@ -123,12 +127,15 @@ fun SettingsScreen(
     val p = LocalYPlayPalette.current
     var query by rememberSaveable { mutableStateOf("") }
     var playbackOpen by rememberSaveable { mutableStateOf(false) }
+    var networkOpen by rememberSaveable { mutableStateOf(false) }
     var appOpen by rememberSaveable { mutableStateOf(false) }
     var betaOpen by rememberSaveable { mutableStateOf(controller.settingsStore.isBetaOptIn()) }
     var packageChoice by rememberSaveable { mutableStateOf(controller.updateManager.getPackageChoice().prefValue) }
 
     val q = query.trim().lowercase()
     val forceExpand = q.isNotEmpty()
+
+    val activeDnsName = YPlayDnsCatalog.infoFor(settings.dnsMode).displayName
 
     val playbackRows = listOf(
         Triple(SettingsSubPage.STREAMING, "Streaming and quality", if (settings.defaultQuality == "auto") "Auto" else "${settings.defaultQuality}p"),
@@ -145,14 +152,23 @@ fun SettingsScreen(
         Triple(SettingsSubPage.APPEARANCE, "Appearance", settings.themeMode.replaceFirstChar { it.uppercase() }),
         Triple(SettingsSubPage.NOTIFICATIONS, "Notifications", if (settings.notifPlaybackControls) "On" else "Off"),
         Triple(SettingsSubPage.LANGUAGE, "Language and region", settings.effectiveCountryCode()),
-        Triple(SettingsSubPage.PRIVACY, "Privacy", if (settings.incognitoMode) "Incognito" else "Standard"),
+        Triple(SettingsSubPage.PRIVACY, "Privacy", if (settings.incognitoMode) "Incognito" else "Private"),
         Triple(SettingsSubPage.BACKUP, "Backup and restore", if (lastBackupMs > 0L) "Saved" else "Never"),
         Triple(SettingsSubPage.DOCS, "Help & Bug Report", "Search & IG Code"),
         Triple(SettingsSubPage.DEVELOPER, "Developer", "Card & Diag")
     )
 
-    val filteredPlayback = playbackRows.filter { q.isEmpty() || it.second.lowercase().contains(q) }
-    val filteredApp = appRows.filter { q.isEmpty() || it.second.lowercase().contains(q) }
+    val networkKeywords = listOf("network", "dns", "adguard", "cloudflare", "quad9", "google", "nextdns", "private dns", "mobile", "data saver", "wifi")
+    val filteredPlayback = playbackRows.filter {
+        q.isEmpty() || it.second.lowercase().contains(q)
+    }
+    val showNetworkCategory = q.isEmpty() ||
+        "network".contains(q) ||
+        activeDnsName.lowercase().contains(q) ||
+        networkKeywords.any { kw -> kw.contains(q) || q.contains(kw) }
+    val filteredApp = appRows.filter {
+        q.isEmpty() || it.second.lowercase().contains(q)
+    }
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
@@ -194,6 +210,42 @@ fun SettingsScreen(
                     tint = p.textSecondary,
                     onClick = { if (query.isNotEmpty()) query = "" }
                 )
+            }
+        }
+
+        if (q.isEmpty() || listOf("profile", "avatar", "account", "handle", settings.xitrueDisplayName.lowercase()).any { it.contains(q) }) {
+            item("settings_profile_row") {
+                YMatteCard(
+                    contentPadding = PaddingValues(14.dp),
+                    onClick = { controller.openSubScreen(SubScreen.PROFILE) }
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        YProfileAvatarBadge(
+                            displayName = settings.xitrueDisplayName,
+                            avatarPath = settings.profileAvatarPath,
+                            size = 44.dp
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = settings.xitrueDisplayName,
+                                color = p.textPrimary,
+                                style = MaterialTheme.typography.titleMedium,
+                                maxLines = 1
+                            )
+                            Text(
+                                text = "My Profile · Tier #${xithruSummary.rank.ordinal + 1} · $activeDnsName",
+                                color = p.textSecondary,
+                                fontSize = 12.sp,
+                                maxLines = 1
+                            )
+                        }
+                        ChevronIcon(down = false, tint = p.textMuted)
+                    }
+                }
             }
         }
 
@@ -259,6 +311,45 @@ fun SettingsScreen(
                                     onClick = { controller.openSettingsSubPage(page) }
                                 )
                             }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Group 1b: Network & Private DNS category
+        if (showNetworkCategory) {
+            item("grp_network") {
+                YMatteCard(contentPadding = PaddingValues(14.dp)) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .defaultMinSize(minHeight = 44.dp)
+                            .clickable { networkOpen = !networkOpen },
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                            Text("Network", color = p.textPrimary, style = MaterialTheme.typography.titleMedium)
+                            Text("Private DNS · $activeDnsName, mobile data", color = p.textSecondary, style = MaterialTheme.typography.bodyMedium)
+                        }
+                        ChevronIcon(down = networkOpen || forceExpand, tint = p.textMuted)
+                    }
+                    AnimatedVisibility(visible = networkOpen || forceExpand) {
+                        Column(modifier = Modifier.padding(top = 6.dp)) {
+                            YSettingsNavRow(
+                                title = "Private DNS",
+                                subtitle = "Encrypted DNS resolution shown by name only",
+                                valueBadge = activeDnsName,
+                                onClick = { controller.openSettingsSubPage(SettingsSubPage.NETWORK) }
+                            )
+                            YDivider()
+                            YSettingsNavRow(
+                                title = "Mobile data & routing",
+                                subtitle = if (settings.dataSaverMax480p) "480p cap on mobile" else "Standard mobile quality",
+                                valueBadge = if (settings.audioOnlyOnMobileData) "Audio mobile" else if (settings.dataSaverMax480p) "Saver" else "Auto",
+                                onClick = { controller.openSettingsSubPage(SettingsSubPage.NETWORK) }
+                            )
                         }
                     }
                 }
@@ -414,6 +505,60 @@ private fun SettingsSubPageHost(
     ) {
         item("sub_body") {
             when (sub) {
+                SettingsSubPage.NETWORK -> {
+                    val activeInfo = YPlayDnsCatalog.infoFor(settings.dnsMode)
+                    Column(verticalArrangement = Arrangement.spacedBy(YTokens.Space12)) {
+                        YMatteCard {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                YSectionLabel("Private DNS")
+                                Text(
+                                    text = activeInfo.displayName,
+                                    color = p.accentText,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                            Text(
+                                text = "Choose your encrypted DNS provider by name. Defaults to AdGuard DNS to shield ad and tracker lookups across streams and feeds.",
+                                color = p.textSecondary,
+                                style = MaterialTheme.typography.bodyMedium
+                            )
+                            Spacer(Modifier.height(10.dp))
+                            DnsSelectorBlock(
+                                selectedDnsMode = settings.dnsMode,
+                                onSelectDns = { mode ->
+                                    controller.settingsStore.update { it.copy(dnsMode = mode) }
+                                    controller.showToast("DNS switched to ${YPlayDnsCatalog.infoFor(mode).displayName}")
+                                }
+                            )
+                        }
+                        YMatteCard {
+                            YSectionLabel("Mobile data & routing")
+                            YToggleRow(
+                                title = "Data saver on mobile",
+                                subtitle = "Cap cellular streams to 480p",
+                                checked = settings.dataSaverMax480p,
+                                onCheckedChange = { c -> controller.settingsStore.update { it.copy(dataSaverMax480p = c) } }
+                            )
+                            YToggleRow(
+                                title = "Audio only on mobile data",
+                                checked = settings.audioOnlyOnMobileData,
+                                onCheckedChange = { c -> controller.settingsStore.update { it.copy(audioOnlyOnMobileData = c) } }
+                            )
+                            YDivider()
+                            YSettingsNavRow(
+                                title = "Extractor & stream server",
+                                valueBadge = settings.serverMode.replaceFirstChar { it.uppercase() },
+                                onClick = { controller.openSettingsSubPage(SettingsSubPage.STREAMING) }
+                            )
+                        }
+                    }
+                }
+
                 SettingsSubPage.APPEARANCE -> {
                     YMatteCard {
                         YSectionLabel("Theme")
@@ -508,6 +653,12 @@ private fun SettingsSubPageHost(
                             settings = settings,
                             onSelectMode = { m -> controller.settingsStore.update { it.copy(serverMode = m) } },
                             onUpdateUrl = { u -> controller.settingsStore.update { it.copy(customServerUrl = u) } }
+                        )
+                        YDivider()
+                        YSettingsNavRow(
+                            title = "Private DNS",
+                            valueBadge = YPlayDnsCatalog.infoFor(settings.dnsMode).displayName,
+                            onClick = { controller.openSettingsSubPage(SettingsSubPage.NETWORK) }
                         )
                         YDivider()
                         YToggleRow(
@@ -972,61 +1123,63 @@ private fun SettingsSubPageHost(
 
                 SettingsSubPage.PRIVACY -> {
                     var profileNameDraft by remember(settings.xitrueDisplayName) { mutableStateOf(settings.xitrueDisplayName) }
-                    YMatteCard {
-                        YToggleRow(
-                            title = "Collect on-device XiTrue stats",
-                            subtitle = "Counts hours, streak, plays, and category totals locally. Never stores titles, URLs, or history.",
-                            checked = settings.xitrueCollectionEnabled,
-                            onCheckedChange = { v -> controller.settingsStore.update { it.copy(xitrueCollectionEnabled = v) } }
-                        )
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            OutlinedTextField(
-                                value = profileNameDraft,
-                                onValueChange = { profileNameDraft = it },
-                                singleLine = true,
-                                label = { Text("XT Card name") },
-                                modifier = Modifier.weight(1f)
+                    Column(verticalArrangement = Arrangement.spacedBy(YTokens.Space12)) {
+                        YMatteCard {
+                            YToggleRow(
+                                title = "Collect on-device XiTrue stats",
+                                subtitle = "Counts hours, streak, plays, and category totals locally. Never stores titles, URLs, or history.",
+                                checked = settings.xitrueCollectionEnabled,
+                                onCheckedChange = { v -> controller.settingsStore.update { it.copy(xitrueCollectionEnabled = v) } }
                             )
-                            YGhostChip(
-                                label = "Save",
-                                selected = true,
-                                onClick = {
-                                    controller.settingsStore.update { it.copy(xitrueDisplayName = profileNameDraft) }
-                                    controller.showToast("Updated XT Card display name")
-                                }
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                OutlinedTextField(
+                                    value = profileNameDraft,
+                                    onValueChange = { profileNameDraft = it },
+                                    singleLine = true,
+                                    label = { Text("XT Card name") },
+                                    modifier = Modifier.weight(1f)
+                                )
+                                YGhostChip(
+                                    label = "Save",
+                                    selected = true,
+                                    onClick = {
+                                        controller.settingsStore.update { it.copy(xitrueDisplayName = profileNameDraft) }
+                                        controller.showToast("Updated XT Card display name")
+                                    }
+                                )
+                            }
+                            YDivider()
+                            YToggleRow(
+                                title = "Incognito mode",
+                                subtitle = "Nothing is saved to history or watch positions",
+                                checked = settings.incognitoMode,
+                                onCheckedChange = { v -> controller.settingsStore.update { it.copy(incognitoMode = v) } }
                             )
-                        }
-                        YDivider()
-                        YToggleRow(
-                            title = "Incognito mode",
-                            subtitle = "Nothing is saved to history or watch positions",
-                            checked = settings.incognitoMode,
-                            onCheckedChange = { v -> controller.settingsStore.update { it.copy(incognitoMode = v) } }
-                        )
-                        YToggleRow(
-                            title = "Pause watch history",
-                            checked = settings.pauseWatchHistory,
-                            onCheckedChange = { v -> controller.settingsStore.update { it.copy(pauseWatchHistory = v) } }
-                        )
-                        YDivider()
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            YGhostChip(label = "Clear watch positions", onClick = {
-                                controller.dataRepo.clearWatchPositionsOnly()
-                                controller.showToast("Watch positions cleared")
-                            })
-                            YGhostChip(label = "Clear all history", onClick = {
-                                controller.dataRepo.clearWatchHistory()
-                                controller.dataRepo.clearSearchHistory()
-                                controller.showToast("History cleared")
-                            })
-                            YGhostChip(label = "Reset XiTrue counters", onClick = {
-                                controller.dataRepo.clearXiTrueCounters()
-                                controller.showToast("XiTrue counters reset")
-                            })
+                            YToggleRow(
+                                title = "Pause watch history",
+                                checked = settings.pauseWatchHistory,
+                                onCheckedChange = { v -> controller.settingsStore.update { it.copy(pauseWatchHistory = v) } }
+                            )
+                            YDivider()
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                YGhostChip(label = "Clear watch positions", onClick = {
+                                    controller.dataRepo.clearWatchPositionsOnly()
+                                    controller.showToast("Watch positions cleared")
+                                })
+                                YGhostChip(label = "Clear all history", onClick = {
+                                    controller.dataRepo.clearWatchHistory()
+                                    controller.dataRepo.clearSearchHistory()
+                                    controller.showToast("History cleared")
+                                })
+                                YGhostChip(label = "Reset XiTrue counters", onClick = {
+                                    controller.dataRepo.clearXiTrueCounters()
+                                    controller.showToast("XiTrue counters reset")
+                                })
+                            }
                         }
                     }
                 }

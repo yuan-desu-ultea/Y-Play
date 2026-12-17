@@ -43,6 +43,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
@@ -166,10 +167,12 @@ fun PlayerScreen(
     var hudVisible by rememberSaveable { mutableStateOf(true) }
     var lastHudInteractionMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
 
-    LaunchedEffect(configuration.orientation, ui.isFullscreen) {
-        // Orientation / fullscreen transitions always re-surface HUD cleanly so it never locks invisible
-        hudVisible = true
-        lastHudInteractionMs = System.currentTimeMillis()
+    LaunchedEffect(configuration.orientation, ui.isFullscreen, ui.isPlayerOpen) {
+        // Orientation / fullscreen transitions always re-surface HUD cleanly while player is open
+        if (ui.isPlayerOpen) {
+            hudVisible = true
+            lastHudInteractionMs = System.currentTimeMillis()
+        }
     }
     var isMuted by remember { mutableStateOf(false) }
     var showSleepPresetSheet by remember { mutableStateOf(false) }
@@ -190,6 +193,9 @@ fun PlayerScreen(
     var skipFeedbackForward by remember { mutableStateOf(true) }
     var skipFeedbackTaps by remember { mutableIntStateOf(0) }
     var skipFeedbackVisible by remember { mutableStateOf(false) }
+    var skipStreakTotalSec by remember { mutableIntStateOf(0) }
+    var rewHudTapCount by remember { mutableIntStateOf(0) }
+    var fwdHudTapCount by remember { mutableIntStateOf(0) }
     var isHolding2x by remember { mutableStateOf(false) }
     var priorRateForHold by remember { mutableFloatStateOf(1.0f) }
     var zoomScale by remember { mutableFloatStateOf(1.0f) }
@@ -221,8 +227,9 @@ fun PlayerScreen(
     LaunchedEffect(skipFeedbackTaps) {
         if (skipFeedbackTaps > 0) {
             skipFeedbackVisible = true
-            delay(650)
+            delay(750)
             skipFeedbackVisible = false
+            skipStreakTotalSec = 0
         }
     }
 
@@ -283,7 +290,7 @@ fun PlayerScreen(
                         .clip(CircleShape)
                         .background(p.pill)
                         .border(1.dp, p.border, CircleShape)
-                        .clickable { controller.minimizePlayer() }
+                        .clickable(enabled = ui.isPlayerOpen) { controller.minimizePlayer() }
                         .padding(horizontal = 12.dp, vertical = 7.dp)
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -309,7 +316,7 @@ fun PlayerScreen(
                                 if (ui.audioOnly) p.accent.copy(alpha = 0.42f) else p.border,
                                 CircleShape
                             )
-                            .clickable { controller.toggleAudioOnly() }
+                            .clickable(enabled = ui.isPlayerOpen) { controller.toggleAudioOnly() }
                             .padding(horizontal = 12.dp, vertical = 7.dp),
                         contentAlignment = Alignment.Center
                     ) {
@@ -585,17 +592,24 @@ fun PlayerScreen(
                                     }
                                 },
                                 onTap = {
-                                    if (!isHolding2x) {
+                                    if (ui.isPlayerOpen && !isHolding2x) {
                                         hudVisible = !hudVisible
                                         if (hudVisible) lastHudInteractionMs = System.currentTimeMillis()
                                     }
                                 },
                                 onDoubleTap = { offset ->
+                                    if (!ui.isPlayerOpen) return@detectTapGestures
                                     if (offset.x < safeMarginPx || offset.x > stageWPx - safeMarginPx) return@detectTapGestures
                                     val forward = offset.x > stageWPx / 2f
-                                    val delta = if (forward) settings.doubleTapSkipSec else -settings.doubleTapSkipSec
+                                    val step = settings.doubleTapSkipSec
+                                    val delta = if (forward) step else -step
                                     mediaEngine.control("seek_by", delta.toString())
                                     haptics.tick()
+                                    skipStreakTotalSec = if (skipFeedbackVisible && skipFeedbackForward == forward) {
+                                        skipStreakTotalSec + step
+                                    } else {
+                                        step
+                                    }
                                     skipFeedbackForward = forward
                                     skipFeedbackTaps++
                                 }
@@ -771,22 +785,52 @@ fun PlayerScreen(
                     }
                 }
             } else if (skipFeedbackVisible) {
+                val bubbleShape = if (skipFeedbackForward) {
+                    RoundedCornerShape(topStart = 96.dp, bottomStart = 96.dp, topEnd = 16.dp, bottomEnd = 16.dp)
+                } else {
+                    RoundedCornerShape(topStart = 16.dp, bottomStart = 16.dp, topEnd = 96.dp, bottomEnd = 96.dp)
+                }
+                val cumulativeSec = skipStreakTotalSec.coerceAtLeast(settings.doubleTapSkipSec)
+                val edgePad = (settings.safeGestureMarginDp.dp + 8.dp).coerceAtLeast(14.dp)
                 Box(
                     modifier = Modifier
                         .align(if (skipFeedbackForward) Alignment.CenterEnd else Alignment.CenterStart)
-                        .padding(horizontal = 42.dp)
-                        .clip(CircleShape)
-                        .background(Color.Black.copy(alpha = 0.6f))
-                        .padding(8.dp)
+                        .padding(horizontal = edgePad)
+                        .clip(bubbleShape)
+                        .background(
+                            Brush.radialGradient(
+                                colors = listOf(p.accent.copy(alpha = 0.28f), Color.Black.copy(alpha = 0.72f))
+                            )
+                        )
+                        .border(1.dp, p.accent.copy(alpha = 0.45f), bubbleShape)
+                        .padding(horizontal = 18.dp, vertical = 12.dp),
+                    contentAlignment = Alignment.Center
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Skip10Icon(isForward = skipFeedbackForward, tapCount = skipFeedbackTaps, tint = Color.White)
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        Skip10Icon(
+                            isForward = skipFeedbackForward,
+                            tapCount = skipFeedbackTaps,
+                            skipSeconds = settings.doubleTapSkipSec,
+                            tint = Color.White
+                        )
                         Text(
-                            text = if (skipFeedbackForward) "+${settings.doubleTapSkipSec}s" else "-${settings.doubleTapSkipSec}s",
+                            text = if (skipFeedbackForward) "+${cumulativeSec}s" else "-${cumulativeSec}s",
                             color = Color.White,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier.padding(end = 8.dp)
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = if (cumulativeSec > settings.doubleTapSkipSec) {
+                                "${settings.doubleTapSkipSec}s step"
+                            } else {
+                                if (skipFeedbackForward) "Forward ${settings.doubleTapSkipSec}s" else "Back ${settings.doubleTapSkipSec}s"
+                            },
+                            color = Color.White.copy(alpha = 0.78f),
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Medium
                         )
                     }
                 }
@@ -917,7 +961,7 @@ fun PlayerScreen(
                                         .defaultMinSize(minWidth = YTokens.TouchTargetMin, minHeight = YTokens.TouchTargetMin)
                                         .clip(CircleShape)
                                         .background(Color.Black.copy(alpha = 0.56f))
-                                        .clickable { controller.toggleFullscreen() },
+                                        .clickable(enabled = ui.isPlayerOpen) { controller.toggleFullscreen() },
                                     contentAlignment = Alignment.Center
                                 ) {
                                     BackArrowIcon(size = 18.dp, tint = Color.White, contentDescription = "Exit fullscreen")
@@ -956,26 +1000,38 @@ fun PlayerScreen(
                         }
 
                         Row(
+                            modifier = Modifier.let {
+                                if (!ui.isFullscreen) {
+                                    it.widthIn(max = 224.dp).horizontalScroll(rememberScrollState())
+                                } else {
+                                    it
+                                }
+                            },
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(2.dp)
+                            horizontalArrangement = Arrangement.spacedBy(if (ui.isFullscreen) 4.dp else 0.dp)
                         ) {
                             if (ui.isFullscreen) {
                                 HudIconButtonContainer {
-                                    HeadphonesIcon(
-                                        active = ui.audioOnly,
-                                        size = 20.dp,
-                                        tint = if (ui.audioOnly) hudSkinAccent else Color.White,
-                                        contentDescription = "Audio Mode",
+                                    Box(
                                         modifier = Modifier
                                             .defaultMinSize(YTokens.TouchTargetMin, YTokens.TouchTargetMin)
-                                            .clickable { controller.toggleAudioOnly() }
-                                    )
+                                            .clip(CircleShape)
+                                            .clickable(enabled = ui.isPlayerOpen) { controller.toggleAudioOnly() },
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        HeadphonesIcon(
+                                            active = ui.audioOnly,
+                                            size = 20.dp,
+                                            tint = if (ui.audioOnly) hudSkinAccent else Color.White,
+                                            contentDescription = "Audio Mode"
+                                        )
+                                    }
                                 }
                                 HudIconButtonContainer {
                                     PipIcon(
                                         expanded = ui.isPipMode,
                                         tint = Color.White,
-                                        onClick = { controller.enterPipMode() }
+                                        onClick = { if (ui.isPlayerOpen) controller.enterPipMode() }
                                     )
                                 }
                             }
@@ -985,6 +1041,7 @@ fun PlayerScreen(
                                         enabled = settings.subtitlesEnabled,
                                         tint = if (settings.subtitlesEnabled) hudSkinAccent else Color.White,
                                         onClick = {
+                                            if (!ui.isPlayerOpen) return@CaptionsIcon
                                             touchBump()
                                             haptics.click()
                                             if (ui.availableSubtitles.size > 1) {
@@ -1009,6 +1066,20 @@ fun PlayerScreen(
                                     )
                                 }
                             }
+                            HudIconButtonContainer {
+                                EqualizerIcon(
+                                    bandLevelsNormalized = YPlaySettings.toSixStemNormalized(settings.eqBandsDb),
+                                    presetLabel = settings.eqPreset,
+                                    tint = if (settings.eqEnabled) hudSkinAccent else Color.White,
+                                    enforceTouchTarget = false,
+                                    onClick = {
+                                        if (!ui.isPlayerOpen) return@EqualizerIcon
+                                        touchBump()
+                                        haptics.click()
+                                        controller.setShowAudioEqSheet(true)
+                                    }
+                                )
+                            }
                             if (settings.hudShowQuality && !activeItem.isLocal) {
                                 QualityBadgeIcon(
                                     displayLabel = qualityBadgeText,
@@ -1016,6 +1087,7 @@ fun PlayerScreen(
                                     contentColor = Color.White,
                                     borderColor = Color.White.copy(alpha = 0.24f),
                                     onClick = {
+                                        if (!ui.isPlayerOpen) return@QualityBadgeIcon
                                         touchBump()
                                         haptics.click()
                                         controller.setShowQualitySheet(true)
@@ -1027,10 +1099,27 @@ fun PlayerScreen(
                                     locked = false,
                                     tint = Color.White,
                                     onClick = {
+                                        if (!ui.isPlayerOpen) return@GestureLockIcon
                                         haptics.hold()
                                         controller.setHudLocked(true)
                                     }
                                 )
+                            }
+                            if (!activeItem.isLocal) {
+                                val topJob = downloadJobs.firstOrNull { it.id == activeItem.id }
+                                HudIconButtonContainer {
+                                    DownloadIcon(
+                                        phase = topJob?.phase ?: DownloadMorphPhase.READY,
+                                        progress = topJob?.morphFraction ?: 0f,
+                                        tint = Color.White,
+                                        onClick = {
+                                            if (!ui.isPlayerOpen) return@DownloadIcon
+                                            touchBump()
+                                            haptics.click()
+                                            controller.openDownloadSheet(activeItem)
+                                        }
+                                    )
+                                }
                             }
                         }
                     }
@@ -1046,20 +1135,28 @@ fun PlayerScreen(
                                 .defaultMinSize(YTokens.TouchTargetMin, YTokens.TouchTargetMin)
                                 .clip(CircleShape)
                                 .background(Color.Black.copy(alpha = 0.50f))
-                                .clickable {
+                                .clickable(enabled = ui.isPlayerOpen) {
                                     touchBump()
+                                    rewHudTapCount++
                                     haptics.tick()
                                     mediaEngine.control("seek_by", "-${settings.doubleTapSkipSec}")
                                 },
                             contentAlignment = Alignment.Center
-                        ) { Skip10Icon(isForward = false, tapCount = 0, tint = Color.White) }
+                        ) {
+                            Skip10Icon(
+                                isForward = false,
+                                tapCount = rewHudTapCount,
+                                skipSeconds = settings.doubleTapSkipSec,
+                                tint = Color.White
+                            )
+                        }
 
                         Box(
                             modifier = Modifier
                                 .defaultMinSize(YTokens.TouchTargetMin, YTokens.TouchTargetMin)
                                 .clip(CircleShape)
                                 .background(Color.Black.copy(alpha = 0.56f))
-                                .clickable {
+                                .clickable(enabled = ui.isPlayerOpen) {
                                     touchBump()
                                     controller.playPrevInQueue()
                                 },
@@ -1072,6 +1169,7 @@ fun PlayerScreen(
                                 .clip(CircleShape)
                                 .background(Color.Black.copy(alpha = 0.62f))
                                 .clickable(
+                                    enabled = ui.isPlayerOpen,
                                     interactionSource = remember { MutableInteractionSource() },
                                     indication = null
                                 ) {
@@ -1092,7 +1190,7 @@ fun PlayerScreen(
                                 .defaultMinSize(YTokens.TouchTargetMin, YTokens.TouchTargetMin)
                                 .clip(CircleShape)
                                 .background(Color.Black.copy(alpha = 0.56f))
-                                .clickable {
+                                .clickable(enabled = ui.isPlayerOpen) {
                                     touchBump()
                                     controller.playNextInQueue()
                                 },
@@ -1104,13 +1202,21 @@ fun PlayerScreen(
                                 .defaultMinSize(YTokens.TouchTargetMin, YTokens.TouchTargetMin)
                                 .clip(CircleShape)
                                 .background(Color.Black.copy(alpha = 0.50f))
-                                .clickable {
+                                .clickable(enabled = ui.isPlayerOpen) {
                                     touchBump()
+                                    fwdHudTapCount++
                                     haptics.tick()
                                     mediaEngine.control("seek_by", "${settings.doubleTapSkipSec}")
                                 },
                             contentAlignment = Alignment.Center
-                        ) { Skip10Icon(isForward = true, tapCount = 0, tint = Color.White) }
+                        ) {
+                            Skip10Icon(
+                                isForward = true,
+                                tapCount = fwdHudTapCount,
+                                skipSeconds = settings.doubleTapSkipSec,
+                                tint = Color.White
+                            )
+                        }
                     }
 
                     // Bottom HUD Scrubber Bar (3-layer Buffered+Fill+AB markers, drag preview pill, portrait+fullscreen controls)
@@ -1173,8 +1279,10 @@ fun PlayerScreen(
                             controller.setOrientationMode(next)
                         },
                         onToggleFullscreen = {
-                            haptics.click()
-                            controller.toggleFullscreen()
+                            if (ui.isPlayerOpen) {
+                                haptics.click()
+                                controller.toggleFullscreen()
+                            }
                         }
                     )
                 }

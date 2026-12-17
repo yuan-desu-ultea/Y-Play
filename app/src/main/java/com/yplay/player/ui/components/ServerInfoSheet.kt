@@ -16,13 +16,24 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.yplay.player.data.YPlaySettings
+import com.yplay.player.extractor.DnsProbeResult
+import com.yplay.player.extractor.SharedHttpClient
+import com.yplay.player.extractor.YPlayDnsCatalog
 import com.yplay.player.ui.theme.LocalYPlayPalette
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 data class ServerBackendInfo(
     val id: String,
@@ -141,16 +152,99 @@ fun ServerBackendSelectorBlock(
     }
 }
 
+@Composable
+fun DnsSelectorBlock(
+    selectedDnsMode: String,
+    onSelectDns: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val p = LocalYPlayPalette.current
+    val scope = rememberCoroutineScope()
+    val activeInfo = YPlayDnsCatalog.infoFor(selectedDnsMode)
+    var probing by remember { mutableStateOf(false) }
+    var probeResult by remember(activeInfo.id) { mutableStateOf<DnsProbeResult?>(null) }
+
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        YSegmentedPills(
+            options = YPlayDnsCatalog.providers.map { it.id to it.displayName },
+            selectedKey = activeInfo.id,
+            onSelect = onSelectDns
+        )
+
+        YMatteCard(contentPadding = PaddingValues(14.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = activeInfo.displayName,
+                    color = p.textPrimary,
+                    style = MaterialTheme.typography.titleMedium
+                )
+                Text(
+                    text = activeInfo.badge,
+                    color = p.accentText,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = activeInfo.description,
+                color = p.textSecondary,
+                style = MaterialTheme.typography.bodyMedium
+            )
+            Spacer(Modifier.height(10.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                YGhostChip(
+                    label = if (probing) "Testing..." else "Test DNS",
+                    selected = false,
+                    onClick = {
+                        if (!probing) {
+                            probing = true
+                            scope.launch {
+                                val res = withContext(Dispatchers.IO) {
+                                    SharedHttpClient.instance.dnsResolver.probeLatency(activeInfo.id)
+                                }
+                                probeResult = res
+                                probing = false
+                            }
+                        }
+                    }
+                )
+                probeResult?.let { res ->
+                    Text(
+                        text = res.statusText,
+                        color = if (res.ok) p.accentText else p.textMuted,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Medium
+                    )
+                }
+            }
+        }
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ServerBackendPickerSheet(
     settings: YPlaySettings,
     onSelectMode: (String) -> Unit,
     onUpdateUrl: (String) -> Unit,
+    onSelectDns: (String) -> Unit = {},
     onOpenStreamingSettings: () -> Unit,
     onDismiss: () -> Unit
 ) {
     val p = LocalYPlayPalette.current
+    val activeDns = YPlayDnsCatalog.infoFor(settings.dnsMode)
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         containerColor = p.surfaceSolid
@@ -176,6 +270,12 @@ fun ServerBackendPickerSheet(
                 settings = settings,
                 onSelectMode = onSelectMode,
                 onUpdateUrl = onUpdateUrl
+            )
+            YSectionLabel("Private DNS · ${activeDns.displayName}")
+            YSegmentedPills(
+                options = YPlayDnsCatalog.providers.map { it.id to it.displayName },
+                selectedKey = activeDns.id,
+                onSelect = onSelectDns
             )
             Row(
                 modifier = Modifier.fillMaxWidth(),

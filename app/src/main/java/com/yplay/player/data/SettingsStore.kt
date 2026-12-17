@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
+import com.yplay.player.extractor.YPlayDnsCatalog
 import com.yplay.player.update.AppUpdateManager
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -103,10 +104,11 @@ data class YPlaySettings(
     val youtubeRegion: String = "IN",
     val contentLanguage: String = "en",
 
-    // Privacy
+    // Privacy & Private DNS
     val incognitoMode: Boolean = false,
     val pauseWatchHistory: Boolean = false,
     val allowOptionalSiteCookies: Boolean = false,
+    val dnsMode: String = YPlayDnsCatalog.DEFAULT_MODE,
 
     // Notifications
     val notifPlaybackControls: Boolean = true,
@@ -117,6 +119,8 @@ data class YPlaySettings(
     // XiTrue & Live Audio Mode
     val xitrueCollectionEnabled: Boolean = true,
     val xitrueDisplayName: String = "Y Play User",
+    val profileHandle: String = "",
+    val profileAvatarPath: String = "",
     val selectedXtSkin: String = "obsidian_holo",
     val selectedHudSkin: String = "carmine_glass",
     val audioCrossfadeSec: Int = 0, // 0, 2, 4, 6
@@ -305,9 +309,12 @@ class SettingsStore private constructor(private val appContext: Context) {
             hudHideDelayMs = if (s.hudHideDelayMs <= 0L) 0L else s.hudHideDelayMs.coerceIn(1000L, 12_000L),
             preResolveCount = s.preResolveCount.coerceIn(0, 5),
             cacheLimitMb = s.cacheLimitMb.coerceIn(128, 8192),
+            dnsMode = YPlayDnsCatalog.normalizeId(s.dnsMode),
             simultaneousDownloads = s.simultaneousDownloads.coerceIn(1, 3),
             audioCrossfadeSec = s.audioCrossfadeSec.coerceIn(0, 8),
-            xitrueDisplayName = s.xitrueDisplayName.trim().take(28).ifBlank { "Y Play User" }
+            xitrueDisplayName = s.xitrueDisplayName.trim().take(28).ifBlank { "Y Play User" },
+            profileHandle = s.profileHandle.trim().take(24),
+            profileAvatarPath = s.profileAvatarPath.trim()
         )
     }
 
@@ -407,12 +414,15 @@ class SettingsStore private constructor(private val appContext: Context) {
                 incognitoMode = o.optBoolean("incognitoMode", d.incognitoMode),
                 pauseWatchHistory = o.optBoolean("pauseWatchHistory", d.pauseWatchHistory),
                 allowOptionalSiteCookies = o.optBoolean("allowOptionalSiteCookies", d.allowOptionalSiteCookies),
+                dnsMode = YPlayDnsCatalog.normalizeId(o.optString("dnsMode", d.dnsMode)),
                 notifPlaybackControls = o.optBoolean("notifPlaybackControls", d.notifPlaybackControls),
                 notifDownloads = o.optBoolean("notifDownloads", d.notifDownloads),
                 notifUpdates = o.optBoolean("notifUpdates", d.notifUpdates),
                 notifLockScreen = o.optBoolean("notifLockScreen", d.notifLockScreen),
                 xitrueCollectionEnabled = o.optBoolean("xitrueCollectionEnabled", d.xitrueCollectionEnabled),
                 xitrueDisplayName = o.optString("xitrueDisplayName", d.xitrueDisplayName).ifBlank { d.xitrueDisplayName },
+                profileHandle = o.optString("profileHandle", d.profileHandle),
+                profileAvatarPath = o.optString("profileAvatarPath", d.profileAvatarPath),
                 selectedXtSkin = o.optString("selectedXtSkin", d.selectedXtSkin).ifBlank { d.selectedXtSkin },
                 selectedHudSkin = o.optString("selectedHudSkin", d.selectedHudSkin).ifBlank { d.selectedHudSkin },
                 audioCrossfadeSec = o.optInt("audioCrossfadeSec", d.audioCrossfadeSec),
@@ -499,12 +509,15 @@ class SettingsStore private constructor(private val appContext: Context) {
         put("incognitoMode", s.incognitoMode)
         put("pauseWatchHistory", s.pauseWatchHistory)
         put("allowOptionalSiteCookies", s.allowOptionalSiteCookies)
+        put("dnsMode", YPlayDnsCatalog.normalizeId(s.dnsMode))
         put("notifPlaybackControls", s.notifPlaybackControls)
         put("notifDownloads", s.notifDownloads)
         put("notifUpdates", s.notifUpdates)
         put("notifLockScreen", s.notifLockScreen)
         put("xitrueCollectionEnabled", s.xitrueCollectionEnabled)
         put("xitrueDisplayName", s.xitrueDisplayName)
+        put("profileHandle", s.profileHandle)
+        put("profileAvatarPath", s.profileAvatarPath)
         put("selectedXtSkin", s.selectedXtSkin)
         put("selectedHudSkin", s.selectedHudSkin)
         put("audioCrossfadeSec", s.audioCrossfadeSec)

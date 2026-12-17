@@ -128,14 +128,52 @@ class XiTruePayloadAndCardTest {
                 ShareStatOption.STREAK,
                 ShareStatOption.PLAYS,
                 ShareStatOption.AUDIO_PCT,
-                ShareStatOption.SCORE
-            )
+                ShareStatOption.SCORE,
+                ShareStatOption.BEST_DAY
+            ),
+            profileHandle = "@yuan",
+            isLightTheme = true
         )
         assertEquals(3, cfg.normalizedStats().size)
         assertEquals(
             listOf(ShareStatOption.WATCH, ShareStatOption.STREAK, ShareStatOption.PLAYS),
             cfg.normalizedStats()
         )
+        assertEquals("@yuan", cfg.profileHandle)
+        assertTrue(cfg.isLightTheme)
+
+        val activeSummary = XiTrueEngine.computeSummary(
+            buckets = listOf(
+                XiTrueStatBucket(
+                    dayKey = "2026-12-16",
+                    sourceCategory = "YouTube",
+                    watchSeconds = 5400L,
+                    audioSeconds = 1800L,
+                    videoSeconds = 3600L,
+                    bgSeconds = 600L,
+                    tapsCount = 12,
+                    playsCount = 4,
+                    pausesCount = 1,
+                    completedCount = 2,
+                    peakHour = 21,
+                    updatedAt = 1_700_000_000_000L
+                )
+            ),
+            offlineVaultCount = 1,
+            playlistsCount = 1,
+            todayKey = "2026-12-16"
+        )
+        val bestDayCfg = cfg.copy(
+            selectedStats = listOf(
+                ShareStatOption.WATCH,
+                ShareStatOption.BEST_DAY,
+                ShareStatOption.SCORE
+            )
+        )
+        val pairs = XiTrueSharePictureRenderer.buildStatPairs(activeSummary, bestDayCfg)
+        assertEquals(3, pairs.size)
+        assertEquals("Best day" to "90m", pairs[1])
+        assertTrue(pairs[2].second.endsWith("XT"))
     }
 
     @Test

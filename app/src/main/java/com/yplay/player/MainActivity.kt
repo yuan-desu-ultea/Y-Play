@@ -254,6 +254,13 @@ class MainActivity : AppCompatActivity() {
         composeController.setHasCameraPermission(hasCameraAccess())
         composeController.setHasRecordAudioPermission(hasRecordAudioAccess())
 
+        // Phone host chrome stays strictly portrait unless player fullscreen explicitly requests landscape
+        if (resources.configuration.smallestScreenWidthDp < 600 &&
+            requestedOrientation != ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+        ) {
+            requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+        }
+
         setContent {
             MainComposeRoot(
                 controller = composeController,
@@ -294,6 +301,13 @@ class MainActivity : AppCompatActivity() {
         composeController.setHasMediaPermission(hasMediaAccess())
         composeController.setHasCameraPermission(hasCameraAccess())
         composeController.setHasRecordAudioPermission(hasRecordAudioAccess())
+
+        // Phone host chrome stays strictly portrait unless player fullscreen explicitly requests landscape
+        if (resources.configuration.smallestScreenWidthDp < 600 &&
+            requestedOrientation != ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+        ) {
+            requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+        }
         window.decorView.post { readClipboardIfAllowed() }
     }
 
@@ -354,6 +368,14 @@ class MainActivity : AppCompatActivity() {
             "config_changed",
             "ori=${newConfig.orientation} wDp=${newConfig.screenWidthDp} hDp=${newConfig.screenHeightDp}"
         )
+        val curUi = composeController.ui.value
+        val nonFullscreenPhoneLandscape = newConfig.smallestScreenWidthDp < 600 &&
+            newConfig.orientation == Configuration.ORIENTATION_LANDSCAPE &&
+            !isInPictureInPictureMode &&
+            (!curUi.isPlayerOpen || !curUi.isFullscreen || curUi.activeItem == null)
+        if (nonFullscreenPhoneLandscape) {
+            exitFullscreenIfNeeded(curUi.isFullscreen)
+        }
         applySystemBarTheme(lastIsDarkTheme)
     }
 
@@ -435,7 +457,14 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun exitFullscreenIfNeeded(wasFullscreen: Boolean) {
-        val decision = orientationController.onMinimizeOrClose(wasFullscreen)
+        val phoneLandscape = resources.configuration.smallestScreenWidthDp < 600 &&
+            resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE &&
+            !isInPictureInPictureMode
+        val decision = orientationController.onMinimizeOrClose(
+            wasFullscreen = wasFullscreen,
+            currentActivityOrientation = requestedOrientation,
+            inLandscapeConfig = phoneLandscape
+        )
         applyOrientationDecision(decision)
     }
 

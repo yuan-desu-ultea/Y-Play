@@ -229,6 +229,7 @@ class NativeMediaEngine(
     private var zoomScale = 1f
     private var panOffsetX = 0f
     private var panOffsetY = 0f
+    private val textureMatrix = Matrix()
     private var usingTextureStage = false
     private var videoWidth = 16
     private var videoHeight = 9
@@ -1237,11 +1238,10 @@ class NativeMediaEngine(
             val maxPanY = (containerH * (zoomScale - 1f) * 0.5f).coerceAtLeast(0f)
             val tx = panOffsetX.coerceIn(-maxPanX, maxPanX)
             val ty = panOffsetY.coerceIn(-maxPanY, maxPanY)
-            val matrix = Matrix().apply {
-                setScale(totalSx, totalSy, containerW / 2f, containerH / 2f)
-                postTranslate(tx, ty)
-            }
-            textureView.setTransform(matrix)
+            textureMatrix.reset()
+            textureMatrix.setScale(totalSx, totalSy, containerW / 2f, containerH / 2f)
+            textureMatrix.postTranslate(tx, ty)
+            textureView.setTransform(textureMatrix)
         } else {
             val targetW = (containerW * sx).roundToInt().coerceAtLeast(1)
             val targetH = (containerH * sy).roundToInt().coerceAtLeast(1)

@@ -14,6 +14,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -35,7 +37,14 @@ class YPlayApplication : Application() {
             SharedHttpClient.instance.cookieHeaderProvider = { url ->
                 if (settingsStore.current.allowOptionalSiteCookies) cookieStore.cookieHeaderForUrl(url) else null
             }
+            SharedHttpClient.instance.setDnsMode(settingsStore.current.dnsMode)
             SharedHttpClient.instance.initCache(applicationContext.cacheDir)
+            appScope.launch {
+                settingsStore.settings
+                    .map { it.dnsMode }
+                    .distinctUntilChanged()
+                    .collect { mode -> SharedHttpClient.instance.setDnsMode(mode) }
+            }
             streamResolver.getHealth()
             streamResolver.syncYtDlpIfStaleAsync()
             AppUpdateManager.get(applicationContext).scheduleBackgroundChecks()

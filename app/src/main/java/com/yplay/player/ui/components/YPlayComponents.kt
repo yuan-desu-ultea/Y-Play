@@ -1,8 +1,14 @@
 package com.yplay.player.ui.components
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -75,6 +81,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PointMode
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
@@ -97,10 +104,18 @@ import com.yplay.player.ui.icons.YSpringFeel
 import com.yplay.player.ui.icons.rememberReducedMotion
 import com.yplay.player.ui.icons.rememberYHaptics
 import com.yplay.player.ui.theme.LocalYPlayPalette
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.os.Build
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.produceState
+import androidx.compose.ui.graphics.asImageBitmap
 import com.yplay.player.playback.NativePlaybackSnapshot
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.withContext
+import java.io.File
+import kotlin.math.hypot
 
 /** Applies the matte 0.965 press scale spec + optional tactile click with reduced-motion safeguard. */
 fun Modifier.yPressScaleClickable(
@@ -766,6 +781,10 @@ fun YTopChromeBar(
     onOpenSettingsDeveloper: () -> Unit = {},
     onOpenInfo: () -> Unit = {},
     onCheckUpdates: () -> Unit = {},
+    onOpenProfile: () -> Unit = {},
+    profileDisplayName: String = "Y Play User",
+    profileAvatarPath: String = "",
+    showProfileButton: Boolean = true,
     showInfoButton: Boolean = false,
     showSearch: Boolean = true,
     showLogoWhenRoot: Boolean = true,
@@ -783,18 +802,15 @@ fun YTopChromeBar(
         if (onBack != null) {
             Box(
                 modifier = Modifier
-                    .defaultMinSize(minHeight = 40.dp)
+                    .size(YIconDefaults.TouchTarget)
                     .clip(CircleShape)
                     .background(p.pill)
                     .border(1.dp, p.border, CircleShape)
                     .yPressScaleClickable(onClick = onBack)
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                    .semantics { contentDescription = "Back" },
                 contentAlignment = Alignment.Center
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    BackArrowIcon(size = 16.dp, tint = p.textPrimary, contentDescription = null)
-                    Text("Back", color = p.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.Medium)
-                }
+                BackArrowIcon(size = 18.dp, tint = p.textPrimary, contentDescription = null)
             }
             Spacer(Modifier.width(10.dp))
             Text(
@@ -851,6 +867,22 @@ fun YTopChromeBar(
             ) {
                 DownloadBadgeIcon(tint = p.textPrimary, contentDescription = null)
             }
+            if (showProfileButton) {
+                Box(
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = YIconDefaults.TouchTarget, minHeight = YIconDefaults.TouchTarget)
+                        .clip(CircleShape)
+                        .yPressScaleClickable(onClick = onOpenProfile)
+                        .semantics { contentDescription = "My Profile" },
+                    contentAlignment = Alignment.Center
+                ) {
+                    YProfileAvatarBadge(
+                        displayName = profileDisplayName,
+                        avatarPath = profileAvatarPath,
+                        size = 28.dp
+                    )
+                }
+            }
         }
 
         Box {
@@ -868,6 +900,15 @@ fun YTopChromeBar(
                 expanded = menuOpen,
                 onDismissRequest = { menuOpen = false }
             ) {
+                if (showProfileButton) {
+                    DropdownMenuItem(
+                        text = { Text("My Profile & Manager") },
+                        onClick = {
+                            menuOpen = false
+                            onOpenProfile()
+                        }
+                    )
+                }
                 DropdownMenuItem(
                     text = { Text(if (isDarkTheme) "Switch to Light theme" else "Switch to Dark theme") },
                     onClick = {
@@ -1135,6 +1176,197 @@ private fun YMiniPlayerProgressStripLeaf(
                     .fillMaxWidth(if (isLive) 1f else fraction)
                     .height(2.5.dp)
                     .background(p.accent)
+            )
+        }
+    }
+}
+
+/**
+ * Top-right corner radial-gradient dot-matrix lattice: dense & higher luminosity in the
+ * upper-right corner, fading lighter inward and vanishing outside the corner wedge.
+ */
+fun Modifier.yDotMatrixTexture(
+    dotColor: Color,
+    alpha: Float = 0.085f,
+    stepDp: Dp = 13.dp,
+    dotSizeDp: Dp = 1.7.dp,
+    animated: Boolean = false,
+    accentColor: Color = dotColor
+): Modifier = composed {
+    val ambientActive = com.yplay.player.ui.icons.rememberAmbientMotionActive()
+    val usePulse = animated && ambientActive
+    val pulseState = if (usePulse) {
+        val transition = rememberInfiniteTransition(label = "cornerDotPulse")
+        transition.animateFloat(
+            initialValue = 0.78f,
+            targetValue = 1.15f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 2400, easing = LinearEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "cornerPulseFrac"
+        )
+    } else {
+        remember { mutableStateOf(1f) }
+    }
+
+    this.drawWithCache {
+        val step = stepDp.toPx().coerceAtLeast(9f)
+        val diameter = dotSizeDp.toPx().coerceAtLeast(1.4f)
+        val cx = size.width * 0.96f
+        val cy = size.height * 0.05f
+        val cornerRad = maxOf(size.width, size.height) * 0.48f
+
+        val cap = 360
+        val highPts = ArrayList<Offset>(cap / 3)
+        val midPts = ArrayList<Offset>(cap / 3)
+        val fadePts = ArrayList<Offset>(cap / 3)
+
+        var y = step * 0.65f
+        while (y < size.height - step * 0.4f) {
+            var x = step * 0.65f
+            while (x < size.width - step * 0.4f) {
+                val t = (hypot(x - cx, y - cy) / cornerRad).coerceAtLeast(0f)
+                if (t < 1f) {
+                    val pt = Offset(x, y)
+                    when {
+                        t < 0.34f -> highPts += pt
+                        t < 0.68f -> midPts += pt
+                        else -> fadePts += pt
+                    }
+                }
+                x += step
+            }
+            y += step
+        }
+
+        val highBaseAlpha = (alpha * 3.4f).coerceIn(0.14f, 0.36f)
+        val midBaseAlpha = (alpha * 1.7f).coerceIn(0.06f, 0.18f)
+        val fadeColor = dotColor.copy(alpha = (alpha * 0.60f).coerceIn(0.025f, 0.08f))
+
+        onDrawBehind {
+            val k = if (usePulse) pulseState.value else 1f
+            if (fadePts.isNotEmpty()) {
+                drawPoints(
+                    points = fadePts,
+                    pointMode = PointMode.Points,
+                    color = fadeColor,
+                    strokeWidth = diameter * 0.8f,
+                    cap = StrokeCap.Round
+                )
+            }
+            if (midPts.isNotEmpty()) {
+                drawPoints(
+                    points = midPts,
+                    pointMode = PointMode.Points,
+                    color = accentColor.copy(alpha = (midBaseAlpha * k).coerceAtMost(0.22f)),
+                    strokeWidth = diameter * 1.05f,
+                    cap = StrokeCap.Round
+                )
+            }
+            if (highPts.isNotEmpty()) {
+                drawPoints(
+                    points = highPts,
+                    pointMode = PointMode.Points,
+                    color = accentColor.copy(alpha = (highBaseAlpha * k).coerceAtMost(0.40f)),
+                    strokeWidth = diameter * 1.25f,
+                    cap = StrokeCap.Round
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Clean diagonal specular shine smear across XT cards (clipped inside card bounds, zero glow).
+ */
+fun Modifier.yCardShineSmear(
+    enabled: Boolean = true,
+    isDark: Boolean = true,
+    bandAlpha: Float = if (isDark) 0.08f else 0.24f
+): Modifier = composed {
+    val ambientActive = com.yplay.player.ui.icons.rememberAmbientMotionActive()
+    if (!enabled || !ambientActive) return@composed this
+
+    val transition = rememberInfiniteTransition(label = "cardShineSmear")
+    val sweepState = transition.animateFloat(
+        initialValue = -0.55f,
+        targetValue = 2.35f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 3600, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "cardSweepPos"
+    )
+
+    this.drawWithCache {
+        val peak = Color.White.copy(alpha = bandAlpha.coerceIn(0.03f, 0.30f))
+        val edge = Color.White.copy(alpha = (bandAlpha * 0.30f).coerceIn(0.01f, 0.10f))
+        onDrawWithContent {
+            drawContent()
+            val pos = sweepState.value
+            if (pos in -0.5f..1.65f) {
+                val span = size.width * 1.35f
+                val cx = pos * span
+                drawRect(
+                    brush = Brush.linearGradient(
+                        colors = listOf(Color.Transparent, edge, peak, edge, Color.Transparent),
+                        start = Offset(cx - size.width * 0.38f, 0f),
+                        end = Offset(cx + size.width * 0.12f, size.height)
+                    )
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun YProfileAvatarBadge(
+    displayName: String,
+    avatarPath: String,
+    size: Dp,
+    modifier: Modifier = Modifier
+) {
+    val p = LocalYPlayPalette.current
+    val avatarBmp by produceState<Bitmap?>(initialValue = null, key1 = avatarPath) {
+        value = if (avatarPath.isBlank()) {
+            null
+        } else {
+            withContext(Dispatchers.IO) {
+                runCatching {
+                    val file = File(avatarPath)
+                    if (!file.exists()) null else BitmapFactory.decodeFile(file.absolutePath)
+                }.getOrNull()
+            }
+        }
+    }
+    val initials = remember(displayName) {
+        displayName.trim().split(' ').filter { it.isNotBlank() }.take(2)
+            .joinToString("") { it.first().uppercaseChar().toString() }
+            .ifBlank { "YP" }
+    }
+    Box(
+        modifier = modifier
+            .size(size)
+            .clip(CircleShape)
+            .background(p.accentSoft)
+            .border(1.dp, p.border, CircleShape),
+        contentAlignment = Alignment.Center
+    ) {
+        if (avatarBmp != null) {
+            Image(
+                bitmap = avatarBmp!!.asImageBitmap(),
+                contentDescription = displayName,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
+        } else {
+            Text(
+                text = initials,
+                color = p.accentText,
+                fontSize = (size.value * 0.36f).coerceIn(10f, 30f).sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1
             )
         }
     }

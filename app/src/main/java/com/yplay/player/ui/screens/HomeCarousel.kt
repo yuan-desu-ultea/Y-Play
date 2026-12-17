@@ -50,8 +50,10 @@ import com.yplay.player.data.XiTrueSummary
 import com.yplay.player.data.YPlaySettings
 import com.yplay.player.ui.components.YAccentButton
 import com.yplay.player.ui.components.YPillDotIndicator
+import com.yplay.player.ui.components.YProfileAvatarBadge
 import com.yplay.player.ui.components.yPressScaleClickable
 import com.yplay.player.ui.icons.ChevronIcon
+import com.yplay.player.ui.icons.TierBadgeIcon
 import com.yplay.player.ui.icons.rememberReducedMotion
 import com.yplay.player.ui.theme.LocalYPlayPalette
 import com.yplay.player.ui.theme.YTokens
@@ -75,6 +77,7 @@ fun HomeCarousel(
     onOpenFullXiTrue: () -> Unit,
     onShareXiTrue: () -> Unit,
     onOpenStream: () -> Unit,
+    onOpenProfile: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val p = LocalYPlayPalette.current
@@ -127,6 +130,8 @@ fun HomeCarousel(
             ) { page ->
                 when (page) {
                     0 -> XtTeaserCard(
+                        displayName = settings.xitrueDisplayName,
+                        avatarPath = settings.profileAvatarPath,
                         summary = summary,
                         onSeeFullCard = onOpenFullXiTrue
                     )
@@ -135,9 +140,11 @@ fun HomeCarousel(
                     )
                     else -> ProfileCarouselCard(
                         displayName = settings.xitrueDisplayName,
+                        avatarPath = settings.profileAvatarPath,
                         summary = summary,
                         deviceVideosCount = deviceVideosCount,
                         playlistsCount = playlistsCount,
+                        onOpenProfile = onOpenProfile,
                         onShareXiTrue = onShareXiTrue
                     )
                 }
@@ -196,6 +203,8 @@ fun HomeCarousel(
 
 @Composable
 private fun XtTeaserCard(
+    displayName: String,
+    avatarPath: String,
     summary: XiTrueSummary,
     onSeeFullCard: () -> Unit
 ) {
@@ -215,7 +224,7 @@ private fun XtTeaserCard(
                     }
                 )
             )
-            .border(1.dp, p.border, shape)
+            .border(0.85.dp, p.border, shape)
             .yPressScaleClickable(onClick = onSeeFullCard)
             .padding(YTokens.Space16),
         verticalArrangement = Arrangement.SpaceBetween
@@ -225,20 +234,39 @@ private fun XtTeaserCard(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(
-                text = "XiTrue Card",
-                color = p.textSecondary,
-                fontSize = YTokens.TextCaption,
-                fontWeight = FontWeight.Medium
-            )
-            Box(
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                YProfileAvatarBadge(
+                    displayName = displayName,
+                    avatarPath = avatarPath,
+                    size = 24.dp
+                )
+                Text(
+                    text = "XiTrue Card",
+                    color = p.textSecondary,
+                    fontSize = YTokens.TextCaption,
+                    fontWeight = FontWeight.Medium
+                )
+            }
+            Row(
                 modifier = Modifier
                     .clip(RoundedCornerShape(YTokens.RadiusChip))
                     .background(p.accentSoft)
-                    .padding(horizontal = 10.dp, vertical = 4.dp)
+                    .padding(horizontal = 9.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp)
             ) {
+                TierBadgeIcon(
+                    tierOrdinal = summary.rank.ordinal,
+                    unlocked = true,
+                    animateShine = true,
+                    isDarkSurface = p.isDark,
+                    size = 16.dp
+                )
                 Text(
-                    text = summary.rank.displayName,
+                    text = "Tier #${summary.rank.ordinal + 1} · ${summary.rank.displayName}",
                     color = p.accentText,
                     fontSize = YTokens.TextCaption,
                     fontWeight = FontWeight.SemiBold
@@ -254,7 +282,7 @@ private fun XtTeaserCard(
             Column {
                 Text(
                     text = summary.formattedHoursDecimal(),
-                    color = p.textPrimary,
+                    color = if (p.isDark) Color(0xFFFB5468) else p.accentText,
                     fontSize = YTokens.TextDisplay,
                     fontWeight = FontWeight.Bold
                 )
@@ -342,7 +370,7 @@ private fun CapabilitiesCarouselCard(
             .heightIn(min = 200.dp)
             .clip(shape)
             .background(p.surfaceSolid)
-            .border(1.dp, p.border, shape)
+            .border(0.85.dp, p.border, shape)
             .padding(YTokens.Space16),
         verticalArrangement = Arrangement.SpaceBetween
     ) {
@@ -405,15 +433,15 @@ private fun CapabilitiesCarouselCard(
 @Composable
 private fun ProfileCarouselCard(
     displayName: String,
+    avatarPath: String,
     summary: XiTrueSummary,
     deviceVideosCount: Int,
     playlistsCount: Int,
+    onOpenProfile: () -> Unit,
     onShareXiTrue: () -> Unit
 ) {
     val p = LocalYPlayPalette.current
     val shape = RoundedCornerShape(YTokens.RadiusOuter)
-    val initials = displayName.trim().split(' ').filter { it.isNotBlank() }.take(2)
-        .joinToString("") { it.first().uppercaseChar().toString() }.ifBlank { "YP" }
 
     Column(
         modifier = Modifier
@@ -421,28 +449,24 @@ private fun ProfileCarouselCard(
             .heightIn(min = 200.dp)
             .clip(shape)
             .background(p.surfaceSolid)
-            .border(1.dp, p.border, shape)
+            .border(0.85.dp, p.border, shape)
             .padding(YTokens.Space16),
         verticalArrangement = Arrangement.SpaceBetween
     ) {
         Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(14.dp))
+                .clickable(onClick = onOpenProfile)
+                .semantics { contentDescription = "My Profile" },
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(YTokens.Space12)
         ) {
-            Box(
-                modifier = Modifier
-                    .size(44.dp)
-                    .clip(CircleShape)
-                    .background(p.accentSoft),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = initials,
-                    color = p.accentText,
-                    fontSize = YTokens.TextTitle,
-                    fontWeight = FontWeight.Bold
-                )
-            }
+            YProfileAvatarBadge(
+                displayName = displayName,
+                avatarPath = avatarPath,
+                size = 44.dp
+            )
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = displayName,
@@ -459,6 +483,10 @@ private fun ProfileCarouselCard(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
+            }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text("Profile", color = p.accentText, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
+                ChevronIcon(size = 13.dp, tint = p.accentText)
             }
         }
         YAccentButton(

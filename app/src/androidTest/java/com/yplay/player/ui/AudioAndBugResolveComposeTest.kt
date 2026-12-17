@@ -22,6 +22,7 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -267,7 +268,7 @@ class AudioAndBugResolveComposeTest {
         rule.onNodeWithContentDescription("Home").performClick()
         rule.waitForIdle()
         rule.onNodeWithText("Folders").assertIsDisplayed()
-        rule.onNodeWithText("Back").performClick()
+        rule.onNodeWithContentDescription("Back").performClick()
         rule.waitForIdle()
         rule.onNodeWithTag("homeLazyList").performScrollToIndex(0)
         rule.waitForIdle()
@@ -283,34 +284,33 @@ class AudioAndBugResolveComposeTest {
         rule.onNodeWithText("See full card").assertIsDisplayed()
         saveShot("qa_home_discover_dark")
 
-        // Part G0 & G4: XiTrue Variation C & Instagram Share Picture preview
+        // Part G0 & G4: XiTrue Swipeable Morph Card & Share Card PNG preview
         rule.onNodeWithTag("homeLazyList").performScrollToNode(hasText("See full card"))
         rule.waitForIdle()
         rule.onNodeWithText("See full card").performClick()
         rule.waitForIdle()
-        Thread.sleep(750L) // allow animated pie chart sweep to finish before capture
+        Thread.sleep(500L)
         rule.waitForIdle()
-        rule.onNodeWithText("Offline milestone card").assertIsDisplayed()
-        rule.onNodeWithText("Scan a card").assertIsDisplayed()
-        rule.onNodeWithText("Card skins").assertIsDisplayed()
-        rule.onNodeWithText("Session mix").assertIsDisplayed()
-        rule.onNodeWithText("All stats").assertIsDisplayed()
-        rule.onNodeWithText("Share to Instagram").assertIsDisplayed()
+        rule.onAllNodesWithText("Highest time watched").onLast().assertIsDisplayed()
+        rule.onAllNodesWithText("Achievements").onFirst().assertIsDisplayed()
+        rule.onAllNodesWithText("Next Tier").onFirst().assertIsDisplayed()
+        rule.onNodeWithText("Private .html").assertIsDisplayed()
+        rule.onNodeWithText("Share Card PNG").assertIsDisplayed()
         saveShot("qa_xitrue_v3_dark", isDialogSheet = true)
 
-        // Tap locked skin -> verify inline hover unlock message appears inside card sheet
-        rule.onNodeWithText("15 XT").performClick()
+        // Tap locked tier badge ("15") -> verify inline unlock tooltip appears inside card sheet
+        rule.onAllNodesWithText("15").onLast().performClick()
         rule.waitForIdle()
         rule.onNodeWithText("Locked · Reach Tier #2", substring = true).assertIsDisplayed()
         saveShot("qa_xitrue_hover_dark", isDialogSheet = true)
 
-        rule.onNodeWithText("Share to Instagram").performClick()
+        rule.onNodeWithText("Share Card PNG").performClick()
         rule.waitForIdle()
-        rule.onNodeWithText("Share card image").assertIsDisplayed()
+        rule.onNodeWithText("Share card PNG").assertIsDisplayed()
         rule.onNodeWithText("Story 9:16").assertIsDisplayed()
         rule.onNodeWithText("Feed 4:5").assertIsDisplayed()
         rule.onNodeWithText("Share PNG").assertIsDisplayed()
-        rule.onNodeWithText("Save image").assertIsDisplayed()
+        rule.onNodeWithText("Save PNG").assertIsDisplayed()
         saveShot("qa_xitrue_share_dark", isDialogSheet = true)
 
         rule.runOnUiThread { rule.activity.composeController.setShowXiTrueCard(false) }

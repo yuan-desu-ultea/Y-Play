@@ -278,7 +278,8 @@ fun HomeScreen(
                     isAppForeground = isCarouselActive,
                     onOpenFullXiTrue = { controller.setShowXiTrueCard(true) },
                     onShareXiTrue = { controller.shareXiTrueCardHtml(xitrueSummary, XiTrueExpiryMode.HOURS_24) },
-                    onOpenStream = { controller.selectMainTab(MainNavTab.STREAM) }
+                    onOpenStream = { controller.selectMainTab(MainNavTab.STREAM) },
+                    onOpenProfile = { controller.openSubScreen(SubScreen.PROFILE) }
                 )
             }
 
@@ -889,7 +890,7 @@ fun SearchScreen(
                         YGhostChip(label = "Clear", onClick = { controller.dataRepo.clearSearchHistory() })
                     }
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(YTokens.Space8)) {
-                        items(searchHistory) { term ->
+                        items(searchHistory, key = { "hist_$it" }) { term ->
                             YGhostChip(label = term, onClick = { controller.setSearchQuery(term) })
                         }
                     }

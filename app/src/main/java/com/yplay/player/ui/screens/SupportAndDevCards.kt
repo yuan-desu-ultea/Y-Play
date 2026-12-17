@@ -219,7 +219,7 @@ object HelpQueryKnowledgeBase {
         ),
         HelpDocEntry(
             id = "xitrue_privacy",
-            category = "XiTrue & Privacy",
+            category = "Network & Privacy",
             title = "How XiTrue card & offline share works",
             summary = "All XiTrue watch hours, ranks, streaks, and counters stay offline on your device and can be opted out anytime.",
             steps = listOf(
@@ -229,7 +229,21 @@ object HelpQueryKnowledgeBase {
             ),
             keywords = listOf("xitrue", "xt", "wrap", "wrapped", "stats", "streak", "privacy", "incognito", "history"),
             targetSetting = SettingsSubPage.PRIVACY,
-            targetLabel = "Privacy Settings"
+            targetLabel = "Privacy"
+        ),
+        HelpDocEntry(
+            id = "private_dns",
+            category = "Network & Privacy",
+            title = "Changing Private DNS provider",
+            summary = "Y Play uses AdGuard DNS by default and lets you switch providers anytime by name under Network.",
+            steps = listOf(
+                "1. Open Settings > Network (or tap Server on the Stream screen).",
+                "2. Pick AdGuard DNS, Cloudflare, Quad9, Google, NextDNS, or System Default.",
+                "3. Tap Test DNS to check live lookup responsiveness on your current network."
+            ),
+            keywords = listOf("dns", "adguard", "cloudflare", "quad9", "google", "nextdns", "privacy", "adblock", "network"),
+            targetSetting = SettingsSubPage.NETWORK,
+            targetLabel = "Network"
         )
     )
 

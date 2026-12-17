@@ -38,26 +38,39 @@ object XiTrueCardHtmlGenerator {
   * { box-sizing: border-box; margin: 0; padding: 0; }
   body {
     min-height: 100vh;
-    background: radial-gradient(circle at 18% 12%, #29070B 0%, #000000 58%);
+    background: radial-gradient(circle at 86% 12%, #29070B 0%, #000000 58%);
     color: #F6F7FB;
     font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
     display: flex;
     align-items: center;
     justify-content: center;
-    padding: 20px;
+    padding: max(32px, env(safe-area-inset-top)) max(26px, env(safe-area-inset-right)) max(32px, env(safe-area-inset-bottom)) max(26px, env(safe-area-inset-left));
   }
   .cover {
+    position: relative;
+    overflow: hidden;
     width: 100%;
-    max-width: 380px;
+    max-width: 364px;
     border-radius: 28px;
-    padding: 24px;
+    padding: 26px;
     background: linear-gradient(155deg, #17080B 0%, #0B0B0D 60%, #140709 100%);
-    border: 1px solid rgba(255,255,255,0.10);
+    border: 1px solid rgba(198,24,38,0.28);
     box-shadow: 0 24px 64px rgba(0,0,0,0.85);
     display: flex;
     flex-direction: column;
     gap: 16px;
   }
+  .cover::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background-image: radial-gradient(rgba(251,84,104,0.46) 1.3px, transparent 1.3px);
+    background-size: 11px 11px;
+    -webkit-mask-image: radial-gradient(circle at 96% 4%, #000 0%, rgba(0,0,0,0.45) 36%, transparent 62%);
+    mask-image: radial-gradient(circle at 96% 4%, #000 0%, rgba(0,0,0,0.45) 36%, transparent 62%);
+  }
+  .cover > * { position: relative; z-index: 1; }
   .brand { display: flex; align-items: center; justify-content: space-between; }
   .logo { font-weight: 800; font-size: 16px; letter-spacing: 0.04em; }
   .logo .y { color: #C61826; }

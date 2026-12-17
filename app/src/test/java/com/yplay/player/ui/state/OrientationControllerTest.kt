@@ -43,6 +43,44 @@ class OrientationControllerTest {
     }
 
     @Test
+    fun fullscreenEnteredFromUnspecifiedRestoresPortraitNotUnspecified() {
+        val ctrl = OrientationController()
+        ctrl.onEnterOrUpdateFullscreen(
+            fullscreen = true,
+            orientationMode = "landscape",
+            currentActivityOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        )
+        val exit = ctrl.onMinimizeOrClose(wasFullscreen = true)
+        assertEquals(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT, exit.requestedOrientation)
+        assertFalse(ctrl.isFullscreenActive)
+    }
+
+    @Test
+    fun rapidHudExitFollowedByMiniplayerCloseWithin1msNeverOrientsToLandscape() {
+        val ctrl = OrientationController()
+        ctrl.onEnterOrUpdateFullscreen(
+            fullscreen = true,
+            orientationMode = "landscape",
+            currentActivityOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+        )
+        val firstExit = ctrl.onMinimizeOrClose(
+            wasFullscreen = true,
+            currentActivityOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE,
+            inLandscapeConfig = true
+        )
+        assertEquals(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT, firstExit.requestedOrientation)
+
+        // 1ms later: closePlayerCompletely fires before WM finished config transition
+        val immediateClose = ctrl.onMinimizeOrClose(
+            wasFullscreen = false,
+            currentActivityOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT,
+            inLandscapeConfig = true
+        )
+        assertEquals(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT, immediateClose.requestedOrientation)
+        assertFalse(OrientationController.isLandscapeOrientation(immediateClose.requestedOrientation ?: -1))
+    }
+
+    @Test
     fun debugLogSanitizerRedactsCookiesBearerAndQueryParams() {
         val raw = """
             GET https://example.com/reel/abc?token=secret123&igsh=xyz

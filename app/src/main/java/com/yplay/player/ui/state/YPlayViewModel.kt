@@ -22,6 +22,7 @@ import com.yplay.player.data.PlaylistRecord
 import com.yplay.player.data.RecentStreamRecord
 import com.yplay.player.data.SettingsStore
 import com.yplay.player.data.SiteCookieStatus
+import com.yplay.player.data.UserIdentityVault
 import com.yplay.player.data.WatchProgressRecord
 import com.yplay.player.data.XiTrueEngine
 import com.yplay.player.data.XiTrueSavedCard
@@ -91,6 +92,7 @@ import java.util.UUID
 
 enum class SettingsSubPage(val title: String) {
     ROOT("Settings"),
+    NETWORK("Network"),
     APPEARANCE("Appearance"),
     STREAMING("Streaming and quality"),
     GESTURES("Gestures & margins"),
@@ -115,7 +117,8 @@ enum class SubScreen {
     PLAYLIST_DETAIL,
     DOWNLOADS,
     SEARCH,
-    YT_FEED
+    YT_FEED,
+    PROFILE
 }
 
 enum class LibraryFilterTab { ALL, RECENT, FOLDERS }
@@ -232,7 +235,10 @@ data class NativeUiState(
     val streamCacheEntries: Int = 0,
     val ytdlpStatusMessage: String = "",
     val toastMessage: String? = null,
-    val hasTabBackStack: Boolean = false
+    val hasTabBackStack: Boolean = false,
+    val userIdTag: String = "",
+    val userIdHardwareSealed: Boolean = false,
+    val userIdSurvivesReinstall: Boolean = false
 ) {
     val activeItem: PlayerQueueItem?
         get() = queue.getOrNull(queueIndex)
@@ -321,6 +327,16 @@ class YPlayController(
     init {
         refreshResolverAndCacheStats()
         observePlaybackLoopAndService()
+        scope.launch(YPlayApplication.bgDispatcher) {
+            val idInfo = UserIdentityVault.loadOrCreateIdentity(appContext)
+            _ui.update {
+                it.copy(
+                    userIdTag = idInfo.userIdTag,
+                    userIdHardwareSealed = idInfo.isHardwareSealed,
+                    userIdSurvivesReinstall = idInfo.survivesReinstall
+                )
+            }
+        }
     }
 
     fun selectMainTab(tab: MainNavTab) {
@@ -1040,10 +1056,26 @@ class YPlayController(
     }
 
     fun toggleFullscreen() {
-        val next = !_ui.value.isFullscreen
-        _ui.update { it.copy(isFullscreen = next) }
-        val mode = if (next) "landscape" else _ui.value.orientationMode
-        host.applyFullscreen(next, mode)
+        val snapshot = _ui.value
+        if (!snapshot.isPlayerOpen || snapshot.activeItem == null || snapshot.isPipMode) return
+        var nextFs = false
+        var prefMode = snapshot.orientationMode
+        _ui.update { cur ->
+            if (!cur.isPlayerOpen || cur.activeItem == null || cur.isPipMode) {
+                nextFs = false
+                cur.copy(isFullscreen = false)
+            } else {
+                nextFs = !cur.isFullscreen
+                prefMode = cur.orientationMode
+                cur.copy(isFullscreen = nextFs)
+            }
+        }
+        val mode = if (nextFs) {
+            if (prefMode == "portrait") "portrait" else "landscape"
+        } else {
+            prefMode
+        }
+        host.applyFullscreen(nextFs, mode)
     }
 
     fun cycleAbLoop() {
@@ -1196,20 +1228,24 @@ class YPlayController(
     }
 
     fun minimizePlayer() {
-        val wasFs = _ui.value.isFullscreen
+        var wasFs = false
         saveCurrentWatchProgress()
-        _ui.update { it.copy(isPlayerOpen = false, isFullscreen = false) }
+        _ui.update { cur ->
+            wasFs = cur.isFullscreen
+            cur.copy(isPlayerOpen = false, isFullscreen = false)
+        }
         host.exitFullscreenIfNeeded(wasFs)
     }
 
     fun closePlayerCompletely() {
-        val wasFs = _ui.value.isFullscreen
+        var wasFs = false
         saveCurrentWatchProgress()
         sleepTimerJob?.cancel()
         mediaEngine.stopAndParkWarm()
         YPlayPlaybackService.stop(appContext)
-        _ui.update {
-            it.copy(
+        _ui.update { cur ->
+            wasFs = cur.isFullscreen
+            cur.copy(
                 isPlayerOpen = false,
                 isFullscreen = false,
                 queue = emptyList(),
@@ -1221,6 +1257,18 @@ class YPlayController(
         }
         host.exitFullscreenIfNeeded(wasFs)
         host.updatePipParams(false, false, 16, 9)
+    }
+
+    fun ensureWindowedOrientation() {
+        val cur = _ui.value
+        if ((!cur.isPlayerOpen || cur.activeItem == null) && !cur.isPipMode) {
+            var wasFs = false
+            _ui.update { state ->
+                wasFs = state.isFullscreen
+                if (state.isFullscreen) state.copy(isFullscreen = false) else state
+            }
+            host.exitFullscreenIfNeeded(wasFs)
+        }
     }
 
     fun onPipModeChanged(inPip: Boolean) {
@@ -1777,8 +1825,11 @@ class YPlayController(
     fun setOrientationMode(mode: String) {
         _ui.update { it.copy(orientationMode = mode) }
         settingsStore.update { it.copy(orientationMode = mode) }
-        if (_ui.value.isFullscreen || mode != "auto") {
-            host.applyFullscreen(_ui.value.isFullscreen, mode)
+        val cur = _ui.value
+        if (cur.isPlayerOpen && cur.isFullscreen) {
+            host.applyFullscreen(true, mode)
+        } else if (!cur.isPipMode) {
+            host.exitFullscreenIfNeeded(false)
         }
     }
 
@@ -1925,10 +1976,29 @@ class YPlayController(
         }
     }
 
+    private fun renderXiTruePictureBitmap(summary: XiTrueSummary, config: XiTrueShareConfig): Bitmap {
+        val cur = settingsStore.current
+        val resolvedConfig = if (config.profileHandle.isBlank() && cur.profileHandle.isNotBlank()) {
+            config.copy(profileHandle = cur.profileHandle)
+        } else config
+        val avatarBmp = if (resolvedConfig.showDisplayName) {
+            XiTrueSharePictureRenderer.decodeAvatarForCard(cur.profileAvatarPath)
+        } else null
+        return try {
+            XiTrueSharePictureRenderer.renderBitmap(
+                summary = summary,
+                displayName = cur.xitrueDisplayName,
+                config = resolvedConfig,
+                avatarBitmap = avatarBmp
+            )
+        } finally {
+            avatarBmp?.recycle()
+        }
+    }
+
     fun shareXiTruePicture(summary: XiTrueSummary, config: XiTrueShareConfig) {
         scope.launch(YPlayApplication.bgDispatcher) {
-            val name = settingsStore.current.xitrueDisplayName
-            val bmp = XiTrueSharePictureRenderer.renderBitmap(summary, name, config)
+            val bmp = renderXiTruePictureBitmap(summary, config)
             val pngFile = XiTrueSharePictureRenderer.writePngToShareCache(appContext, bmp)
             bmp.recycle()
             withContext(Dispatchers.Main.immediate) {
@@ -1939,8 +2009,7 @@ class YPlayController(
 
     fun saveXiTruePictureToGallery(summary: XiTrueSummary, config: XiTrueShareConfig) {
         scope.launch(YPlayApplication.bgDispatcher) {
-            val name = settingsStore.current.xitrueDisplayName
-            val bmp = XiTrueSharePictureRenderer.renderBitmap(summary, name, config)
+            val bmp = renderXiTruePictureBitmap(summary, config)
             val relPath = saveBitmapToPictures(bmp, "YPlay_XTCard")
             bmp.recycle()
             withContext(Dispatchers.Main.immediate) {
@@ -2313,6 +2382,52 @@ class YPlayController(
             bandsDb = next.eqBandsDb
         )
         showToast("Saved Custom EQ preset")
+    }
+
+    fun updateProfileIdentity(displayName: String, handle: String) {
+        val cleanName = displayName.trim().take(28).ifBlank { "Y Play User" }
+        val cleanHandle = handle.trim().let { raw ->
+            if (raw.isBlank()) "" else if (raw.startsWith("@")) raw.take(24) else "@${raw.take(23)}"
+        }
+        settingsStore.update { it.copy(xitrueDisplayName = cleanName, profileHandle = cleanHandle) }
+        showToast("Profile updated")
+    }
+
+    fun saveProfileAvatarUri(sourceUri: Uri) {
+        scope.launch(YPlayApplication.bgDispatcher) {
+            val savedPath = runCatching {
+                val resolver = appContext.contentResolver
+                val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                resolver.openInputStream(sourceUri)?.use { android.graphics.BitmapFactory.decodeStream(it, null, bounds) }
+                val sample = maxOf(1, maxOf(bounds.outWidth, bounds.outHeight) / 256)
+                val opts = android.graphics.BitmapFactory.Options().apply { inSampleSize = sample }
+                val decoded = resolver.openInputStream(sourceUri)?.use {
+                    android.graphics.BitmapFactory.decodeStream(it, null, opts)
+                } ?: return@runCatching null
+                val outFile = java.io.File(appContext.filesDir, "profile_avatar.jpg")
+                java.io.FileOutputStream(outFile).use { fos ->
+                    decoded.compress(Bitmap.CompressFormat.JPEG, 88, fos)
+                }
+                decoded.recycle()
+                outFile.absolutePath
+            }.getOrNull()
+
+            if (!savedPath.isNullOrBlank()) {
+                settingsStore.update { it.copy(profileAvatarPath = savedPath) }
+                showToast("Avatar saved offline")
+            } else {
+                showToast("Could not read selected image")
+            }
+        }
+    }
+
+    fun clearProfileAvatar() {
+        val existing = settingsStore.current.profileAvatarPath
+        if (existing.isNotBlank()) {
+            runCatching { java.io.File(existing).delete() }
+        }
+        settingsStore.update { it.copy(profileAvatarPath = "") }
+        showToast("Avatar cleared")
     }
 
     private fun stableMediaId(prefix: String, raw: String): String {

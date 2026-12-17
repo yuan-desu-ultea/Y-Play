@@ -67,6 +67,12 @@ const PEAK_META = {
     svgLines: ['10-Band Float EQ', '+ Size & Small OTA'],
     tablePeak: '32-bit float 10-band EQ, Small/Universal OTA, Display Size presets & API 29–33 optimization',
   },
+  'v1.4.0-BETA': {
+    build: 12,
+    shortDate: 'Dec 17',
+    svgLines: ['Network DNS + 3D', 'Badges & Spring HUD'],
+    tablePeak: 'Network Private DNS, 7-tier 3D Material Badges, un-mirrored Seeker spring HUD & orientation lock fixes',
+  },
 };
 
 function escapeXml(str) {

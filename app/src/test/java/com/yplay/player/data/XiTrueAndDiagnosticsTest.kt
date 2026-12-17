@@ -75,7 +75,7 @@ class XiTrueAndDiagnosticsTest {
             todayKey = "2026-12-12"
         )
 
-        // 18000s = 300m = 5h; 3 streak + 5 hours + 3 activeDays = score 11 (Rookie -> Pulse starts at 15)
+        // 18000s = 300m = 5h; 3 streak + 5 hours + 3 activeDays = score 11 (Wood -> Silver starts at 15)
         assertEquals(300L, summary.totalMinutes)
         assertEquals(210L, summary.audioMinutes)
         assertEquals(90L, summary.videoMinutes)
@@ -85,21 +85,70 @@ class XiTrueAndDiagnosticsTest {
         assertEquals("YouTube", summary.topSource)
         assertEquals(14, summary.topHour)
         assertEquals(3, summary.streakDays)
+        assertEquals(3, summary.longestStreakDays)
+        assertEquals("2026-12-10", summary.firstActiveDayKey)
         assertEquals(3, summary.activeDaysCount)
         assertEquals(11, summary.rankScore)
-        assertEquals(XiTrueRank.ROOKIE, summary.rank)
-        assertEquals(XiTrueRank.PULSE, summary.nextRank)
+        assertEquals(XiTrueRank.WOOD, summary.rank)
+        assertEquals(XiTrueRank.SILVER, summary.nextRank)
         assertEquals("Background Audiophile", summary.personaTitle)
+
+        val heatmap = XiTrueEngine.buildHeatmapGrid(buckets, todayKey = "2026-12-12", weeks = 14)
+        assertEquals(14, heatmap.columns.size)
+        assertEquals(7, heatmap.columns[0].size)
+        assertFalse(heatmap.canGoNewer)
+        val activeCells = heatmap.columns.flatten().filter { it.level > 0 }
+        assertEquals(3, activeCells.size)
+
+        val records = XiTrueEngine.buildRecentDailyRecords(buckets)
+        assertEquals(3, records.size)
+        assertEquals("2026-12-12", records.first().dayKey)
+
+        // Highest watch in mins & hrs (300m / 5.0h all-time, 150m / 2.5h best day 2026-12-11)
+        assertEquals(150L, summary.bestDayMinutes)
+        assertEquals("300 mins · 5.0 hrs", summary.formattedAllTimeHoursAndMinutes())
+        assertEquals("150 mins · 2.5 hrs", summary.formattedBestDayHoursAndMinutes())
+
+        val achievements = XiTrueEngine.computeAchievements(summary)
+        assertEquals(4, achievements.size)
+        assertTrue(achievements.first { it.id == "first_stream" }.unlocked)
+        assertTrue(achievements.first { it.id == "audio_pro" }.unlocked)
+        assertFalse(achievements.first { it.id == "week_streak" }.unlocked)
+
+        val nextPerks = XiTrueEngine.nextTierBenefitsFor(summary)
+        assertEquals(2, nextPerks?.nextTierNumber)
+        assertEquals("Silver", nextPerks?.nextTierName)
+        assertEquals(4, nextPerks?.pointsNeeded)
+
+        val missions = XiTrueEngine.nextTierMissionsFor(summary)
+        assertEquals(3, missions.size)
+        assertTrue(missions.any { it.rewardBadge == "+1 XT" })
+        assertTrue(missions.any { it.rewardBadge == "+2 XT" })
     }
 
     @Test
-    fun `rank thresholds ascend cleanly through Legend`() {
-        assertEquals(XiTrueRank.ROOKIE, XiTrueRank.forScore(0))
-        assertEquals(XiTrueRank.ROOKIE, XiTrueRank.forScore(14))
-        assertEquals(XiTrueRank.PULSE, XiTrueRank.forScore(15))
-        assertEquals(XiTrueRank.SURGE, XiTrueRank.forScore(50))
-        assertEquals(XiTrueRank.APEX, XiTrueRank.forScore(120))
-        assertEquals(XiTrueRank.LEGEND, XiTrueRank.forScore(250))
+    fun `stable user id generation is deterministic and collision-resistant across device seeds`() {
+        val idA1 = UserIdentityVault.derivePublicUserId("a1b2c3d4e5f60708::deadbeef")
+        val idA2 = UserIdentityVault.derivePublicUserId("a1b2c3d4e5f60708::deadbeef")
+        val idB = UserIdentityVault.derivePublicUserId("9999888877776666::deadbeef")
+        val idCloneCert = UserIdentityVault.derivePublicUserId("a1b2c3d4e5f60708::cafebabe")
+
+        assertEquals(idA1, idA2)
+        assertTrue(Regex("""^YP-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}$""").matches(idA1))
+        assertFalse(idA1 == idB)
+        assertFalse(idA1 == idCloneCert)
+    }
+
+    @Test
+    fun `rank thresholds ascend cleanly through Purple Ruby`() {
+        assertEquals(XiTrueRank.WOOD, XiTrueRank.forScore(0))
+        assertEquals(XiTrueRank.WOOD, XiTrueRank.forScore(14))
+        assertEquals(XiTrueRank.SILVER, XiTrueRank.forScore(15))
+        assertEquals(XiTrueRank.GOLD, XiTrueRank.forScore(45))
+        assertEquals(XiTrueRank.PLATINUM, XiTrueRank.forScore(90))
+        assertEquals(XiTrueRank.DIAMOND, XiTrueRank.forScore(150))
+        assertEquals(XiTrueRank.RUBY, XiTrueRank.forScore(230))
+        assertEquals(XiTrueRank.PURPLE_RUBY, XiTrueRank.forScore(340))
     }
 
     @Test
@@ -107,6 +156,7 @@ class XiTrueAndDiagnosticsTest {
         assertEquals(0, XiTrueEngine.computeStreakDays(emptySet(), "2026-12-12"))
         val active = setOf("2026-12-09", "2026-12-11", "2026-12-12")
         assertEquals(2, XiTrueEngine.computeStreakDays(active, "2026-12-12"))
+        assertEquals(3, XiTrueEngine.computeLongestStreakDays(setOf("2026-12-01", "2026-12-02", "2026-12-03", "2026-12-08")))
     }
 
     @Test

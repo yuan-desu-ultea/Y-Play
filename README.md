@@ -10,8 +10,8 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/yuan-desu-ultea/Y-Play/releases/tag/v1.3.5-BETA">
-    <img src="https://img.shields.io/badge/Open%20Beta-v1.3.5--BETA-C61826?style=for-the-badge" alt="Open Beta v1.3.5-BETA" />
+  <a href="https://github.com/yuan-desu-ultea/Y-Play/releases/tag/v1.4.0-BETA">
+    <img src="https://img.shields.io/badge/Open%20Beta-v1.4.0--BETA-C61826?style=for-the-badge" alt="Open Beta v1.4.0-BETA" />
   </a>
   <a href="https://github.com/yuan-desu-ultea/Y-Play/releases">
     <img src="https://img.shields.io/github/downloads/yuan-desu-ultea/Y-Play/total?style=for-the-badge&color=1F2937&labelColor=0F172A&label=Downloads" alt="GitHub total downloads" />
@@ -31,10 +31,10 @@
 </p>
 
 <p align="center">
-  <strong>Latest Release:</strong> <code>v1.3.5-BETA</code> (Build <code>11</code>) &nbsp;&bull;&nbsp;
-  <a href="https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.3.5-BETA/yplay-v1.3.5-BETA-arm64-v8a-release-signed.apk"><strong>Download APK (Small · ARM64)</strong></a> &nbsp;&bull;&nbsp;
-  <a href="https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.3.5-BETA/yplay-v1.3.5-BETA-universal-release-signed.apk"><strong>Universal APK</strong></a> &nbsp;&bull;&nbsp;
-  <a href="https://github.com/yuan-desu-ultea/Y-Play/releases/tag/v1.3.5-BETA">All Releases</a> &nbsp;&bull;&nbsp;
+  <strong>Latest Release:</strong> <code>v1.4.0-BETA</code> (Build <code>12</code> &bull; Final Open Beta) &nbsp;&bull;&nbsp;
+  <a href="https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.4.0-BETA/yplay-v1.4.0-BETA-arm64-v8a-release-signed.apk"><strong>Download APK (Small · ARM64)</strong></a> &nbsp;&bull;&nbsp;
+  <a href="https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.4.0-BETA/yplay-v1.4.0-BETA-universal-release-signed.apk"><strong>Universal APK</strong></a> &nbsp;&bull;&nbsp;
+  <a href="https://github.com/yuan-desu-ultea/Y-Play/releases/tag/v1.4.0-BETA">All Releases</a> &nbsp;&bull;&nbsp;
   <a href="CHANGELOG.md">Changelog</a> &nbsp;&bull;&nbsp;
   <a href="#screenshots">Screenshots</a> &nbsp;&bull;&nbsp;
   <a href="#features">Features</a> &nbsp;&bull;&nbsp;
@@ -42,10 +42,10 @@
 </p>
 
 > [!TIP]
-> **Easy Download (`v1.3.5-BETA` — choose Small or Universal inside the app or below):**
-> - **Small — ARM64 Phones (Recommended, `64.1 MB`):** [**Direct Download (`yplay-v1.3.5-BETA-arm64-v8a-release-signed.apk`)**](https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.3.5-BETA/yplay-v1.3.5-BETA-arm64-v8a-release-signed.apk)
-> - **Universal — All Android Devices (`202.8 MB`):** [**Direct Download (`yplay-v1.3.5-BETA-universal-release-signed.apk`)**](https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.3.5-BETA/yplay-v1.3.5-BETA-universal-release-signed.apk)
-> - **In-App Updates & Package Switch:** Open **Settings -> Check for updates** or **Switch APK package** to pick **Small** vs **Universal** and install directly inside Y Play. [**Open `v1.3.5-BETA` Release**](https://github.com/yuan-desu-ultea/Y-Play/releases/tag/v1.3.5-BETA)
+> **Easy Download (`v1.4.0-BETA` — Final Open Beta; choose Small or Universal inside the app or below):**
+> - **Small — ARM64 Phones (Recommended, `64.2 MB`):** [**Direct Download (`yplay-v1.4.0-BETA-arm64-v8a-release-signed.apk`)**](https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.4.0-BETA/yplay-v1.4.0-BETA-arm64-v8a-release-signed.apk)
+> - **Universal — All Android Devices (`203.0 MB`):** [**Direct Download (`yplay-v1.4.0-BETA-universal-release-signed.apk`)**](https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.4.0-BETA/yplay-v1.4.0-BETA-universal-release-signed.apk)
+> - **In-App Updates & Package Switch:** Open **Settings -> Open Beta & Updates** -> **Check for updates** or **Switch APK package** to pick **Small** vs **Universal** and install directly inside Y Play. [**Open `v1.4.0-BETA` Release**](https://github.com/yuan-desu-ultea/Y-Play/releases/tag/v1.4.0-BETA)
 
 ---
 
@@ -58,7 +58,8 @@
 
 | Release | Build & Date | Downloads (Live / Synced) | Peak Feature |
 | --- | --- | --- | --- |
-| [`v1.3.5-BETA`](https://github.com/yuan-desu-ultea/Y-Play/releases/tag/v1.3.5-BETA) | Build `11` · Dec 16 | ![v1.3.5-BETA downloads](https://img.shields.io/github/downloads/yuan-desu-ultea/Y-Play/v1.3.5-BETA/total?style=flat-square&color=C61826&labelColor=09090C&label=Live) (`14` synced) | 32-bit float 10-band EQ, Small/Universal OTA, Display Size presets & API 29–33 optimization |
+| [`v1.4.0-BETA`](https://github.com/yuan-desu-ultea/Y-Play/releases/tag/v1.4.0-BETA) | Build `12` · Dec 17 | ![v1.4.0-BETA downloads](https://img.shields.io/github/downloads/yuan-desu-ultea/Y-Play/v1.4.0-BETA/total?style=flat-square&color=C61826&labelColor=09090C&label=Live) (`0` synced) | Network Private DNS, 7-tier 3D Material Badges, un-mirrored Seeker spring HUD & orientation lock fixes |
+| [`v1.3.5-BETA`](https://github.com/yuan-desu-ultea/Y-Play/releases/tag/v1.3.5-BETA) | Build `11` · Dec 16 | ![v1.3.5-BETA downloads](https://img.shields.io/github/downloads/yuan-desu-ultea/Y-Play/v1.3.5-BETA/total?style=flat-square&color=1F2937&labelColor=09090C&label=Live) (`14` synced) | 32-bit float 10-band EQ, Small/Universal OTA, Display Size presets & API 29–33 optimization |
 | [`v1.3.0-BETA`](https://github.com/yuan-desu-ultea/Y-Play/releases/tag/v1.3.0-BETA) | Build `9` · Dec 15 | ![v1.3.0-BETA downloads](https://img.shields.io/github/downloads/yuan-desu-ultea/Y-Play/v1.3.0-BETA/total?style=flat-square&color=1F2937&labelColor=09090C&label=Live) (`41` synced) | Offline XiTrue XT Cards (QR / `.html`) & Live Audio FFT Stage |
 | [`v1.2.0-BETA`](https://github.com/yuan-desu-ultea/Y-Play/releases/tag/v1.2.0-BETA) | Build `8` · Dec 12 | ![v1.2.0-BETA downloads](https://img.shields.io/github/downloads/yuan-desu-ultea/Y-Play/v1.2.0-BETA/total?style=flat-square&color=1F2937&labelColor=09090C&label=Live) (`15` synced) | Hybrid `SurfaceView`/`TextureView` stage & hidden 3D Hologram `(i)` Dev Card |
 | [`v1.1.13-BETA`](https://github.com/yuan-desu-ultea/Y-Play/releases/tag/v1.1.13-BETA) | Build `7` · Dec 11 | ![v1.1.13-BETA downloads](https://img.shields.io/github/downloads/yuan-desu-ultea/Y-Play/v1.1.13-BETA/total?style=flat-square&color=1F2937&labelColor=09090C&label=Live) (`16` synced) | Zero-pause quality switching & offline MP3 / Opus / M4A / MP4 Downloader |
@@ -66,7 +67,7 @@
 | [`v1.2.11-beta`](https://github.com/yuan-desu-ultea/Y-Play/releases/tag/v1.2.11-beta) | Build `4` · Dec 9 | ![v1.2.11-beta downloads](https://img.shields.io/github/downloads/yuan-desu-ultea/Y-Play/v1.2.11-beta/total?style=flat-square&color=1F2937&labelColor=09090C&label=Live) (`12` synced) | Native Media3 `<200ms` cache playback & Social Sniffer |
 | [`v1.2.0`](https://github.com/yuan-desu-ultea/Y-Play/releases/tag/v1.2.0) | Build `3` · Dec 8 | ![v1.2.0 downloads](https://img.shields.io/github/downloads/yuan-desu-ultea/Y-Play/v1.2.0/total?style=flat-square&color=1F2937&labelColor=09090C&label=Live) (`12` synced) | Android 10+ foundation & standalone Web Companion |
 
-> **All-Time GitHub Total:** **`123` downloads** across `7` releases (auto-synced `2026-12-17` via GitHub Actions + live shields).
+> **All-Time GitHub Total:** **`123` downloads** across `8` releases (auto-synced `2026-12-17` via GitHub Actions + live shields).
 <!-- RELEASE_GRAPH_END -->
 
 ---
@@ -78,8 +79,8 @@
 | **Proportional `360dp` UI + Display Size Presets** | Root `FixedScale` layout scaling (`0.84x` V Small through `1.10x` Large, `480dp` tablet cap), single-owner stacked Back navigation (`tabBackStack` + `settingsPageStack`), Crimson Dark & Ice Frost Light palettes, uniform 3-card swipe carousel, and wrapped pill rows without clipping. |
 | **Android 10–13 Optimization + Leaf State** | `NativePlaybackStatus` splits `250–500ms` ticks into leaf composables (`YMiniPlayerBar`, scrubbers, captions), batched Canvas points & `drawWithCache` vector icons, non-FBO morph `CaptionsIcon`, and per-tier API 29–33 buffer/thermal tuning. |
 | **32-Bit Float 10-Band EQ + Live Audio Mode** | Persistent Media3 `BaseAudioProcessor` (`YPlayParametricEqProcessor`) with 10 RBJ bands (`31 Hz–16 kHz`), manual preamp + auto-headroom limiter, 8 presets, streamlined `LiveAudioStage` (`2.dp` waveform scrubber, cover pulse, crossfade `0–6s`), and live response curve UI. |
-| **XiTrue XT Cards + Offline Vault + Story Share** | Anonymous local SQLite counters (`yplay.db` v3, `allowBackup="false"`), 5 rank skins (`Rookie -> Legend`), inline unlock hints, animated `Session mix` donut chart, top-played card preview (hidden in Incognito), `.html` + SVG QR vault, CameraX scanner, and Story/Feed PNG export. |
-| **Cross-Device Sniffer, YT Feed & Self-Updater** | Low-RAM `DeviceTier` scaling, laid-out `1080x1920` `WebViewNetworkSniffer`, region-aware `YouTube Feed`, Spotify embed-to-YouTube playlist import, `MP4`/`MP3`/`Opus`/`M4A` conversion, and in-app **Small vs Universal** APK chooser with SHA-256 + signing verification. |
+| **XiTrue XT Cards, 3D Badges & Swipe Profile** | Anonymous local SQLite counters (`yplay.db` v3, `allowBackup="false"`), 7 3D beveled material badges (`Wood -> Purple Ruby`) with ambient shine smear, swipeable User Profile pager inside Home Carousel, offline `.html` + SVG QR vault, CameraX scanner, and safe-margined PNG sharing. |
+| **Network DNS, Sniffer, YT Feed & Updater** | Settings **Network** category with friendly Private DNS selection (`AdGuard DNS` default), low-RAM `DeviceTier` scaling, laid-out `1080x1920` `WebViewNetworkSniffer`, region-aware `YouTube Feed`, Spotify playlist import, `MP4`/`MP3`/`Opus`/`M4A` conversion, and in-app **Small vs Universal** OTA updates. |
 | **Hidden 3D Hologram `(i)` Card & Auto Bug Vault** | Collapsed at rest (`0%` idle CPU) until `(i)` opens a `94%` dark-black overlay with dot-matrix intro, flip changelog & GitHub profile, sanitized `YP-XXXX-XXXX` Bug Code crash/error logs, and searchable Help Docs. |
 
 ---
@@ -133,12 +134,12 @@
 
 ---
 
-## What's New in `v1.3.5-BETA` (`Build 11` Optimization Refresh)
+## What's New in `v1.4.0-BETA` (`Build 12` — Final Open Beta)
 
-- **Android 10–13 Optimization & Leaf State Isolation:** Split `250–500ms` playback ticks out of root UI and icon recomposition into leaf composables (`YMiniPlayerBar`, caption overlay, timebar, waveform scrubber), throttled API 29–33 `DeviceTier` thermal/buffer settings, batched Canvas points, cached vector paths with `drawWithCache`, and eliminated offscreen FBO allocation in `CaptionsIcon`.
-- **Single-Owner Back Stack & Contrast HUD:** Fixed Back bouncing and early exits by tracking deduplicated `tabSubStacks`, `settingsPageStack`, and `tabBackStack` under one root `BackHandler`, and added translucent dark circular scrims around top/bottom video HUD icons.
-- **Display Size Presets (`V Small` · `Small` · `Default` · `Large`):** Resize UI chrome proportionally in **Settings -> Appearance** (`0.84x` to `1.10x`), with `FlowRow`-wrapped pill selectors, compact nav pill spacing, and responsive Home carousel sizing.
-- **Direct Small / Universal Package Choice & 10-Band Float EQ:** Choose **Small** (`arm64-v8a`, `armeabi-v7a`, `x86_64`, `x86`) or **Universal** in the in-app updater, enjoy 32-bit float RBJ 10-band EQ + auto headroom, and share upgraded offline XiTrue XT Cards (Story PNG + `.html` QR).
+- **Settings `Network` Category & Private DNS (`AdGuard DNS` Default):** Organized DNS selection (showing friendly provider names only, defaulting to `AdGuard DNS` DoH), `Data saver on mobile`, `Audio only on mobile data`, and the `Extractor & stream server` shortcut inside a dedicated **Network** category and sub-page.
+- **Un-Mirrored Seeker Icons & Spring Double-Tap HUD:** True counter-clockwise Back and clockwise Forward arcs with tangent arrowheads and configurable `tnum` step numerals (`±46° -> 0°` Snappy spring spin + streak counter), crisp `44dp`-hit `HeadphonesIcon`, `Equalizer` + `Download` quick buttons in Portrait & Landscape HUD top chrome, and active-player click guards.
+- **1 ms Miniplayer-Close Orientation Glitch Fix:** Locked compact phones (`< 600dp`) cleanly to Portrait, eliminated `SCREEN_ORIENTATION_UNSPECIFIED` fallbacks on fullscreen exit, and guarded fullscreen transitions so rapid HUD exit + miniplayer close never rotates the app to landscape.
+- **7-Tier 3D Material Badges, Swipe Profile & Engine Optimizations:** Added `Wood -> Silver -> Gold -> Platinum -> Diamond -> Ruby -> Purple Ruby` 3D beveled badges with ambient shine smear, moved Profile directly into Home Carousel Card 3, simplified `YTopChromeBar` to a compact circular `<` back button, paused infinite ambient animations while fullscreen Player runs, and removed per-tick allocations in audio visualization & texture layout.
 
 Full change history is in [CHANGELOG.md](CHANGELOG.md).
 
@@ -157,16 +158,16 @@ Full change history is in [CHANGELOG.md](CHANGELOG.md).
 
 ## Downloads (Open Beta)
 
-Signed R8-minified packages for **`v1.3.5-BETA`** (`versionCode 11`) — click any link below to download directly, or update inside Y Play and pick **Small** or **Universal** in the prompt:
+Signed R8-minified packages for **`v1.4.0-BETA`** (`versionCode 12` — Final Open Beta) — click any link below to download directly, or update inside Y Play and pick **Small** or **Universal** in the prompt:
 
 | Variant | Direct Download | Size | SHA-256 |
 | --- | --- | --- | --- |
-| **Small — ARM64 (Recommended)** | [yplay-v1.3.5-BETA-arm64-v8a-release-signed.apk](https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.3.5-BETA/yplay-v1.3.5-BETA-arm64-v8a-release-signed.apk) | `67,251,157 B` (`~64.1 MB`) | `29328ffe243e7dca6b7ee36637752611fa6b860367412e771347b849db89ab7e` |
-| **Small — ARMv7 (32-bit)** | [yplay-v1.3.5-BETA-armeabi-v7a-release-signed.apk](https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.3.5-BETA/yplay-v1.3.5-BETA-armeabi-v7a-release-signed.apk) | `60,595,175 B` (`~57.8 MB`) | `46fe62b41c2ce12ce3d4bd8dc0daa769b6bf9e9e9a72c0995414f5f9e31e73fa` |
-| **Small — x86_64** | [yplay-v1.3.5-BETA-x86_64-release-signed.apk](https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.3.5-BETA/yplay-v1.3.5-BETA-x86_64-release-signed.apk) | `70,253,498 B` (`~67.0 MB`) | `0dece4cd9fc0a8d6a6e100fa305bd671ec18497e33422c9bd5a1f5d28e643a6d` |
-| **Small — x86** | [yplay-v1.3.5-BETA-x86-release-signed.apk](https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.3.5-BETA/yplay-v1.3.5-BETA-x86-release-signed.apk) | `65,842,079 B` (`~62.8 MB`) | `e89e11c0b65788dd6319e701c01f9bc27eed8bb8548975e1d13efa66acea12be` |
-| **Universal (All ABIs)** | [yplay-v1.3.5-BETA-universal-release-signed.apk](https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.3.5-BETA/yplay-v1.3.5-BETA-universal-release-signed.apk) | `212,698,055 B` (`~202.8 MB`) | `f9a514b06f44ae425b9f12ce5eaa8a83c4285a6465c62fc3adf2fe1c9ef7788a` |
-| **Web Companion (PWA Archive)** | [yplay-v1.3.5-BETA-web-pwa.zip](https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.3.5-BETA/yplay-v1.3.5-BETA-web-pwa.zip) | `281,229 B` (`~274.6 KB`) | `bbe4c0eb1baca11f49fcb9ae70e4a53bb963c839d31f5d47ced9a423e68abeb9` |
+| **Small — ARM64 (Recommended)** | [yplay-v1.4.0-BETA-arm64-v8a-release-signed.apk](https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.4.0-BETA/yplay-v1.4.0-BETA-arm64-v8a-release-signed.apk) | `67,369,941 B` (`~64.2 MB`) | `5ace3c1857a00fddc287901ce8bd79115553b4c1ac6430dc1f2d491b7e2fb526` |
+| **Small — ARMv7 (32-bit)** | [yplay-v1.4.0-BETA-armeabi-v7a-release-signed.apk](https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.4.0-BETA/yplay-v1.4.0-BETA-armeabi-v7a-release-signed.apk) | `60,713,959 B` (`~57.9 MB`) | `b174e8e466d96b931b808ab5f69b5fa4bc35a67435636468574290baae9253a8` |
+| **Small — x86_64** | [yplay-v1.4.0-BETA-x86_64-release-signed.apk](https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.4.0-BETA/yplay-v1.4.0-BETA-x86_64-release-signed.apk) | `70,368,186 B` (`~67.1 MB`) | `1ec6aeccf17f6ab98f70d9b753fe11c35a55eb2c6c692ab8ac457c4586c9c950` |
+| **Small — x86** | [yplay-v1.4.0-BETA-x86-release-signed.apk](https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.4.0-BETA/yplay-v1.4.0-BETA-x86-release-signed.apk) | `65,960,863 B` (`~62.9 MB`) | `10519c1592c1e5ffc2667fc391fa7c697dc340071ef24dad613e18f7c499adae` |
+| **Universal (All ABIs)** | [yplay-v1.4.0-BETA-universal-release-signed.apk](https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.4.0-BETA/yplay-v1.4.0-BETA-universal-release-signed.apk) | `212,816,839 B` (`~203.0 MB`) | `01559d7bae8880e7f17b348f68bedf9b4cfcd8ed3c871740bc0fdf05c48b455c` |
+| **Web Companion (PWA Archive)** | [yplay-v1.4.0-BETA-web-pwa.zip](https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.4.0-BETA/yplay-v1.4.0-BETA-web-pwa.zip) | `281,229 B` (`~274.6 KB`) | `bbe4c0eb1baca11f49fcb9ae70e4a53bb963c839d31f5d47ced9a423e68abeb9` |
 
 **Test Signer Certificate SHA-256:** `b2e3577912185891b625ac09dc24ac7d02121d853cb76511c35da0fba09a624b`
 
@@ -240,7 +241,7 @@ API keys, secret tokens, keystores (`*.jks`, `*.keystore`), and private streamin
 - **Focus:** AI-assisted mobile engineering, Kotlin/Jetpack Compose architecture, low-CPU graphics rendering (`360dp` `FixedScale`, cached dot-matrix lattices, physics springs), and Media3 playback pipelines.
 - **Media & Offline Systems:** Hardware `SurfaceView`/`TextureView` rendering, 20Hz live FFT audio stage (`Visualizer`), `NewPipeExtractor`, `youtubedl-android` + FFmpeg conversions, and local SQLite `XiTrue` + auto Bug Code vaults.
 - **Quality & Release Workflow:** Automated JVM + Compose emulator testing, headless R8 release smoke checks, strict secret scanning, and signed multi-ABI APK releases.
-- **Quick Links:** [Latest APK Downloads (`v1.3.5-BETA`)](https://github.com/yuan-desu-ultea/Y-Play/releases/tag/v1.3.5-BETA) &bull; [GitHub (`@yuan-desu-ultea`)](https://github.com/yuan-desu-ultea) &bull; [Instagram (`@yuanxieng`)](https://www.instagram.com/yuanxieng/) &bull; [Report Bug / Issues](https://github.com/yuan-desu-ultea/Y-Play/issues)
+- **Quick Links:** [Latest APK Downloads (`v1.4.0-BETA`)](https://github.com/yuan-desu-ultea/Y-Play/releases/tag/v1.4.0-BETA) &bull; [GitHub (`@yuan-desu-ultea`)](https://github.com/yuan-desu-ultea) &bull; [Instagram (`@yuanxieng`)](https://www.instagram.com/yuanxieng/) &bull; [Report Bug / Issues](https://github.com/yuan-desu-ultea/Y-Play/issues)
 
 ---
 
