@@ -1,30 +1,217 @@
 package com.yplay.player.data
 
 import androidx.compose.runtime.Immutable
-import java.net.URI
-import java.util.Calendar
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.time.format.TextStyle
 import java.util.Locale
+import kotlin.math.roundToInt
 
+/**
+ * 8-tier XiTrue rank ladder (Wood -> Silver -> Platinum -> Gold -> Emerald -> Diamond -> Ruby -> Crimson).
+ * 1 audible hour watched = 10 points (1 point = 360 audible seconds).
+ * Muted/silent playback earns 0 points; task rewards apply once per title; rank never drops.
+ */
 enum class XiTrueRank(
     val displayName: String,
     val minScore: Int,
+    val watchTargetHours: Int,
+    val taskPoints: Int,
     val unlockLabel: String,
-    val skinId: String
+    val skinId: String,
+    val mainColorHex: Long,
+    val darkColorHex: Long,
+    val lightColorHex: Long,
+    val symbolLabel: String
 ) {
-    WOOD("Wood", 0, "Walnut Matte base card", "obsidian_holo"),
-    SILVER("Silver", 15, "Sterling Silver XT Card skin", "carmine_foil"),
-    GOLD("Gold", 45, "Burnished Gold skin + Amber HUD", "crimson_mesh"),
-    PLATINUM("Platinum", 90, "Platinum Precision HUD skin", "noir_line"),
-    DIAMOND("Diamond", 150, "Prism Diamond Foil card skin", "royal_sigil"),
-    RUBY("Ruby", 230, "Ruby Signature Card + Crest", "ruby_core"),
-    PURPLE_RUBY("Purple Ruby", 340, "Sovereign Purple Ruby Collection", "purple_ruby");
+    WOOD(
+        displayName = "Wood",
+        minScore = 0,
+        watchTargetHours = 0,
+        taskPoints = 0,
+        unlockLabel = "Leaf badge & walnut card",
+        skinId = "wood",
+        mainColorHex = 0xFFE3A56FL,
+        darkColorHex = 0xFF8A4A22L,
+        lightColorHex = 0xFFFFD9AEL,
+        symbolLabel = "Leaf"
+    ),
+    SILVER(
+        displayName = "Silver",
+        minScore = 200,
+        watchTargetHours = 10,
+        taskPoints = 25,
+        unlockLabel = "Moon badge & sterling XT card",
+        skinId = "silver",
+        mainColorHex = 0xFFB9C2CDL,
+        darkColorHex = 0xFF6F7A89L,
+        lightColorHex = 0xFFF4F7FBL,
+        symbolLabel = "Moon"
+    ),
+    PLATINUM(
+        displayName = "Platinum",
+        minScore = 600,
+        watchTargetHours = 30,
+        taskPoints = 50,
+        unlockLabel = "Bolt badge & ice HUD accent",
+        skinId = "platinum",
+        mainColorHex = 0xFF7FBEF5L,
+        darkColorHex = 0xFF3A6FC4L,
+        lightColorHex = 0xFFD5EFFFL,
+        symbolLabel = "Bolt"
+    ),
+    GOLD(
+        displayName = "Gold",
+        minScore = 1350,
+        watchTargetHours = 75,
+        taskPoints = 75,
+        unlockLabel = "Crown badge & warm shimmer aura",
+        skinId = "gold",
+        mainColorHex = 0xFFFFC43DL,
+        darkColorHex = 0xFFE08600L,
+        lightColorHex = 0xFFFFF0A6L,
+        symbolLabel = "Crown"
+    ),
+    EMERALD(
+        displayName = "Emerald",
+        minScore = 2500,
+        watchTargetHours = 150,
+        taskPoints = 100,
+        unlockLabel = "Clover octagon badge & emerald glow",
+        skinId = "emerald",
+        mainColorHex = 0xFF2FD589L,
+        darkColorHex = 0xFF047A4CL,
+        lightColorHex = 0xFFB6FFDBL,
+        symbolLabel = "Clover"
+    ),
+    DIAMOND(
+        displayName = "Diamond",
+        minScore = 4600,
+        watchTargetHours = 300,
+        taskPoints = 150,
+        unlockLabel = "Brilliant sparkle badge & ice prism",
+        skinId = "diamond",
+        mainColorHex = 0xFFD4E8FBL,
+        darkColorHex = 0xFF8FB4DAL,
+        lightColorHex = 0xFFFFFFFFL,
+        symbolLabel = "Sparkle"
+    ),
+    RUBY(
+        displayName = "Ruby",
+        minScore = 8400,
+        watchTargetHours = 600,
+        taskPoints = 200,
+        unlockLabel = "Oval heart badge & ruby signature",
+        skinId = "ruby",
+        mainColorHex = 0xFFFF4D82L,
+        darkColorHex = 0xFFC4003FL,
+        lightColorHex = 0xFFFFB8D0L,
+        symbolLabel = "Heart"
+    ),
+    CRIMSON(
+        displayName = "Crimson",
+        minScore = 13600,
+        watchTargetHours = 1000,
+        taskPoints = 300,
+        unlockLabel = "Crimson flame crest & ember aura",
+        skinId = "crimson",
+        mainColorHex = 0xFFE0182DL,
+        darkColorHex = 0xFF5C0008L,
+        lightColorHex = 0xFFFF8A6BL,
+        symbolLabel = "Flame"
+    );
 
     companion object {
-        fun forScore(score: Int): XiTrueRank {
-            return entries.lastOrNull { score >= it.minScore } ?: WOOD
+        fun forScore(score: Int): XiTrueRank = forPoints(score, 0)
+
+        fun forPoints(points: Int, minRankOrdinal: Int = 0): XiTrueRank {
+            val scoreRank = entries.lastOrNull { points >= it.minScore } ?: WOOD
+            val floorOrd = minRankOrdinal.coerceIn(0, entries.lastIndex)
+            return if (scoreRank.ordinal >= floorOrd) scoreRank else entries[floorOrd]
+        }
+
+        fun fromNameOrLegacy(raw: String?): XiTrueRank {
+            val clean = raw?.trim()?.lowercase(Locale.US).orEmpty()
+            return when (clean) {
+                "wood", "obsidian_holo" -> WOOD
+                "silver", "carmine_foil" -> SILVER
+                "platinum", "noir_line" -> PLATINUM
+                "gold", "crimson_mesh" -> GOLD
+                "emerald" -> EMERALD
+                "diamond", "royal_sigil" -> DIAMOND
+                "ruby", "ruby_core" -> RUBY
+                "crimson", "purple ruby", "purple_ruby" -> CRIMSON
+                else -> entries.firstOrNull {
+                    it.displayName.equals(clean, ignoreCase = true) ||
+                        it.skinId.equals(clean, ignoreCase = true)
+                } ?: WOOD
+            }
         }
     }
 }
+
+enum class XiTrueActionType {
+    VIDEO_PLAYED,
+    SEARCH,
+    PLAYLIST_CREATED,
+    SHARE_XT,
+    PIP,
+    STREAM_LINK,
+    EQ,
+    AB_LOOP,
+    FRAME_CAPTURE
+}
+
+enum class XtTaskRule {
+    VIDEOS_MIN,
+    STREAK_MIN,
+    PLAYLISTS_MIN,
+    SEARCH_USED,
+    PIP_USED,
+    STREAM_LINK_USED,
+    EQ_USED,
+    AB_LOOP_USED,
+    FRAME_CAPTURE_USED,
+    SHARE_XT
+}
+
+@Immutable
+data class XtTaskSpec(
+    val taskKey: String,
+    val rank: XiTrueRank,
+    val title: String,
+    val subtitle: String,
+    val points: Int,
+    val rule: XtTaskRule,
+    val targetValue: Int = 1
+)
+
+@Immutable
+data class XtRankTaskProgress(
+    val spec: XtTaskSpec,
+    val currentValue: Int,
+    val completed: Boolean
+)
+
+@Immutable
+data class XiTrueProfileSnapshot(
+    val lifetimeAudibleSeconds: Long = 0L,
+    val lifetimePeakPoints: Int = 0,
+    val highestRankOrdinal: Int = 0,
+    val memberSinceMs: Long = 0L,
+    val videosPlayedTotal: Int = 0,
+    val searchesTotal: Int = 0,
+    val playlistsCreatedTotal: Int = 0,
+    val usedPip: Boolean = false,
+    val usedStreamLink: Boolean = false,
+    val usedEq: Boolean = false,
+    val usedAbLoop: Boolean = false,
+    val usedFrameCapture: Boolean = false,
+    val completedTaskKeys: Set<String> = emptySet(),
+    val completedTaskPointsTotal: Int = 0
+)
 
 @Immutable
 data class XiTrueStatBucket(
@@ -40,6 +227,22 @@ data class XiTrueStatBucket(
     val completedCount: Int,
     val peakHour: Int,
     val updatedAt: Long
+)
+
+@Immutable
+data class XiTrueSourceShare(
+    val sourceName: String,
+    val watchSeconds: Long,
+    val percent: Int
+)
+
+@Immutable
+data class XiTrueDailyRecord(
+    val dayKey: String,
+    val watchSeconds: Long,
+    val audioSeconds: Long,
+    val videoSeconds: Long,
+    val topSource: String
 )
 
 @Immutable
@@ -67,263 +270,402 @@ data class DiagnosticEntry(
 
 @Immutable
 data class XiTrueSummary(
-    val totalSeconds: Long,
-    val totalMinutes: Long,
-    val videoMinutes: Long,
-    val audioMinutes: Long,
-    val backgroundMinutes: Long,
-    val audioSharePct: Int,
-    val todayMinutes: Long,
-    val activeDaysCount: Int,
-    val streakDays: Int,
+    val totalWatchSeconds: Long,
+    val audioSeconds: Long,
+    val videoSeconds: Long,
+    val backgroundSeconds: Long,
+    val todayWatchSeconds: Long,
     val tapsCount: Int,
     val playsCount: Int,
     val pausesCount: Int,
     val completedCount: Int,
-    val rank: XiTrueRank,
-    val rankScore: Int,
-    val nextRank: XiTrueRank?,
-    val rankProgressFraction: Float,
-    val unlockedRewards: List<String>,
+    val activeDaysCount: Int,
+    val streakDays: Int,
+    val longestStreakDays: Int,
+    val firstActiveDayKey: String,
     val topSource: String,
-    val sourceShares: List<Pair<String, Float>>,
     val topHour: Int,
-    val peakWindowLabel: String,
+    val sourceShares: List<XiTrueSourceShare>,
     val offlineVaultCount: Int,
     val playlistsCount: Int,
+    val bestDayKey: String,
+    val bestDaySeconds: Long,
+    val avgMinutesPerActiveDay: Long,
+    val points: Int,
+    val rankScore: Int,
+    val watchPoints: Int,
+    val taskPoints: Int,
+    val audibleSeconds: Long,
+    val videosCount: Int,
+    val memberSinceMs: Long,
+    val rank: XiTrueRank,
+    val nextRank: XiTrueRank?,
+    val rankProgress: Float,
     val personaTitle: String,
-    val personaTagline: String,
-    val longestStreakDays: Int = 0,
-    val firstActiveDayKey: String = "",
-    val bestDaySeconds: Long = 0L
+    val unlockedRewards: List<String>,
+    val currentRankBadgesCompleted: Int,
+    val currentRankTasksTotal: Int,
+    val currentRankTasks: List<XtRankTaskProgress>,
+    val nextRankTasks: List<XtRankTaskProgress>,
+    val completedTaskKeys: Set<String>
 ) {
-    val bestDayMinutes: Long
-        get() = (bestDaySeconds.coerceAtLeast(0L) / 60L)
-
-    fun formattedCompactTime(): String {
-        val h = totalMinutes / 60L
-        val m = totalMinutes % 60L
-        return when {
-            h > 0L -> String.format(Locale.US, "%.1fh", totalSeconds / 3600.0)
-            totalMinutes > 0L -> "${m}m"
-            else -> "0m"
-        }
-    }
-
-    fun formattedAllTimeHoursAndMinutes(): String = formatMinutesAndHours(totalSeconds)
-
-    fun formattedBestDayHoursAndMinutes(): String = formatMinutesAndHours(bestDaySeconds)
+    val totalSeconds: Long get() = totalWatchSeconds
+    val totalMinutes: Long get() = totalWatchSeconds / 60L
+    val rankProgressFraction: Float get() = rankProgress
+    val audioMinutes: Long get() = audioSeconds / 60L
+    val videoMinutes: Long get() = videoSeconds / 60L
+    val backgroundMinutes: Long get() = backgroundSeconds / 60L
+    val todayMinutes: Long get() = todayWatchSeconds / 60L
+    val bestDayMinutes: Long get() = bestDaySeconds / 60L
+    val audioSharePct: Int
+        get() = if (totalWatchSeconds > 0L) ((audioSeconds * 100.0) / totalWatchSeconds.toDouble()).roundToInt().coerceIn(0, 100) else 0
+    val videoSharePct: Int
+        get() = if (totalWatchSeconds > 0L) (100 - audioSharePct).coerceIn(0, 100) else 0
+    val bgSharePct: Int
+        get() = if (totalWatchSeconds > 0L) ((backgroundSeconds * 100.0) / totalWatchSeconds.toDouble()).roundToInt().coerceIn(0, 100) else 0
 
     fun formattedTotalTime(): String {
-        val h = totalMinutes / 60L
-        val m = totalMinutes % 60L
-        return if (h > 0L) "${h}h ${m}m" else "${m}m"
+        val hrs = totalWatchSeconds / 3600L
+        val mins = (totalWatchSeconds % 3600L) / 60L
+        return if (hrs > 0L) "${hrs}h ${mins}m" else "${mins}m"
     }
 
-    private fun formatMinutesAndHours(seconds: Long): String {
-        val safeSec = seconds.coerceAtLeast(0L)
-        val mins = safeSec / 60L
-        val hrs = safeSec / 3600.0
-        val minText = java.text.NumberFormat.getIntegerInstance(Locale.US).format(mins)
-        val hrText = String.format(Locale.US, "%.1f", hrs)
-        return "$minText mins · $hrText hrs"
+    fun formattedHoursDecimal(): String =
+        String.format(Locale.US, "%.1fh", totalWatchSeconds / 3600.0)
+
+    fun formattedBestDayHoursAndMinutes(): String {
+        if (bestDaySeconds <= 0L) return "0m"
+        val hrs = bestDaySeconds / 3600L
+        val mins = (bestDaySeconds % 3600L) / 60L
+        return if (hrs > 0L) "${hrs}h ${mins}m" else "${mins}m"
     }
 
-    fun formattedHoursDecimal(): String {
-        val hrs = totalSeconds / 3600.0
-        return String.format(Locale.US, "%.1fh", hrs)
+    fun formattedSinceMonthYear(): String {
+        val ms = memberSinceMs.takeIf { it > 0L } ?: return run {
+            val d = runCatching { LocalDate.parse(firstActiveDayKey) }.getOrNull() ?: LocalDate.now()
+            "${d.month.getDisplayName(TextStyle.SHORT, Locale.US)} ${d.year}"
+        }
+        val d = Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault()).toLocalDate()
+        return "${d.month.getDisplayName(TextStyle.SHORT, Locale.US)} ${d.year}"
     }
 
     fun mostActiveLine(): String {
+        if (totalWatchSeconds <= 0L) return "Ready to track your listening rhythm"
         val window = XiTrueEngine.formatHourWindow(topHour)
-        return if (totalSeconds > 0L) {
-            "$topSource · $window · ${formattedTotalTime()}"
-        } else {
-            "$peakWindowLabel ($window) · Ready to track"
-        }
+        val bestMode = if (audioSharePct >= 55) "Audio-first" else "Video-first"
+        return "$window · $bestMode on $topSource · ${formattedTotalTime()}"
     }
 }
 
-/**
- * Pure on-device anonymous counter aggregator for XiTrue (XT Card).
- * Stores counters and coarse source categories only — never video titles, URLs, or watch history.
- */
 object XiTrueEngine {
+    private val dayFmt: DateTimeFormatter = DateTimeFormatter.ISO_LOCAL_DATE
+    const val SECONDS_PER_POINT = 360L // 1 hour (3600s) watched = 10 pts
 
-    fun dayKeyFromMs(ms: Long = System.currentTimeMillis()): String {
-        val cal = Calendar.getInstance().apply { timeInMillis = ms }
-        return "%04d-%02d-%02d".format(
-            Locale.US,
-            cal.get(Calendar.YEAR),
-            cal.get(Calendar.MONTH) + 1,
-            cal.get(Calendar.DAY_OF_MONTH)
-        )
+    val ALL_TASKS: List<XtTaskSpec> = listOf(
+        // Wood (0 pts/task — onboarding checklist)
+        XtTaskSpec("WOOD_FIRST_VIDEO", XiTrueRank.WOOD, "First video", "Start playing your first video or stream", 0, XtTaskRule.VIDEOS_MIN, 1),
+        XtTaskSpec("WOOD_FIRST_SEARCH", XiTrueRank.WOOD, "First search", "Search media in Y Play", 0, XtTaskRule.SEARCH_USED, 1),
+        XtTaskSpec("WOOD_FIRST_PLAYLIST", XiTrueRank.WOOD, "First playlist", "Create or import a playlist", 0, XtTaskRule.PLAYLISTS_MIN, 1),
+        XtTaskSpec("WOOD_SHARE_XT", XiTrueRank.WOOD, "Share XT", "Share your XT Card once at Wood", 0, XtTaskRule.SHARE_XT, 1),
+
+        // Silver (25 pts/task)
+        XtTaskSpec("SILVER_STREAK_3", XiTrueRank.SILVER, "3-day streak", "Watch or listen cleanly 3 days in a row", 25, XtTaskRule.STREAK_MIN, 3),
+        XtTaskSpec("SILVER_VIDEOS_10", XiTrueRank.SILVER, "10 videos", "Play 10 total videos or streams", 25, XtTaskRule.VIDEOS_MIN, 10),
+        XtTaskSpec("SILVER_PIP", XiTrueRank.SILVER, "PiP mode", "Enter Picture-in-Picture playback", 25, XtTaskRule.PIP_USED, 1),
+        XtTaskSpec("SILVER_SHARE_XT", XiTrueRank.SILVER, "Share XT", "Share your XT Card for Silver", 25, XtTaskRule.SHARE_XT, 1),
+
+        // Platinum (50 pts/task)
+        XtTaskSpec("PLATINUM_STREAK_5", XiTrueRank.PLATINUM, "5-day streak", "Keep a 5-day streak active", 50, XtTaskRule.STREAK_MIN, 5),
+        XtTaskSpec("PLATINUM_VIDEOS_25", XiTrueRank.PLATINUM, "25 videos", "Play 25 total videos or streams", 50, XtTaskRule.VIDEOS_MIN, 25),
+        XtTaskSpec("PLATINUM_STREAM_LINK", XiTrueRank.PLATINUM, "Stream link", "Resolve & play a remote stream URL", 50, XtTaskRule.STREAM_LINK_USED, 1),
+        XtTaskSpec("PLATINUM_SHARE_XT", XiTrueRank.PLATINUM, "Share XT", "Share your XT Card for Platinum", 50, XtTaskRule.SHARE_XT, 1),
+
+        // Gold (75 pts/task)
+        XtTaskSpec("GOLD_STREAK_7", XiTrueRank.GOLD, "7-day streak", "Keep a 7-day streak active", 75, XtTaskRule.STREAK_MIN, 7),
+        XtTaskSpec("GOLD_VIDEOS_60", XiTrueRank.GOLD, "60 videos", "Play 60 total videos or streams", 75, XtTaskRule.VIDEOS_MIN, 60),
+        XtTaskSpec("GOLD_EQ", XiTrueRank.GOLD, "6-band EQ", "Tune sound with the equalizer", 75, XtTaskRule.EQ_USED, 1),
+        XtTaskSpec("GOLD_SHARE_XT", XiTrueRank.GOLD, "Share XT", "Share your XT Card for Gold", 75, XtTaskRule.SHARE_XT, 1),
+
+        // Emerald (100 pts/task)
+        XtTaskSpec("EMERALD_STREAK_14", XiTrueRank.EMERALD, "14-day streak", "Keep a 14-day streak active", 100, XtTaskRule.STREAK_MIN, 14),
+        XtTaskSpec("EMERALD_VIDEOS_120", XiTrueRank.EMERALD, "120 videos", "Play 120 total videos or streams", 100, XtTaskRule.VIDEOS_MIN, 120),
+        XtTaskSpec("EMERALD_AB_LOOP", XiTrueRank.EMERALD, "A-B loop", "Repeat a section using A-B loop", 100, XtTaskRule.AB_LOOP_USED, 1),
+        XtTaskSpec("EMERALD_SHARE_XT", XiTrueRank.EMERALD, "Share XT", "Share your XT Card for Emerald", 100, XtTaskRule.SHARE_XT, 1),
+
+        // Diamond (150 pts/task)
+        XtTaskSpec("DIAMOND_STREAK_30", XiTrueRank.DIAMOND, "30-day streak", "Keep a 30-day streak active", 150, XtTaskRule.STREAK_MIN, 30),
+        XtTaskSpec("DIAMOND_VIDEOS_250", XiTrueRank.DIAMOND, "250 videos", "Play 250 total videos or streams", 150, XtTaskRule.VIDEOS_MIN, 250),
+        XtTaskSpec("DIAMOND_FRAME_CAPTURE", XiTrueRank.DIAMOND, "Frame capture", "Save a frame shot from playback", 150, XtTaskRule.FRAME_CAPTURE_USED, 1),
+        XtTaskSpec("DIAMOND_SHARE_XT", XiTrueRank.DIAMOND, "Share XT", "Share your XT Card for Diamond", 150, XtTaskRule.SHARE_XT, 1),
+
+        // Ruby (200 pts/task)
+        XtTaskSpec("RUBY_STREAK_60", XiTrueRank.RUBY, "60-day streak", "Keep a 60-day streak active", 200, XtTaskRule.STREAK_MIN, 60),
+        XtTaskSpec("RUBY_VIDEOS_500", XiTrueRank.RUBY, "500 videos", "Play 500 total videos or streams", 200, XtTaskRule.VIDEOS_MIN, 500),
+        XtTaskSpec("RUBY_PLAYLISTS_10", XiTrueRank.RUBY, "10 playlists", "Create or import 10 playlists", 200, XtTaskRule.PLAYLISTS_MIN, 10),
+        XtTaskSpec("RUBY_SHARE_XT", XiTrueRank.RUBY, "Share XT", "Share your XT Card for Ruby", 200, XtTaskRule.SHARE_XT, 1),
+
+        // Crimson (300 pts/task)
+        XtTaskSpec("CRIMSON_STREAK_100", XiTrueRank.CRIMSON, "100-day streak", "Keep a 100-day streak active", 300, XtTaskRule.STREAK_MIN, 100),
+        XtTaskSpec("CRIMSON_VIDEOS_1000", XiTrueRank.CRIMSON, "1000 videos", "Play 1000 total videos or streams", 300, XtTaskRule.VIDEOS_MIN, 1000),
+        XtTaskSpec("CRIMSON_PLAYLISTS_25", XiTrueRank.CRIMSON, "25 playlists", "Create or import 25 playlists", 300, XtTaskRule.PLAYLISTS_MIN, 25),
+        XtTaskSpec("CRIMSON_SHARE_XT", XiTrueRank.CRIMSON, "Share XT", "Share your XT Card for Crimson", 300, XtTaskRule.SHARE_XT, 1)
+    )
+
+    val TASKS_BY_RANK: Map<XiTrueRank, List<XtTaskSpec>> = ALL_TASKS.groupBy { it.rank }
+
+    fun watchPointsForSeconds(audibleSeconds: Long): Int =
+        ((audibleSeconds.coerceAtLeast(0L) * 10L) / 3600L).toInt()
+
+    fun tasksForRank(rank: XiTrueRank): List<XtTaskSpec> = TASKS_BY_RANK[rank].orEmpty()
+
+    fun dayKeyFromMs(epochMs: Long = System.currentTimeMillis()): String {
+        return Instant.ofEpochMilli(epochMs).atZone(ZoneId.systemDefault()).toLocalDate().format(dayFmt)
     }
 
-    fun hourOfDayFromMs(ms: Long = System.currentTimeMillis()): Int {
-        val cal = Calendar.getInstance().apply { timeInMillis = ms }
-        return cal.get(Calendar.HOUR_OF_DAY).coerceIn(0, 23)
+    fun previousDayKey(dayKey: String): String {
+        return runCatching { LocalDate.parse(dayKey, dayFmt).minusDays(1L).format(dayFmt) }.getOrDefault(dayKey)
     }
 
-    fun normalizeSourceLabel(
-        sourceUrl: String,
-        extractorName: String = "",
-        isLocal: Boolean = false
-    ): String {
-        if (isLocal) return "Local Vault"
-        val host = runCatching { URI(sourceUrl.trim()).host?.lowercase().orEmpty() }.getOrElse { "" }
+    fun hourOfDayFromMs(epochMs: Long = System.currentTimeMillis()): Int {
+        return Instant.ofEpochMilli(epochMs).atZone(ZoneId.systemDefault()).hour
+    }
+
+    fun formatHourWindow(hour: Int): String {
+        val start = hour.coerceIn(0, 23)
+        val end = (start + 2) % 24
+        fun fmt(h: Int): String {
+            val h12 = when {
+                h == 0 -> 12
+                h > 12 -> h - 12
+                else -> h
+            }
+            val amPm = if (h < 12) "AM" else "PM"
+            return "$h12 $amPm"
+        }
+        return "${fmt(start)}–${fmt(end)}"
+    }
+
+    fun normalizeSourceLabel(sourceUrl: String, extractorName: String = "", isLocal: Boolean = false): String {
+        if (isLocal || sourceUrl.startsWith("content://") || sourceUrl.startsWith("file://")) return "Local Vault"
+        val cleanEx = extractorName.trim()
+        if (cleanEx.isNotBlank() && !cleanEx.equals("unknown", true) && !cleanEx.equals("generic", true)) {
+            if (cleanEx.contains("youtube", true)) return "YouTube"
+            if (cleanEx.contains("instagram", true)) return "Instagram"
+            if (cleanEx.contains("tiktok", true)) return "TikTok"
+            if (cleanEx.contains("twitter", true) || cleanEx.equals("x", true)) return "X / Twitter"
+            if (cleanEx.contains("reddit", true)) return "Reddit"
+            if (cleanEx.contains("pinterest", true)) return "Pinterest"
+            return cleanEx
+        }
+        val host = runCatching {
+            java.net.URI(sourceUrl).host.orEmpty().lowercase(Locale.US).removePrefix("www.").removePrefix("m.")
+        }.getOrDefault("")
         return when {
-            host.contains("youtu") || extractorName.contains("youtube", true) || extractorName.contains("newpipe", true) -> "YouTube"
-            host.contains("instagram") || host.contains("instagr.am") -> "Instagram"
-            host.contains("x.com") || host.contains("twitter") -> "X / Twitter"
-            host.contains("tiktok") -> "TikTok"
-            host.contains("reddit") || host.contains("redd.it") -> "Reddit"
-            host.contains("pinterest") || host.contains("pin.it") -> "Pinterest"
-            host.contains("spotify") -> "Spotify Match"
-            extractorName.isNotBlank() -> extractorName.substringBefore(':').take(20)
-            host.isNotBlank() -> host.removePrefix("www.").take(24)
+            host.contains("youtube.com") || host.contains("youtu.be") -> "YouTube"
+            host.contains("instagram.com") || host.contains("instagr.am") -> "Instagram"
+            host.contains("twitter.com") || host.contains("x.com") -> "X / Twitter"
+            host.contains("tiktok.com") -> "TikTok"
+            host.contains("reddit.com") || host.contains("redd.it") -> "Reddit"
+            host.contains("pinterest.") || host.contains("pin.it") -> "Pinterest"
+            host.isNotBlank() -> host
             else -> "Web Stream"
         }
     }
 
-    fun peakWindowLabel(hour: Int): String = when (hour.coerceIn(0, 23)) {
-        in 5..11 -> "Morning Focus"
-        in 12..16 -> "Afternoon Flow"
-        in 17..20 -> "Evening Wind-Down"
-        else -> "Late Night Session"
+    fun computeRankScore(audibleSeconds: Long, taskPoints: Int): Int {
+        return watchPointsForSeconds(audibleSeconds) + taskPoints.coerceAtLeast(0)
     }
 
-    fun formatHourWindow(hour: Int): String {
-        fun fmt(h: Int): String {
-            val norm = ((h % 24) + 24) % 24
-            val suffix = if (norm < 12) "AM" else "PM"
-            val h12 = when (val m = norm % 12) {
-                0 -> 12
-                else -> m
-            }
-            return "$h12 $suffix"
+    fun computeRank(audibleSeconds: Long, taskPoints: Int, minRankOrdinal: Int = 0): XiTrueRank {
+        return XiTrueRank.forPoints(computeRankScore(audibleSeconds, taskPoints), minRankOrdinal)
+    }
+
+    private fun currentTaskValue(
+        spec: XtTaskSpec,
+        profile: XiTrueProfileSnapshot?,
+        bestStreak: Int,
+        videosTotal: Int,
+        playlistsTotal: Int,
+        searchesTotal: Int
+    ): Int {
+        return when (spec.rule) {
+            XtTaskRule.VIDEOS_MIN -> videosTotal
+            XtTaskRule.STREAK_MIN -> bestStreak
+            XtTaskRule.PLAYLISTS_MIN -> playlistsTotal
+            XtTaskRule.SEARCH_USED -> if (searchesTotal > 0 || (profile?.completedTaskKeys?.contains(spec.taskKey) == true)) 1 else 0
+            XtTaskRule.PIP_USED -> if (profile?.usedPip == true) 1 else 0
+            XtTaskRule.STREAM_LINK_USED -> if (profile?.usedStreamLink == true) 1 else 0
+            XtTaskRule.EQ_USED -> if (profile?.usedEq == true) 1 else 0
+            XtTaskRule.AB_LOOP_USED -> if (profile?.usedAbLoop == true) 1 else 0
+            XtTaskRule.FRAME_CAPTURE_USED -> if (profile?.usedFrameCapture == true) 1 else 0
+            XtTaskRule.SHARE_XT -> if (profile?.completedTaskKeys?.contains(spec.taskKey) == true) 1 else 0
         }
-        val start = hour.coerceIn(0, 23)
-        return "${fmt(start)}–${fmt(start + 2)}"
     }
 
-    fun computeRank(streakDays: Int, totalSeconds: Long, activeDaysCount: Int): XiTrueRank {
-        val score = computeRankScore(streakDays, totalSeconds, activeDaysCount)
-        return XiTrueRank.forScore(score)
-    }
-
-    fun computeRankScore(streakDays: Int, totalSeconds: Long, activeDaysCount: Int): Int {
-        val hours = (totalSeconds.coerceAtLeast(0L) / 3600L).toInt()
-        return streakDays.coerceAtLeast(0) + hours + activeDaysCount.coerceAtLeast(0)
+    fun evaluateTaskList(
+        rank: XiTrueRank,
+        profile: XiTrueProfileSnapshot?,
+        bestStreak: Int,
+        videosTotal: Int,
+        playlistsTotal: Int,
+        searchesTotal: Int
+    ): List<XtRankTaskProgress> {
+        val completedKeys = profile?.completedTaskKeys.orEmpty()
+        return tasksForRank(rank).map { spec ->
+            val raw = currentTaskValue(spec, profile, bestStreak, videosTotal, playlistsTotal, searchesTotal)
+            val isDone = completedKeys.contains(spec.taskKey) ||
+                (spec.rule != XtTaskRule.SHARE_XT && rank == XiTrueRank.WOOD && raw >= spec.targetValue)
+            XtRankTaskProgress(
+                spec = spec,
+                currentValue = raw.coerceAtMost(spec.targetValue),
+                completed = isDone
+            )
+        }
     }
 
     fun computeSummary(
         buckets: List<XiTrueStatBucket>,
-        offlineVaultCount: Int,
-        playlistsCount: Int,
-        todayKey: String = dayKeyFromMs()
+        offlineVaultCount: Int = 0,
+        playlistsCount: Int = 0,
+        todayKey: String = dayKeyFromMs(),
+        profileState: XiTrueProfileSnapshot? = null
     ): XiTrueSummary {
-        var totalSec = 0L
-        var videoSec = 0L
-        var audioSec = 0L
-        var bgSec = 0L
-        var todaySec = 0L
+        var bucketWatch = 0L
+        var audio = 0L
+        var video = 0L
+        var bg = 0L
+        var today = 0L
         var taps = 0
         var plays = 0
         var pauses = 0
         var completed = 0
-        val sourceTotals = LinkedHashMap<String, Long>()
-        val daySeconds = LinkedHashMap<String, Long>()
-        val hourTotals = LongArray(24)
+        var earliestEpoch = Long.MAX_VALUE
         val activeDays = HashSet<String>()
+        val perSource = HashMap<String, Long>()
+        val perHour = HashMap<Int, Long>()
+        val perDayWatch = HashMap<String, Long>()
 
         for (b in buckets) {
-            val wSec = b.watchSeconds.coerceAtLeast(0L)
-            totalSec += wSec
-            videoSec += b.videoSeconds.coerceAtLeast(0L)
-            audioSec += b.audioSeconds.coerceAtLeast(0L)
-            bgSec += b.bgSeconds.coerceAtLeast(0L)
-            if (b.dayKey == todayKey) todaySec += wSec
+            bucketWatch += b.watchSeconds.coerceAtLeast(0L)
+            audio += b.audioSeconds.coerceAtLeast(0L)
+            video += b.videoSeconds.coerceAtLeast(0L)
+            bg += b.bgSeconds.coerceAtLeast(0L)
+            if (b.dayKey == todayKey) today += b.watchSeconds.coerceAtLeast(0L)
             taps += b.tapsCount.coerceAtLeast(0)
             plays += b.playsCount.coerceAtLeast(0)
             pauses += b.pausesCount.coerceAtLeast(0)
             completed += b.completedCount.coerceAtLeast(0)
-            if (wSec > 0L || b.playsCount > 0 || b.tapsCount > 0) activeDays += b.dayKey
-            if (wSec > 0L) {
-                daySeconds[b.dayKey] = (daySeconds[b.dayKey] ?: 0L) + wSec
-                sourceTotals[b.sourceCategory] = (sourceTotals[b.sourceCategory] ?: 0L) + wSec
-                val h = b.peakHour.coerceIn(0, 23)
-                hourTotals[h] += wSec
+            if (b.updatedAt in 1L until earliestEpoch) earliestEpoch = b.updatedAt
+            if (b.watchSeconds > 0L || b.playsCount > 0) {
+                activeDays.add(b.dayKey)
+            }
+            if (b.watchSeconds > 0L) {
+                perSource[b.sourceCategory] = (perSource[b.sourceCategory] ?: 0L) + b.watchSeconds
+                val hr = b.peakHour.coerceIn(0, 23)
+                perHour[hr] = (perHour[hr] ?: 0L) + b.watchSeconds
+                perDayWatch[b.dayKey] = (perDayWatch[b.dayKey] ?: 0L) + b.watchSeconds
             }
         }
-        val bestDaySec = daySeconds.values.maxOrNull() ?: 0L
 
-        val totalMin = (totalSec / 60L).coerceAtLeast(0L)
-        val videoMin = (videoSec / 60L).coerceAtLeast(0L)
-        val audioMin = (audioSec / 60L).coerceAtLeast(0L)
-        val bgMin = (bgSec / 60L).coerceAtLeast(0L)
-        val todayMin = (todaySec / 60L).coerceAtLeast(0L)
-        val audioPct = if (totalSec > 0L) ((audioSec * 100.0) / totalSec).toInt().coerceIn(0, 100) else 0
-        val sortedSources = sourceTotals.entries.sortedByDescending { it.value }
-        val topSource = sortedSources.firstOrNull()?.key ?: "Ready to Play"
-        val shareDenom = totalSec.coerceAtLeast(1L).toFloat()
-        val shares = sortedSources.take(4).map { it.key to (it.value.toFloat() / shareDenom).coerceIn(0.04f, 1f) }
-        val topHour = hourTotals.indices.maxByOrNull { hourTotals[it] } ?: hourOfDayFromMs()
-        val windowLabel = peakWindowLabel(topHour)
-        val streak = computeStreakDays(activeDays, todayKey)
-        val longestStreak = maxOf(streak, computeLongestStreakDays(activeDays))
-        val firstDayKey = activeDays.minOrNull().orEmpty()
-
-        val score = computeRankScore(streak, totalSec, activeDays.size)
-        val rank = XiTrueRank.forScore(score)
-        val nextRank = XiTrueRank.entries.firstOrNull { it.minScore > rank.minScore }
-        val rankProgress = if (nextRank == null) {
+        val audibleSec = maxOf(profileState?.lifetimeAudibleSeconds ?: 0L, bucketWatch)
+        val totalWatchSec = maxOf(bucketWatch, audibleSec)
+        val totalWatchPoints = watchPointsForSeconds(audibleSec)
+        val taskPts = profileState?.completedTaskPointsTotal ?: 0
+        val points = maxOf(totalWatchPoints + taskPts, profileState?.lifetimePeakPoints ?: 0)
+        val rank = XiTrueRank.forPoints(points, minRankOrdinal = profileState?.highestRankOrdinal ?: 0)
+        val nextRank = XiTrueRank.entries.getOrNull(rank.ordinal + 1)
+        val progress = if (nextRank == null) {
             1f
         } else {
-            val span = (nextRank.minScore - rank.minScore).coerceAtLeast(1).toFloat()
-            ((score - rank.minScore).toFloat() / span).coerceIn(0f, 1f)
+            val span = (nextRank.minScore - rank.minScore).coerceAtLeast(1)
+            ((points - rank.minScore).toFloat() / span.toFloat()).coerceIn(0f, 1f)
         }
-        val unlockedRewards = XiTrueRank.entries.filter { it.ordinal <= rank.ordinal }.map { it.unlockLabel }
 
-        val (persona, tagline) = resolvePersona(
-            totalMin = totalMin,
-            audioPct = audioPct,
-            topHour = topHour,
-            offlineVaultCount = offlineVaultCount,
-            playlistsCount = playlistsCount,
-            topSource = topSource
-        )
+        val topSource = perSource.entries.maxByOrNull { it.value }?.key ?: "Y Play"
+        val topHour = perHour.entries.maxByOrNull { it.value }?.key ?: 20
+        val shares = perSource.entries
+            .sortedByDescending { it.value }
+            .take(4)
+            .map { (name, sec) ->
+                val pct = if (bucketWatch > 0L) ((sec * 100.0) / bucketWatch.toDouble()).roundToInt().coerceIn(1, 100) else 0
+                XiTrueSourceShare(name, sec, pct)
+            }
+
+        val streak = computeStreakDays(activeDays, todayKey)
+        val longest = computeLongestStreakDays(activeDays).coerceAtLeast(streak)
+        val firstDay = activeDays.minOrNull() ?: todayKey
+        val bestDayEntry = perDayWatch.entries.maxByOrNull { it.value }
+        val avgMinutes = if (activeDays.isNotEmpty()) ((totalWatchSec / 60L) / activeDays.size.toLong()) else 0L
+        val audioPct = if (totalWatchSec > 0L) ((audio * 100.0) / totalWatchSec.toDouble()).roundToInt() else 0
+        val videosTotal = maxOf(plays, profileState?.videosPlayedTotal ?: 0)
+        val playlistsTotal = maxOf(profileState?.playlistsCreatedTotal ?: 0, 0)
+        val searchesTotal = profileState?.searchesTotal ?: 0
+
+        val curTasks = evaluateTaskList(rank, profileState, longest, videosTotal, playlistsTotal, searchesTotal)
+        val curDone = curTasks.count { it.completed }
+        val targetNextTasks = if (nextRank != null) {
+            evaluateTaskList(nextRank, profileState, longest, videosTotal, playlistsTotal, searchesTotal)
+        } else curTasks
+
+        val persona = when {
+            totalWatchSec < 60L -> "Fresh Starter"
+            audioPct >= 65 && bg >= totalWatchSec / 4 -> "Background Audiophile"
+            audioPct >= 60 -> "Sonic Minimalist"
+            streak >= 14 -> "Relentless Rhythm"
+            shares.firstOrNull()?.sourceName == "Local Vault" -> "Offline Archivist"
+            topHour >= 22 || topHour < 4 -> "Night Owl Streamer"
+            else -> "Daily Explorer"
+        }
+
+        val unlocked = XiTrueRank.entries
+            .filter { it.ordinal <= rank.ordinal }
+            .map { "${it.displayName} — ${it.unlockLabel}" }
+
+        val resolvedSince = when {
+            (profileState?.memberSinceMs ?: 0L) > 0L -> profileState!!.memberSinceMs
+            earliestEpoch < Long.MAX_VALUE -> earliestEpoch
+            else -> runCatching { LocalDate.parse(firstDay).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli() }.getOrDefault(System.currentTimeMillis())
+        }
 
         return XiTrueSummary(
-            totalSeconds = totalSec,
-            totalMinutes = totalMin,
-            videoMinutes = videoMin,
-            audioMinutes = audioMin,
-            backgroundMinutes = bgMin,
-            audioSharePct = audioPct,
-            todayMinutes = todayMin,
-            activeDaysCount = activeDays.size,
-            streakDays = streak,
+            totalWatchSeconds = totalWatchSec,
+            audioSeconds = audio,
+            videoSeconds = video,
+            backgroundSeconds = bg,
+            todayWatchSeconds = today,
             tapsCount = taps,
             playsCount = plays,
             pausesCount = pauses,
             completedCount = completed,
-            rank = rank,
-            rankScore = score,
-            nextRank = nextRank,
-            rankProgressFraction = rankProgress,
-            unlockedRewards = unlockedRewards,
+            activeDaysCount = activeDays.size,
+            streakDays = streak,
+            longestStreakDays = longest,
+            firstActiveDayKey = firstDay,
             topSource = topSource,
-            sourceShares = shares,
             topHour = topHour,
-            peakWindowLabel = windowLabel,
+            sourceShares = shares,
             offlineVaultCount = offlineVaultCount,
             playlistsCount = playlistsCount,
+            bestDayKey = bestDayEntry?.key ?: todayKey,
+            bestDaySeconds = bestDayEntry?.value ?: 0L,
+            avgMinutesPerActiveDay = avgMinutes,
+            points = points,
+            rankScore = points,
+            watchPoints = totalWatchPoints,
+            taskPoints = taskPts,
+            audibleSeconds = audibleSec,
+            videosCount = videosTotal,
+            memberSinceMs = resolvedSince,
+            rank = rank,
+            nextRank = nextRank,
+            rankProgress = progress,
             personaTitle = persona,
-            personaTagline = tagline,
-            longestStreakDays = longestStreak,
-            firstActiveDayKey = firstDayKey,
-            bestDaySeconds = bestDaySec
+            unlockedRewards = unlocked,
+            currentRankBadgesCompleted = curDone,
+            currentRankTasksTotal = 4,
+            currentRankTasks = curTasks,
+            nextRankTasks = targetNextTasks,
+            completedTaskKeys = profileState?.completedTaskKeys.orEmpty()
         )
     }
 
@@ -331,337 +673,227 @@ object XiTrueEngine {
     data class XtAchievement(
         val id: String,
         val title: String,
+        val detail: String,
         val progressLabel: String,
         val unlocked: Boolean
     )
 
     @Immutable
     data class XtNextTierBenefit(
+        val nextRankName: String,
         val nextTierNumber: Int,
-        val nextTierName: String,
-        val pointsNeeded: Int,
-        val benefits: List<String>
+        val pointsRemaining: Int,
+        val nextTargetPoints: Int,
+        val watchTargetHours: Int,
+        val perks: List<String>
     )
 
     @Immutable
     data class XtTierMission(
-        val id: String,
         val title: String,
-        val rewardBadge: String
+        val detail: String,
+        val currentLabel: String,
+        val pointsReward: Int,
+        val completed: Boolean
     )
 
     fun nextTierMissionsFor(summary: XiTrueSummary): List<XtTierMission> {
-        summary.nextRank ?: return emptyList()
-        val minsToNextHour = (60L - (summary.totalMinutes % 60L)).coerceIn(1L, 60L)
-        val nextDayTarget = summary.streakDays + 1
+        val tasks = summary.nextRankTasks
+        return tasks.map { prog ->
+            val targetStr = if (prog.spec.targetValue > 1) "${prog.currentValue} / ${prog.spec.targetValue}" else if (prog.completed) "Done" else "Pending"
+            XtTierMission(
+                title = prog.spec.title,
+                detail = prog.spec.subtitle,
+                currentLabel = targetStr,
+                pointsReward = prog.spec.points,
+                completed = prog.completed
+            )
+        }
+    }
+
+    fun computeAchievements(summary: XiTrueSummary): List<XtAchievement> {
+        val allDone = summary.completedTaskKeys
         return listOf(
-            XtTierMission(
-                id = "watch_hour",
-                title = "Watch or listen $minsToNextHour more mins",
-                rewardBadge = "+1 XT"
+            XtAchievement(
+                id = "first_video",
+                title = "First Spark",
+                detail = "Play your first video or stream",
+                progressLabel = if (summary.videosCount >= 1) "Unlocked" else "0 / 1 video",
+                unlocked = summary.videosCount >= 1 || allDone.contains("WOOD_FIRST_VIDEO")
             ),
-            XtTierMission(
-                id = "daily_streak",
-                title = if (summary.todayMinutes > 0L) {
-                    "Come back tomorrow for ${nextDayTarget}d streak"
-                } else {
-                    "Play a video today to extend streak"
-                },
-                rewardBadge = "+2 XT"
+            XtAchievement(
+                id = "watch_10h",
+                title = "Silver Stride",
+                detail = "Watch or listen for 10 audible hours",
+                progressLabel = if (summary.audibleSeconds >= 36_000L) "Unlocked" else "${summary.audibleSeconds / 3600L}h / 10h",
+                unlocked = summary.audibleSeconds >= 36_000L
             ),
-            XtTierMission(
-                id = "three_day_run",
-                title = "Keep a 3-day active streak run",
-                rewardBadge = "+3 XT"
+            XtAchievement(
+                id = "streak_7",
+                title = "Weekly Rhythm",
+                detail = "Hit a 7-day active playback streak",
+                progressLabel = if (summary.longestStreakDays >= 7) "Unlocked" else "${summary.longestStreakDays} / 7 days",
+                unlocked = summary.longestStreakDays >= 7
+            ),
+            XtAchievement(
+                id = "task_master",
+                title = "Task Collector",
+                detail = "Unlock ${summary.currentRankBadgesCompleted}/4 current rank badges",
+                progressLabel = "${summary.completedTaskKeys.size} / ${ALL_TASKS.size} tasks",
+                unlocked = summary.completedTaskKeys.size >= 4
             )
         )
     }
 
-    fun computeAchievements(summary: XiTrueSummary): List<XtAchievement> = listOf(
-        XtAchievement(
-            id = "first_stream",
-            title = "First Stream",
-            progressLabel = if (summary.playsCount >= 1) "Unlocked" else "0 / 1 play",
-            unlocked = summary.playsCount >= 1
-        ),
-        XtAchievement(
-            id = "week_streak",
-            title = "7-Day Streak",
-            progressLabel = if (summary.longestStreakDays >= 7) "Unlocked" else "${summary.longestStreakDays} / 7 days",
-            unlocked = summary.longestStreakDays >= 7
-        ),
-        XtAchievement(
-            id = "ten_hours",
-            title = "600m Watch",
-            progressLabel = if (summary.totalMinutes >= 600L) "Unlocked" else "${summary.totalMinutes} / 600 mins",
-            unlocked = summary.totalMinutes >= 600L
-        ),
-        XtAchievement(
-            id = "audio_pro",
-            title = "60m Audio",
-            progressLabel = if (summary.audioMinutes >= 60L) "Unlocked" else "${summary.audioMinutes} / 60 mins",
-            unlocked = summary.audioMinutes >= 60L
-        )
-    )
-
     fun nextTierBenefitsFor(summary: XiTrueSummary): XtNextTierBenefit? {
         val next = summary.nextRank ?: return null
-        val left = (next.minScore - summary.rankScore).coerceAtLeast(1)
-        val perks = when (next) {
-            XiTrueRank.WOOD -> listOf(next.unlockLabel)
-            XiTrueRank.SILVER -> listOf(
-                next.unlockLabel,
-                "Tier #2 Silver 3D Medallion"
-            )
-            XiTrueRank.GOLD -> listOf(
-                "Burnished Gold XT Card skin",
-                "Amber Precision HUD accent"
-            )
-            XiTrueRank.PLATINUM -> listOf(
-                "Platinum Clean Line HUD skin",
-                "Tier #4 Platinum 3D Crest"
-            )
-            XiTrueRank.DIAMOND -> listOf(
-                "Faceted Diamond card finish",
-                "Deep Stats Insight badge"
-            )
-            XiTrueRank.RUBY -> listOf(
-                "Carmine Ruby Signature card",
-                "Tier #6 Ruby Faceted Crest"
-            )
-            XiTrueRank.PURPLE_RUBY -> listOf(
-                "Sovereign Purple Ruby card skin",
-                "Full 7-Tier 3D Badge collection"
-            )
-        }
+        val left = (next.minScore - summary.points).coerceAtLeast(1)
+        val perks = listOf(
+            "${next.displayName} ${next.symbolLabel} badge & animated card skin",
+            "+${next.taskPoints} pts per ${next.displayName} mission (${next.watchTargetHours}h watch target)",
+            "${next.displayName} watch heatmap & PNG share card tint"
+        )
         return XtNextTierBenefit(
+            nextRankName = next.displayName,
             nextTierNumber = next.ordinal + 1,
-            nextTierName = next.displayName,
-            pointsNeeded = left,
-            benefits = perks
+            pointsRemaining = left,
+            nextTargetPoints = next.minScore,
+            watchTargetHours = next.watchTargetHours,
+            perks = perks
         )
     }
 
     @Immutable
     data class XtHeatmapCell(
         val dayKey: String,
-        val totalSeconds: Long,
-        val playsCount: Int,
-        val level: Int, // 0 = empty, 1..4 = activity intensity, -1 = future cell
-        val isFuture: Boolean
+        val watchMinutes: Long,
+        val level: Int,
+        val isFuture: Boolean,
+        val isToday: Boolean
     )
 
     @Immutable
     data class XtHeatmapGrid(
         val columns: List<List<XtHeatmapCell>>, // columns[week][0..6 Monday..Sunday]
-        val rangeLabel: String,
-        val canGoNewer: Boolean
+        val startDateLabel: String,
+        val endDateLabel: String,
+        val maxDayMinutes: Long
     )
 
-    @Immutable
-    data class XtDailyRecord(
-        val dayKey: String,
-        val monthHeader: String,
-        val dayLabel: String,
-        val topSource: String,
-        val totalSeconds: Long,
-        val playsCount: Int,
-        val peakHourLabel: String
-    )
-
+    /**
+     * Builds a 34-week x 7-day (238 cell) watch activity matrix for the XT Card heatmap.
+     */
     fun buildHeatmapGrid(
         buckets: List<XiTrueStatBucket>,
-        todayKey: String = dayKeyFromMs(),
-        weeks: Int = 14,
-        weekOffset: Int = 0
+        weeks: Int = 34,
+        todayKey: String = dayKeyFromMs()
     ): XtHeatmapGrid {
-        val secByDay = HashMap<String, Long>()
-        val playsByDay = HashMap<String, Int>()
+        val safeWeeks = weeks.coerceIn(4, 52)
+        val perDaySec = HashMap<String, Long>()
         for (b in buckets) {
-            if (b.watchSeconds > 0L || b.playsCount > 0 || b.tapsCount > 0) {
-                secByDay[b.dayKey] = (secByDay[b.dayKey] ?: 0L) + b.watchSeconds.coerceAtLeast(0L)
-                playsByDay[b.dayKey] = (playsByDay[b.dayKey] ?: 0) + b.playsCount.coerceAtLeast(0)
+            if (b.watchSeconds > 0L) {
+                perDaySec[b.dayKey] = (perDaySec[b.dayKey] ?: 0L) + b.watchSeconds
             }
         }
-        val safeWeeks = weeks.coerceIn(4, 24)
-        val safeOffset = weekOffset.coerceAtLeast(0)
+        val today = runCatching { LocalDate.parse(todayKey, dayFmt) }.getOrNull() ?: LocalDate.now()
+        val endDowIdx = (today.dayOfWeek.value - 1).coerceIn(0, 6) // Mon=0..Sun=6
+        val currentWeekMonday = today.minusDays(endDowIdx.toLong())
+        val firstMonday = currentWeekMonday.minusWeeks((safeWeeks - 1).toLong())
+        val maxMin = perDaySec.values.maxOfOrNull { it / 60L }?.coerceAtLeast(1L) ?: 1L
 
-        val todayCal = parseDayCalendar(todayKey) ?: Calendar.getInstance()
-        val windowEndCal = (todayCal.clone() as Calendar).apply {
-            firstDayOfWeek = Calendar.MONDAY
-            // Move to Sunday of the current (or shifted) ISO week
-            val dow = get(Calendar.DAY_OF_WEEK)
-            val daysFromMon = (dow - Calendar.MONDAY + 7) % 7
-            add(Calendar.DAY_OF_YEAR, (6 - daysFromMon) - safeOffset * 7)
-        }
-        val startCal = (windowEndCal.clone() as Calendar).apply {
-            add(Calendar.DAY_OF_YEAR, -(safeWeeks * 7 - 1))
-        }
-
-        val maxDaySec = secByDay.values.maxOrNull()?.coerceAtLeast(60L) ?: 60L
         val cols = ArrayList<List<XtHeatmapCell>>(safeWeeks)
-        val cursor = startCal.clone() as Calendar
+        val shortFmt = DateTimeFormatter.ofPattern("MMM d, yyyy", Locale.US)
 
-        repeat(safeWeeks) {
+        for (w in 0 until safeWeeks) {
             val rowCells = ArrayList<XtHeatmapCell>(7)
-            repeat(7) {
-                val key = dayKeyFromMs(cursor.timeInMillis)
-                val isFuture = key > todayKey
-                val sec = secByDay[key] ?: 0L
-                val plays = playsByDay[key] ?: 0
+            val weekStart = firstMonday.plusWeeks(w.toLong())
+            for (d in 0 until 7) {
+                val date = weekStart.plusDays(d.toLong())
+                val key = date.format(dayFmt)
+                val sec = perDaySec[key] ?: 0L
+                val min = sec / 60L
+                val isFuture = date.isAfter(today)
                 val level = when {
-                    isFuture -> -1
-                    sec <= 0L && plays <= 0 -> 0
-                    else -> {
-                        val ratio = sec.toFloat() / maxDaySec.toFloat()
-                        when {
-                            ratio >= 0.72f -> 4
-                            ratio >= 0.42f -> 3
-                            ratio >= 0.16f -> 2
-                            else -> 1
-                        }
-                    }
+                    isFuture || min <= 0L -> 0
+                    min >= 90L || (maxMin >= 20L && min >= (maxMin * 3L) / 4L) -> 4
+                    min >= 45L || (maxMin >= 15L && min >= maxMin / 2L) -> 3
+                    min >= 15L || (maxMin >= 8L && min >= maxMin / 4L) -> 2
+                    else -> 1
                 }
                 rowCells += XtHeatmapCell(
                     dayKey = key,
-                    totalSeconds = sec,
-                    playsCount = plays,
+                    watchMinutes = min,
                     level = level,
-                    isFuture = isFuture
+                    isFuture = isFuture,
+                    isToday = key == todayKey
                 )
-                cursor.add(Calendar.DAY_OF_YEAR, 1)
             }
             cols += rowCells
         }
 
-        val fmt = java.text.SimpleDateFormat("MMM d, yyyy", Locale.US)
-        val startStr = fmt.format(startCal.time)
-        val displayEndCal = if (safeOffset == 0 && todayCal.timeInMillis < windowEndCal.timeInMillis) todayCal else windowEndCal
-        val endStr = fmt.format(displayEndCal.time)
         return XtHeatmapGrid(
             columns = cols,
-            rangeLabel = "$startStr — $endStr",
-            canGoNewer = safeOffset > 0
+            startDateLabel = firstMonday.format(shortFmt),
+            endDateLabel = today.format(shortFmt),
+            maxDayMinutes = maxMin
         )
     }
 
     fun buildRecentDailyRecords(
         buckets: List<XiTrueStatBucket>,
-        limit: Int = 16
-    ): List<XtDailyRecord> {
+        maxDays: Int = 14
+    ): List<XiTrueDailyRecord> {
         val grouped = buckets.groupBy { it.dayKey }
-        val monthFmt = java.text.SimpleDateFormat("MMMM yyyy", Locale.US)
-        val dayFmt = java.text.SimpleDateFormat("MMM d", Locale.US)
         return grouped.entries
-            .mapNotNull { (dayKey, dayBuckets) ->
-                val totalSec = dayBuckets.sumOf { it.watchSeconds.coerceAtLeast(0L) }
-                val totalPlays = dayBuckets.sumOf { it.playsCount.coerceAtLeast(0) }
-                if (totalSec <= 0L && totalPlays <= 0) return@mapNotNull null
-                val topBucket = dayBuckets.maxByOrNull { it.watchSeconds } ?: dayBuckets.first()
-                val cal = parseDayCalendar(dayKey)
-                val monthHeader = cal?.let { monthFmt.format(it.time) } ?: dayKey.take(7)
-                val dayLabel = cal?.let { dayFmt.format(it.time) } ?: dayKey
-                XtDailyRecord(
-                    dayKey = dayKey,
-                    monthHeader = monthHeader,
-                    dayLabel = dayLabel,
-                    topSource = topBucket.sourceCategory,
-                    totalSeconds = totalSec,
-                    playsCount = totalPlays,
-                    peakHourLabel = formatHourSingle(topBucket.peakHour)
+            .sortedByDescending { it.key }
+            .take(maxDays)
+            .map { (day, list) ->
+                val watch = list.sumOf { it.watchSeconds.coerceAtLeast(0L) }
+                val audio = list.sumOf { it.audioSeconds.coerceAtLeast(0L) }
+                val video = list.sumOf { it.videoSeconds.coerceAtLeast(0L) }
+                val topSrc = list.groupBy { it.sourceCategory }
+                    .maxByOrNull { e -> e.value.sumOf { it.watchSeconds } }
+                    ?.key ?: "Y Play"
+                XiTrueDailyRecord(
+                    dayKey = day,
+                    watchSeconds = watch,
+                    audioSeconds = audio,
+                    videoSeconds = video,
+                    topSource = topSrc
                 )
             }
-            .sortedByDescending { it.dayKey }
-            .take(limit)
     }
 
-    fun formatShortDateLabel(dayKey: String): String {
-        val cal = parseDayCalendar(dayKey) ?: return "Today"
-        return java.text.SimpleDateFormat("MMM d", Locale.US).format(cal.time)
-    }
-
-    fun formatHourSingle(hour: Int): String {
-        val norm = ((hour % 24) + 24) % 24
-        val suffix = if (norm < 12) "AM" else "PM"
-        val h12 = when (val m = norm % 12) {
-            0 -> 12
-            else -> m
+    fun computeStreakDays(activeDayKeys: Set<String>, todayKey: String): Int {
+        if (activeDayKeys.isEmpty()) return 0
+        var cursor = if (activeDayKeys.contains(todayKey)) todayKey else previousDayKey(todayKey)
+        if (!activeDayKeys.contains(cursor)) return 0
+        var count = 0
+        while (activeDayKeys.contains(cursor)) {
+            count++
+            val prev = previousDayKey(cursor)
+            if (prev == cursor) break
+            cursor = prev
         }
-        return "$h12:00 $suffix"
+        return count
     }
 
-    private fun parseDayCalendar(dayKey: String): Calendar? {
-        val parts = dayKey.split('-')
-        if (parts.size != 3) return null
-        val y = parts[0].toIntOrNull() ?: return null
-        val m = parts[1].toIntOrNull() ?: return null
-        val d = parts[2].toIntOrNull() ?: return null
-        return Calendar.getInstance().apply {
-            set(Calendar.YEAR, y)
-            set(Calendar.MONTH, m - 1)
-            set(Calendar.DAY_OF_MONTH, d)
-            set(Calendar.HOUR_OF_DAY, 12)
-            set(Calendar.MINUTE, 0)
-            set(Calendar.SECOND, 0)
-            set(Calendar.MILLISECOND, 0)
-        }
-    }
-
-    internal fun computeLongestStreakDays(activeDays: Set<String>): Int {
-        if (activeDays.isEmpty()) return 0
-        val sortedDays = activeDays.mapNotNull { parseDayCalendar(it)?.timeInMillis }.sorted().distinct()
-        if (sortedDays.isEmpty()) return 0
+    fun computeLongestStreakDays(activeDayKeys: Set<String>): Int {
+        if (activeDayKeys.isEmpty()) return 0
+        val sortedDates = activeDayKeys.mapNotNull { runCatching { LocalDate.parse(it, dayFmt) }.getOrNull() }
+            .distinct()
+            .sorted()
+        if (sortedDates.isEmpty()) return 0
         var best = 1
         var run = 1
-        for (i in 1 until sortedDays.size) {
-            val diffDays = ((sortedDays[i] - sortedDays[i - 1]) + 43_200_000L) / 86_400_000L
-            if (diffDays == 1L) {
+        for (i in 1 until sortedDates.size) {
+            if (sortedDates[i] == sortedDates[i - 1].plusDays(1L)) {
                 run++
                 if (run > best) best = run
-            } else if (diffDays > 1L) {
+            } else {
                 run = 1
             }
         }
         return best
-    }
-
-    internal fun computeStreakDays(activeDays: Set<String>, todayKey: String): Int {
-        if (activeDays.isEmpty()) return 0
-        val parts = todayKey.split('-')
-        if (parts.size != 3) return 0
-        val cal = Calendar.getInstance().apply {
-            set(Calendar.YEAR, parts[0].toIntOrNull() ?: return 0)
-            set(Calendar.MONTH, (parts[1].toIntOrNull() ?: return 0) - 1)
-            set(Calendar.DAY_OF_MONTH, parts[2].toIntOrNull() ?: return 0)
-        }
-        val todayStr = dayKeyFromMs(cal.timeInMillis)
-        if (!activeDays.contains(todayStr)) {
-            cal.add(Calendar.DAY_OF_YEAR, -1)
-        }
-        var streak = 0
-        while (streak < 365) {
-            val k = dayKeyFromMs(cal.timeInMillis)
-            if (!activeDays.contains(k)) break
-            streak++
-            cal.add(Calendar.DAY_OF_YEAR, -1)
-        }
-        return streak
-    }
-
-    private fun resolvePersona(
-        totalMin: Long,
-        audioPct: Int,
-        topHour: Int,
-        offlineVaultCount: Int,
-        playlistsCount: Int,
-        topSource: String
-    ): Pair<String, String> = when {
-        totalMin < 3L -> "Fresh Session" to "Play streams or local videos to level up your XT Card."
-        audioPct >= 60 -> "Background Audiophile" to "Over half your playtime runs screen-off in audio mode."
-        topHour >= 21 || topHour < 5 -> "Night Owl Streamer" to "Your peak playback hours light up after dark."
-        offlineVaultCount >= 5 -> "Offline Collector" to "A curated offline library keeps playback instant."
-        playlistsCount >= 4 -> "Queue Architect" to "Structured playlists power your continuous playback flow."
-        topSource == "Local Vault" -> "Cinema Keeper" to "High-bitrate local playback drives most of your hours."
-        else -> "Daily Explorer" to "Balanced discovery across streams, local video, and queues."
     }
 }

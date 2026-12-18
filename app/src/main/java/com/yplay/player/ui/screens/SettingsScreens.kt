@@ -50,6 +50,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -135,7 +136,7 @@ fun SettingsScreen(
     val q = query.trim().lowercase()
     val forceExpand = q.isNotEmpty()
 
-    val activeDnsName = YPlayDnsCatalog.infoFor(settings.dnsMode).displayName
+    val activeDnsName = YPlayDnsCatalog.infoFor(settings.dnsMode, settings.customDnsHost).displayName
 
     val playbackRows = listOf(
         Triple(SettingsSubPage.STREAMING, "Streaming and quality", if (settings.defaultQuality == "auto") "Auto" else "${settings.defaultQuality}p"),
@@ -171,7 +172,9 @@ fun SettingsScreen(
     }
 
     LazyColumn(
-        modifier = modifier.fillMaxSize(),
+        modifier = modifier
+            .fillMaxSize()
+            .testTag("settingsLazyList"),
         contentPadding = PaddingValues(
             start = 16.dp,
             end = 16.dp,
@@ -493,7 +496,9 @@ private fun SettingsSubPageHost(
     val clipboard = LocalClipboardManager.current
 
     LazyColumn(
-        modifier = modifier.fillMaxSize(),
+        modifier = modifier
+            .fillMaxSize()
+            .testTag("settingsLazyList"),
         contentPadding = PaddingValues(
             start = 16.dp,
             end = 16.dp,
@@ -506,7 +511,7 @@ private fun SettingsSubPageHost(
         item("sub_body") {
             when (sub) {
                 SettingsSubPage.NETWORK -> {
-                    val activeInfo = YPlayDnsCatalog.infoFor(settings.dnsMode)
+                    val activeInfo = YPlayDnsCatalog.infoFor(settings.dnsMode, settings.customDnsHost)
                     Column(verticalArrangement = Arrangement.spacedBy(YTokens.Space12)) {
                         YMatteCard {
                             Row(
@@ -523,16 +528,20 @@ private fun SettingsSubPageHost(
                                 )
                             }
                             Text(
-                                text = "Choose your encrypted DNS provider by name. Defaults to AdGuard DNS to shield ad and tracker lookups across streams and feeds.",
+                                text = "Choose your encrypted DNS provider or type a custom hostname (e.g. ${YPlayDnsCatalog.CUSTOM_PLACEHOLDER}). Enforced across streams, downloads, and sniffing.",
                                 color = p.textSecondary,
                                 style = MaterialTheme.typography.bodyMedium
                             )
                             Spacer(Modifier.height(10.dp))
                             DnsSelectorBlock(
                                 selectedDnsMode = settings.dnsMode,
+                                customDnsHost = settings.customDnsHost,
                                 onSelectDns = { mode ->
                                     controller.settingsStore.update { it.copy(dnsMode = mode) }
-                                    controller.showToast("DNS switched to ${YPlayDnsCatalog.infoFor(mode).displayName}")
+                                    controller.showToast("DNS switched to ${YPlayDnsCatalog.infoFor(mode, settings.customDnsHost).displayName}")
+                                },
+                                onUpdateCustomDnsHost = { host ->
+                                    controller.settingsStore.update { it.copy(customDnsHost = host) }
                                 }
                             )
                         }
@@ -657,7 +666,7 @@ private fun SettingsSubPageHost(
                         YDivider()
                         YSettingsNavRow(
                             title = "Private DNS",
-                            valueBadge = YPlayDnsCatalog.infoFor(settings.dnsMode).displayName,
+                            valueBadge = YPlayDnsCatalog.infoFor(settings.dnsMode, settings.customDnsHost).displayName,
                             onClick = { controller.openSettingsSubPage(SettingsSubPage.NETWORK) }
                         )
                         YDivider()

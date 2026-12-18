@@ -3,84 +3,92 @@ package com.yplay.player.xitrue
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import android.graphics.BitmapShader
 import android.graphics.Canvas
 import android.graphics.Color
-import android.graphics.CornerPathEffect
 import android.graphics.LinearGradient
-import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Path
-import android.graphics.RadialGradient
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffXfermode
+import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
+import androidx.compose.runtime.Immutable
+import androidx.compose.ui.graphics.toArgb
 import com.yplay.player.data.XiTrueEngine
+import com.yplay.player.data.XiTrueRank
 import com.yplay.player.data.XiTrueSummary
+import com.yplay.player.ui.components.BadgeBitmapCache
+import com.yplay.player.ui.components.XiTrueRankThemes
 import java.io.File
 import java.io.FileOutputStream
 import java.text.NumberFormat
 import java.util.Locale
-import kotlin.math.PI
-import kotlin.math.cos
-import kotlin.math.hypot
-import kotlin.math.sin
+import kotlin.math.max
+import kotlin.math.min
 
 enum class ShareAspectFormat(val label: String, val widthPx: Int, val heightPx: Int) {
-    STORY_9_16("Story 9:16", 1080, 1920),
-    FEED_4_5("Feed 4:5", 1080, 1350)
+    FEED_4_5("Feed 4:5 (1080×1350)", 1080, 1350),
+    STORY_9_16("Story 9:16 (1080×1920)", 1080, 1920)
 }
 
-enum class ShareStatOption(val label: String) {
+enum class ShareStatOption(val title: String) {
     WATCH("Watch"),
     STREAK("Streak"),
+    VIDEOS("Videos"),
     PLAYS("Plays"),
-    AUDIO_PCT("Audio %"),
-    SCORE("XT Score"),
+    AUDIO_PCT("Audio mode"),
+    SCORE("Rank pts"),
     BEST_DAY("Best day")
 }
 
+@Immutable
 data class XiTrueShareConfig(
-    val aspect: ShareAspectFormat = ShareAspectFormat.STORY_9_16,
+    val format: ShareAspectFormat = ShareAspectFormat.FEED_4_5,
+    val isLightTheme: Boolean = false,
     val showDisplayName: Boolean = true,
+    val showHeatmap: Boolean = true,
+    val showBadgesAndStreak: Boolean = true,
     val selectedStats: List<ShareStatOption> = listOf(
         ShareStatOption.WATCH,
         ShareStatOption.STREAK,
-        ShareStatOption.PLAYS
+        ShareStatOption.VIDEOS
     ),
-    val skinId: String = "obsidian_holo",
-    val memberSinceLabel: String = "Dec 2026",
+    val skinId: String = "rank_auto",
     val profileHandle: String = "",
-    val isLightTheme: Boolean = false
+    val memberSinceLabel: String = ""
 ) {
-    fun normalizedStats(): List<ShareStatOption> =
-        selectedStats.distinct().take(MAX_SHARED_STATS)
-
-    companion object {
-        const val MAX_SHARED_STATS = 3
+    fun normalizedStats(): List<ShareStatOption> {
+        val clean = selectedStats.distinct().take(3)
+        return if (clean.size == 3) clean else listOf(
+            ShareStatOption.WATCH,
+            ShareStatOption.STREAK,
+            ShareStatOption.VIDEOS
+        )
     }
 }
 
 /**
- * Pure offline PNG renderer for Story (1080x1920) & Feed (1080x1350) XiTrue Cards (Dark & Light).
- * - Enforces safe margins (104px sides, centered vertically).
- * - Renders User Avatar, 7 rounded 3D Material Tier Badges (Wood -> Silver -> Gold -> Platinum -> Diamond -> Ruby -> Purple Ruby),
- *   top-right corner radial-gradient dot matrix (brighter up-right, fading lighter inward),
- *   diagonal surface shine smear, thinner hairline borders, and ZERO neon outer glow.
- * - QR encodes ONLY the public GitHub Releases URL; permanent device ID stays private.
+ * Offline Share-as-Picture PNG renderer outputting the updated 7-band XT Card layout:
+ * - Default 1080x1350 Feed export (and 1080x1920 Story optional)
+ * - Rank color theme across tint, hairline border, tier pill, progress bar, accents & pre-rendered badge
+ * - Keeps "Y PLAY" red Y brand mark
+ * - Includes 34x7 Watch Activity Heatmap + QR holding strictly GET_YPLAY_URL
  */
 object XiTrueSharePictureRenderer {
-
     const val GET_YPLAY_URL = "https://github.com/yuan-desu-ultea/Y-Play/releases?utm_source=xt_card"
+    private const val CARMINE_RED = 0xFFC61826.toInt()
 
     fun buildStatPairs(summary: XiTrueSummary, config: XiTrueShareConfig): List<Pair<String, String>> {
         return config.normalizedStats().map { opt ->
             when (opt) {
                 ShareStatOption.WATCH -> "Watch" to summary.formattedHoursDecimal()
                 ShareStatOption.STREAK -> "Streak" to "${summary.streakDays}d"
+                ShareStatOption.VIDEOS -> "Videos" to "${summary.videosCount}"
                 ShareStatOption.PLAYS -> "Plays" to "${summary.playsCount}"
                 ShareStatOption.AUDIO_PCT -> "Audio mode" to "${summary.audioSharePct}%"
-                ShareStatOption.SCORE -> "Rank XT" to "${summary.rankScore} XT"
+                ShareStatOption.SCORE -> "Points" to "${summary.points} pts"
                 ShareStatOption.BEST_DAY -> "Best day" to "${summary.bestDayMinutes}m"
             }
         }
@@ -90,798 +98,534 @@ object XiTrueSharePictureRenderer {
         summary: XiTrueSummary,
         displayName: String,
         config: XiTrueShareConfig,
-        qrBitmapOverride: Bitmap? = null,
-        avatarBitmap: Bitmap? = null
+        avatarBitmap: Bitmap? = null,
+        context: Context? = null,
+        heatmapGrid: XiTrueEngine.XtHeatmapGrid? = null
     ): Bitmap {
-        val w = config.aspect.widthPx
-        val h = config.aspect.heightPx
-        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(bmp)
-        val isStory = config.aspect == ShareAspectFormat.STORY_9_16
+        val w = config.format.widthPx
+        val h = config.format.heightPx
+        val isStory = config.format == ShareAspectFormat.STORY_9_16
         val light = config.isLightTheme
+
+        val activeRank = if (config.skinId.isBlank() || config.skinId == "rank_auto") {
+            summary.rank
+        } else {
+            val chosen = XiTrueRank.fromNameOrLegacy(config.skinId)
+            if (chosen.ordinal <= summary.rank.ordinal) chosen else summary.rank
+        }
+        val rankPal = XiTrueRankThemes.paletteFor(activeRank, isDark = !light)
+        val mainColor = rankPal.main.toArgb()
+        val accentColor = rankPal.accentText.toArgb()
+        val cardTopColor = rankPal.cardTop.toArgb()
+        val cardBotColor = rankPal.cardBottom.toArgb()
+        val cardBorderColor = rankPal.cardBorder.toArgb()
+        val pillBgColor = rankPal.pillBg.toArgb()
+        val pillBorderColor = rankPal.pillBorder.toArgb()
+        val pillTextColor = rankPal.pillText.toArgb()
+        val barFillColor = rankPal.progressFill.toArgb()
+        val barTrackColor = rankPal.progressTrack.toArgb()
+
+        val outerBgTop = if (light) Color.parseColor("#EEF0F4") else Color.parseColor("#040406")
+        val outerBgBot = if (light) Color.parseColor("#E3E6EE") else Color.parseColor("#020203")
+        val textPrimary = if (light) Color.parseColor("#111318") else Color.parseColor("#F5F7FA")
+        val textMuted = if (light) Color.parseColor("#5C6474") else Color.parseColor("#8D95A5")
+        val dividerColor = if (light) Color.argb(28, 17, 19, 24) else Color.argb(32, 255, 255, 255)
+        val footerBg = if (light) Color.parseColor("#FFFFFF") else Color.parseColor("#0D0F13")
+
+        val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(out)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG)
         val intFmt = NumberFormat.getIntegerInstance(Locale.US)
 
-        // 1. Matte backdrop (clean AMOLED Dark or Porcelain Light — ZERO neon glow blobs)
-        canvas.drawColor(if (light) Color.parseColor("#F3F5F8") else Color.parseColor("#040406"))
+        // Safe outer margin
+        val outerPad = 56f
+        val innerPad = 46f
 
-        // 2. Safe margins (104px sides; centered safely away from Story/Feed overlays)
-        val cardMarginX = 104f
-        val cardW = w - cardMarginX * 2f
-        val cardH = if (isStory) 852f else 718f
-        val footerTileH = if (isStory) 198f else 182f
-        val headerH = if (isStory) 98f else 82f
-        val blockGap = if (isStory) 38f else 28f
-        val totalContentH = headerH + cardH + blockGap + footerTileH
-        val startY = ((h - totalContentH) * 0.5f).coerceAtLeast(if (isStory) 240f else 108f)
+        // 1. Canvas backdrop with faint rank glow at top-right
+        paint.shader = LinearGradient(0f, 0f, 0f, h.toFloat(), outerBgTop, outerBgBot, Shader.TileMode.CLAMP)
+        canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), paint)
+        paint.shader = null
 
-        val inkPrimary = if (light) Color.parseColor("#111318") else Color.WHITE
-        val inkSecondary = if (light) Color.parseColor("#545B6B") else Color.parseColor("#A8AEBB")
-        val inkMuted = if (light) Color.parseColor("#6B7280") else Color.parseColor("#B5BBC9")
-        val accentHex = if (light) Color.parseColor("#C61826") else Color.parseColor("#FB5468")
-        val hairlineColor = if (light) Color.argb(26, 17, 19, 24) else Color.argb(28, 255, 255, 255)
-
-        // Top subtle Y PLAY badge inside safe zone
-        val wordPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = inkPrimary
-            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-            textSize = 42f
+        val topBrandY = outerPad + 28f
+        val brandPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            textSize = 32f
+            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+            letterSpacing = 0.08f
         }
-        val redBold = Paint(wordPaint).apply { color = Color.parseColor("#C61826") }
-        val yWidth = redBold.measureText("Y ")
-        val playWidth = wordPaint.measureText("PLAY")
-        val brandX = (w - (yWidth + playWidth)) * 0.5f
-        canvas.drawText("Y", brandX, startY + 20f, redBold)
-        canvas.drawText("PLAY", brandX + yWidth, startY + 20f, wordPaint)
+        brandPaint.color = CARMINE_RED
+        val yWidth = brandPaint.measureText("Y")
+        canvas.drawText("Y", outerPad, topBrandY, brandPaint)
+        brandPaint.color = textPrimary
+        canvas.drawText(" PLAY", outerPad + yWidth, topBrandY, brandPaint)
 
-        val mutedSubHead = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = inkSecondary
-            textSize = 24f
-            textAlign = Paint.Align.CENTER
-        }
-        canvas.drawText("XiTrue Milestone Card", w * 0.5f, startY + 60f, mutedSubHead)
-
-        // 3. Bento Card container (clean rounded corners, thinner outline, top-right corner dot matrix, diagonal shine smear)
-        val cardTop = startY + headerH
-        val cardRect = RectF(cardMarginX, cardTop, cardMarginX + cardW, cardTop + cardH)
-        val cardRadius = 52f
-        val (gradStart, gradEnd) = when (config.skinId) {
-            "carmine_foil" -> if (light) Color.parseColor("#F5F7FB") to Color.parseColor("#E9EDF5") else Color.parseColor("#1D2028") to Color.parseColor("#0D0F14")
-            "crimson_mesh" -> if (light) Color.parseColor("#FEF8E8") to Color.parseColor("#F5E8C8") else Color.parseColor("#271D0E") to Color.parseColor("#100C07")
-            "noir_line" -> if (light) Color.parseColor("#F7F9FC") to Color.parseColor("#EAEFF7") else Color.parseColor("#1B1F28") to Color.parseColor("#0D0F14")
-            "royal_sigil" -> if (light) Color.parseColor("#F2FAFF") to Color.parseColor("#E1F2FC") else Color.parseColor("#111F2B") to Color.parseColor("#090E15")
-            "ruby_core" -> if (light) Color.parseColor("#FFF5F6") to Color.parseColor("#FCE6EA") else Color.parseColor("#2A0B11") to Color.parseColor("#0F080A")
-            "purple_ruby" -> if (light) Color.parseColor("#FBF4FF") to Color.parseColor("#F1E4FC") else Color.parseColor("#240D2E") to Color.parseColor("#0D0812")
-            else -> if (light) Color.parseColor("#FFFFFF") to Color.parseColor("#F2EEEA") else Color.parseColor("#171210") to Color.parseColor("#0C0A09")
-        }
-        canvas.drawRoundRect(
-            cardRect,
-            cardRadius,
-            cardRadius,
-            Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                shader = LinearGradient(
-                    cardRect.left,
-                    cardRect.top,
-                    cardRect.right,
-                    cardRect.bottom,
-                    gradStart,
-                    gradEnd,
-                    Shader.TileMode.CLAMP
-                )
-            }
-        )
-
-        // Clipped surface effects strictly inside card bounds (NO external glow!)
-        canvas.save()
-        val clipPath = Path().apply { addRoundRect(cardRect, cardRadius, cardRadius, Path.Direction.CW) }
-        canvas.clipPath(clipPath)
-
-        // Diagonal specular shine smear across card surface
-        canvas.drawRect(
-            cardRect,
-            Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                shader = LinearGradient(
-                    cardRect.left + cardW * 0.14f,
-                    cardRect.top,
-                    cardRect.left + cardW * 0.64f,
-                    cardRect.bottom,
-                    intArrayOf(
-                        Color.TRANSPARENT,
-                        Color.argb(if (light) 110 else 16, 255, 255, 255),
-                        Color.argb(if (light) 170 else 28, 255, 255, 255),
-                        Color.argb(if (light) 110 else 16, 255, 255, 255),
-                        Color.TRANSPARENT
-                    ),
-                    floatArrayOf(0.24f, 0.42f, 0.50f, 0.58f, 0.76f),
-                    Shader.TileMode.CLAMP
-                )
-            }
-        )
-
-        // Upper-right-only radial gradient dot matrix (brighter up-right, fading lighter inward)
-        drawTopRightRadialDots(canvas = canvas, rect = cardRect, isLight = light)
-        canvas.restore()
-
-        // Thinner crisp hairline outline around card (1.5px vs previous 2.5px)
-        canvas.drawRoundRect(
-            cardRect,
-            cardRadius,
-            cardRadius,
-            Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                style = Paint.Style.STROKE
-                strokeWidth = 1.5f
-                color = if (light) Color.argb(38, 17, 19, 24) else Color.argb(66, 255, 255, 255)
-            }
-        )
-
-        // 4. Inside Card Header: User Avatar + Name (+ optional handle) + Tier Badge pill
-        val pad = 54f
-        val avatarSize = if (isStory) 92f else 84f
-        val avatarCx = cardRect.left + pad + avatarSize * 0.5f
-        val avatarCy = cardRect.top + pad + avatarSize * 0.5f
-        val resolvedName = if (config.showDisplayName && displayName.isNotBlank()) displayName.trim() else "Y Play Member"
-        drawCardAvatar(
-            canvas = canvas,
-            cx = avatarCx,
-            cy = avatarCy,
-            radius = avatarSize * 0.5f,
-            displayName = resolvedName,
-            avatarBitmap = if (config.showDisplayName) avatarBitmap else null,
-            isLight = light
-        )
-
-        val tierPillText = "Tier #${summary.rank.ordinal + 1} · ${summary.rank.displayName}"
-        val tierPillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = accentHex
+        val subtitleTopPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             textSize = 23f
-            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            color = textMuted
+            textAlign = Paint.Align.RIGHT
         }
-        val pillW = tierPillPaint.measureText(tierPillText) + 38f
-        val pillH = 46f
-        val pillRect = RectF(cardRect.right - pad - pillW, cardRect.top + pad, cardRect.right - pad, cardRect.top + pad + pillH)
-        canvas.drawRoundRect(
-            pillRect,
-            pillH * 0.5f,
-            pillH * 0.5f,
-            Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = if (light) Color.argb(26, 198, 24, 38) else Color.parseColor("#25090E")
-            }
-        )
-        canvas.drawRoundRect(
-            pillRect,
-            pillH * 0.5f,
-            pillH * 0.5f,
-            Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                style = Paint.Style.STROKE
-                strokeWidth = 1.4f
-                color = if (light) Color.argb(72, 198, 24, 38) else Color.argb(120, 198, 24, 38)
-            }
-        )
-        canvas.drawText(tierPillText, pillRect.left + 19f, pillRect.centerY() + 8f, tierPillPaint)
+        canvas.drawText("XT CARD · OFFLINE STATS", w - outerPad, topBrandY - 2f, subtitleTopPaint)
 
-        val nameX = cardRect.left + pad + avatarSize + 22f
+        // Geometry for Main Card & Footer Card within strict safe margins
+        val footerHeight = 200f
+        val cardGap = 24f
+        val mainCardTop = topBrandY + (if (isStory) 56f else 28f)
+        val footerBottom = h - outerPad
+        val footerTop = footerBottom - footerHeight
+        val mainCardBottom = footerTop - cardGap
+        val cardRect = RectF(outerPad, mainCardTop, w - outerPad, mainCardBottom)
+        val cardRadius = 48f
+
+        // 2. Main Card background gradient + continuous border
+        paint.shader = LinearGradient(
+            cardRect.left, cardRect.top,
+            cardRect.left, cardRect.bottom,
+            cardTopColor, cardBotColor,
+            Shader.TileMode.CLAMP
+        )
+        canvas.drawRoundRect(cardRect, cardRadius, cardRadius, paint)
+        paint.shader = null
+
+        paint.style = Paint.Style.STROKE
+        paint.strokeWidth = 2.5f
+        paint.color = cardBorderColor
+        canvas.drawRoundRect(cardRect, cardRadius, cardRadius, paint)
+        paint.style = Paint.Style.FILL
+
+        val contentLeft = cardRect.left + innerPad
+        val contentRight = cardRect.right - innerPad
+        val contentWidth = contentRight - contentLeft
+
+        // Band 1: Header (Avatar, Name, Handle · Since, Tier Pill + Points)
+        var y = cardRect.top + innerPad
+        val avatarSize = 82f
+        val avatarCenterX = contentLeft + avatarSize / 2f
+        val avatarCenterY = y + avatarSize / 2f
+        drawAvatarCircle(
+            canvas = canvas,
+            cx = avatarCenterX,
+            cy = avatarCenterY,
+            radius = avatarSize / 2f,
+            name = displayName,
+            avatarBitmap = avatarBitmap,
+            accentColor = mainColor,
+            bgColor = pillBgColor,
+            textColor = textPrimary
+        )
+
+        val tierPillText = "Tier #${activeRank.ordinal + 1} · ${activeRank.displayName}"
+        val pillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            textSize = 23f
+            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+        }
+        val pillTextW = pillPaint.measureText(tierPillText)
+        val pillW = pillTextW + 38f
+        val pillH = 44f
+        val pillRect = RectF(contentRight - pillW, y + 4f, contentRight, y + 4f + pillH)
+        paint.color = pillBgColor
+        canvas.drawRoundRect(pillRect, pillH / 2f, pillH / 2f, paint)
+        paint.style = Paint.Style.STROKE
+        paint.strokeWidth = 2f
+        paint.color = pillBorderColor
+        canvas.drawRoundRect(pillRect, pillH / 2f, pillH / 2f, paint)
+        paint.style = Paint.Style.FILL
+        pillPaint.color = pillTextColor
+        pillPaint.textAlign = Paint.Align.CENTER
+        canvas.drawText(tierPillText, pillRect.centerX(), pillRect.centerY() + 8f, pillPaint)
+
+        // Points below tier pill
+        val ptsPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            textSize = 31f
+            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+            color = textPrimary
+            textAlign = Paint.Align.RIGHT
+        }
+        canvas.drawText("${intFmt.format(summary.points)} pts", contentRight, pillRect.bottom + 36f, ptsPaint)
+
+        val nameX = contentLeft + avatarSize + 24f
+        val shownName = if (config.showDisplayName) displayName.ifBlank { "Y Play User" } else "Y Play Listener"
+        val maxNameW = (pillRect.left - 18f - nameX).coerceAtLeast(180f)
         val namePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = inkPrimary
-            textSize = if (isStory) 35f else 33f
-            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            textSize = 36f
+            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+            color = textPrimary
         }
-        val maxNameW = (pillRect.left - nameX - 18f).coerceAtLeast(150f)
-        val trimmedName = ellipsizeToWidth(resolvedName, namePaint, maxNameW)
-        canvas.drawText(trimmedName, nameX, avatarCy - 6f, namePaint)
+        val clippedName = ellipsizeText(shownName, namePaint, maxNameW)
+        canvas.drawText(clippedName, nameX, y + 36f, namePaint)
 
-        val cleanHandle = config.profileHandle.trim()
-        val subLine = buildString {
-            if (config.showDisplayName && cleanHandle.isNotBlank()) {
-                append(cleanHandle)
-                append(" · ")
-            }
-            append("Since ")
-            append(config.memberSinceLabel)
-        }
-        val subPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = inkSecondary
-            textSize = 21f
-        }
-        canvas.drawText(ellipsizeToWidth(subLine, subPaint, maxNameW), nameX, avatarCy + 28f, subPaint)
-
-        val xtScoreRight = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = inkSecondary
-            textSize = 22f
-            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-            textAlign = Paint.Align.RIGHT
-        }
-        canvas.drawText("${summary.rankScore} XT", cardRect.right - pad, pillRect.bottom + 30f, xtScoreRight)
-
-        // Top section divider
-        val topSepY = cardRect.top + pad + avatarSize + (if (isStory) 34f else 26f)
-        val hairlinePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = hairlineColor
-            strokeWidth = 1.5f
-        }
-        canvas.drawLine(cardRect.left + pad, topSepY, cardRect.right - pad, topSepY, hairlinePaint)
-
-        // 5. Split Dashboard Zone: Clean 3D Tier Badge + Streak | Highest Time Watched (mins & hrs) + Best day
-        val innerW = cardW - pad * 2f
-        val splitTop = topSepY + (if (isStory) 30f else 22f)
-        val splitBottom = cardRect.bottom - pad - (if (isStory) 212f else 182f)
-        val splitCenterY = (splitTop + splitBottom) * 0.5f
-
-        val leftColCenterX = cardRect.left + pad + innerW * 0.165f
-        val dividerX = cardRect.left + pad + innerW * 0.34f
-        drawTierBadge3D(
-            canvas = canvas,
-            cx = leftColCenterX,
-            cy = splitCenterY - 40f,
-            radius = if (isStory) 62f else 54f,
-            tierOrdinal = summary.rank.ordinal,
-            isLight = light
-        )
-
-        val streakPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = inkPrimary
-            textSize = 27f
-            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-            textAlign = Paint.Align.CENTER
-        }
-        canvas.drawText("${summary.streakDays}d streak", leftColCenterX, splitCenterY + 50f, streakPaint)
-
-        val achievements = XiTrueEngine.computeAchievements(summary)
-        val unlockedCount = achievements.count { it.unlocked }
-        val badgeSubPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = accentHex
-            textSize = 21f
-            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-            textAlign = Paint.Align.CENTER
-        }
-        canvas.drawText("$unlockedCount / ${achievements.size} badges", leftColCenterX, splitCenterY + 84f, badgeSubPaint)
-
-        canvas.drawLine(dividerX, splitTop + 8f, dividerX, splitBottom - 8f, hairlinePaint)
-
-        val rightColX = dividerX + 38f
-        val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = inkSecondary
+        val sinceStr = config.memberSinceLabel.ifBlank { summary.formattedSinceMonthYear() }
+        val handlePrefix = config.profileHandle.takeIf { it.isNotBlank() && config.showDisplayName }
+            ?.let { "$it · " } ?: ""
+        val metaLine = "${handlePrefix}Since $sinceStr"
+        val metaPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             textSize = 23f
-            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            color = textMuted
         }
-        canvas.drawText("Highest time watched", rightColX, splitCenterY - 60f, labelPaint)
+        canvas.drawText(ellipsizeText(metaLine, metaPaint, maxNameW), nameX, y + 70f, metaPaint)
 
-        val bigMinsPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = accentHex
-            textSize = if (isStory) 62f else 56f
-            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-        }
-        canvas.drawText("${intFmt.format(summary.totalMinutes)} mins", rightColX, splitCenterY + 6f, bigMinsPaint)
+        // Band 2: Divider
+        y += avatarSize + 28f
+        paint.color = dividerColor
+        paint.strokeWidth = 2f
+        canvas.drawLine(contentLeft, y, contentRight, y, paint)
 
-        val hrsText = String.format(Locale.US, "%.1f hrs all-time", summary.totalSeconds / 3600.0)
-        val hrsPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = inkPrimary
-            textSize = if (isStory) 30f else 28f
-            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-        }
-        canvas.drawText(hrsText, rightColX, splitCenterY + 48f, hrsPaint)
+        // Band 3: Split Row — Left (Pre-rendered Badge + Streak + Badges x/4) | Right (Highest Watch + All-Time + Best Day)
+        y += 28f
+        val splitHeight = if (isStory) 360f else 284f
+        val splitX = contentLeft + contentWidth * 0.42f
 
-        val bestDayPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = inkMuted
-            textSize = 22f
-        }
-        canvas.drawText(
-            "Best day: ${summary.formattedBestDayHoursAndMinutes()}",
-            rightColX,
-            splitCenterY + 84f,
-            bestDayPaint
-        )
-
-        // 6. Shorter Inset Tier Progress Bar Row
-        val barTopY = splitBottom + (if (isStory) 24f else 16f)
-        val barW = innerW * 0.52f
-        val barH = 14f
-        val barRect = RectF(cardRect.left + pad, barTopY, cardRect.left + pad + barW, barTopY + barH)
-        canvas.drawRoundRect(
-            barRect,
-            barH * 0.5f,
-            barH * 0.5f,
-            Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = if (light) Color.argb(30, 17, 19, 24) else Color.argb(36, 255, 255, 255)
-            }
-        )
-        val frac = (if (summary.nextRank == null) 1f else summary.rankProgressFraction).coerceIn(0.06f, 1f)
-        val fillRect = RectF(barRect.left, barRect.top, barRect.left + barW * frac, barRect.bottom)
-        canvas.drawRoundRect(
-            fillRect,
-            barH * 0.5f,
-            barH * 0.5f,
-            Paint(Paint.ANTI_ALIAS_FLAG).apply { color = accentHex }
-        )
-
-        val nextTargetText = summary.nextRank?.let {
-            val rem = (it.minScore - summary.rankScore).coerceAtLeast(1)
-            "$rem XT to Tier #${it.ordinal + 1}"
-        } ?: "Purple Ruby unlocked"
-        val targetPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = accentHex
-            textSize = 22f
-            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-            textAlign = Paint.Align.RIGHT
-        }
-        canvas.drawText(nextTargetText, cardRect.right - pad, barRect.centerY() + 8f, targetPaint)
-
-        // 7. Bottom Stats Divider + Customizable 3-Stat Strip
-        val statsDivY = barRect.bottom + (if (isStory) 30f else 22f)
-        canvas.drawLine(cardRect.left + pad, statsDivY, cardRect.right - pad, statsDivY, hairlinePaint)
-
-        val stats = buildStatPairs(summary, config)
-        if (stats.isNotEmpty()) {
-            val valPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = inkPrimary
-                textSize = if (isStory) 36f else 33f
-                typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-            }
-            val keyPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = inkSecondary
-                textSize = 21f
-            }
-            val colW = innerW / stats.size.toFloat()
-            val statsY = cardRect.bottom - pad
-            stats.forEachIndexed { idx, (k, v) ->
-                val sx = cardRect.left + pad + idx * colW
-                canvas.drawText(v, sx, statsY - 28f, valPaint)
-                canvas.drawText(k, sx, statsY + 4f, keyPaint)
-            }
-        }
-
-        // 8. Footer QR Card ("Get Y Play") encoding ONLY public GitHub Releases URL
-        val footerTop = cardRect.bottom + blockGap
-        val footerRect = RectF(cardMarginX, footerTop, cardMarginX + cardW, footerTop + footerTileH)
-        canvas.drawRoundRect(
-            footerRect,
-            34f,
-            34f,
-            Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = if (light) Color.WHITE else Color.parseColor("#0E0E12")
-            }
-        )
-        canvas.drawRoundRect(
-            footerRect,
-            34f,
-            34f,
-            Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                style = Paint.Style.STROKE
-                strokeWidth = 1.5f
-                color = if (light) Color.argb(38, 17, 19, 24) else Color.argb(42, 255, 255, 255)
-            }
-        )
-
-        val qrSize = (footerTileH - 40f).toInt().coerceAtLeast(132)
-        val qrBmp = qrBitmapOverride ?: XiTrueQrCodec.buildPublicShareQrBitmap(GET_YPLAY_URL, qrSize)
-        val tilePad = 20f
-        val qrTileRect = RectF(
-            footerRect.left + tilePad,
-            footerRect.top + tilePad,
-            footerRect.left + tilePad + qrSize,
-            footerRect.top + tilePad + qrSize
-        )
-        canvas.drawRoundRect(
-            qrTileRect,
-            24f,
-            24f,
-            Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
-        )
-        if (light) {
-            canvas.drawRoundRect(
-                qrTileRect,
-                24f,
-                24f,
-                Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                    style = Paint.Style.STROKE
-                    strokeWidth = 1.5f
-                    color = Color.argb(32, 17, 19, 24)
-                }
-            )
-        }
-        if (qrBmp != null) {
-            val inset = 8f
-            val dst = RectF(
-                qrTileRect.left + inset,
-                qrTileRect.top + inset,
-                qrTileRect.right - inset,
-                qrTileRect.bottom - inset
-            )
-            canvas.drawBitmap(qrBmp, null, dst, Paint(Paint.FILTER_BITMAP_FLAG))
-        }
-
-        val textStartX = qrTileRect.right + 28f
-        val qrHeadPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = inkPrimary
-            textSize = 34f
-            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-        }
-        val qrSubPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = inkSecondary
-            textSize = 22f
-        }
-        val qrAccentPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = accentHex
-            textSize = 21f
-            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-        }
-        canvas.drawText("Get Y Play", textStartX, footerRect.centerY() - 20f, qrHeadPaint)
-        canvas.drawText("Scan QR to open GitHub Releases", textStartX, footerRect.centerY() + 16f, qrSubPaint)
-        canvas.drawText("Tier #${summary.rank.ordinal + 1} ${summary.rank.displayName} · Offline stats", textStartX, footerRect.centerY() + 52f, qrAccentPaint)
-
-        return bmp
-    }
-
-    /**
-     * Radial-gradient dot matrix anchored strictly in the upper-right corner:
-     * denser & higher contrast up-right, progressively lighter inward, zero neon glow.
-     */
-    private fun drawTopRightRadialDots(
-        canvas: Canvas,
-        rect: RectF,
-        isLight: Boolean
-    ) {
-        val step = 24f
-        val cx = rect.right - 18f
-        val cy = rect.top + 18f
-        val cornerRad = minOf(rect.width(), rect.height()) * 0.56f
-
-        val tierHigh = ArrayList<Float>(120)
-        val tierMid = ArrayList<Float>(160)
-        val tierLow = ArrayList<Float>(200)
-        val tierEdge = ArrayList<Float>(240)
-
-        var y = rect.top + 16f
-        while (y < rect.bottom - 16f) {
-            var x = rect.left + 16f
-            while (x < rect.right - 14f) {
-                val t = (hypot(x - cx, y - cy) / cornerRad).coerceAtLeast(0f)
-                if (t < 1f) {
-                    when {
-                        t < 0.25f -> { tierHigh += x; tierHigh += y }
-                        t < 0.50f -> { tierMid += x; tierMid += y }
-                        t < 0.76f -> { tierLow += x; tierLow += y }
-                        else -> { tierEdge += x; tierEdge += y }
-                    }
-                }
-                x += step
-            }
-            y += step
-        }
-
-        val edgeCol = if (isLight) Color.argb(18, 17, 19, 24) else Color.argb(18, 255, 255, 255)
-        val lowCol = if (isLight) Color.argb(42, 198, 24, 38) else Color.argb(42, 255, 138, 146)
-        val midCol = if (isLight) Color.argb(78, 198, 24, 38) else Color.argb(82, 251, 84, 104)
-        val highCol = if (isLight) Color.argb(122, 198, 24, 38) else Color.argb(136, 255, 180, 188)
-
-        if (tierEdge.isNotEmpty()) {
-            canvas.drawPoints(tierEdge.toFloatArray(), Paint(Paint.ANTI_ALIAS_FLAG).apply { color = edgeCol; strokeWidth = 2.8f; strokeCap = Paint.Cap.ROUND })
-        }
-        if (tierLow.isNotEmpty()) {
-            canvas.drawPoints(tierLow.toFloatArray(), Paint(Paint.ANTI_ALIAS_FLAG).apply { color = lowCol; strokeWidth = 3.4f; strokeCap = Paint.Cap.ROUND })
-        }
-        if (tierMid.isNotEmpty()) {
-            canvas.drawPoints(tierMid.toFloatArray(), Paint(Paint.ANTI_ALIAS_FLAG).apply { color = midCol; strokeWidth = 4.2f; strokeCap = Paint.Cap.ROUND })
-        }
-        if (tierHigh.isNotEmpty()) {
-            canvas.drawPoints(tierHigh.toFloatArray(), Paint(Paint.ANTI_ALIAS_FLAG).apply { color = highCol; strokeWidth = 4.8f; strokeCap = Paint.Cap.ROUND })
-        }
-    }
-
-    private fun drawCardAvatar(
-        canvas: Canvas,
-        cx: Float,
-        cy: Float,
-        radius: Float,
-        displayName: String,
-        avatarBitmap: Bitmap?,
-        isLight: Boolean
-    ) {
-        if (avatarBitmap != null && avatarBitmap.width > 0 && avatarBitmap.height > 0) {
-            val shader = BitmapShader(avatarBitmap, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
-            val matrix = Matrix()
-            val scale = maxOf(
-                (radius * 2f) / avatarBitmap.width.toFloat(),
-                (radius * 2f) / avatarBitmap.height.toFloat()
-            )
-            val dx = cx - (avatarBitmap.width * scale) * 0.5f
-            val dy = cy - (avatarBitmap.height * scale) * 0.5f
-            matrix.setScale(scale, scale)
-            matrix.postTranslate(dx, dy)
-            shader.setLocalMatrix(matrix)
-            canvas.drawCircle(cx, cy, radius, Paint(Paint.ANTI_ALIAS_FLAG).apply { this.shader = shader })
+        val leftCenterX = (contentLeft + splitX) * 0.5f
+        val badgeSize = if (isStory) 208f else 172f
+        val badgeTop = y + 8f
+        val preRenderedBadge = context?.let { BadgeBitmapCache.decodeRawBitmap(it, activeRank, badgeSize.toInt()) }
+        if (preRenderedBadge != null) {
+            val bitmapPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+            val dst = RectF(leftCenterX - badgeSize / 2f, badgeTop, leftCenterX + badgeSize / 2f, badgeTop + badgeSize)
+            canvas.drawBitmap(preRenderedBadge, null, dst, bitmapPaint)
+            preRenderedBadge.recycle()
         } else {
-            canvas.drawCircle(
-                cx,
-                cy,
-                radius,
-                Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                    shader = LinearGradient(
-                        cx - radius,
-                        cy - radius,
-                        cx + radius,
-                        cy + radius,
-                        if (isLight) Color.parseColor("#FCE4E7") else Color.parseColor("#3A0A14"),
-                        if (isLight) Color.parseColor("#F5CDD3") else Color.parseColor("#14151B"),
-                        Shader.TileMode.CLAMP
-                    )
-                }
-            )
-            val initials = displayName.trim().split(' ').filter { it.isNotBlank() }.take(2)
-                .joinToString("") { it.first().uppercaseChar().toString() }
-                .ifBlank { "YP" }
-            val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = if (isLight) Color.parseColor("#A41320") else Color.parseColor("#FF8A92")
-                textSize = radius * 0.72f
-                typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            drawFallbackBadgeDisc(canvas, leftCenterX, badgeTop + badgeSize / 2f, badgeSize / 2f, mainColor, rankPal.dark.toArgb())
+        }
+
+        if (config.showBadgesAndStreak) {
+            val streakLabelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                textSize = 27f
+                typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+                color = textPrimary
                 textAlign = Paint.Align.CENTER
             }
-            val fm = textPaint.fontMetrics
-            val baseline = cy - (fm.ascent + fm.descent) * 0.5f
-            canvas.drawText(initials, cx, baseline, textPaint)
-        }
-        canvas.drawCircle(
-            cx,
-            cy,
-            radius,
-            Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                style = Paint.Style.STROKE
-                strokeWidth = 2f
-                color = if (isLight) Color.argb(95, 198, 24, 38) else Color.argb(120, 198, 24, 38)
+            canvas.drawText("${summary.streakDays}d streak", leftCenterX, badgeTop + badgeSize + 36f, streakLabelPaint)
+            val badgeCntPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                textSize = 23f
+                typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+                color = accentColor
+                textAlign = Paint.Align.CENTER
             }
+            canvas.drawText(
+                "${summary.currentRankBadgesCompleted} / ${summary.currentRankTasksTotal} badges",
+                leftCenterX,
+                badgeTop + badgeSize + 68f,
+                badgeCntPaint
+            )
+        }
+
+        // Vertical divider
+        paint.color = dividerColor
+        canvas.drawLine(splitX, y + 12f, splitX, y + splitHeight - 16f, paint)
+
+        // Right column stats
+        val rightX = splitX + 34f
+        val capPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            textSize = 24f
+            color = textMuted
+        }
+        canvas.drawText("Highest time watched", rightX, y + 40f, capPaint)
+
+        val heroWatchText = if (summary.totalMinutes >= 120L) summary.formattedTotalTime() else "${intFmt.format(summary.totalMinutes)} mins"
+        val bigStatPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            textSize = if (isStory) 76f else 66f
+            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+            color = accentColor
+        }
+        canvas.drawText(ellipsizeText(heroWatchText, bigStatPaint, contentRight - rightX), rightX, y + 122f, bigStatPaint)
+
+        val hrsText = String.format(Locale.US, "%.1f hrs all-time", summary.totalWatchSeconds / 3600.0)
+        val subStatPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            textSize = 29f
+            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+            color = textPrimary
+        }
+        canvas.drawText(hrsText, rightX, y + 174f, subStatPaint)
+
+        val bestDayPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            textSize = 23f
+            color = textMuted
+        }
+        canvas.drawText("Best day: ${summary.formattedBestDayHoursAndMinutes()}", rightX, y + 216f, bestDayPaint)
+
+        // Band 4: Progress Bar + Remaining Points Label
+        y += splitHeight + 18f
+        val nextTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            textSize = 24f
+            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+            color = if (summary.nextRank == null) accentColor else textMuted
+            textAlign = Paint.Align.RIGHT
+        }
+        val nextTargetStr = summary.nextRank?.let { next ->
+            val rem = (next.minScore - summary.points).coerceAtLeast(1)
+            "${intFmt.format(rem)} pts to ${next.displayName}"
+        } ?: "Top rank reached"
+        val targetWidth = nextTextPaint.measureText(nextTargetStr)
+        val barWidth = (contentWidth - targetWidth - 28f).coerceAtLeast(contentWidth * 0.44f)
+        val barRect = RectF(contentLeft, y, contentLeft + barWidth, y + 18f)
+        paint.color = barTrackColor
+        canvas.drawRoundRect(barRect, 9f, 9f, paint)
+        val frac = (if (summary.nextRank == null) 1f else summary.rankProgress).coerceIn(0f, 1f)
+        val fillW = max(18f, barWidth * frac)
+        paint.color = barFillColor
+        canvas.drawRoundRect(RectF(barRect.left, barRect.top, barRect.left + fillW, barRect.bottom), 9f, 9f, paint)
+        canvas.drawText(nextTargetStr, contentRight, barRect.bottom + 1f, nextTextPaint)
+
+        // Band 5: Hairline Divider + 3-Stat Row (Watch | Streak | Videos)
+        y = barRect.bottom + 32f
+        paint.color = dividerColor
+        canvas.drawLine(contentLeft, y, contentRight, y, paint)
+        y += 22f
+
+        val statPairs = buildStatPairs(summary, config)
+        val colW = contentWidth / 3f
+        val statValPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            textSize = 42f
+            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+            color = textPrimary
+        }
+        val statLblPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            textSize = 22f
+            color = textMuted
+        }
+        statPairs.forEachIndexed { idx, (label, value) ->
+            val sx = contentLeft + colW * idx
+            if (idx > 0) {
+                paint.color = dividerColor
+                canvas.drawLine(sx - 12f, y + 8f, sx - 12f, y + 76f, paint)
+            }
+            canvas.drawText(ellipsizeText(value, statValPaint, colW - 24f), sx, y + 46f, statValPaint)
+            canvas.drawText(label, sx, y + 80f, statLblPaint)
+        }
+
+        // Band 6: 34x7 Watch Activity Heatmap inside remaining space of main card
+        if (config.showHeatmap && heatmapGrid != null) {
+            y += 108f
+            paint.color = dividerColor
+            canvas.drawLine(contentLeft, y, contentRight, y, paint)
+            y += 30f
+
+            val hmTitlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                textSize = 23f
+                color = textMuted
+            }
+            canvas.drawText("Watch activity (34 weeks)", contentLeft, y, hmTitlePaint)
+
+            val hmTodayPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                textSize = 23f
+                typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+                color = accentColor
+                textAlign = Paint.Align.RIGHT
+            }
+            canvas.drawText("Today: ${summary.todayMinutes}m", contentRight, y, hmTodayPaint)
+
+            val hmTop = y + 18f
+            val hmAvailH = (cardRect.bottom - innerPad - hmTop).coerceAtLeast(80f)
+            drawHeatmapMatrix(
+                canvas = canvas,
+                grid = heatmapGrid,
+                left = contentLeft,
+                top = hmTop,
+                width = contentWidth,
+                maxHeight = hmAvailH,
+                rankPal = rankPal
+            )
+        }
+
+        // Band 7: Separate Footer Block with QR (App Link Only), "Get Y Play", "Tier #n Rank · Offline stats"
+        val footerRect = RectF(outerPad, footerTop, w - outerPad, footerBottom)
+        paint.color = footerBg
+        canvas.drawRoundRect(footerRect, 36f, 36f, paint)
+        paint.style = Paint.Style.STROKE
+        paint.strokeWidth = 2f
+        paint.color = cardBorderColor
+        canvas.drawRoundRect(footerRect, 36f, 36f, paint)
+        paint.style = Paint.Style.FILL
+
+        val qrSize = 148f
+        val qrLeft = footerRect.left + 26f
+        val qrTop = footerRect.centerY() - qrSize / 2f
+        val qrBg = RectF(qrLeft, qrTop, qrLeft + qrSize, qrTop + qrSize)
+        paint.color = Color.WHITE
+        canvas.drawRoundRect(qrBg, 22f, 22f, paint)
+        val qrBitmap = XiTrueQrCodec.buildPublicShareQrBitmap(
+            url = XiTrueSharePictureRenderer.GET_YPLAY_URL,
+            sizePx = qrSize.toInt().coerceAtLeast(180)
         )
+        if (qrBitmap != null) {
+            val qrPad = 10f
+            canvas.drawBitmap(qrBitmap, null, RectF(qrLeft + qrPad, qrTop + qrPad, qrLeft + qrSize - qrPad, qrTop + qrSize - qrPad), paint)
+            qrBitmap.recycle()
+        }
+
+        val fTextX = qrLeft + qrSize + 28f
+        val fTitlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            textSize = 35f
+            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+            color = textPrimary
+        }
+        canvas.drawText("Get Y Play", fTextX, footerRect.top + 74f, fTitlePaint)
+
+        val fSubPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            textSize = 24f
+            color = textMuted
+        }
+        canvas.drawText("Scan QR to open GitHub Releases", fTextX, footerRect.top + 114f, fSubPaint)
+
+        val fTierPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            textSize = 23f
+            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+            color = accentColor
+        }
+        canvas.drawText(
+            "Tier #${activeRank.ordinal + 1} ${activeRank.displayName} · Offline stats",
+            fTextX,
+            footerRect.top + 154f,
+            fTierPaint
+        )
+
+        return out
     }
 
-    /**
-     * Clean rounded 3D Material Badge for PNG export (matches UiChromeIcons.TierBadgeIcon):
-     * Wood, Silver, Gold, Platinum, Diamond, Ruby, Purple Ruby with thinner outline,
-     * split 3D facet depth, and diagonal surface shine smear (zero outer glow).
-     */
-    private fun drawTierBadge3D(
+    private fun drawHeatmapMatrix(
+        canvas: Canvas,
+        grid: XiTrueEngine.XtHeatmapGrid,
+        left: Float,
+        top: Float,
+        width: Float,
+        maxHeight: Float,
+        rankPal: com.yplay.player.ui.components.XiTrueRankVisualPalette
+    ) {
+        val cols = grid.columns
+        if (cols.isEmpty()) return
+        val colCount = cols.size
+        val rowCount = 7
+        val gap = 6f
+        val cellByW = (width - gap * (colCount - 1)) / colCount.toFloat()
+        val cellByH = (maxHeight - gap * (rowCount - 1)) / rowCount.toFloat()
+        val cell = min(cellByW, cellByH).coerceAtLeast(8f)
+        val totalW = colCount * cell + (colCount - 1) * gap
+        val ox = left + max(0f, (width - totalW) * 0.5f)
+        val corner = cell * 0.28f
+
+        val pEmpty = rankPal.heatEmpty.toArgb()
+        val p1 = rankPal.heatLevel1.toArgb()
+        val p2 = rankPal.heatLevel2.toArgb()
+        val p3 = rankPal.heatLevel3.toArgb()
+        val p4 = rankPal.heatLevel4.toArgb()
+        val todayCol = rankPal.todayRing.toArgb()
+
+        val cellPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+        val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = max(2.2f, cell * 0.14f)
+            color = todayCol
+        }
+
+        for (c in 0 until colCount) {
+            val col = cols[c]
+            val x = ox + c * (cell + gap)
+            for (r in 0 until min(rowCount, col.size)) {
+                val item = col[r]
+                val y = top + r * (cell + gap)
+                cellPaint.color = when (item.level) {
+                    4 -> p4
+                    3 -> p3
+                    2 -> p2
+                    1 -> p1
+                    else -> pEmpty
+                }
+                canvas.drawRoundRect(RectF(x, y, x + cell, y + cell), corner, corner, cellPaint)
+                if (item.isToday) {
+                    canvas.drawRoundRect(RectF(x - 1f, y - 1f, x + cell + 1f, y + cell + 1f), corner, corner, ringPaint)
+                }
+            }
+        }
+    }
+
+    private fun drawFallbackBadgeDisc(
+        canvas: Canvas,
+        cx: Float,
+        cy: Float,
+        r: Float,
+        mainColor: Int,
+        darkColor: Int
+    ) {
+        val p = Paint(Paint.ANTI_ALIAS_FLAG)
+        p.shader = LinearGradient(cx, cy - r, cx, cy + r, mainColor, darkColor, Shader.TileMode.CLAMP)
+        canvas.drawCircle(cx, cy, r * 0.92f, p)
+        p.shader = null
+    }
+
+    private fun drawAvatarCircle(
         canvas: Canvas,
         cx: Float,
         cy: Float,
         radius: Float,
-        tierOrdinal: Int,
-        isLight: Boolean
+        name: String,
+        avatarBitmap: Bitmap?,
+        accentColor: Int,
+        bgColor: Int,
+        textColor: Int
     ) {
-        val tier = tierOrdinal.coerceIn(0, 6)
-        val (topCol, midCol, botCol, lineCol) = when (tier) {
-            0 -> listOf("#C48C5E", "#8D5732", "#543018", if (isLight) "#6B3E20" else "#D9A77C")
-            1 -> listOf("#F7F9FC", "#BAC4D4", "#727F94", if (isLight) "#667388" else "#E6ECF5")
-            2 -> listOf("#FFF0A6", "#E2AD32", "#966312", if (isLight) "#8A590C" else "#FFDE73")
-            3 -> listOf("#FFFFFF", "#CFD9E8", "#7C8CA4", if (isLight) "#66768E" else "#ECF2FA")
-            4 -> listOf("#F6FCFF", "#AADDF7", "#5192BA", if (isLight) "#3E7CA4" else "#CBEFFF")
-            5 -> listOf("#FF7A88", "#C61826", "#6E0A14", if (isLight) "#8F111E" else "#FF9CA6")
-            else -> listOf("#ECAAFF", "#952BC9", "#4B0E6D", if (isLight) "#681994" else "#F0BEFF")
-        }.map { Color.parseColor(it) }
-
-        val s = radius / 12f
-        val left = cx - 12f * s
-        val top = cy - 12f * s
-        val cornerFx = CornerPathEffect(1.8f * s)
-
-        val outerPath = Path().apply {
-            when (tier) {
-                0 -> {
-                    moveTo(left + 12f * s, top + 2.6f * s)
-                    cubicTo(left + 15.6f * s, top + 2.6f * s, left + 19.6f * s, top + 4.4f * s, left + 19.6f * s, top + 7.6f * s)
-                    lineTo(left + 18.6f * s, top + 14.4f * s)
-                    cubicTo(left + 18.0f * s, top + 17.8f * s, left + 14.8f * s, top + 21.0f * s, left + 12f * s, top + 21.4f * s)
-                    cubicTo(left + 9.2f * s, top + 21.0f * s, left + 6.0f * s, top + 17.8f * s, left + 5.4f * s, top + 14.4f * s)
-                    lineTo(left + 4.4f * s, top + 7.6f * s)
-                    cubicTo(left + 4.4f * s, top + 4.4f * s, left + 8.4f * s, top + 2.6f * s, left + 12f * s, top + 2.6f * s)
-                    close()
-                }
-                4 -> {
-                    val pts = listOf(8.2f to 2.6f, 15.8f to 2.6f, 21.0f to 7.8f, 21.0f to 16.2f, 15.8f to 21.4f, 8.2f to 21.4f, 3.0f to 16.2f, 3.0f to 7.8f)
-                    pts.forEachIndexed { i, (px, py) ->
-                        if (i == 0) moveTo(left + px * s, top + py * s) else lineTo(left + px * s, top + py * s)
-                    }
-                    close()
-                }
-                6 -> {
-                    val outerR = 10.2f * s
-                    val innerR = 8.4f * s
-                    for (i in 0 until 16) {
-                        val a0 = -PI / 2.0 + i * (2.0 * PI / 16)
-                        val r = if (i % 2 == 0) outerR else innerR
-                        val px = cx + (r * cos(a0)).toFloat()
-                        val py = cy + (r * sin(a0)).toFloat()
-                        if (i == 0) moveTo(px, py) else lineTo(px, py)
-                    }
-                    close()
-                }
-                else -> {
-                    val sides = when (tier) {
-                        1 -> 5
-                        2 -> 6
-                        3 -> 8
-                        else -> 6
-                    }
-                    val outerR = 9.8f * s
-                    val rot = if (tier == 3) PI / 8.0 else 0.0
-                    for (i in 0 until sides) {
-                        val angle = -PI / 2.0 + rot + i * (2.0 * PI / sides)
-                        val px = cx + (outerR * cos(angle)).toFloat()
-                        val py = cy + (outerR * sin(angle)).toFloat()
-                        if (i == 0) moveTo(px, py) else lineTo(px, py)
-                    }
-                    close()
-                }
-            }
-        }
-
-        val bounds = RectF(left, top, left + 24f * s, top + 24f * s)
-        canvas.save()
-        canvas.clipPath(outerPath)
-        canvas.drawRect(
-            bounds,
-            Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                shader = LinearGradient(
-                    left + 2f * s,
-                    top + 2f * s,
-                    left + 22f * s,
-                    top + 22f * s,
-                    intArrayOf(topCol, midCol, botCol),
-                    floatArrayOf(0f, 0.52f, 1f),
-                    Shader.TileMode.CLAMP
-                )
-            }
-        )
-        // Right split-plane shadow for 3D depth
-        canvas.drawRect(cx, top, left + 24f * s, top + 24f * s, Paint().apply { color = Color.argb(34, 0, 0, 0) })
-
-        // Top-left inner specular highlight bevel
-        canvas.drawPath(
-            outerPath,
-            Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                style = Paint.Style.STROKE
-                strokeWidth = 0.72f * s
-                pathEffect = cornerFx
-                color = Color.argb(105, 255, 255, 255)
-            }
-        )
-
-        // Diagonal glossy smear across badge surface
-        canvas.drawRect(
-            bounds,
-            Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                shader = LinearGradient(
-                    left + 4f * s,
-                    top,
-                    left + 16f * s,
-                    top + 24f * s,
-                    intArrayOf(Color.TRANSPARENT, Color.argb(96, 255, 255, 255), Color.TRANSPARENT),
-                    floatArrayOf(0.28f, 0.48f, 0.68f),
-                    Shader.TileMode.CLAMP
-                )
-            }
-        )
-
-        val emblemColor = if (tier == 0) Color.parseColor("#E8BF96") else Color.WHITE
-        if (tier == 1) {
-            val barPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                strokeWidth = 1.65f * s
-                strokeCap = Paint.Cap.ROUND
-                color = Color.argb(230, 255, 255, 255)
-            }
-            canvas.drawLine(left + 9.1f * s, top + 10.6f * s, left + 9.1f * s, top + 14.2f * s, barPaint)
-            canvas.drawLine(left + 12.0f * s, top + 8.2f * s, left + 12.0f * s, top + 15.8f * s, barPaint)
-            canvas.drawLine(left + 14.9f * s, top + 10.6f * s, left + 14.9f * s, top + 14.2f * s, barPaint)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+        if (avatarBitmap != null) {
+            val size = (radius * 2f).toInt().coerceAtLeast(1)
+            val crop = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+            val cc = Canvas(crop)
+            val clipPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+            cc.drawCircle(radius, radius, radius, clipPaint)
+            clipPaint.xfermode = PorterDuffXfermode(PorterDuff.Mode.SRC_IN)
+            val scale = max(size.toFloat() / avatarBitmap.width, size.toFloat() / avatarBitmap.height)
+            val sw = avatarBitmap.width * scale
+            val sh = avatarBitmap.height * scale
+            val dx = (size - sw) / 2f
+            val dy = (size - sh) / 2f
+            cc.drawBitmap(avatarBitmap, null, RectF(dx, dy, dx + sw, dy + sh), clipPaint)
+            canvas.drawBitmap(crop, cx - radius, cy - radius, paint)
+            crop.recycle()
         } else {
-            val centerEmblem = Path().apply {
-                when (tier) {
-                    0 -> {
-                        moveTo(left + 12f * s, top + 7.6f * s)
-                        cubicTo(left + 14.8f * s, top + 9.4f * s, left + 15.6f * s, top + 13.6f * s, left + 12f * s, top + 16.4f * s)
-                        cubicTo(left + 8.4f * s, top + 13.6f * s, left + 9.2f * s, top + 9.4f * s, left + 12f * s, top + 7.6f * s)
-                        close()
-                    }
-                    2 -> {
-                        moveTo(left + 7.4f * s, top + 14.8f * s)
-                        lineTo(left + 9.4f * s, top + 9.2f * s)
-                        lineTo(left + 12.0f * s, top + 12.2f * s)
-                        lineTo(left + 14.6f * s, top + 9.2f * s)
-                        lineTo(left + 16.6f * s, top + 14.8f * s)
-                        close()
-                    }
-                    3 -> {
-                        moveTo(left + 12f * s, top + 7.0f * s)
-                        lineTo(left + 16.4f * s, top + 9.6f * s)
-                        lineTo(left + 15.6f * s, top + 14.8f * s)
-                        lineTo(left + 12f * s, top + 17.2f * s)
-                        lineTo(left + 8.4f * s, top + 14.8f * s)
-                        lineTo(left + 7.6f * s, top + 9.6f * s)
-                        close()
-                    }
-                    4 -> {
-                        moveTo(left + 9.2f * s, top + 7.8f * s)
-                        lineTo(left + 14.8f * s, top + 7.8f * s)
-                        lineTo(left + 16.8f * s, top + 12.0f * s)
-                        lineTo(left + 12.0f * s, top + 16.8f * s)
-                        lineTo(left + 7.2f * s, top + 12.0f * s)
-                        close()
-                    }
-                    else -> {
-                        moveTo(left + 12f * s, top + 7.4f * s)
-                        lineTo(left + 16.0f * s, top + 12.0f * s)
-                        lineTo(left + 12f * s, top + 16.6f * s)
-                        lineTo(left + 8.0f * s, top + 12.0f * s)
-                        close()
-                    }
-                }
+            paint.color = bgColor
+            canvas.drawCircle(cx, cy, radius, paint)
+            val initials = name.trim().split(" ").filter { it.isNotBlank() }.take(2)
+                .joinToString("") { it.first().uppercaseChar().toString() }.ifBlank { "YP" }
+            val tp = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                textSize = radius * 0.72f
+                typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+                color = textColor
+                textAlign = Paint.Align.CENTER
             }
-            canvas.drawPath(
-                centerEmblem,
-                Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                    color = Color.argb(130, Color.red(topCol), Color.green(topCol), Color.blue(topCol))
-                }
-            )
-            canvas.drawPath(
-                centerEmblem,
-                Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                    style = Paint.Style.STROKE
-                    strokeWidth = 0.7f * s
-                    strokeCap = Paint.Cap.ROUND
-                    strokeJoin = Paint.Join.ROUND
-                    pathEffect = CornerPathEffect(1.0f * s)
-                    color = Color.argb(225, Color.red(emblemColor), Color.green(emblemColor), Color.blue(emblemColor))
-                }
-            )
+            val bounds = Rect()
+            tp.getTextBounds(initials, 0, initials.length, bounds)
+            canvas.drawText(initials, cx, cy - bounds.exactCenterY(), tp)
         }
-        canvas.restore()
-
-        // Thinner crisp rounded outer rim hairline (no glow!)
-        canvas.drawPath(
-            outerPath,
-            Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                style = Paint.Style.STROKE
-                strokeWidth = 0.78f * s
-                strokeCap = Paint.Cap.ROUND
-                strokeJoin = Paint.Join.ROUND
-                pathEffect = cornerFx
-                color = Color.argb(198, Color.red(lineCol), Color.green(lineCol), Color.blue(lineCol))
-            }
-        )
+        val ring = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = 3.5f
+            color = accentColor
+        }
+        canvas.drawCircle(cx, cy, radius - 1.5f, ring)
     }
 
-    private fun ellipsizeToWidth(text: String, paint: Paint, maxWidth: Float): String {
-        if (paint.measureText(text) <= maxWidth) return text
+    private fun ellipsizeText(text: String, paint: Paint, maxWidthPx: Float): String {
+        if (paint.measureText(text) <= maxWidthPx) return text
+        val ell = "…"
         var end = text.length
-        while (end > 1 && paint.measureText(text.substring(0, end) + "…") > maxWidth) {
+        while (end > 1 && paint.measureText(text.substring(0, end) + ell) > maxWidthPx) {
             end--
         }
-        return text.substring(0, end.coerceAtLeast(1)) + "…"
+        return text.substring(0, end).trimEnd() + ell
     }
 
-    fun writePngToShareCache(context: Context, bitmap: Bitmap): File {
-        val dir = File(context.cacheDir, "shared_media").apply { mkdirs() }
-        val file = File(dir, "yplay_xt_card_${System.currentTimeMillis()}.png")
+    fun decodeAvatarForCard(path: String): Bitmap? {
+        if (path.isBlank()) return null
+        val file = File(path)
+        if (!file.exists()) return null
+        val opts = BitmapFactory.Options().apply { inSampleSize = 1 }
+        return runCatching { BitmapFactory.decodeFile(file.absolutePath, opts) }.getOrNull()
+    }
+
+    fun writePngToShareCache(context: Context, bmp: Bitmap): File {
+        val dir = File(context.cacheDir, "xitrue_share").apply { mkdirs() }
+        val file = File(dir, "yplay_xitrue_${System.currentTimeMillis()}.png")
         FileOutputStream(file).use { out ->
-            bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
+            bmp.compress(Bitmap.CompressFormat.PNG, 100, out)
+            out.flush()
         }
         return file
-    }
-
-    /** Decodes a bounded square-ish thumbnail for the PNG avatar badge without allocating full gallery resolution. */
-    fun decodeAvatarForCard(avatarPath: String, targetPx: Int = 192): Bitmap? {
-        if (avatarPath.isBlank()) return null
-        return runCatching {
-            val file = File(avatarPath)
-            if (!file.exists()) return null
-            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            BitmapFactory.decodeFile(file.absolutePath, bounds)
-            val minSide = minOf(bounds.outWidth, bounds.outHeight)
-            var sample = 1
-            if (minSide > targetPx) {
-                while (minSide / (sample * 2) >= targetPx) {
-                    sample *= 2
-                }
-            }
-            val opts = BitmapFactory.Options().apply {
-                inSampleSize = sample
-                inPreferredConfig = Bitmap.Config.ARGB_8888
-            }
-            BitmapFactory.decodeFile(file.absolutePath, opts)
-        }.getOrNull()
     }
 }

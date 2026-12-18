@@ -1068,34 +1068,46 @@ class StreamResolver(private val appContext: Context) {
             )
         }
 
-        val request = YoutubeDLRequest(url)
-            .addOption("--dump-single-json")
-            .addOption("--no-playlist")
-            .addOption("--no-warnings")
-            .addOption("--no-check-certificates")
-            .addOption("--socket-timeout", "20")
-            .addOption("--user-agent", SharedHttpClient.DEFAULT_USER_AGENT)
-        if (!countryCode.isNullOrBlank()) {
-            request.addOption("--geo-bypass-country", countryCode)
+        var acquiredDnsProxy = false
+        val localProxyPort = if (SharedHttpClient.instance.dnsResolver.isFilteringOrCustomActive()) {
+            runCatching { YPlayLocalDnsProxy.shared.acquirePort() }.getOrDefault(-1).also {
+                if (it > 0) acquiredDnsProxy = true
+            }
+        } else {
+            -1
         }
-        if (!referer.isNullOrBlank()) {
-            request.addOption("--referer", referer)
-        }
-        if (!extractorArgs.isNullOrBlank()) {
-            request.addOption("--extractor-args", extractorArgs)
-        }
+        try {
+            val request = YoutubeDLRequest(url)
+                .addOption("--dump-single-json")
+                .addOption("--no-playlist")
+                .addOption("--no-warnings")
+                .addOption("--no-check-certificates")
+                .addOption("--socket-timeout", "20")
+                .addOption("--user-agent", SharedHttpClient.DEFAULT_USER_AGENT)
+            if (localProxyPort > 0) {
+                request.addOption("--proxy", "http://127.0.0.1:$localProxyPort")
+            }
+            if (!countryCode.isNullOrBlank()) {
+                request.addOption("--geo-bypass-country", countryCode)
+            }
+            if (!referer.isNullOrBlank()) {
+                request.addOption("--referer", referer)
+            }
+            if (!extractorArgs.isNullOrBlank()) {
+                request.addOption("--extractor-args", extractorArgs)
+            }
 
-        val response = YoutubeDL.getInstance().execute(request)
-        val stdout = response.out.trim()
-        if (stdout.isEmpty()) {
-            val err = response.err.trim()
-            throw IllegalStateException(
-                err.ifBlank { "yt-dlp returned empty output (exit ${response.exitCode})." }
-            )
-        }
+            val response = YoutubeDL.getInstance().execute(request)
+            val stdout = response.out.trim()
+            if (stdout.isEmpty()) {
+                val err = response.err.trim()
+                throw IllegalStateException(
+                    err.ifBlank { "yt-dlp returned empty output (exit ${response.exitCode})." }
+                )
+            }
 
-        val jsonStart = stdout.indexOf('{')
-        val root = JSONObject(if (jsonStart >= 0) stdout.substring(jsonStart) else stdout)
+            val jsonStart = stdout.indexOf('{')
+            val root = JSONObject(if (jsonStart >= 0) stdout.substring(jsonStart) else stdout)
 
         val entries = root.optJSONArray("entries")
         val target = if (entries != null && entries.length() > 0) {
@@ -1193,6 +1205,11 @@ class StreamResolver(private val appContext: Context) {
             availableSubtitles = rankedSubs,
             isLive = isLive
         )
+        } finally {
+            if (acquiredDnsProxy) {
+                YPlayLocalDnsProxy.shared.releaseLease()
+            }
+        }
     }
 
     private fun collectYtDlpSubtitles(

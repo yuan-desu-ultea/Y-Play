@@ -37,12 +37,16 @@ class SharedHttpClient private constructor() : Downloader() {
     @Volatile
     var cookieHeaderProvider: ((String) -> String?)? = null
 
-    fun setDnsMode(modeId: String) {
-        val changed = dnsResolver.setMode(modeId)
+    fun setDnsConfig(modeId: String, customHost: String = "") {
+        val changed = dnsResolver.setConfig(modeId, customHost)
         if (changed) {
             runCatching { client.connectionPool.evictAll() }
             warmedHosts.clear()
         }
+    }
+
+    fun setDnsMode(modeId: String) {
+        setDnsConfig(modeId, dnsResolver.activeCustomHost())
     }
 
     fun initCache(cacheRootDir: File) {

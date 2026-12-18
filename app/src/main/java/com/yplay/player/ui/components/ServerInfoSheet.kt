@@ -155,14 +155,16 @@ fun ServerBackendSelectorBlock(
 @Composable
 fun DnsSelectorBlock(
     selectedDnsMode: String,
+    customDnsHost: String = "",
     onSelectDns: (String) -> Unit,
+    onUpdateCustomDnsHost: (String) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val p = LocalYPlayPalette.current
     val scope = rememberCoroutineScope()
-    val activeInfo = YPlayDnsCatalog.infoFor(selectedDnsMode)
+    val activeInfo = YPlayDnsCatalog.infoFor(selectedDnsMode, customDnsHost)
     var probing by remember { mutableStateOf(false) }
-    var probeResult by remember(activeInfo.id) { mutableStateOf<DnsProbeResult?>(null) }
+    var probeResult by remember(activeInfo.id, customDnsHost) { mutableStateOf<DnsProbeResult?>(null) }
 
     Column(
         modifier = modifier.fillMaxWidth(),
@@ -173,6 +175,22 @@ fun DnsSelectorBlock(
             selectedKey = activeInfo.id,
             onSelect = onSelectDns
         )
+
+        if (activeInfo.id == YPlayDnsCatalog.CUSTOM_MODE) {
+            OutlinedTextField(
+                value = customDnsHost,
+                onValueChange = { raw -> onUpdateCustomDnsHost(raw.replace(" ", "")) },
+                singleLine = true,
+                label = { Text("Custom DNS host or DoH URL") },
+                placeholder = { Text(YPlayDnsCatalog.CUSTOM_PLACEHOLDER) },
+                modifier = Modifier.fillMaxWidth()
+            )
+            Text(
+                text = "Examples: ${YPlayDnsCatalog.CUSTOM_PLACEHOLDER}, dns.adguard-dns.com, https://dns.quad9.net/dns-query, or 94.140.14.14",
+                color = p.textMuted,
+                style = MaterialTheme.typography.bodySmall
+            )
+        }
 
         YMatteCard(contentPadding = PaddingValues(14.dp)) {
             Row(
@@ -212,7 +230,7 @@ fun DnsSelectorBlock(
                             probing = true
                             scope.launch {
                                 val res = withContext(Dispatchers.IO) {
-                                    SharedHttpClient.instance.dnsResolver.probeLatency(activeInfo.id)
+                                    SharedHttpClient.instance.dnsResolver.probeLatency(activeInfo.id, customDnsHost)
                                 }
                                 probeResult = res
                                 probing = false
@@ -240,11 +258,12 @@ fun ServerBackendPickerSheet(
     onSelectMode: (String) -> Unit,
     onUpdateUrl: (String) -> Unit,
     onSelectDns: (String) -> Unit = {},
+    onUpdateCustomDnsHost: (String) -> Unit = {},
     onOpenStreamingSettings: () -> Unit,
     onDismiss: () -> Unit
 ) {
     val p = LocalYPlayPalette.current
-    val activeDns = YPlayDnsCatalog.infoFor(settings.dnsMode)
+    val activeDns = YPlayDnsCatalog.infoFor(settings.dnsMode, settings.customDnsHost)
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         containerColor = p.surfaceSolid
@@ -277,6 +296,16 @@ fun ServerBackendPickerSheet(
                 selectedKey = activeDns.id,
                 onSelect = onSelectDns
             )
+            if (activeDns.id == YPlayDnsCatalog.CUSTOM_MODE) {
+                OutlinedTextField(
+                    value = settings.customDnsHost,
+                    onValueChange = { raw -> onUpdateCustomDnsHost(raw.replace(" ", "")) },
+                    singleLine = true,
+                    label = { Text("Custom DNS host or DoH URL") },
+                    placeholder = { Text(YPlayDnsCatalog.CUSTOM_PLACEHOLDER) },
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)

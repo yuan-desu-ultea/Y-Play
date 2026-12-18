@@ -105,7 +105,7 @@ fun UserProfileScreen(
         }
     }
 
-    val activeDns = YPlayDnsCatalog.infoFor(settings.dnsMode)
+    val activeDns = YPlayDnsCatalog.infoFor(settings.dnsMode, settings.customDnsHost)
     val userIdTag = ui.userIdTag.ifBlank { "YP-0000-0000-0000" }
     val intFmt = remember { NumberFormat.getIntegerInstance(Locale.US) }
 
@@ -218,8 +218,8 @@ fun UserProfileScreen(
                     val bestDay = xitrueSummary.formattedBestDayHoursAndMinutes()
                     val tierFrac = if (xitrueSummary.nextRank == null) 1f else xitrueSummary.rankProgressFraction.coerceIn(0f, 1f)
                     val nextTargetText = xitrueSummary.nextRank?.let {
-                        "${(it.minScore - xitrueSummary.rankScore).coerceAtLeast(1)} XT to ${it.displayName}"
-                    } ?: "Purple Ruby unlocked"
+                        "${intFmt.format((it.minScore - xitrueSummary.points).coerceAtLeast(1))} pts to ${it.displayName}"
+                    } ?: "Top rank reached"
 
                     Column(
                         modifier = Modifier
@@ -314,7 +314,7 @@ fun UserProfileScreen(
                                         fontWeight = FontWeight.Bold
                                     )
                                     Text(
-                                        text = "${xitrueSummary.rankScore} XT",
+                                        text = "${intFmt.format(xitrueSummary.points)} pts",
                                         color = p.textMuted,
                                         fontSize = 11.sp
                                     )

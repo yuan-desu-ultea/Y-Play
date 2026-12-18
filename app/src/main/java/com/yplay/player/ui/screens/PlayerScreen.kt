@@ -79,6 +79,7 @@ import androidx.media3.common.Player
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -372,7 +373,7 @@ fun PlayerScreen(
                 else -> Modifier
                     .fillMaxWidth()
                     .aspectRatio(16f / 9f)
-            }
+            }.clipToBounds()
 
             BoxWithConstraints(
                 modifier = stageModifier.background(Color.Black)
@@ -407,7 +408,7 @@ fun PlayerScreen(
                         mediaEngine.attachHostContainer(host)
                     }
                 },
-                modifier = Modifier.fillMaxSize()
+                modifier = Modifier.fillMaxSize().clipToBounds()
             )
 
             DisposableEffect(Unit) {
@@ -1372,23 +1373,20 @@ fun PlayerScreen(
                     YSecondaryPill(text = "+ Playlist", onClick = { controller.setPlaylistPickerFor(activeItem) })
                     if (!activeItem.isLocal) {
                         val job = downloadJobs.firstOrNull { it.id == activeItem.id }
-                        Row(
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 44.dp)
-                                .clip(CircleShape)
-                                .background(p.pill)
-                                .border(1.dp, p.border, CircleShape)
-                                .clickable { controller.openDownloadSheet(activeItem) }
-                                .padding(horizontal = 12.dp, vertical = 2.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            DownloadIcon(
-                                phase = job?.phase ?: DownloadMorphPhase.READY,
-                                progress = job?.morphFraction ?: 0f,
-                                tint = p.textPrimary
-                            )
-                            Text("Download", color = p.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1)
-                        }
+                        YSecondaryPill(
+                            text = "Download",
+                            selected = job?.phase == DownloadMorphPhase.DOWNLOADING,
+                            leadingIcon = {
+                                DownloadIcon(
+                                    phase = job?.phase ?: DownloadMorphPhase.READY,
+                                    progress = job?.morphFraction ?: 0f,
+                                    tint = if (job?.phase == DownloadMorphPhase.DOWNLOADING) p.accentText else p.textPrimary,
+                                    enforceTouchTarget = false,
+                                    iconSize = 16.dp
+                                )
+                            },
+                            onClick = { controller.openDownloadSheet(activeItem) }
+                        )
                     }
                     YSecondaryPill(
                         text = if (settings.autoNext) "Autoplay: On" else "Autoplay: Off",

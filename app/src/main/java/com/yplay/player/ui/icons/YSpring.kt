@@ -138,6 +138,7 @@ val LocalForceReducedMotion = compositionLocalOf { false }
 val LocalYPlayMotionMode = compositionLocalOf { "smooth" }
 val LocalYPlayHapticsEnabled = compositionLocalOf { true }
 val LocalYPlayAmbientEffectsActive = compositionLocalOf { true }
+val LocalFreezeGlassBlur = compositionLocalOf { false }
 
 fun readSystemAnimatorScale(context: Context): Float {
     return runCatching {

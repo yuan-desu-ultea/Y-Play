@@ -247,6 +247,36 @@ class YPlayDatabaseHelper(context: Context) : SQLiteOpenHelper(
         )
         db.execSQL(
             """
+            CREATE TABLE IF NOT EXISTS xitrue_profile_state (
+                id INTEGER PRIMARY KEY CHECK (id = 1),
+                lifetime_audible_seconds INTEGER NOT NULL DEFAULT 0,
+                lifetime_peak_points INTEGER NOT NULL DEFAULT 0,
+                highest_rank_ordinal INTEGER NOT NULL DEFAULT 0,
+                member_since_ms INTEGER NOT NULL DEFAULT 0,
+                videos_played_total INTEGER NOT NULL DEFAULT 0,
+                searches_total INTEGER NOT NULL DEFAULT 0,
+                playlists_created_total INTEGER NOT NULL DEFAULT 0,
+                used_pip INTEGER NOT NULL DEFAULT 0,
+                used_stream_link INTEGER NOT NULL DEFAULT 0,
+                used_eq INTEGER NOT NULL DEFAULT 0,
+                used_ab_loop INTEGER NOT NULL DEFAULT 0,
+                used_frame_capture INTEGER NOT NULL DEFAULT 0,
+                updated_at INTEGER NOT NULL DEFAULT 0
+            )
+            """.trimIndent()
+        )
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS xitrue_completed_tasks (
+                task_key TEXT PRIMARY KEY,
+                rank_ordinal INTEGER NOT NULL,
+                points INTEGER NOT NULL DEFAULT 0,
+                completed_at_ms INTEGER NOT NULL DEFAULT 0
+            )
+            """.trimIndent()
+        )
+        db.execSQL(
+            """
             CREATE TABLE IF NOT EXISTS yplay_diag (
                 id TEXT PRIMARY KEY,
                 bug_code TEXT NOT NULL,
@@ -277,6 +307,41 @@ class YPlayDatabaseHelper(context: Context) : SQLiteOpenHelper(
                 db.execSQL("DROP TABLE IF EXISTS xithru_stats")
             }
         }
+        if (oldVersion < 4) {
+            runCatching {
+                val now = System.currentTimeMillis()
+                var sumWatch = 0L
+                var sumPlays = 0
+                var minTs = now
+                db.rawQuery(
+                    "SELECT COALESCE(SUM(watch_seconds),0), COALESCE(SUM(plays_count),0), COALESCE(MIN(NULLIF(updated_at,0)), ?) FROM xitrue_counters",
+                    arrayOf(now.toString())
+                ).use { c ->
+                    if (c.moveToFirst()) {
+                        sumWatch = c.getLong(0).coerceAtLeast(0L)
+                        sumPlays = c.getInt(1).coerceAtLeast(0)
+                        minTs = c.getLong(2).takeIf { it > 0L } ?: now
+                    }
+                }
+                val searchCnt = db.rawQuery("SELECT COUNT(*) FROM search_history", null).use { c ->
+                    if (c.moveToFirst()) c.getInt(0) else 0
+                }
+                val userPlaylists = db.rawQuery(
+                    "SELECT COUNT(*) FROM playlists WHERE id NOT IN ('pl_favorites', 'pl_watch_later')",
+                    null
+                ).use { c -> if (c.moveToFirst()) c.getInt(0) else 0 }
+                val baselinePts = XiTrueEngine.watchPointsForSeconds(sumWatch)
+                val baselineRank = XiTrueRank.forPoints(baselinePts).ordinal
+                db.execSQL(
+                    """
+                    INSERT OR IGNORE INTO xitrue_profile_state
+                    (id, lifetime_audible_seconds, lifetime_peak_points, highest_rank_ordinal, member_since_ms, videos_played_total, searches_total, playlists_created_total, updated_at)
+                    VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """.trimIndent(),
+                    arrayOf<Any>(sumWatch, baselinePts, baselineRank, minTs, sumPlays, searchCnt, userPlaylists, now)
+                )
+            }
+        }
     }
 
     private fun seedDefaultPlaylistsIfEmpty(db: SQLiteDatabase) {
@@ -300,7 +365,7 @@ class YPlayDatabaseHelper(context: Context) : SQLiteOpenHelper(
 
     companion object {
         const val DATABASE_NAME = "yplay.db"
-        const val DATABASE_VERSION = 3
+        const val DATABASE_VERSION = 4
     }
 }
 
@@ -330,6 +395,9 @@ class YPlayDataRepository private constructor(private val appContext: Context) {
     private val _xitrueBuckets = MutableStateFlow<List<XiTrueStatBucket>>(emptyList())
     val xitrueBuckets: StateFlow<List<XiTrueStatBucket>> = _xitrueBuckets.asStateFlow()
 
+    private val _xitrueProfile = MutableStateFlow(XiTrueProfileSnapshot())
+    val xitrueProfile: StateFlow<XiTrueProfileSnapshot> = _xitrueProfile.asStateFlow()
+
     private val _savedXtCards = MutableStateFlow<List<XiTrueSavedCard>>(emptyList())
     val savedXtCards: StateFlow<List<XiTrueSavedCard>> = _savedXtCards.asStateFlow()
 
@@ -352,6 +420,7 @@ class YPlayDataRepository private constructor(private val appContext: Context) {
         _searchHistory.value = querySearchHistory()
         _repos.value = queryRepos()
         _xitrueBuckets.value = queryXiTrueStats()
+        _xitrueProfile.value = queryXiTrueProfile()
         _savedXtCards.value = querySavedXtCards()
         _diagnostics.value = queryDiagnostics()
     }
@@ -395,6 +464,16 @@ class YPlayDataRepository private constructor(private val appContext: Context) {
     }
 
     @Synchronized
+    fun resetXiTrueAllForTest() {
+        val db = dbHelper.writableDatabase
+        db.delete("xitrue_counters", null, null)
+        db.delete("xitrue_completed_tasks", null, null)
+        db.delete("xitrue_profile_state", null, null)
+        _xitrueBuckets.value = emptyList()
+        _xitrueProfile.value = queryXiTrueProfile()
+    }
+
+    @Synchronized
     fun recordXiTrueDelta(
         dayKey: String,
         sourceCategory: String,
@@ -410,6 +489,7 @@ class YPlayDataRepository private constructor(private val appContext: Context) {
         val cleanDomain = sourceCategory.ifBlank { "Web Stream" }
         val db = dbHelper.writableDatabase
         val now = System.currentTimeMillis()
+        ensureProfileRowLocked(db, now)
         db.execSQL(
             """
             INSERT OR IGNORE INTO xitrue_counters
@@ -419,6 +499,7 @@ class YPlayDataRepository private constructor(private val appContext: Context) {
             arrayOf<Any>(dayKey, cleanDomain, peakHour, now)
         )
         val safeSec = deltaWatchSec.coerceAtLeast(0L)
+        val safePlays = deltaPlays.coerceAtLeast(0)
         val audioInc = if (isAudioOnly) safeSec else 0L
         val videoInc = if (!isAudioOnly) safeSec else 0L
         db.execSQL(
@@ -442,7 +523,7 @@ class YPlayDataRepository private constructor(private val appContext: Context) {
                 videoInc,
                 deltaBgSec.coerceAtLeast(0L),
                 deltaTaps.coerceAtLeast(0),
-                deltaPlays.coerceAtLeast(0),
+                safePlays,
                 deltaPauses.coerceAtLeast(0),
                 deltaCompleted.coerceAtLeast(0),
                 peakHour,
@@ -451,7 +532,153 @@ class YPlayDataRepository private constructor(private val appContext: Context) {
                 cleanDomain
             )
         )
-        _xitrueBuckets.value = queryXiTrueStats()
+        if (safeSec > 0L || safePlays > 0) {
+            db.execSQL(
+                """
+                UPDATE xitrue_profile_state
+                SET lifetime_audible_seconds = lifetime_audible_seconds + ?,
+                    videos_played_total = videos_played_total + ?,
+                    updated_at = ?
+                WHERE id = 1
+                """.trimIndent(),
+                arrayOf<Any>(safeSec, safePlays, now)
+            )
+        }
+        val buckets = queryXiTrueStats()
+        _xitrueBuckets.value = buckets
+        reconcileTasksAndRankLocked(db, buckets, now)
+        _xitrueProfile.value = queryXiTrueProfile()
+    }
+
+    @Synchronized
+    fun recordXiTrueAction(action: XiTrueActionType) {
+        val db = dbHelper.writableDatabase
+        val now = System.currentTimeMillis()
+        ensureProfileRowLocked(db, now)
+        when (action) {
+            XiTrueActionType.VIDEO_PLAYED -> db.execSQL(
+                "UPDATE xitrue_profile_state SET videos_played_total = videos_played_total + 1, updated_at = ? WHERE id = 1",
+                arrayOf<Any>(now)
+            )
+            XiTrueActionType.SEARCH -> db.execSQL(
+                "UPDATE xitrue_profile_state SET searches_total = searches_total + 1, updated_at = ? WHERE id = 1",
+                arrayOf<Any>(now)
+            )
+            XiTrueActionType.PLAYLIST_CREATED -> db.execSQL(
+                "UPDATE xitrue_profile_state SET playlists_created_total = playlists_created_total + 1, updated_at = ? WHERE id = 1",
+                arrayOf<Any>(now)
+            )
+            XiTrueActionType.PIP -> db.execSQL(
+                "UPDATE xitrue_profile_state SET used_pip = 1, updated_at = ? WHERE id = 1",
+                arrayOf<Any>(now)
+            )
+            XiTrueActionType.STREAM_LINK -> db.execSQL(
+                "UPDATE xitrue_profile_state SET used_stream_link = 1, updated_at = ? WHERE id = 1",
+                arrayOf<Any>(now)
+            )
+            XiTrueActionType.EQ -> db.execSQL(
+                "UPDATE xitrue_profile_state SET used_eq = 1, updated_at = ? WHERE id = 1",
+                arrayOf<Any>(now)
+            )
+            XiTrueActionType.AB_LOOP -> db.execSQL(
+                "UPDATE xitrue_profile_state SET used_ab_loop = 1, updated_at = ? WHERE id = 1",
+                arrayOf<Any>(now)
+            )
+            XiTrueActionType.FRAME_CAPTURE -> db.execSQL(
+                "UPDATE xitrue_profile_state SET used_frame_capture = 1, updated_at = ? WHERE id = 1",
+                arrayOf<Any>(now)
+            )
+            XiTrueActionType.SHARE_XT -> {
+                val profBefore = queryXiTrueProfileLocked(db)
+                val currentOrd = XiTrueRank.forPoints(
+                    profBefore.lifetimePeakPoints,
+                    minRankOrdinal = profBefore.highestRankOrdinal
+                ).ordinal
+                val targetShareSpec = XiTrueEngine.tasksForRank(XiTrueRank.entries[currentOrd])
+                    .firstOrNull { it.rule == XtTaskRule.SHARE_XT && !profBefore.completedTaskKeys.contains(it.taskKey) }
+                    ?: XiTrueRank.entries.getOrNull(currentOrd + 1)?.let { nextRank ->
+                        XiTrueEngine.tasksForRank(nextRank)
+                            .firstOrNull { it.rule == XtTaskRule.SHARE_XT && !profBefore.completedTaskKeys.contains(it.taskKey) }
+                    }
+                if (targetShareSpec != null) {
+                    db.execSQL(
+                        "INSERT OR IGNORE INTO xitrue_completed_tasks (task_key, rank_ordinal, points, completed_at_ms) VALUES (?, ?, ?, ?)",
+                        arrayOf<Any>(targetShareSpec.taskKey, targetShareSpec.rank.ordinal, targetShareSpec.points, now)
+                    )
+                }
+            }
+        }
+        val buckets = _xitrueBuckets.value.ifEmpty { queryXiTrueStats() }
+        reconcileTasksAndRankLocked(db, buckets, now)
+        _xitrueProfile.value = queryXiTrueProfile()
+    }
+
+    private fun ensureProfileRowLocked(db: SQLiteDatabase, now: Long) {
+        db.execSQL(
+            """
+            INSERT OR IGNORE INTO xitrue_profile_state (id, member_since_ms, updated_at)
+            VALUES (1, ?, ?)
+            """.trimIndent(),
+            arrayOf<Any>(now, now)
+        )
+    }
+
+    private fun reconcileTasksAndRankLocked(
+        db: SQLiteDatabase,
+        buckets: List<XiTrueStatBucket>,
+        now: Long
+    ) {
+        val activeDays = HashSet<String>()
+        for (b in buckets) {
+            if (b.watchSeconds > 0L || b.playsCount > 0) activeDays.add(b.dayKey)
+        }
+        val bestStreak = XiTrueEngine.computeLongestStreakDays(activeDays)
+        var changed = true
+        var guard = 0
+        while (changed && guard < 8) {
+            changed = false
+            guard++
+            val prof = queryXiTrueProfileLocked(db)
+            val watchPts = XiTrueEngine.watchPointsForSeconds(prof.lifetimeAudibleSeconds)
+            val rawPts = maxOf(watchPts + prof.completedTaskPointsTotal, prof.lifetimePeakPoints)
+            val rank = XiTrueRank.forPoints(rawPts, minRankOrdinal = prof.highestRankOrdinal)
+            val maxAllowedOrdinal = (rank.ordinal + 1).coerceAtMost(XiTrueRank.CRIMSON.ordinal)
+
+            for (spec in XiTrueEngine.ALL_TASKS) {
+                if (spec.rank.ordinal > maxAllowedOrdinal) continue
+                if (spec.rule == XtTaskRule.SHARE_XT) continue
+                if (prof.completedTaskKeys.contains(spec.taskKey)) continue
+                val satisfied = when (spec.rule) {
+                    XtTaskRule.VIDEOS_MIN -> prof.videosPlayedTotal >= spec.targetValue
+                    XtTaskRule.STREAK_MIN -> bestStreak >= spec.targetValue
+                    XtTaskRule.PLAYLISTS_MIN -> prof.playlistsCreatedTotal >= spec.targetValue
+                    XtTaskRule.SEARCH_USED -> prof.searchesTotal >= spec.targetValue
+                    XtTaskRule.PIP_USED -> prof.usedPip
+                    XtTaskRule.STREAM_LINK_USED -> prof.usedStreamLink
+                    XtTaskRule.EQ_USED -> prof.usedEq
+                    XtTaskRule.AB_LOOP_USED -> prof.usedAbLoop
+                    XtTaskRule.FRAME_CAPTURE_USED -> prof.usedFrameCapture
+                    XtTaskRule.SHARE_XT -> false
+                }
+                if (satisfied) {
+                    db.execSQL(
+                        "INSERT OR IGNORE INTO xitrue_completed_tasks (task_key, rank_ordinal, points, completed_at_ms) VALUES (?, ?, ?, ?)",
+                        arrayOf<Any>(spec.taskKey, spec.rank.ordinal, spec.points, now)
+                    )
+                    changed = true
+                }
+            }
+            val refreshed = queryXiTrueProfileLocked(db)
+            val newWatchPts = XiTrueEngine.watchPointsForSeconds(refreshed.lifetimeAudibleSeconds)
+            val newPoints = maxOf(newWatchPts + refreshed.completedTaskPointsTotal, refreshed.lifetimePeakPoints)
+            val newOrd = maxOf(XiTrueRank.forPoints(newPoints, refreshed.highestRankOrdinal).ordinal, refreshed.highestRankOrdinal)
+            if (newPoints != refreshed.lifetimePeakPoints || newOrd != refreshed.highestRankOrdinal) {
+                db.execSQL(
+                    "UPDATE xitrue_profile_state SET lifetime_peak_points = ?, highest_rank_ordinal = ?, updated_at = ? WHERE id = 1",
+                    arrayOf<Any>(newPoints, newOrd, now)
+                )
+            }
+        }
     }
 
     @Synchronized
@@ -603,6 +830,7 @@ class YPlayDataRepository private constructor(private val appContext: Context) {
         }
         dbHelper.writableDatabase.insertWithOnConflict("playlists", null, cv, SQLiteDatabase.CONFLICT_REPLACE)
         _playlists.value = queryPlaylists()
+        recordXiTrueAction(XiTrueActionType.PLAYLIST_CREATED)
         return PlaylistRecord(id = id, name = clean, sourceUrl = sourceUrl.trim(), itemCount = 0, updatedAt = now)
     }
 
@@ -712,6 +940,7 @@ class YPlayDataRepository private constructor(private val appContext: Context) {
         }
         dbHelper.writableDatabase.insertWithOnConflict("search_history", null, cv, SQLiteDatabase.CONFLICT_REPLACE)
         _searchHistory.value = querySearchHistory()
+        recordXiTrueAction(XiTrueActionType.SEARCH)
     }
 
     @Synchronized
@@ -1036,6 +1265,52 @@ class YPlayDataRepository private constructor(private val appContext: Context) {
             }
         }
         return out
+    }
+
+    private fun queryXiTrueProfile(): XiTrueProfileSnapshot {
+        val db = dbHelper.readableDatabase
+        return queryXiTrueProfileLocked(db)
+    }
+
+    private fun queryXiTrueProfileLocked(db: SQLiteDatabase): XiTrueProfileSnapshot {
+        val doneKeys = HashSet<String>()
+        var taskPts = 0
+        db.rawQuery("SELECT task_key, points FROM xitrue_completed_tasks", null).use { tc ->
+            while (tc.moveToNext()) {
+                doneKeys += tc.getString(0)
+                taskPts += tc.getInt(1).coerceAtLeast(0)
+            }
+        }
+        return db.rawQuery(
+            """
+            SELECT lifetime_audible_seconds, lifetime_peak_points, highest_rank_ordinal, member_since_ms,
+                   videos_played_total, searches_total, playlists_created_total,
+                   used_pip, used_stream_link, used_eq, used_ab_loop, used_frame_capture
+            FROM xitrue_profile_state WHERE id = 1 LIMIT 1
+            """.trimIndent(),
+            null
+        ).use { c ->
+            if (c.moveToFirst()) {
+                XiTrueProfileSnapshot(
+                    lifetimeAudibleSeconds = c.getLong(0).coerceAtLeast(0L),
+                    lifetimePeakPoints = c.getInt(1).coerceAtLeast(0),
+                    highestRankOrdinal = c.getInt(2).coerceIn(0, XiTrueRank.entries.lastIndex),
+                    memberSinceMs = c.getLong(3).coerceAtLeast(0L),
+                    videosPlayedTotal = c.getInt(4).coerceAtLeast(0),
+                    searchesTotal = c.getInt(5).coerceAtLeast(0),
+                    playlistsCreatedTotal = c.getInt(6).coerceAtLeast(0),
+                    usedPip = c.getInt(7) != 0,
+                    usedStreamLink = c.getInt(8) != 0,
+                    usedEq = c.getInt(9) != 0,
+                    usedAbLoop = c.getInt(10) != 0,
+                    usedFrameCapture = c.getInt(11) != 0,
+                    completedTaskKeys = doneKeys,
+                    completedTaskPointsTotal = taskPts
+                )
+            } else {
+                XiTrueProfileSnapshot(completedTaskKeys = doneKeys, completedTaskPointsTotal = taskPts)
+            }
+        }
     }
 
     private fun queryXiTrueStats(): List<XiTrueStatBucket> {

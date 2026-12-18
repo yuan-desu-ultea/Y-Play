@@ -3,6 +3,7 @@ package com.yplay.player.ui.state
 import android.content.ContentValues
 import android.content.Context
 import android.graphics.Bitmap
+import android.media.AudioManager
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.net.Uri
@@ -24,7 +25,9 @@ import com.yplay.player.data.SettingsStore
 import com.yplay.player.data.SiteCookieStatus
 import com.yplay.player.data.UserIdentityVault
 import com.yplay.player.data.WatchProgressRecord
+import com.yplay.player.data.XiTrueActionType
 import com.yplay.player.data.XiTrueEngine
+import com.yplay.player.data.XiTrueProfileSnapshot
 import com.yplay.player.data.XiTrueSavedCard
 import com.yplay.player.data.XiTrueStatBucket
 import com.yplay.player.data.XiTrueSummary
@@ -289,6 +292,7 @@ class YPlayController(
     val searchHistory: StateFlow<List<String>> = dataRepo.searchHistory
     val repos: StateFlow<List<ExtensionRepoRecord>> = dataRepo.repos
     val xitrueBuckets: StateFlow<List<XiTrueStatBucket>> = dataRepo.xitrueBuckets
+    val xitrueProfile: StateFlow<XiTrueProfileSnapshot> = dataRepo.xitrueProfile
     val savedXtCards: StateFlow<List<XiTrueSavedCard>> = dataRepo.savedXtCards
     val diagnostics: StateFlow<List<DiagnosticEntry>> = dataRepo.diagnostics
     val lastBackupMs: StateFlow<Long> = dataRepo.lastBackupMs
@@ -317,6 +321,9 @@ class YPlayController(
     private var xtAccumulatedBgMs: Long = 0L
     private var xtSessionStartedId: Long = -1L
     private var xtWasPlaying: Boolean = false
+    private val audioManager by lazy {
+        appContext.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+    }
     private val tabSubStacks = mutableMapOf(
         MainNavTab.HOME to ArrayDeque<SubScreen>(),
         MainNavTab.STREAM to ArrayDeque<SubScreen>()
@@ -1093,6 +1100,9 @@ class YPlayController(
                 }
                 _ui.update { it.copy(abPhase = AbLoopPhase.LOOP_ACTIVE, abEndMs = curPos) }
                 showToast("A-B loop active")
+                scope.launch(YPlayApplication.bgDispatcher) {
+                    dataRepo.recordXiTrueAction(XiTrueActionType.AB_LOOP)
+                }
             }
             AbLoopPhase.LOOP_ACTIVE -> {
                 _ui.update { it.copy(abPhase = AbLoopPhase.OFF, abStartMs = 0L, abEndMs = 0L) }
@@ -1273,6 +1283,11 @@ class YPlayController(
 
     fun onPipModeChanged(inPip: Boolean) {
         _ui.update { it.copy(isPipMode = inPip) }
+        if (inPip) {
+            scope.launch(YPlayApplication.bgDispatcher) {
+                dataRepo.recordXiTrueAction(XiTrueActionType.PIP)
+            }
+        }
     }
 
     fun captureCurrentFrameToGallery() {
@@ -1285,6 +1300,9 @@ class YPlayController(
             scope.launch(YPlayApplication.bgDispatcher) {
                 val savedPath = saveBitmapToPictures(bmp, title)
                 bmp.recycle()
+                if (savedPath != null) {
+                    dataRepo.recordXiTrueAction(XiTrueActionType.FRAME_CAPTURE)
+                }
                 withContext(Dispatchers.Main.immediate) {
                     showToast(savedPath?.let { "Saved frame to $it" } ?: "Unable to save frame")
                 }
@@ -1359,12 +1377,16 @@ class YPlayController(
                 withContext(Dispatchers.Main.immediate) { showToast("No downloadable stream URL found") }
                 return@launch
             }
+            val pairedAudio = selectedQualityAudioUrl?.takeIf { it.isNotBlank() }
+                ?: chosenQ?.audioUrl?.takeIf { it.isNotBlank() }
+                ?: if (isAudio || chosenQ == null || !chosenQ.hasAudio) a?.url else null
             val mergedHeaders = when {
                 selectedQualityHeaders.isNotEmpty() -> selectedQualityHeaders
                 !chosenQ?.headers.isNullOrEmpty() -> chosenQ?.headers ?: emptyMap()
                 !a?.headers.isNullOrEmpty() -> a?.headers ?: emptyMap()
                 else -> mediaEngine.getActiveCandidateHeaders()
             }
+            val audioHdrs = a?.headers?.takeIf { it.isNotEmpty() } ?: mergedHeaders
             val finalName = MediaDownloadHelpers.sanitizeFileName(
                 customFileName?.takeIf { it.isNotBlank() } ?: payload.title.ifBlank { item.title }
             )
@@ -1375,7 +1397,7 @@ class YPlayController(
                     format = fmt,
                     audioBitrateKbps = bitrate,
                     videoUrl = vUrl,
-                    audioUrl = selectedQualityAudioUrl ?: chosenQ?.audioUrl ?: a?.url,
+                    audioUrl = pairedAudio,
                     isHls = selectedQualityIsHls ?: (chosenQ?.type == "hls"),
                     fileName = finalName,
                     saveTarget = saveTarget,
@@ -1384,7 +1406,9 @@ class YPlayController(
                     thumbnailUrl = payload.thumbnail.ifBlank { item.thumbUrl },
                     metadataTitle = finalName,
                     metadataArtist = payload.uploader,
-                    headers = mergedHeaders
+                    headers = mergedHeaders,
+                    audioHeaders = audioHdrs,
+                    hasEmbeddedAudio = (chosenQ?.hasAudio == true && pairedAudio == null)
                 ),
                 sourceUrl = item.sourceUrl
             )
@@ -1613,6 +1637,7 @@ class YPlayController(
                         }
                     }
                 }
+                dataRepo.recordXiTrueAction(XiTrueActionType.SEARCH)
             } catch (ce: CancellationException) {
                 throw ce
             } catch (t: Throwable) {
@@ -1957,7 +1982,7 @@ class YPlayController(
             streakDays = summary.streakDays,
             activeDays = summary.activeDaysCount,
             tapsCount = summary.tapsCount,
-            topSources = summary.sourceShares,
+            topSources = summary.sourceShares.map { it.sourceName to it.percent.toFloat() },
             personaTitle = summary.personaTitle,
             skinId = s.selectedXtSkin,
             issuedAtEpochMs = nowMs,
@@ -1970,6 +1995,7 @@ class YPlayController(
         scope.launch(YPlayApplication.bgDispatcher) {
             val payload = buildXiTruePayload(summary, expiryMode)
             val htmlFile = XiTrueCardHtmlGenerator.writeShareHtmlTempFile(appContext, payload)
+            dataRepo.recordXiTrueAction(XiTrueActionType.SHARE_XT)
             withContext(Dispatchers.Main.immediate) {
                 host.shareHtmlFile("${payload.ownerName}'s XT Card", htmlFile)
             }
@@ -1984,12 +2010,15 @@ class YPlayController(
         val avatarBmp = if (resolvedConfig.showDisplayName) {
             XiTrueSharePictureRenderer.decodeAvatarForCard(cur.profileAvatarPath)
         } else null
+        val heatmap = XiTrueEngine.buildHeatmapGrid(dataRepo.xitrueBuckets.value, weeks = 34)
         return try {
             XiTrueSharePictureRenderer.renderBitmap(
                 summary = summary,
                 displayName = cur.xitrueDisplayName,
                 config = resolvedConfig,
-                avatarBitmap = avatarBmp
+                avatarBitmap = avatarBmp,
+                context = appContext,
+                heatmapGrid = heatmap
             )
         } finally {
             avatarBmp?.recycle()
@@ -2001,6 +2030,7 @@ class YPlayController(
             val bmp = renderXiTruePictureBitmap(summary, config)
             val pngFile = XiTrueSharePictureRenderer.writePngToShareCache(appContext, bmp)
             bmp.recycle()
+            dataRepo.recordXiTrueAction(XiTrueActionType.SHARE_XT)
             withContext(Dispatchers.Main.immediate) {
                 host.shareImageFile("Y Play XT Card", pngFile)
             }
@@ -2038,6 +2068,9 @@ class YPlayController(
     fun enterPipMode() {
         val snap = playbackSnapshot.value
         host.enterPip(snap.isPlaying, snap.videoWidth, snap.videoHeight)
+        scope.launch(YPlayApplication.bgDispatcher) {
+            dataRepo.recordXiTrueAction(XiTrueActionType.PIP)
+        }
     }
     fun copyText(label: String, text: String) {
         host.copyText(label, text)
@@ -2098,7 +2131,10 @@ class YPlayController(
                         val pauseInc = if (!snap.isPlaying && xtWasPlaying && snap.playbackState == androidx.media3.common.Player.STATE_READY) 1 else 0
                         xtWasPlaying = snap.isPlaying
                         if (snap.isPlaying) {
-                            if (xtLastTickElapsedMs > 0L) {
+                            val streamVol = runCatching { audioManager?.getStreamVolume(AudioManager.STREAM_MUSIC) ?: 1 }.getOrDefault(1)
+                            val streamMuted = runCatching { audioManager?.isStreamMute(AudioManager.STREAM_MUSIC) ?: false }.getOrDefault(false)
+                            val isAudible = !snap.isMuted && snap.playerVolume > 0.01f && !streamMuted && streamVol > 0
+                            if (xtLastTickElapsedMs > 0L && isAudible) {
                                 val dt = (nowElapsed - xtLastTickElapsedMs).coerceIn(0L, 5000L)
                                 xtAccumulatedMs += dt
                                 if (!_ui.value.isAppForeground) {
@@ -2110,6 +2146,11 @@ class YPlayController(
                                 xtSessionStartedId = snap.playbackSessionId
                                 1
                             } else 0
+                            if (sessionInc > 0 && !active.isLocal) {
+                                scope.launch(YPlayApplication.bgDispatcher) {
+                                    dataRepo.recordXiTrueAction(XiTrueActionType.STREAM_LINK)
+                                }
+                            }
                             if (xtAccumulatedMs >= 15_000L || sessionInc > 0 || playInc > 0 || pauseInc > 0) {
                                 val sec = (xtAccumulatedMs / 1000L).coerceAtLeast(0L)
                                 val bgSec = (xtAccumulatedBgMs / 1000L).coerceAtLeast(0L)
@@ -2128,7 +2169,7 @@ class YPlayController(
                                         deltaWatchSec = sec,
                                         isAudioOnly = audioFlag,
                                         deltaBgSec = bgSec,
-                                        deltaPlays = playInc + sessionInc,
+                                        deltaPlays = sessionInc,
                                         deltaPauses = pauseInc
                                     )
                                 }
@@ -2361,6 +2402,11 @@ class YPlayController(
             autoHeadroom = next.eqAutoHeadroom,
             bandsDb = next.eqBandsDb
         )
+        if (next.eqEnabled) {
+            scope.launch(YPlayApplication.bgDispatcher) {
+                dataRepo.recordXiTrueAction(XiTrueActionType.EQ)
+            }
+        }
     }
 
     fun saveCustomEqPreset(preampDb: Float, bandsDb: List<Int>) {

@@ -328,7 +328,7 @@ window.renderXiTrueCard = function(jsonStr) {
   try {
     var d = JSON.parse(jsonStr);
     document.getElementById('xt-owner').textContent = d.ownerName || 'Y Play User';
-    document.getElementById('xt-rank').textContent = (d.rankName || 'Wood') + ' (' + (d.rankScore || 0) + ')';
+    document.getElementById('xt-rank').textContent = (d.rankName || 'Wood') + ' (' + (d.rankScore || 0) + ' pts)';
     document.getElementById('xt-persona').textContent = d.personaTitle || 'Daily Explorer';
     document.getElementById('xt-hours').textContent = d.hoursLabel || '0.0h';
     document.getElementById('xt-streak').textContent = (d.streakDays || 0) + 'd';

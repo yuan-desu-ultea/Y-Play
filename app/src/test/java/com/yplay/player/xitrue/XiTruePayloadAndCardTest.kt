@@ -173,7 +173,9 @@ class XiTruePayloadAndCardTest {
         val pairs = XiTrueSharePictureRenderer.buildStatPairs(activeSummary, bestDayCfg)
         assertEquals(3, pairs.size)
         assertEquals("Best day" to "90m", pairs[1])
-        assertTrue(pairs[2].second.endsWith("XT"))
+        assertTrue(pairs[2].second.endsWith("pts"))
+        assertEquals(ShareAspectFormat.FEED_4_5, ShareAspectFormat.valueOf("FEED_4_5"))
+        assertEquals(ShareAspectFormat.FEED_4_5, XiTrueShareConfig().format)
     }
 
     @Test

@@ -292,18 +292,25 @@ class AudioAndBugResolveComposeTest {
         Thread.sleep(500L)
         rule.waitForIdle()
         rule.onAllNodesWithText("Highest time watched").onLast().assertIsDisplayed()
-        rule.onAllNodesWithText("Achievements").onFirst().assertIsDisplayed()
-        rule.onAllNodesWithText("Next Tier").onFirst().assertIsDisplayed()
+        rule.onAllNodesWithText("Watch activity").onLast().assertIsDisplayed()
+        rule.onAllNodesWithText("Tasks").onFirst().assertIsDisplayed()
+        rule.onAllNodesWithText("Ranks").onFirst().assertIsDisplayed()
         rule.onNodeWithText("Private .html").assertIsDisplayed()
         rule.onNodeWithText("Share Card PNG").assertIsDisplayed()
         saveShot("qa_xitrue_v3_dark", isDialogSheet = true)
 
-        // Tap locked tier badge ("15") -> verify inline unlock tooltip appears inside card sheet
-        rule.onAllNodesWithText("15").onLast().performClick()
+        // Tap Ranks tab -> verify all 8 ranks including Crimson & Silver 200 pts visible
+        rule.onAllNodesWithText("Ranks").onFirst().performClick()
         rule.waitForIdle()
-        rule.onNodeWithText("Locked · Reach Tier #2", substring = true).assertIsDisplayed()
-        saveShot("qa_xitrue_hover_dark", isDialogSheet = true)
+        rule.onNodeWithText("2. Silver").assertIsDisplayed()
+        rule.onNodeWithTag("xtRanksLazyRow").performScrollToNode(hasText("8. Crimson", substring = true))
+        rule.waitForIdle()
+        rule.onNodeWithText("8. Crimson", substring = true).assertIsDisplayed()
+        saveShot("qa_xitrue_ranks_dark", isDialogSheet = true)
 
+        // Return to XT Card tab -> open Share Card PNG sheet
+        rule.onAllNodesWithText("XT Card").onFirst().performClick()
+        rule.waitForIdle()
         rule.onNodeWithText("Share Card PNG").performClick()
         rule.waitForIdle()
         rule.onNodeWithText("Share card PNG").assertIsDisplayed()

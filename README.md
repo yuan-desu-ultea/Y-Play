@@ -6,12 +6,12 @@
 
 <p align="center">
   <strong>Native Android 10&ndash;16 Video &amp; Audio Player</strong> built with Kotlin, Jetpack Compose, Media3 (ExoPlayer), NewPipeExtractor, <code>yt-dlp</code>, and bundled FFmpeg.<br />
-  <code>360dp</code> FixedScale UI &bull; Live Audio FFT Stage &bull; YouTube Feed &amp; Spotify Sync &bull; Offline MP3 / Opus / M4A / MP4 &bull; On-Device XiTrue XT Cards
+  <code>360dp</code> FixedScale UI &bull; 8-Rank XiTrue XT Cards (Wood &rarr; Crimson) &bull; Custom DoH DNS &amp; Ad/Popup Blocker &bull; Video+Audio Muxed Downloader
 </p>
 
 <p align="center">
-  <a href="https://github.com/yuan-desu-ultea/Y-Play/releases/tag/v1.4.0-BETA">
-    <img src="https://img.shields.io/badge/Open%20Beta-v1.4.0--BETA-C61826?style=for-the-badge" alt="Open Beta v1.4.0-BETA" />
+  <a href="CHANGELOG.md">
+    <img src="https://img.shields.io/badge/Stable%20Release-v1.5.0--Stable-C61826?style=for-the-badge" alt="Stable Release v1.5.0-Stable" />
   </a>
   <a href="https://github.com/yuan-desu-ultea/Y-Play/releases">
     <img src="https://img.shields.io/github/downloads/yuan-desu-ultea/Y-Play/total?style=for-the-badge&color=1F2937&labelColor=0F172A&label=Downloads" alt="GitHub total downloads" />
@@ -31,21 +31,21 @@
 </p>
 
 <p align="center">
-  <strong>Latest Release:</strong> <code>v1.4.0-BETA</code> (Build <code>12</code> &bull; Final Open Beta) &nbsp;&bull;&nbsp;
+  <strong>Current Branch Source:</strong> <code>v1.5.0-Stable</code> (Build <code>13</code>) &nbsp;&bull;&nbsp;
+  <strong>Published APK:</strong> <a href="https://github.com/yuan-desu-ultea/Y-Play/releases/tag/v1.4.0-BETA"><code>v1.4.0-BETA</code></a> &nbsp;&bull;&nbsp;
   <a href="https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.4.0-BETA/yplay-v1.4.0-BETA-arm64-v8a-release-signed.apk"><strong>Download APK (Small · ARM64)</strong></a> &nbsp;&bull;&nbsp;
   <a href="https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.4.0-BETA/yplay-v1.4.0-BETA-universal-release-signed.apk"><strong>Universal APK</strong></a> &nbsp;&bull;&nbsp;
-  <a href="https://github.com/yuan-desu-ultea/Y-Play/releases/tag/v1.4.0-BETA">All Releases</a> &nbsp;&bull;&nbsp;
   <a href="CHANGELOG.md">Changelog</a> &nbsp;&bull;&nbsp;
   <a href="#screenshots">Screenshots</a> &nbsp;&bull;&nbsp;
   <a href="#features">Features</a> &nbsp;&bull;&nbsp;
   <a href="#developer--links">Developer</a>
 </p>
 
-> [!TIP]
-> **Easy Download (`v1.4.0-BETA` — Final Open Beta; choose Small or Universal inside the app or below):**
-> - **Small — ARM64 Phones (Recommended, `64.2 MB`):** [**Direct Download (`yplay-v1.4.0-BETA-arm64-v8a-release-signed.apk`)**](https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.4.0-BETA/yplay-v1.4.0-BETA-arm64-v8a-release-signed.apk)
-> - **Universal — All Android Devices (`203.0 MB`):** [**Direct Download (`yplay-v1.4.0-BETA-universal-release-signed.apk`)**](https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.4.0-BETA/yplay-v1.4.0-BETA-universal-release-signed.apk)
-> - **In-App Updates & Package Switch:** Open **Settings -> Open Beta & Updates** -> **Check for updates** or **Switch APK package** to pick **Small** vs **Universal** and install directly inside Y Play. [**Open `v1.4.0-BETA` Release**](https://github.com/yuan-desu-ultea/Y-Play/releases/tag/v1.4.0-BETA)
+> [!NOTE]
+> **`v1.5.0-Stable` (`Build 13`) source updates are pushed on `main`** (you can build signed release APKs directly via `./gradlew assembleRelease`). The latest compiled binaries hosted on GitHub Releases remain [`v1.4.0-BETA` (`Build 12`)](https://github.com/yuan-desu-ultea/Y-Play/releases/tag/v1.4.0-BETA) until the `v1.5.0-Stable` binary release is published:
+> - **Small — ARM64 Phones (`64.2 MB`, `v1.4.0-BETA`):** [**Direct Download (`yplay-v1.4.0-BETA-arm64-v8a-release-signed.apk`)**](https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.4.0-BETA/yplay-v1.4.0-BETA-arm64-v8a-release-signed.apk)
+> - **Universal — All Android Devices (`203.0 MB`, `v1.4.0-BETA`):** [**Direct Download (`yplay-v1.4.0-BETA-universal-release-signed.apk`)**](https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.4.0-BETA/yplay-v1.4.0-BETA-universal-release-signed.apk)
+> - **In-App Updates & Package Switch:** Open **Settings -> Open Beta & Updates** -> **Check for updates** or **Switch APK package** to pick **Small** vs **Universal** inside Y Play.
 
 ---
 
@@ -77,10 +77,10 @@
 | Pillar | What It Ships |
 | --- | --- |
 | **Proportional `360dp` UI + Display Size Presets** | Root `FixedScale` layout scaling (`0.84x` V Small through `1.10x` Large, `480dp` tablet cap), single-owner stacked Back navigation (`tabBackStack` + `settingsPageStack`), Crimson Dark & Ice Frost Light palettes, uniform 3-card swipe carousel, and wrapped pill rows without clipping. |
-| **Android 10–13 Optimization + Leaf State** | `NativePlaybackStatus` splits `250–500ms` ticks into leaf composables (`YMiniPlayerBar`, scrubbers, captions), batched Canvas points & `drawWithCache` vector icons, non-FBO morph `CaptionsIcon`, and per-tier API 29–33 buffer/thermal tuning. |
+| **Android 10–13 Optimization + 3-Page Slider** | `NativePlaybackStatus` isolates `250–500ms` ticks into leaf composables, `HomeCarousel` adds spring rolling counters, `0.3x` parallax drift & `LocalFreezeGlassBlur` while swiping, batched Canvas dots & `drawWithCache` icons, zero-recomposition badge draw loops, and API 29–33 buffer/thermal tuning. |
 | **32-Bit Float 10-Band EQ + Live Audio Mode** | Persistent Media3 `BaseAudioProcessor` (`YPlayParametricEqProcessor`) with 10 RBJ bands (`31 Hz–16 kHz`), manual preamp + auto-headroom limiter, 8 presets, streamlined `LiveAudioStage` (`2.dp` waveform scrubber, cover pulse, crossfade `0–6s`), and live response curve UI. |
-| **XiTrue XT Cards, 3D Badges & Swipe Profile** | Anonymous local SQLite counters (`yplay.db` v3, `allowBackup="false"`), 7 3D beveled material badges (`Wood -> Purple Ruby`) with ambient shine smear, swipeable User Profile pager inside Home Carousel, offline `.html` + SVG QR vault, CameraX scanner, and safe-margined PNG sharing. |
-| **Network DNS, Sniffer, YT Feed & Updater** | Settings **Network** category with friendly Private DNS selection (`AdGuard DNS` default), low-RAM `DeviceTier` scaling, laid-out `1080x1920` `WebViewNetworkSniffer`, region-aware `YouTube Feed`, Spotify playlist import, `MP4`/`MP3`/`Opus`/`M4A` conversion, and in-app **Small vs Universal** OTA updates. |
+| **8-Rank XiTrue Engine, Badges & 34×7 Heatmap** | Offline SQLite counters (`yplay.db` v4, `allowBackup="false"`), 8 ranks (**Wood -> Silver -> Platinum -> Gold -> Emerald -> Diamond -> Ruby -> Crimson**), `10 pts/audible hr` (muted = `0`), 32 per-title tasks, pre-rendered 1024px bitmaps + SVG sources, GPU spring idle/Crimson ember effects, 34×7 Canvas heatmap, CameraX scanner, and `1080×1350` PNG / expiring `.html` sharing. |
+| **Custom DoH DNS, Ad/Popup Blocker & Muxed Downloads** | Settings **Network** Private DNS selector (`AdGuard DNS` default + Custom DoH host entry), local `127.0.0.1` HTTP/`CONNECT` proxy for Chromium & `yt-dlp`, backend ad/popup redirect blocker while sniffing, sequential Video -> Audio -> FFmpeg/MediaMuxer downloads (`MP4`/`MP3`/`Opus`/`M4A`), YT Feed, Spotify sync & OTA **Small vs Universal** updater. |
 | **Hidden 3D Hologram `(i)` Card & Auto Bug Vault** | Collapsed at rest (`0%` idle CPU) until `(i)` opens a `94%` dark-black overlay with dot-matrix intro, flip changelog & GitHub profile, sanitized `YP-XXXX-XXXX` Bug Code crash/error logs, and searchable Help Docs. |
 
 ---
@@ -91,7 +91,7 @@
   <tr>
     <td align="center" width="33%">
       <img src="docs/screenshots/qa_home_dark.png" alt="Home carousel dark theme" width="220" /><br />
-      <sub><strong>Home Carousel (Crimson Dark)</strong><br />Uniform 3-card deck, compact centered dots &amp; Discover</sub>
+      <sub><strong>Home Carousel (Crimson Dark)</strong><br />Pre-rendered badge deck, spring indicators &amp; Discover</sub>
     </td>
     <td align="center" width="33%">
       <img src="docs/screenshots/qa_home_light.png" alt="Home light theme" width="220" /><br />
@@ -119,7 +119,7 @@
   <tr>
     <td align="center" width="33%">
       <img src="docs/screenshots/qa_xitrue_dark.png" alt="XiTrue XT Card sheet" width="220" /><br />
-      <sub><strong>XiTrue XT Card (Offline)</strong><br />Top played art, locked skin hints &amp; animated Session mix pie</sub>
+      <sub><strong>XiTrue XT Card (8-Rank Offline)</strong><br />Pre-rendered badge, 34&times;7 heatmap &amp; QR app footer</sub>
     </td>
     <td align="center" width="33%">
       <img src="docs/screenshots/qa_update_pkg_dark.png" alt="In-app Small vs Universal update package selector" width="220" /><br />
@@ -134,14 +134,16 @@
 
 ---
 
-## What's New in `v1.4.0-BETA` (`Build 12` — Final Open Beta)
+## What's New in `v1.5.0-Stable` (`Build 13` — Stable Update)
 
-- **Settings `Network` Category & Private DNS (`AdGuard DNS` Default):** Organized DNS selection (showing friendly provider names only, defaulting to `AdGuard DNS` DoH), `Data saver on mobile`, `Audio only on mobile data`, and the `Extractor & stream server` shortcut inside a dedicated **Network** category and sub-page.
-- **Un-Mirrored Seeker Icons & Spring Double-Tap HUD:** True counter-clockwise Back and clockwise Forward arcs with tangent arrowheads and configurable `tnum` step numerals (`±46° -> 0°` Snappy spring spin + streak counter), crisp `44dp`-hit `HeadphonesIcon`, `Equalizer` + `Download` quick buttons in Portrait & Landscape HUD top chrome, and active-player click guards.
-- **1 ms Miniplayer-Close Orientation Glitch Fix:** Locked compact phones (`< 600dp`) cleanly to Portrait, eliminated `SCREEN_ORIENTATION_UNSPECIFIED` fallbacks on fullscreen exit, and guarded fullscreen transitions so rapid HUD exit + miniplayer close never rotates the app to landscape.
-- **7-Tier 3D Material Badges, Swipe Profile & Engine Optimizations:** Added `Wood -> Silver -> Gold -> Platinum -> Diamond -> Ruby -> Purple Ruby` 3D beveled badges with ambient shine smear, moved Profile directly into Home Carousel Card 3, simplified `YTopChromeBar` to a compact circular `<` back button, paused infinite ambient animations while fullscreen Player runs, and removed per-tick allocations in audio visualization & texture layout.
+- **8-Rank XiTrue Engine & Per-Title Tasks (`yplay.db` v4):** Complete 8-tier progression (**Wood `0` -> Silver `200` -> Platinum `600` -> Gold `1350` -> Emerald `2500` -> Diamond `4600` -> Ruby `8400` -> Crimson `13600`**) earning `10 pts/audible hr` (zero-volume/muted playback earns `0 pts`), 32 once-per-title tasks (`share XT` once per rank title), and monotonic lifetime rank floors.
+- **Pre-Rendered 1024px 3D Badges & Zero-Recomposition GPU Springs (`XiTrueAnimatedBadge`):** Ships lossless 1024px transparent bitmaps (`drawable-nodpi/badge_xt_*.png`) and vector SVG sources (`assets/badges-svg/`), decoded off the UI thread (`BadgeBitmapCache`). Rank-specific GPU idle motion, tap-to-replay overshoot springs, Crimson flame flicker + 16 fixed pre-allocated rising embers, and `0 recompositions/sec` draw-phase updates, with low-RAM and reduce-motion fallbacks.
+- **7-Band XT Card, 34×7 Watch Heatmap & `1080×1350` Share PNG (`XtWatchHeatmapCanvas`, `XiTrueSharePictureRenderer`):** Single-pass `Canvas` 34-week × 7-day heatmap with radial Today reveal ripple, `XT Card / Tasks / Ranks` swipe deck, pinned share controls, and default `1080×1350` PNG cards embedding the rank badge and GitHub Releases QR link only.
+- **3-Page Home Slider Spring Morphs (`HomeCarousel`):** Page 1 rolling hours/points + staggered stats (`40ms`), Page 2 sequential feature icons + `0.3x` parallax backdrop drift, Page 3 spring badge pop + heatmap ripple + single CTA pulse, rank tint morphing, and automatic `LocalFreezeGlassBlur` while swiping.
+- **Custom DoH Private DNS & Backend Ad/Popup Blocker (`YPlayDnsResolver`, `YPlayLocalDnsProxy`, `BackendPopupAdBlocker`):** Enter any custom DoH host/URL (e.g. `dns.adguard.com`), route WebView Sniffer & `yt-dlp` via bounded `127.0.0.1` local DNS proxy, and drop ad/popup redirects in the backend without leaving the playback site.
+- **Sequential Video -> Audio -> Mix Downloader (`MediaDownloadEngine`):** Eliminates adaptive stream download timeouts by fetching video first, audio second, and muxing locally with FFmpeg/`MediaMuxer`.
 
-Full change history is in [CHANGELOG.md](CHANGELOG.md).
+Prior release highlights (`v1.4.0-BETA`, Build `12`): Settings **Network** Private DNS category, un-mirrored spring double-tap HUD seeker icons, and the 1 ms miniplayer-close orientation lock fix. Full release history is in [CHANGELOG.md](CHANGELOG.md).
 
 ---
 
@@ -150,15 +152,16 @@ Full change history is in [CHANGELOG.md](CHANGELOG.md).
 - **Multi-Source Streaming:** Resolve YouTube, YouTube Live, playlists, X/Twitter, TikTok, Pinterest, Reddit, Instagram, GitHub/direct MP4, and HLS/M3U links directly inside the in-app player without leaving for a browser.
 - **Selectable Extraction Backends & Cookies:** Switch between Native (`NewPipeExtractor` + `yt-dlp` + WebView sniffer), Piped, Invidious, Cobalt, or custom instances, with local per-site cookies for authenticated sources.
 - **Player Stage & 10-Band Audio Toolkit:** Dual-stage `SurfaceView`/`TextureView`, pinch zoom (`1.0x–2.5x`), `Hold 2x` long-press boost, left/right brightness & volume swipes, back-swipe safe margins, playback speed (`0.5x`–`3x`), 10-band float Parametric Equalizer + preamp presets, A-B loop markers, sleep timer presets, subtitle sync (`-/+ ms`), `Frame Shot`, gesture lock, and PiP.
-- **Offline Downloads & Audio Conversion:** Save MP4 at chosen resolutions or convert to `MP3`, `Opus`, or `M4A` (`96–320 kbps`) with custom filenames, embedded video thumbnail cover art, concurrent queue limits (`1–3`), and MediaStore or SAF custom folder output.
+- **Offline Video+Audio Muxed Downloads & Audio Conversion:** Sequential Video -> Audio -> FFmpeg/`MediaMuxer` muxing with timeout retries, custom filenames, `MP4` resolution picking or `MP3`/`Opus`/`M4A` (`96–320 kbps`) conversion with embedded cover art, concurrent queue limits (`1–3`), and MediaStore or SAF custom folder output.
+- **Custom Private DNS & Ad/Popup Blocker:** Dedicated Settings **Network** panel (`AdGuard DNS` default, Cloudflare, Quad9, Google, NextDNS, or Custom DoH host like `dns.adguard.com`), local `127.0.0.1` proxy enforcement for WebView Sniffer & `yt-dlp`, and backend ad/popup redirect blocking while sniffing streams.
 - **Library, Playlists & Extension Repos:** Scan local device video folders with cached WebP thumbnails, manage custom playlists, subscribe to `yplay-repo-v1` JSON or `.m3u`/`.m3u8` feeds, and launch `YMiniPlayerBar` or screen-off background audio via `MediaSession`.
-- **On-Device XiTrue & Privacy Controls:** Local-only XiTrue rank & usage stats, Story/Feed PNG sharing, offline `.html` / SVG QR XT Cards, CameraX scanner, Incognito mode, pause watch history toggle, one-tap resets, and sanitized diagnostic Bug Codes (`YP-XXXX-XXXX`).
+- **On-Device 8-Rank XiTrue & Privacy Controls:** Audible-only watch points (`10 pts/hr`, muted = `0`), 32 per-title tasks across **Wood -> Crimson**, pre-rendered 1024px animated badges, 34×7 Watch Activity Heatmap, `1080×1350` PNG cards, offline `.html` / SVG QR XT Cards, CameraX scanner, Incognito mode, pause watch history toggle, one-tap resets, and sanitized Bug Codes (`YP-XXXX-XXXX`).
 
 ---
 
-## Downloads (Open Beta)
+## Downloads (Latest Published GitHub Release: `v1.4.0-BETA`)
 
-Signed R8-minified packages for **`v1.4.0-BETA`** (`versionCode 12` — Final Open Beta) — click any link below to download directly, or update inside Y Play and pick **Small** or **Universal** in the prompt:
+Signed R8-minified binary packages currently published on GitHub Releases are **`v1.4.0-BETA`** (`versionCode 12`) — **`v1.5.0-Stable` (`versionCode 13`) is live on `main` source** ready to build or publish cleanly. Click any link below to download `v1.4.0-BETA`, or update inside Y Play and pick **Small** or **Universal** in the prompt:
 
 | Variant | Direct Download | Size | SHA-256 |
 | --- | --- | --- | --- |
@@ -238,10 +241,12 @@ API keys, secret tokens, keystores (`*.jks`, `*.keystore`), and private streamin
 
 **Yuan Xieng** — AI-Skilled Android & Systems Developer
 
-- **Focus:** AI-assisted mobile engineering, Kotlin/Jetpack Compose architecture, low-CPU graphics rendering (`360dp` `FixedScale`, cached dot-matrix lattices, physics springs), and Media3 playback pipelines.
-- **Media & Offline Systems:** Hardware `SurfaceView`/`TextureView` rendering, 20Hz live FFT audio stage (`Visualizer`), `NewPipeExtractor`, `youtubedl-android` + FFmpeg conversions, and local SQLite `XiTrue` + auto Bug Code vaults.
-- **Quality & Release Workflow:** Automated JVM + Compose emulator testing, headless R8 release smoke checks, strict secret scanning, and signed multi-ABI APK releases.
-- **Quick Links:** [Latest APK Downloads (`v1.4.0-BETA`)](https://github.com/yuan-desu-ultea/Y-Play/releases/tag/v1.4.0-BETA) &bull; [GitHub (`@yuan-desu-ultea`)](https://github.com/yuan-desu-ultea) &bull; [Instagram (`@yuanxieng`)](https://www.instagram.com/yuanxieng/) &bull; [Report Bug / Issues](https://github.com/yuan-desu-ultea/Y-Play/issues)
+- **Focus:** AI-assisted mobile engineering, Kotlin / Jetpack Compose architecture, zero-recomposition GPU draw-phase animations (`360dp` `FixedScale`, cached dot lattices, spring physics), and Media3 playback pipelines.
+- **Media & Offline Systems:** Hardware `SurfaceView`/`TextureView` rendering, 20Hz live FFT audio stage (`Visualizer`), 32-bit float 10-band EQ, Custom DoH `YPlayLocalDnsProxy` + backend popup/ad blocker, sequential Video -> Audio -> Mix FFmpeg downloads, and local SQLite `XiTrue` (`8` ranks) + auto Bug Code vaults.
+- **Quality & Release Workflow:** Automated JVM + Compose emulator testing, `Choreographer` frame-cadence checks, headless R8 release smoke verification, strict secret hygiene, and signed multi-ABI APK splits.
+- **Quick Links:** [GitHub Releases & APKs](https://github.com/yuan-desu-ultea/Y-Play/releases) &bull; [`CHANGELOG.md` (`v1.5.0-Stable`)](CHANGELOG.md) &bull; [GitHub Profile (`@yuan-desu-ultea`)](https://github.com/yuan-desu-ultea) &bull; [Instagram (`@yuanxieng`)](https://www.instagram.com/yuanxieng/) &bull; [Report Bug / Issues](https://github.com/yuan-desu-ultea/Y-Play/issues)
+
+<sub><strong>Searchable Topics:</strong> <code>android</code> &bull; <code>kotlin</code> &bull; <code>jetpack-compose</code> &bull; <code>media3</code> &bull; <code>exoplayer</code> &bull; <code>video-player</code> &bull; <code>audio-player</code> &bull; <code>youtube-downloader</code> &bull; <code>yt-dlp</code> &bull; <code>newpipe-extractor</code> &bull; <code>ffmpeg</code> &bull; <code>adblocker</code> &bull; <code>private-dns</code> &bull; <code>equalizer</code> &bull; <code>audio-visualizer</code> &bull; <code>picture-in-picture</code> &bull; <code>hls-player</code> &bull; <code>streaming-app</code> &bull; <code>xitrue</code></sub>
 
 ---
 

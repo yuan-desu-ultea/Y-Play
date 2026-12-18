@@ -5,38 +5,41 @@ import android.content.Context
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
-import android.view.View
 import android.view.ViewGroup
 import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
+import android.webkit.JsPromptResult
+import android.webkit.JsResult
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import androidx.webkit.ProxyConfig
+import androidx.webkit.ProxyController
+import androidx.webkit.WebViewFeature
 import com.yplay.player.data.CookieStore
 import com.yplay.player.data.SettingsStore
 import com.yplay.player.extractor.SharedHttpClient
+import com.yplay.player.extractor.YPlayLocalDnsProxy
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONArray
+import java.io.ByteArrayInputStream
 import java.lang.ref.WeakReference
 import java.net.URI
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 
 /**
- * Cross-device hardened WebView network sniffer (B4):
- * - Attaches a transparent 1px WebView to the active root ViewGroup when hosted in Activity
- * - Polls every 500ms after page finish instead of arbitrary early cutoffs
- * - Hooks JS fetch / XHR / MediaSource URL.createObjectURL & skips blob:/data:
- * - Guest-first cookies unless user explicitly enabled allowOptionalSiteCookies
- * - Strips Range / Accept-Encoding / X-Requested-With / Sec-Fetch-* from captured headers
- * - Cleans up WebView under withContext(NonCancellable + Dispatchers.Main)
+ * Cross-device hardened WebView network sniffer with integrated backend DNS proxy enforcement
+ * (`ProxyController` -> [YPlayLocalDnsProxy] -> [YPlayDnsResolver]) and backend-only Popup, Ad,
+ * Overlay, and Stay-on-Site Navigation blocking ([BackendPopupAdBlocker]).
  */
 class WebViewNetworkSniffer(
     private val appContext: Context,
@@ -63,11 +66,14 @@ class WebViewNetworkSniffer(
         var webViewRef: WebView? = null
         var pageTitle: String? = null
         var pollRunnable: Runnable? = null
-        var lastCaptureMs = AtomicLong(0L)
+        val lastCaptureMs = AtomicLong(0L)
         var lastHttpErrorCode = 0
         var finishedLoading = false
+        var initialCrossSiteHops = 0
+        var acquiredProxy = false
         val startedMs = System.currentTimeMillis()
         val allowCookies = SettingsStore.get(appContext).current.allowOptionalSiteCookies
+        val dnsResolver = SharedHttpClient.instance.dnsResolver
 
         mainHandler.post {
             try {
@@ -99,7 +105,9 @@ class WebViewNetworkSniffer(
                     mediaPlaybackRequiresUserGesture = false
                     allowFileAccess = false
                     allowContentAccess = false
-                    setSupportMultipleWindows(false)
+                    // Multiple windows + false onCreateWindow drops window.open & target="_blank" popups safely.
+                    setSupportMultipleWindows(true)
+                    javaScriptCanOpenWindowsAutomatically = false
                     loadWithOverviewMode = true
                     useWideViewPort = true
                     userAgentString = realUa
@@ -114,8 +122,8 @@ class WebViewNetworkSniffer(
                     host.addView(wv, ViewGroup.LayoutParams(1, 1))
                 } else {
                     wv.measure(
-                        View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY),
-                        View.MeasureSpec.makeMeasureSpec(1920, View.MeasureSpec.EXACTLY)
+                        android.view.View.MeasureSpec.makeMeasureSpec(1080, android.view.View.MeasureSpec.EXACTLY),
+                        android.view.View.MeasureSpec.makeMeasureSpec(1920, android.view.View.MeasureSpec.EXACTLY)
                     )
                     wv.layout(0, 0, 1080, 1920)
                 }
@@ -132,8 +140,8 @@ class WebViewNetworkSniffer(
                     val reqUrl = rawUrl.trim()
                     val low = reqUrl.lowercase()
                     if (!reqUrl.startsWith("http") || low.startsWith("blob:") || low.startsWith("data:")) return
+                    if (BackendPopupAdBlocker.isBlockedMediaCandidateUrl(reqUrl)) return
                     val kind = kindOf(reqUrl, mimeHint) ?: return
-                    if (HtmlMediaParser.JUNK.containsMatchIn(low) || HtmlMediaParser.AD.containsMatchIn(low)) return
 
                     val candHost = runCatching { URI(reqUrl).host?.lowercase().orEmpty() }.getOrElse { "" }
                     val sameSite = targetHost.isNotEmpty() && (candHost == targetHost || candHost.endsWith(".$targetHost"))
@@ -196,7 +204,6 @@ class WebViewNetworkSniffer(
                             return
                         }
 
-                        // Poll DOM / PerformanceResourceTiming every 500ms
                         wv.evaluateJavascript(DOM_PROBE_SCRIPT) { jsonRes ->
                             runCatching {
                                 val trimmed = jsonRes?.trim().orEmpty()
@@ -223,7 +230,36 @@ class WebViewNetworkSniffer(
                         isDialog: Boolean,
                         isUserGesture: Boolean,
                         resultMsg: android.os.Message?
-                    ): Boolean = false
+                    ): Boolean {
+                        // Silently reject all popup / new-window attempts so sniffer stays on page
+                        return false
+                    }
+
+                    override fun onJsAlert(view: WebView?, url: String?, message: String?, result: JsResult?): Boolean {
+                        result?.cancel()
+                        return true
+                    }
+
+                    override fun onJsConfirm(view: WebView?, url: String?, message: String?, result: JsResult?): Boolean {
+                        result?.cancel()
+                        return true
+                    }
+
+                    override fun onJsPrompt(
+                        view: WebView?,
+                        url: String?,
+                        message: String?,
+                        defaultValue: String?,
+                        result: JsPromptResult?
+                    ): Boolean {
+                        result?.cancel()
+                        return true
+                    }
+
+                    override fun onJsBeforeUnload(view: WebView?, url: String?, message: String?, result: JsResult?): Boolean {
+                        result?.confirm()
+                        return true
+                    }
 
                     override fun onReceivedTitle(view: WebView?, title: String?) {
                         if (!title.isNullOrBlank()) pageTitle = title.trim()
@@ -253,11 +289,12 @@ class WebViewNetworkSniffer(
                     ): WebResourceResponse? {
                         val reqUrl = request?.url?.toString()?.trim().orEmpty()
                         if (reqUrl.startsWith("http")) {
-                            val reqHost = request?.url?.host?.trim().orEmpty()
-                            if (request?.isForMainFrame == false && reqHost.isNotEmpty() &&
-                                SharedHttpClient.instance.dnsResolver.isHostKnownBlocked(reqHost)
+                            val isMain = request?.isForMainFrame == true
+                            if (!isMain && BackendPopupAdBlocker.isBlockedSubresourceUrl(reqUrl) { host ->
+                                    dnsResolver.isHostBlockedByPolicy(host)
+                                }
                             ) {
-                                return WebResourceResponse("text/plain", "utf-8", java.io.ByteArrayInputStream(ByteArray(0)))
+                                return blockedStubResponseFor(reqUrl)
                             }
                             val hdrs = LinkedHashMap<String, String>()
                             var acceptMime: String? = null
@@ -280,8 +317,27 @@ class WebViewNetworkSniffer(
                         view: WebView?,
                         request: WebResourceRequest?
                     ): Boolean {
-                        val u = request?.url?.toString().orEmpty()
-                        return !(u.startsWith("http://") || u.startsWith("https://"))
+                        val u = request?.url?.toString()?.trim().orEmpty()
+                        val decision = BackendPopupAdBlocker.evaluateNavigation(
+                            initialPageUrl = targetUrl,
+                            candidateNavUrl = u,
+                            isForMainFrame = request?.isForMainFrame ?: true,
+                            hasUserGesture = request?.hasGesture() ?: false,
+                            pageFinishedLoading = finishedLoading,
+                            initialCrossSiteHops = initialCrossSiteHops,
+                            dnsBlockedCheck = { host -> dnsResolver.isHostBlockedByPolicy(host) }
+                        )
+                        if (decision != NavigationDecision.ALLOW) {
+                            Log.d("YPlayWvSniffer", "Blocked $decision navigation to ${u.take(90)}")
+                            return true
+                        }
+                        if (request?.isForMainFrame == true) {
+                            val navHost = runCatching { URI(u).host.orEmpty() }.getOrElse { "" }
+                            if (navHost.isNotEmpty() && BackendPopupAdBlocker.siteRoot(navHost) != BackendPopupAdBlocker.siteRoot(targetHost)) {
+                                initialCrossSiteHops++
+                            }
+                        }
+                        return false
                     }
 
                     override fun onPageFinished(view: WebView?, url: String?) {
@@ -291,8 +347,36 @@ class WebViewNetworkSniffer(
                     }
                 }
 
-                mainHandler.postDelayed(poll, SNIFF_POLL_INTERVAL_MS)
-                wv.loadUrl(targetUrl)
+                // Arm ProxyController before loadUrl when custom or filtering DNS is active
+                val startLoad = {
+                    if (!deferred.isCompleted) {
+                        mainHandler.postDelayed(poll, SNIFF_POLL_INTERVAL_MS)
+                        wv.loadUrl(targetUrl)
+                    }
+                }
+
+                if (dnsResolver.isFilteringOrCustomActive() &&
+                    WebViewFeature.isFeatureSupported(WebViewFeature.PROXY_OVERRIDE)
+                ) {
+                    val proxyPort = acquireProxyLeaseLocked()
+                    if (proxyPort > 0) {
+                        acquiredProxy = true
+                        val proxyConfig = ProxyConfig.Builder()
+                            .addProxyRule("127.0.0.1:$proxyPort")
+                            .addBypassRule("localhost")
+                            .addBypassRule("127.0.0.1")
+                            .build()
+                        ProxyController.getInstance().setProxyOverride(
+                            proxyConfig,
+                            { runnable -> mainHandler.post(runnable) },
+                            startLoad
+                        )
+                    } else {
+                        startLoad()
+                    }
+                } else {
+                    startLoad()
+                }
             } catch (t: Throwable) {
                 Log.w("YPlayWvSniffer", "WebView sniffer failed", t)
                 if (!deferred.isCompleted) deferred.complete(null)
@@ -311,6 +395,9 @@ class WebViewNetworkSniffer(
                     webViewRef?.destroy()
                 }
                 webViewRef = null
+                if (acquiredProxy) {
+                    releaseProxyLeaseLocked(mainHandler)
+                }
             }
         }
     }
@@ -321,9 +408,52 @@ class WebViewNetworkSniffer(
 
         @Volatile
         private var hostContainerRef: WeakReference<ViewGroup>? = null
+        private val activeProxyUsers = AtomicInteger(0)
 
         fun setHostContainer(container: ViewGroup?) {
             hostContainerRef = container?.let { WeakReference(it) }
+        }
+
+        private fun acquireProxyLeaseLocked(): Int {
+            val port = YPlayLocalDnsProxy.shared.acquirePort()
+            activeProxyUsers.incrementAndGet()
+            return port
+        }
+
+        private fun releaseProxyLeaseLocked(mainHandler: Handler) {
+            YPlayLocalDnsProxy.shared.releaseLease()
+            val remaining = activeProxyUsers.decrementAndGet().coerceAtLeast(0)
+            if (remaining == 0 && WebViewFeature.isFeatureSupported(WebViewFeature.PROXY_OVERRIDE)) {
+                runCatching {
+                    ProxyController.getInstance().clearProxyOverride(
+                        { runnable -> mainHandler.post(runnable) },
+                        { }
+                    )
+                }
+            }
+        }
+
+        private fun blockedStubResponseFor(url: String): WebResourceResponse {
+            val low = url.lowercase().substringBefore('?')
+            return if (low.endsWith(".js") || low.endsWith(".mjs")) {
+                WebResourceResponse(
+                    "application/javascript",
+                    "utf-8",
+                    200,
+                    "OK",
+                    mapOf("Cache-Control" to "no-store"),
+                    ByteArrayInputStream("/* blocked */".toByteArray())
+                )
+            } else {
+                WebResourceResponse(
+                    "text/plain",
+                    "utf-8",
+                    200,
+                    "OK",
+                    mapOf("Cache-Control" to "no-store"),
+                    ByteArrayInputStream(ByteArray(0))
+                )
+            }
         }
 
         private val STRIPPED_REQUEST_HEADERS = setOf(
@@ -369,6 +499,54 @@ class WebViewNetworkSniffer(
             (function() {
               if (window.__ypSniffHooked) return;
               window.__ypSniffHooked = true;
+              var pageOrigin = ((location && location.hostname) || '').toLowerCase();
+              function rootHost(h) {
+                var p = (h || '').split('.').filter(Boolean);
+                return p.length >= 2 ? p.slice(-2).join('.') : h;
+              }
+              function isOffSiteUrl(u) {
+                try {
+                  if (!u || typeof u !== 'string') return false;
+                  if (u.indexOf('intent:') === 0 || u.indexOf('market:') === 0) return true;
+                  if (u.indexOf('http') !== 0) return false;
+                  var h = new URL(u, location.href).hostname.toLowerCase();
+                  return pageOrigin && rootHost(h) !== rootHost(pageOrigin);
+                } catch(e) { return false; }
+              }
+              try {
+                Object.defineProperty(window, 'open', {
+                  configurable: true,
+                  writable: true,
+                  value: function() { return null; }
+                });
+              } catch(e) { try { window.open = function() { return null; }; } catch(_) {} }
+              try {
+                if (window.Notification) {
+                  Notification.requestPermission = function() { return Promise.resolve('denied'); };
+                }
+              } catch(e) {}
+              try {
+                var origAnchorClick = HTMLAnchorElement.prototype.click;
+                HTMLAnchorElement.prototype.click = function() {
+                  var tgt = (this.target || '').toLowerCase();
+                  var href = this.getAttribute('href') || this.href || '';
+                  if (tgt === '_blank' || isOffSiteUrl(href)) return;
+                  return origAnchorClick.apply(this, arguments);
+                };
+              } catch(e) {}
+              try {
+                document.addEventListener('click', function(ev) {
+                  var a = ev.target && ev.target.closest ? ev.target.closest('a') : null;
+                  if (a) {
+                    var tgt = (a.target || '').toLowerCase();
+                    var href = a.getAttribute('href') || a.href || '';
+                    if (tgt === '_blank' || isOffSiteUrl(href)) {
+                      ev.preventDefault();
+                      ev.stopPropagation();
+                    }
+                  }
+                }, true);
+              } catch(e) {}
               function report(u, m) {
                 try {
                   if (typeof u === 'string' && u.indexOf('http') === 0 && window.YPlaySniff) {
@@ -410,8 +588,36 @@ class WebViewNetworkSniffer(
         private const val DOM_PROBE_SCRIPT = """
             (function() {
               var out = [];
+              function neutralizeTraps(doc) {
+                try {
+                  var metas = doc.querySelectorAll('meta[http-equiv="refresh" i]');
+                  for (var m = 0; m < metas.length; m++) { metas[m].remove(); }
+                  var els = doc.querySelectorAll('a[target="_blank"], div[style*="z-index"], span[style*="z-index"]');
+                  for (var e = 0; e < els.length; e++) {
+                    var el = els[e];
+                    if (el.tagName === 'A' && (el.getAttribute('target') || '').toLowerCase() === '_blank') {
+                      el.removeAttribute('target');
+                    }
+                    var st = doc.defaultView ? doc.defaultView.getComputedStyle(el) : null;
+                    if (st && (st.position === 'fixed' || st.position === 'absolute')) {
+                      var zi = parseInt(st.zIndex || '0', 10);
+                      var rect = el.getBoundingClientRect ? el.getBoundingClientRect() : null;
+                      var hasVid = el.querySelector && el.querySelector('video');
+                      if (!hasVid && zi >= 99 && rect && rect.width > 240 && rect.height > 180) {
+                        el.style.pointerEvents = 'none';
+                        el.style.display = 'none';
+                      }
+                    }
+                  }
+                } catch(e) {}
+              }
               function collectFrom(doc) {
                 if (!doc) return;
+                neutralizeTraps(doc);
+                var playBtns = doc.querySelectorAll('.vjs-big-play-button, .plyr__control--overlaid, .jw-display-icon-container');
+                for (var p = 0; p < playBtns.length; p++) {
+                  try { if (!window.__ypClickedPlay) { window.__ypClickedPlay = true; playBtns[p].click(); } } catch(e) {}
+                }
                 var vids = doc.querySelectorAll('video, audio, source');
                 for (var i = 0; i < vids.length; i++) {
                   var el = vids[i];

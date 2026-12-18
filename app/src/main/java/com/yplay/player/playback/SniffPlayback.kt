@@ -27,6 +27,7 @@ import com.yplay.player.extract.MediaKind
 import com.yplay.player.extractor.SharedHttpClient
 import com.yplay.player.extractor.StreamPicker
 import java.io.IOException
+import kotlin.math.roundToInt
 
 /**
  * Returns true if the URL is a valid playable stream/local URI (rejects browser-only blob:/data: schemes).
@@ -141,6 +142,24 @@ internal fun sanitizePairedAudioUrl(audioUrl: String?, mainUrl: String): String?
         return null
     }
     return if (isPlayableMediaUri(trimmed)) trimmed else null
+}
+
+/**
+ * Resolves effective display dimensions accounting for non-square sample aspect ratios (SAR / PAR)
+ * and unapplied decoder rotations across all video formats (16:9, 9:16, 4:3, 21:9, anamorphic).
+ */
+internal fun effectiveDisplayVideoDimensions(
+    rawW: Int,
+    rawH: Int,
+    pixelWidthHeightRatio: Float = 1f,
+    unappliedRotationDegrees: Int = 0
+): Pair<Int, Int> {
+    if (rawW <= 0 || rawH <= 0) return 16 to 9
+    val sar = if (pixelWidthHeightRatio.isFinite() && pixelWidthHeightRatio > 0.01f) pixelWidthHeightRatio else 1f
+    val sarW = (rawW.toFloat() * sar).roundToInt().coerceAtLeast(1)
+    val sarH = rawH.coerceAtLeast(1)
+    val normDeg = ((unappliedRotationDegrees % 360) + 360) % 360
+    return if (normDeg == 90 || normDeg == 270) sarH to sarW else sarW to sarH
 }
 
 /**

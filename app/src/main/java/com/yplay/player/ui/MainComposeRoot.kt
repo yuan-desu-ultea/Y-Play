@@ -142,6 +142,7 @@ fun MainComposeRoot(
     val playlists by controller.playlists.collectAsState()
     val searchHistory by controller.searchHistory.collectAsState()
     val xitrueBuckets by controller.xitrueBuckets.collectAsState()
+    val xitrueProfile by controller.xitrueProfile.collectAsState()
     val savedXtCards by controller.savedXtCards.collectAsState()
     val diagnostics by controller.diagnostics.collectAsState()
     val downloadJobs by controller.downloadJobs.collectAsState()
@@ -188,11 +189,12 @@ fun MainComposeRoot(
         }
     }
 
-    val xitrueSummary = remember(xitrueBuckets, playlists.size, downloadJobs) {
+    val xitrueSummary = remember(xitrueBuckets, xitrueProfile, playlists.size, downloadJobs) {
         XiTrueEngine.computeSummary(
             buckets = xitrueBuckets,
             offlineVaultCount = downloadJobs.count { it.phase == DownloadMorphPhase.DONE },
-            playlistsCount = playlists.size
+            playlistsCount = playlists.size,
+            profileState = xitrueProfile
         )
     }
     val topPlayedPreview = remember(watchProgress, recentStreams, settings.incognitoMode) {
@@ -614,6 +616,7 @@ fun MainComposeRoot(
                                 onSelectMode = { mode -> controller.settingsStore.update { it.copy(serverMode = mode) } },
                                 onUpdateUrl = { url -> controller.settingsStore.update { it.copy(customServerUrl = url) } },
                                 onSelectDns = { dns -> controller.settingsStore.update { it.copy(dnsMode = dns) } },
+                                onUpdateCustomDnsHost = { host -> controller.settingsStore.update { it.copy(customDnsHost = host) } },
                                 onOpenStreamingSettings = { controller.openSettingsSubPage(SettingsSubPage.STREAMING) },
                                 onDismiss = { controller.setShowServerPickerSheet(false) }
                             )

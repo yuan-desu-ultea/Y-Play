@@ -222,4 +222,67 @@ class YPlayDataAndSettingsTest {
         assertTrue(repo.diagnostics.value.isEmpty())
         repo.clearWatchHistory()
     }
+
+    @Test
+    fun yplayDatabaseV4TracksAudiblePointsOncePerTitleTasksAndMonotonicRank() {
+        val repo = YPlayDataRepository.get(context)
+        repo.resetXiTrueAllForTest()
+
+        val day1 = XiTrueEngine.previousDayKey(XiTrueEngine.previousDayKey(XiTrueEngine.dayKeyFromMs()))
+        val day2 = XiTrueEngine.previousDayKey(XiTrueEngine.dayKeyFromMs())
+        val day3 = XiTrueEngine.dayKeyFromMs()
+
+        // 12 audible minutes = 720s -> 2 pts -> 198 pts remaining to Silver (200)
+        repo.recordXiTrueDelta(dayKey = day3, sourceCategory = "YouTube", deltaWatchSec = 720L, deltaPlays = 1)
+        val newSummary = XiTrueEngine.computeSummary(
+            buckets = repo.xitrueBuckets.value,
+            todayKey = day3,
+            profileState = repo.xitrueProfile.value
+        )
+        assertEquals(2, newSummary.points)
+        assertEquals(XiTrueRank.WOOD, newSummary.rank)
+        assertEquals(198, newSummary.nextRank!!.minScore - newSummary.points)
+
+        // Muted playback (deltaWatchSec = 0) earns 0 points
+        repo.recordXiTrueDelta(dayKey = day3, sourceCategory = "YouTube", deltaWatchSec = 0L, deltaPlays = 0)
+        assertEquals(2, repo.xitrueProfile.value.lifetimePeakPoints)
+
+        // Wood share + Silver share each count strictly once per title (share #3 cannot farm Platinum before hitting 200)
+        repo.recordXiTrueAction(XiTrueActionType.SHARE_XT)
+        assertTrue(repo.xitrueProfile.value.completedTaskKeys.contains("WOOD_SHARE_XT"))
+        assertEquals(2, repo.xitrueProfile.value.lifetimePeakPoints)
+        repo.recordXiTrueAction(XiTrueActionType.SHARE_XT)
+        assertTrue(repo.xitrueProfile.value.completedTaskKeys.contains("SILVER_SHARE_XT"))
+        assertEquals(27, repo.xitrueProfile.value.lifetimePeakPoints) // 2 + 25 = 27
+        repo.recordXiTrueAction(XiTrueActionType.SHARE_XT)
+        assertEquals(27, repo.xitrueProfile.value.lifetimePeakPoints)
+
+        // Add 10h (36000s total audible across 3 days = 100 watch pts) + 10 videos + PiP -> 200 pts -> SILVER!
+        repo.recordXiTrueDelta(dayKey = day1, sourceCategory = "YouTube", deltaWatchSec = 18_000L, deltaPlays = 5)
+        repo.recordXiTrueDelta(dayKey = day2, sourceCategory = "YouTube", deltaWatchSec = 17_280L, deltaPlays = 4)
+        repo.recordXiTrueAction(XiTrueActionType.PIP)
+        val silverProfile = repo.xitrueProfile.value
+        assertEquals(XiTrueRank.SILVER.ordinal, silverProfile.highestRankOrdinal)
+        assertTrue(silverProfile.lifetimePeakPoints >= 200)
+
+        // Clearing daily watch buckets NEVER drops lifetime rank or peak points
+        repo.clearXiTrueCounters()
+        assertEquals(XiTrueRank.SILVER.ordinal, repo.xitrueProfile.value.highestRankOrdinal)
+        assertTrue(repo.xitrueProfile.value.lifetimePeakPoints >= 200)
+
+        // All 8 badge drawables and SVG sources exist in APK assets/resources
+        val svgFiles = context.assets.list("badges-svg").orEmpty().toSet()
+        for (r in XiTrueRank.entries) {
+            assertTrue("Missing badge bitmap for $r", com.yplay.player.ui.components.BadgeBitmapCache.decodeRawBitmap(context, r, 128) != null)
+            assertTrue("Missing SVG for $r", svgFiles.contains("${r.skinId}.svg"))
+        }
+
+        // Heatmap builds 34 weeks x 7 days
+        val grid = XiTrueEngine.buildHeatmapGrid(repo.xitrueBuckets.value, weeks = 34, todayKey = day3)
+        assertEquals(34, grid.columns.size)
+        assertEquals(7, grid.columns.first().size)
+        assertTrue(grid.columns.flatten().any { it.isToday })
+
+        repo.resetXiTrueAllForTest()
+    }
 }

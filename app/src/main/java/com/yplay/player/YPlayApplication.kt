@@ -37,13 +37,18 @@ class YPlayApplication : Application() {
             SharedHttpClient.instance.cookieHeaderProvider = { url ->
                 if (settingsStore.current.allowOptionalSiteCookies) cookieStore.cookieHeaderForUrl(url) else null
             }
-            SharedHttpClient.instance.setDnsMode(settingsStore.current.dnsMode)
+            SharedHttpClient.instance.setDnsConfig(
+                modeId = settingsStore.current.dnsMode,
+                customHost = settingsStore.current.customDnsHost
+            )
             SharedHttpClient.instance.initCache(applicationContext.cacheDir)
             appScope.launch {
                 settingsStore.settings
-                    .map { it.dnsMode }
+                    .map { it.dnsMode to it.customDnsHost }
                     .distinctUntilChanged()
-                    .collect { mode -> SharedHttpClient.instance.setDnsMode(mode) }
+                    .collect { (mode, customHost) ->
+                        SharedHttpClient.instance.setDnsConfig(mode, customHost)
+                    }
             }
             streamResolver.getHealth()
             streamResolver.syncYtDlpIfStaleAsync()

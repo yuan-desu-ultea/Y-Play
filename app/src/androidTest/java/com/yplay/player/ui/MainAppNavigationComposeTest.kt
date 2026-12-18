@@ -297,9 +297,10 @@ class MainAppNavigationComposeTest {
         rule.onNodeWithText("Theme, region, privacy, backup, docs, dev").performScrollTo().performClick()
         rule.waitForIdle()
         // Scroll the card below App ("Join Open Beta") into view so "Developer" sits well above floating NavPillBar
-        rule.onNodeWithText("Join Open Beta").performScrollTo()
+        rule.onNodeWithTag("settingsLazyList").performScrollToNode(hasText("Join Open Beta"))
         rule.waitForIdle()
-        rule.onNodeWithText("Developer").performScrollTo().performClick()
+        rule.onNodeWithTag("settingsLazyList").performScrollToNode(hasText("Developer"))
+        rule.onNodeWithText("Developer").performClick()
         rule.waitForIdle()
         // Verify Holo Card is hidden by default & duplicate controls/GitHub row are gone
         rule.onNodeWithText("Developer & Release Card").assertIsDisplayed()

@@ -69,6 +69,8 @@ data class NativePlaybackStatus(
     val videoHeight: Int = 9,
     val isLive: Boolean = false,
     val playbackRate: Float = 1.0f,
+    val isMuted: Boolean = false,
+    val playerVolume: Float = 1.0f,
     val candidateIndex: Int = 0,
     val candidateCount: Int = 0,
     val activeLabel: String = "",
@@ -91,6 +93,8 @@ data class NativePlaybackSnapshot(
     val videoHeight: Int = 9,
     val isLive: Boolean = false,
     val playbackRate: Float = 1.0f,
+    val isMuted: Boolean = false,
+    val playerVolume: Float = 1.0f,
     val candidateIndex: Int = 0,
     val candidateCount: Int = 0,
     val activeLabel: String = "",
@@ -280,7 +284,7 @@ class NativeMediaEngine(
         player.prepare()
     }
 
-    private fun shouldUseTextureMode(): Boolean = zoomScale > 1.02f || fitMode == "fill"
+    private fun shouldUseTextureMode(): Boolean = zoomScale > 1.02f || fitMode == "cover" || fitMode == "fill"
 
     private fun bindStageToPlayer(target: ExoPlayer, force: Boolean = false) {
         val wantTexture = shouldUseTextureMode()
@@ -291,6 +295,8 @@ class NativeMediaEngine(
             target.setVideoSurfaceView(null)
             target.setVideoTextureView(textureView)
         } else {
+            textureMatrix.reset()
+            textureView.setTransform(textureMatrix)
             textureView.visibility = View.INVISIBLE
             surfaceView.visibility = View.VISIBLE
             target.setVideoTextureView(null)
@@ -299,6 +305,7 @@ class NativeMediaEngine(
         usingTextureStage = wantTexture
         boundStagePlayer = target
         boundModeTexture = wantTexture
+        applyVideoSize(target.videoSize)
     }
 
     private fun bindStageToActivePlayer(force: Boolean = false) = bindStageToPlayer(player, force)
@@ -1150,10 +1157,29 @@ class NativeMediaEngine(
         }
     }
 
+    private fun applyVideoSize(size: VideoSize): Boolean {
+        if (size.width <= 0 || size.height <= 0) return false
+        @Suppress("DEPRECATION")
+        val rot = size.unappliedRotationDegrees
+        val (dispW, dispH) = effectiveDisplayVideoDimensions(
+            rawW = size.width,
+            rawH = size.height,
+            pixelWidthHeightRatio = size.pixelWidthHeightRatio,
+            unappliedRotationDegrees = rot
+        )
+        val changed = dispW != videoWidth || dispH != videoHeight
+        videoWidth = dispW
+        videoHeight = dispH
+        return changed
+    }
+
     override fun onPlaybackStateChanged(playbackState: Int) {
         if (parkedWarm) return
         if (playbackState == Player.STATE_READY) {
             applyAudioEffects()
+            if (applyVideoSize(player.videoSize)) {
+                updateTextureLayout()
+            }
             if (playerReadyMs < 0L && playStartElapsedMs > 0L) {
                 playerReadyMs = (SystemClock.elapsedRealtime() - playStartElapsedMs).coerceAtLeast(1L)
             }
@@ -1173,11 +1199,11 @@ class NativeMediaEngine(
     }
 
     override fun onVideoSizeChanged(size: VideoSize) {
-        if (size.width > 0 && size.height > 0) {
-            videoWidth = size.width
-            videoHeight = size.height
+        if (applyVideoSize(size)) {
             updateTextureLayout()
             emitEvent("state")
+        } else if (size.width > 0 && size.height > 0) {
+            updateTextureLayout()
         }
     }
 
@@ -1213,7 +1239,11 @@ class NativeMediaEngine(
     }
 
     fun relayoutSurface(w: Int = hostContainer.width, h: Int = hostContainer.height) {
-        updateTextureLayout(w, h)
+        if (hostContainer.isInLayout) {
+            hostContainer.post { updateTextureLayout(hostContainer.width, hostContainer.height) }
+        } else {
+            updateTextureLayout(w, h)
+        }
     }
 
     private fun updateTextureLayout(containerW: Int = hostContainer.width, containerH: Int = hostContainer.height) {
@@ -1230,7 +1260,11 @@ class NativeMediaEngine(
                 lp.width = ViewGroup.LayoutParams.MATCH_PARENT
                 lp.height = ViewGroup.LayoutParams.MATCH_PARENT
                 lp.gravity = Gravity.CENTER
-                textureView.layoutParams = lp
+                if (hostContainer.isInLayout) {
+                    hostContainer.post { textureView.layoutParams = lp }
+                } else {
+                    textureView.layoutParams = lp
+                }
             }
             val totalSx = sx * zoomScale
             val totalSy = sy * zoomScale
@@ -1242,16 +1276,25 @@ class NativeMediaEngine(
             textureMatrix.setScale(totalSx, totalSy, containerW / 2f, containerH / 2f)
             textureMatrix.postTranslate(tx, ty)
             textureView.setTransform(textureMatrix)
+            textureView.invalidate()
         } else {
-            val targetW = (containerW * sx).roundToInt().coerceAtLeast(1)
-            val targetH = (containerH * sy).roundToInt().coerceAtLeast(1)
+            val targetW = (containerW * sx).roundToInt().coerceIn(1, containerW)
+            val targetH = (containerH * sy).roundToInt().coerceIn(1, containerH)
             val lp = (surfaceView.layoutParams as? FrameLayout.LayoutParams)
                 ?: FrameLayout.LayoutParams(targetW, targetH, Gravity.CENTER)
             if (lp.width != targetW || lp.height != targetH || lp.gravity != Gravity.CENTER) {
                 lp.width = targetW
                 lp.height = targetH
                 lp.gravity = Gravity.CENTER
-                surfaceView.layoutParams = lp
+                if (hostContainer.isInLayout) {
+                    hostContainer.post {
+                        surfaceView.layoutParams = lp
+                        surfaceView.requestLayout()
+                    }
+                } else {
+                    surfaceView.layoutParams = lp
+                    surfaceView.requestLayout()
+                }
             }
         }
     }
@@ -1297,6 +1340,8 @@ class NativeMediaEngine(
             videoHeight = videoHeight,
             isLive = isLiveStream || player.isCurrentMediaItemLive,
             playbackRate = currentRate,
+            isMuted = currentMuted,
+            playerVolume = player.volume,
             candidateIndex = activeCandidateIndex,
             candidateCount = candidates.size,
             activeLabel = candLabel,
@@ -1317,6 +1362,8 @@ class NativeMediaEngine(
             videoHeight = videoHeight,
             isLive = isLiveStream || player.isCurrentMediaItemLive,
             playbackRate = currentRate,
+            isMuted = currentMuted,
+            playerVolume = player.volume,
             candidateIndex = activeCandidateIndex,
             candidateCount = candidates.size,
             activeLabel = candLabel,

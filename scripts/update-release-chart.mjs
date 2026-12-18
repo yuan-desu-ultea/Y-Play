@@ -73,6 +73,12 @@ const PEAK_META = {
     svgLines: ['Network DNS + 3D', 'Badges & Spring HUD'],
     tablePeak: 'Network Private DNS, 7-tier 3D Material Badges, un-mirrored Seeker spring HUD & orientation lock fixes',
   },
+  'v1.5.0-Stable': {
+    build: 13,
+    shortDate: 'Dec 18',
+    svgLines: ['8-Rank XiTrue +', 'DoH DNS & Muxed DL'],
+    tablePeak: 'First Stable release: 8-rank XiTrue points/badges, 34x7 heatmap, Custom DoH + Ad/Popup blocker & Video->Audio->Mix downloads',
+  },
 };
 
 function escapeXml(str) {

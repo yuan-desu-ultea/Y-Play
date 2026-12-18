@@ -13,14 +13,20 @@ import androidx.core.app.NotificationCompat
 import com.yplay.player.R
 import com.yplay.player.YPlayApplication
 import com.yplay.player.diagnostics.DiagnosticsManager
+import com.yplay.player.extractor.StreamPicker
+import com.yplay.player.extractor.StreamResolver
 import com.yplay.player.media.DownloadRequestSpec
+import com.yplay.player.media.DownloadResult
 import com.yplay.player.media.MediaDownloadEngine
 import com.yplay.player.ui.icons.DownloadMorphPhase
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -59,9 +65,12 @@ data class DownloadJobState(
         }
 }
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class DownloadRepository private constructor(private val appContext: Context) {
 
-    private val scope = CoroutineScope(SupervisorJob() + YPlayApplication.bgDispatcher)
+    // Dedicated bounded download pool so startup/extractor background tasks never stall downloads
+    private val dlDispatcher = Dispatchers.IO.limitedParallelism(3)
+    private val scope = CoroutineScope(SupervisorJob() + dlDispatcher)
     private val _jobs = MutableStateFlow<List<DownloadJobState>>(emptyList())
     val jobs: StateFlow<List<DownloadJobState>> = _jobs.asStateFlow()
 
@@ -133,8 +142,9 @@ class DownloadRepository private constructor(private val appContext: Context) {
 
         val job = scope.launch {
             try {
+                val jobCtx = currentCoroutineContext()
                 semaphore.withPermit {
-                    val res = MediaDownloadEngine.executeDownload(appContext, spec) { _, pct, msg ->
+                    val progressCb: (String, Int, String) -> Unit = { _, pct, msg ->
                         upsertJob(
                             DownloadJobState(
                                 id = spec.id,
@@ -151,6 +161,29 @@ class DownloadRepository private constructor(private val appContext: Context) {
                             ),
                             persist = false
                         )
+                    }
+                    var activeSpec = spec
+                    var res: DownloadResult = MediaDownloadEngine.executeDownload(
+                        context = appContext,
+                        spec = activeSpec,
+                        isCancelled = { !jobCtx.isActive },
+                        onProgress = progressCb
+                    )
+                    if (!res.ok && res.expiredHttpStatus in setOf(403, 410) &&
+                        StreamPicker.isHttpUrl(sourceUrl) && jobCtx.isActive
+                    ) {
+                        progressCb("refresh", 4, "Refreshing expired stream link...")
+                        val refreshed = refreshExpiredSpec(activeSpec, sourceUrl, settings)
+                        if (refreshed != null && jobCtx.isActive) {
+                            activeSpec = refreshed
+                            storedSpecs[spec.id] = refreshed
+                            res = MediaDownloadEngine.executeDownload(
+                                context = appContext,
+                                spec = activeSpec,
+                                isCancelled = { !jobCtx.isActive },
+                                onProgress = progressCb
+                            )
+                        }
                     }
                     if (res.ok) {
                         val doneState = DownloadJobState(
@@ -262,6 +295,39 @@ class DownloadRepository private constructor(private val appContext: Context) {
             _jobs.value = _jobs.value.filter { it.phase == DownloadMorphPhase.DOWNLOADING }
             persistLocked()
         }
+    }
+
+    private fun refreshExpiredSpec(
+        oldSpec: DownloadRequestSpec,
+        sourceUrl: String,
+        settings: YPlaySettings
+    ): DownloadRequestSpec? {
+        return runCatching {
+            val resolver = (appContext.applicationContext as? YPlayApplication)?.streamResolver
+                ?: StreamResolver(appContext)
+            val payload = resolver.resolve(
+                rawUrl = sourceUrl,
+                forceRefresh = true,
+                serverMode = settings.serverMode,
+                serverUrl = settings.customServerUrl
+            )
+            val matchedQ = payload.qualities.firstOrNull()
+            val aTrack = payload.audioTracks.firstOrNull()
+            val nextVideoUrl = matchedQ?.url ?: aTrack?.url ?: return@runCatching null
+            val nextPairedAudio = matchedQ?.audioUrl?.takeIf { it.isNotBlank() }
+                ?: if (matchedQ?.hasAudio == false) aTrack?.url else null
+            val nextHdrs = matchedQ?.headers?.ifEmpty { null }
+                ?: aTrack?.headers?.ifEmpty { null }
+                ?: oldSpec.headers
+            oldSpec.copy(
+                videoUrl = nextVideoUrl,
+                audioUrl = nextPairedAudio,
+                isHls = matchedQ?.type == "hls",
+                headers = nextHdrs,
+                audioHeaders = aTrack?.headers?.ifEmpty { null } ?: nextHdrs,
+                hasEmbeddedAudio = matchedQ?.hasAudio == true && nextPairedAudio == null
+            )
+        }.getOrNull()
     }
 
     @Synchronized

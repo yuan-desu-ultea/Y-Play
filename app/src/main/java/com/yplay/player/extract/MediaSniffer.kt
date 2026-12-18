@@ -101,8 +101,8 @@ internal object HtmlMediaParser {
         fun add(candidate: String?, mime: String?, bonus: Int, fallback: MediaKind? = null) {
             val url = resolve(baseUrl, candidate) ?: return
             val kind = kindOf(url, mime) ?: fallback ?: return
+            if (BackendPopupAdBlocker.isBlockedMediaCandidateUrl(url)) return
             val low = url.lowercase()
-            if (JUNK.containsMatchIn(low)) return
             val c = RawCandidate(url, kind, mime, score(low, kind, bonus))
             val old = found[url]
             if (old == null || old.score < c.score) found[url] = c
@@ -121,7 +121,13 @@ internal object HtmlMediaParser {
 
         fun embed(candidate: String?) {
             val url = resolve(baseUrl, candidate) ?: return
-            if (!EMBED_SKIP.containsMatchIn(url.lowercase()) && embeds.size < 6) embeds.add(url)
+            val dnsResolver = SharedHttpClient.instance.dnsResolver
+            val blocked = BackendPopupAdBlocker.isBlockedSubresourceUrl(url) { host ->
+                dnsResolver.isHostBlockedByPolicy(host)
+            }
+            if (!blocked && !EMBED_SKIP.containsMatchIn(url.lowercase()) && embeds.size < 6) {
+                embeds.add(url)
+            }
         }
 
         for (m in TAG.findAll(html)) {
@@ -308,8 +314,16 @@ class MediaSniffer(
 
     private suspend fun verify(raw: List<RawCandidate>, pageUrl: String): List<MediaCandidate> =
         coroutineScope {
-            raw.sortedByDescending { it.score }
+            val dnsResolver = SharedHttpClient.instance.dnsResolver
+            raw.asSequence()
+                .filterNot { cand ->
+                    BackendPopupAdBlocker.isBlockedMediaCandidateUrl(cand.url) { host ->
+                        dnsResolver.isHostBlockedByPolicy(host)
+                    }
+                }
+                .sortedByDescending { it.score }
                 .take(probeLimit)
+                .toList()
                 .map { c ->
                     val perHostHdrs = mediaHeaders(pageUrl, c.url)
                     async(Dispatchers.IO) { c to (probe(c, perHostHdrs) to perHostHdrs) }

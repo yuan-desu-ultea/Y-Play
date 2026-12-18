@@ -32,6 +32,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -50,6 +51,7 @@ import com.yplay.player.data.MediaItemRecord
 import com.yplay.player.data.PlaylistRecord
 import com.yplay.player.data.RecentStreamRecord
 import com.yplay.player.data.WatchProgressRecord
+import com.yplay.player.data.XiTrueEngine
 import com.yplay.player.data.XiTrueSummary
 import com.yplay.player.data.YPlaySettings
 import com.yplay.player.media.DeviceVideoEntry
@@ -270,12 +272,17 @@ fun HomeScreen(
         } else {
             // 3-card swipe carousel (~83% width with next card peek)
             item("home_carousel") {
+                val buckets by controller.xitrueBuckets.collectAsState()
+                val carouselHeatmap = remember(buckets) {
+                    XiTrueEngine.buildHeatmapGrid(buckets, weeks = 34)
+                }
                 HomeCarousel(
                     summary = xitrueSummary,
                     settings = settings,
                     deviceVideosCount = videos.size,
                     playlistsCount = playlists.size,
                     isAppForeground = isCarouselActive,
+                    heatmapGrid = carouselHeatmap,
                     onOpenFullXiTrue = { controller.setShowXiTrueCard(true) },
                     onShareXiTrue = { controller.shareXiTrueCardHtml(xitrueSummary, XiTrueExpiryMode.HOURS_24) },
                     onOpenStream = { controller.selectMainTab(MainNavTab.STREAM) },

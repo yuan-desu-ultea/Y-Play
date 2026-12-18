@@ -19,6 +19,23 @@ data class DeviceExtractionTier(
 )
 
 object DeviceTierProfile {
+    @Volatile
+    private var cachedLowEnd: Boolean? = null
+
+    fun isLowEndDevice(context: Context): Boolean {
+        cachedLowEnd?.let { return it }
+        val app = context.applicationContext
+        val am = app.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
+        val lowRam = runCatching { am?.isLowRamDevice == true }.getOrDefault(false)
+        val totalMem = runCatching {
+            val mi = ActivityManager.MemoryInfo()
+            am?.getMemoryInfo(mi)
+            mi.totalMem
+        }.getOrDefault(4L * 1024L * 1024L * 1024L)
+        val cores = Runtime.getRuntime().availableProcessors().coerceAtLeast(1)
+        return (lowRam || cores <= 4 || totalMem in 1L..2_400_000_000L).also { cachedLowEnd = it }
+    }
+
     /**
      * Resolves actual runtime thermal/GPU tier:
      * Under "auto", Android 10-13 (API 29-33) or <=4-core devices step down to "balanced"

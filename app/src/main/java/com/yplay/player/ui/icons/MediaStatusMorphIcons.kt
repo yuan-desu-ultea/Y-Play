@@ -27,6 +27,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.util.lerp
 import com.yplay.player.ui.theme.LocalYPlayPalette
 import kotlin.math.PI
@@ -370,6 +371,8 @@ fun DownloadIcon(
     progress: Float, // 0f..1f, or < 0f when total size unknown
     modifier: Modifier = Modifier,
     tint: Color = LocalContentColor.current,
+    enforceTouchTarget: Boolean = true,
+    iconSize: Dp = YIconDefaults.GridSize,
     onClick: (() -> Unit)? = null
 ) {
     val palette = LocalYPlayPalette.current
@@ -408,7 +411,7 @@ fun DownloadIcon(
         DownloadMorphPhase.DONE -> "Download complete"
     }
     val mod = modifier
-        .defaultMinSize(minWidth = YIconDefaults.TouchTarget, minHeight = YIconDefaults.TouchTarget)
+        .let { if (enforceTouchTarget) it.defaultMinSize(minWidth = YIconDefaults.TouchTarget, minHeight = YIconDefaults.TouchTarget) else it }
         .let { if (onClick != null) it.clickable(onClick = onClick) else it }
         .yIconSemantics(label, p)
 
@@ -417,7 +420,7 @@ fun DownloadIcon(
         val check = remember { Path() }
         val seg = remember { Path() }
         val pm = remember { PathMeasure() }
-        Canvas(modifier = Modifier.size(YIconDefaults.GridSize)) {
+        Canvas(modifier = Modifier.size(iconSize)) {
             val sc = size.minDimension / 24f
             val stroke = Stroke(width = YIconDefaults.StrokeWidthDp * sc, cap = StrokeCap.Round, join = StrokeJoin.Round)
             val center = Offset(12f * sc, 12f * sc)

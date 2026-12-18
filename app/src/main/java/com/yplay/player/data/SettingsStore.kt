@@ -109,6 +109,7 @@ data class YPlaySettings(
     val pauseWatchHistory: Boolean = false,
     val allowOptionalSiteCookies: Boolean = false,
     val dnsMode: String = YPlayDnsCatalog.DEFAULT_MODE,
+    val customDnsHost: String = "",
 
     // Notifications
     val notifPlaybackControls: Boolean = true,
@@ -121,7 +122,7 @@ data class YPlaySettings(
     val xitrueDisplayName: String = "Y Play User",
     val profileHandle: String = "",
     val profileAvatarPath: String = "",
-    val selectedXtSkin: String = "obsidian_holo",
+    val selectedXtSkin: String = "rank_auto",
     val selectedHudSkin: String = "carmine_glass",
     val audioCrossfadeSec: Int = 0, // 0, 2, 4, 6
     val audioBeatHaptics: Boolean = true,
@@ -310,6 +311,7 @@ class SettingsStore private constructor(private val appContext: Context) {
             preResolveCount = s.preResolveCount.coerceIn(0, 5),
             cacheLimitMb = s.cacheLimitMb.coerceIn(128, 8192),
             dnsMode = YPlayDnsCatalog.normalizeId(s.dnsMode),
+            customDnsHost = YPlayDnsCatalog.sanitizeCustomInput(s.customDnsHost),
             simultaneousDownloads = s.simultaneousDownloads.coerceIn(1, 3),
             audioCrossfadeSec = s.audioCrossfadeSec.coerceIn(0, 8),
             xitrueDisplayName = s.xitrueDisplayName.trim().take(28).ifBlank { "Y Play User" },
@@ -415,6 +417,7 @@ class SettingsStore private constructor(private val appContext: Context) {
                 pauseWatchHistory = o.optBoolean("pauseWatchHistory", d.pauseWatchHistory),
                 allowOptionalSiteCookies = o.optBoolean("allowOptionalSiteCookies", d.allowOptionalSiteCookies),
                 dnsMode = YPlayDnsCatalog.normalizeId(o.optString("dnsMode", d.dnsMode)),
+                customDnsHost = YPlayDnsCatalog.sanitizeCustomInput(o.optString("customDnsHost", d.customDnsHost)),
                 notifPlaybackControls = o.optBoolean("notifPlaybackControls", d.notifPlaybackControls),
                 notifDownloads = o.optBoolean("notifDownloads", d.notifDownloads),
                 notifUpdates = o.optBoolean("notifUpdates", d.notifUpdates),
@@ -423,7 +426,7 @@ class SettingsStore private constructor(private val appContext: Context) {
                 xitrueDisplayName = o.optString("xitrueDisplayName", d.xitrueDisplayName).ifBlank { d.xitrueDisplayName },
                 profileHandle = o.optString("profileHandle", d.profileHandle),
                 profileAvatarPath = o.optString("profileAvatarPath", d.profileAvatarPath),
-                selectedXtSkin = o.optString("selectedXtSkin", d.selectedXtSkin).ifBlank { d.selectedXtSkin },
+                selectedXtSkin = migrateXtSkinId(o.optString("selectedXtSkin", d.selectedXtSkin)),
                 selectedHudSkin = o.optString("selectedHudSkin", d.selectedHudSkin).ifBlank { d.selectedHudSkin },
                 audioCrossfadeSec = o.optInt("audioCrossfadeSec", d.audioCrossfadeSec),
                 audioBeatHaptics = o.optBoolean("audioBeatHaptics", d.audioBeatHaptics),
@@ -510,6 +513,7 @@ class SettingsStore private constructor(private val appContext: Context) {
         put("pauseWatchHistory", s.pauseWatchHistory)
         put("allowOptionalSiteCookies", s.allowOptionalSiteCookies)
         put("dnsMode", YPlayDnsCatalog.normalizeId(s.dnsMode))
+        put("customDnsHost", YPlayDnsCatalog.sanitizeCustomInput(s.customDnsHost))
         put("notifPlaybackControls", s.notifPlaybackControls)
         put("notifDownloads", s.notifDownloads)
         put("notifUpdates", s.notifUpdates)
@@ -524,6 +528,22 @@ class SettingsStore private constructor(private val appContext: Context) {
         put("audioBeatHaptics", s.audioBeatHaptics)
         put("audioLiveFft", s.audioLiveFft)
         put("showHudTimings", s.showHudTimings)
+    }
+
+    private fun migrateXtSkinId(raw: String): String {
+        val clean = raw.trim().lowercase()
+        return when (clean) {
+            "", "rank_auto", "obsidian_holo" -> "rank_auto"
+            "carmine_foil", "silver" -> "silver"
+            "noir_line", "platinum" -> "platinum"
+            "crimson_mesh", "gold" -> "gold"
+            "emerald" -> "emerald"
+            "royal_sigil", "diamond" -> "diamond"
+            "ruby_core", "ruby" -> "ruby"
+            "purple_ruby", "crimson" -> "crimson"
+            "wood" -> "wood"
+            else -> "rank_auto"
+        }
     }
 
     fun isBetaOptIn(): Boolean = AppUpdateManager.get(appContext).isBetaOptIn()

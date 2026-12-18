@@ -207,41 +207,41 @@ object HelpQueryKnowledgeBase {
             id = "downloads",
             category = "Offline Downloads",
             title = "Saving MP4 video or MP3 / Opus / M4A audio",
-            summary = "Pick resolution or audio bitrate (128k–320k), embed cover art, rename output, and select folder.",
+            summary = "Sequential Video -> Audio -> Mix pipeline with timeout retries, bitrate selection, and embedded cover art.",
             steps = listOf(
-                "1. Tap Download on any link or active video, choose MP4 resolution or MP3/Opus/M4A bitrate, and edit the filename.",
-                "2. Enable Embed cover art to stamp the video thumbnail into saved audio files.",
-                "3. Control simultaneous active downloads (1–3) and Wi-Fi-only rules under Settings > Downloads."
+                "1. Tap Download on any link or active video, choose MP4 resolution or MP3/Opus/M4A bitrate (96–320k), and edit the filename.",
+                "2. Adaptive streams download video first, audio second, and mux cleanly via FFmpeg/MediaMuxer with auto retries.",
+                "3. Enable Embed cover art and control simultaneous active downloads (1–3) or custom SAF folders under Settings > Downloads."
             ),
-            keywords = listOf("download", "downloads", "save", "mp3", "opus", "m4a", "mp4", "folder", "bitrate", "thumbnail", "cover"),
+            keywords = listOf("download", "downloads", "save", "mp3", "opus", "m4a", "mp4", "mux", "timeout", "folder", "bitrate", "cover"),
             targetSetting = SettingsSubPage.DOWNLOADS,
             targetLabel = "Download Settings"
         ),
         HelpDocEntry(
             id = "xitrue_privacy",
             category = "Network & Privacy",
-            title = "How XiTrue card & offline share works",
-            summary = "All XiTrue watch hours, ranks, streaks, and counters stay offline on your device and can be opted out anytime.",
+            title = "How XiTrue ranks, tasks & XT Card work",
+            summary = "8 ranks (Wood -> Crimson) earned from audible playback (1h = 10 pts) and 32 offline tasks, stored privately on-device.",
             steps = listOf(
-                "1. Swipe the XiTrue carousel card on Home or open Settings > Privacy to inspect your XT Card, rank, and gyro foil skin.",
-                "2. Turn off On-device XiTrue stats collection, or enable Incognito mode under Settings > Privacy to pause tracking.",
-                "3. Exported .html cards expire on the schedule you pick (One-time, 1 hr, or 24 hr) and burn locally on close."
+                "1. Watch or listen unmuted (muted playback earns 0 pts) and complete 4 tasks per rank; swipe the Home carousel or Profile for your XT Card.",
+                "2. Share at 1080×1350 PNG (QR holds app download link only) or expiring offline .html XT Cards, or pause tracking under Settings > Privacy.",
+                "3. Turn off On-device XiTrue stats collection or enable Incognito mode anytime; rank and peak points never drop."
             ),
-            keywords = listOf("xitrue", "xt", "wrap", "wrapped", "stats", "streak", "privacy", "incognito", "history"),
+            keywords = listOf("xitrue", "xt", "rank", "wood", "crimson", "points", "tasks", "heatmap", "stats", "streak", "privacy", "incognito"),
             targetSetting = SettingsSubPage.PRIVACY,
             targetLabel = "Privacy"
         ),
         HelpDocEntry(
             id = "private_dns",
             category = "Network & Privacy",
-            title = "Changing Private DNS provider",
-            summary = "Y Play uses AdGuard DNS by default and lets you switch providers anytime by name under Network.",
+            title = "Private DoH DNS, custom host & ad/popup blocker",
+            summary = "AdGuard DNS by default with custom DoH host support, localhost proxy enforcement, and backend popup/ad blocking while sniffing.",
             steps = listOf(
-                "1. Open Settings > Network (or tap Server on the Stream screen).",
-                "2. Pick AdGuard DNS, Cloudflare, Quad9, Google, NextDNS, or System Default.",
-                "3. Tap Test DNS to check live lookup responsiveness on your current network."
+                "1. Open Settings > Network (or tap the top-right server selector on Stream) and pick AdGuard, Cloudflare, Quad9, Google, NextDNS, or Custom.",
+                "2. Enter any custom DNS host or DoH URL (like dns.adguard.com); Y Play routes extraction, downloader, and WebView sniffer sockets locally.",
+                "3. Known ad/tracker hosts and off-site popup redirects are dropped automatically in the backend while keeping playback domains intact."
             ),
-            keywords = listOf("dns", "adguard", "cloudflare", "quad9", "google", "nextdns", "privacy", "adblock", "network"),
+            keywords = listOf("dns", "doh", "custom", "adguard", "cloudflare", "quad9", "adblock", "popup", "blocker", "network"),
             targetSetting = SettingsSubPage.NETWORK,
             targetLabel = "Network"
         )
@@ -913,9 +913,9 @@ fun HoloDevCardOverlayHost(
                                     Text("What's New · v${BuildConfig.VERSION_NAME}", color = fgColor, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                                     Text("code ${BuildConfig.VERSION_CODE}", color = mutedColor, fontSize = 12.sp, fontFamily = FontFamily.Monospace)
                                 }
-                                Text("· Cross-device Sniffer, YT Feed & Spotify sync", color = fgColor.copy(alpha = 0.88f), fontSize = 12.sp)
-                                Text("· XiTrue 5-rank XT Cards, QR & .html vault", color = fgColor.copy(alpha = 0.88f), fontSize = 12.sp)
-                                Text("· Live Audio FFT, 2dp EQ sliders & FixedScale", color = fgColor.copy(alpha = 0.88f), fontSize = 12.sp)
+                                Text("· 8-Rank XiTrue (Wood -> Crimson) & 1080×1350 Share", color = fgColor.copy(alpha = 0.88f), fontSize = 12.sp)
+                                Text("· Custom DoH Private DNS + Popup & Ad Blocker", color = fgColor.copy(alpha = 0.88f), fontSize = 12.sp)
+                                Text("· Video -> Audio -> Mix Downloads & 3-Page Slider", color = fgColor.copy(alpha = 0.88f), fontSize = 12.sp)
                             }
 
                             // 3-Column Metrics Strip
@@ -928,8 +928,9 @@ fun HoloDevCardOverlayHost(
                                     .padding(vertical = 8.dp),
                                 horizontalArrangement = Arrangement.SpaceEvenly
                             ) {
+                                val channelLabel = if (BuildConfig.VERSION_NAME.contains("beta", ignoreCase = true)) "Open Beta" else "Stable"
                                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                    Text("Open Beta", color = fgColor, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                                    Text(channelLabel, color = fgColor, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                                     Text("Channel", color = mutedColor, fontSize = 11.sp)
                                 }
                                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
