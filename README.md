@@ -31,21 +31,21 @@
 </p>
 
 <p align="center">
-  <strong>Current Branch Source:</strong> <code>v1.5.0-Stable</code> (Build <code>13</code>) &nbsp;&bull;&nbsp;
-  <strong>Published APK:</strong> <a href="https://github.com/yuan-desu-ultea/Y-Play/releases/tag/v1.4.0-BETA"><code>v1.4.0-BETA</code></a> &nbsp;&bull;&nbsp;
-  <a href="https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.4.0-BETA/yplay-v1.4.0-BETA-arm64-v8a-release-signed.apk"><strong>Download APK (Small · ARM64)</strong></a> &nbsp;&bull;&nbsp;
-  <a href="https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.4.0-BETA/yplay-v1.4.0-BETA-universal-release-signed.apk"><strong>Universal APK</strong></a> &nbsp;&bull;&nbsp;
+  <strong>Latest Release:</strong> <a href="https://github.com/yuan-desu-ultea/Y-Play/releases/tag/v1.5.0-Stable"><code>v1.5.0-Stable</code></a> (Build <code>13</code>) &nbsp;&bull;&nbsp;
+  <a href="https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.5.0-Stable/yplay-v1.5.0-Stable-arm64-v8a-release-signed.apk"><strong>Download APK (Small · ARM64)</strong></a> &nbsp;&bull;&nbsp;
+  <a href="https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.5.0-Stable/yplay-v1.5.0-Stable-universal-release-signed.apk"><strong>Universal APK</strong></a> &nbsp;&bull;&nbsp;
+  <a href="https://github.com/yuan-desu-ultea/Y-Play/releases/latest">Latest Release</a> &nbsp;&bull;&nbsp;
   <a href="CHANGELOG.md">Changelog</a> &nbsp;&bull;&nbsp;
   <a href="#screenshots">Screenshots</a> &nbsp;&bull;&nbsp;
   <a href="#features">Features</a> &nbsp;&bull;&nbsp;
   <a href="#developer--links">Developer</a>
 </p>
 
-> [!NOTE]
-> **`v1.5.0-Stable` (`Build 13`) source updates are pushed on `main`** (you can build signed release APKs directly via `./gradlew assembleRelease`). The latest compiled binaries hosted on GitHub Releases remain [`v1.4.0-BETA` (`Build 12`)](https://github.com/yuan-desu-ultea/Y-Play/releases/tag/v1.4.0-BETA) until the `v1.5.0-Stable` binary release is published:
-> - **Small — ARM64 Phones (`64.2 MB`, `v1.4.0-BETA`):** [**Direct Download (`yplay-v1.4.0-BETA-arm64-v8a-release-signed.apk`)**](https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.4.0-BETA/yplay-v1.4.0-BETA-arm64-v8a-release-signed.apk)
-> - **Universal — All Android Devices (`203.0 MB`, `v1.4.0-BETA`):** [**Direct Download (`yplay-v1.4.0-BETA-universal-release-signed.apk`)**](https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.4.0-BETA/yplay-v1.4.0-BETA-universal-release-signed.apk)
-> - **In-App Updates & Package Switch:** Open **Settings -> Open Beta & Updates** -> **Check for updates** or **Switch APK package** to pick **Small** vs **Universal** inside Y Play.
+> [!TIP]
+> **Quick Install (`v1.5.0-Stable` · Build `13` · Latest Stable Release):**
+> - **Small — ARM64 Phones (`66.0 MB`):** [**Direct Download (`yplay-v1.5.0-Stable-arm64-v8a-release-signed.apk`)**](https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.5.0-Stable/yplay-v1.5.0-Stable-arm64-v8a-release-signed.apk)
+> - **Universal — All Android Devices (`204.7 MB`):** [**Direct Download (`yplay-v1.5.0-Stable-universal-release-signed.apk`)**](https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.5.0-Stable/yplay-v1.5.0-Stable-universal-release-signed.apk)
+> - **In-App Updates & Package Switch:** Open **Settings -> Check for updates** or **Switch APK package** to pick **Small** vs **Universal** inside Y Play (OTA endpoint: [`version.json`](https://yuan-desu-ultea.github.io/Y-Play/version.json)).
 
 ---
 
@@ -159,23 +159,23 @@ Prior release highlights (`v1.4.0-BETA`, Build `12`): Settings **Network** Priva
 
 ---
 
-## Downloads (Latest Published GitHub Release: `v1.4.0-BETA`)
+## Downloads (`v1.5.0-Stable` — Latest GitHub Release)
 
-Signed R8-minified binary packages currently published on GitHub Releases are **`v1.4.0-BETA`** (`versionCode 12`) — **`v1.5.0-Stable` (`versionCode 13`) is live on `main` source** ready to build or publish cleanly. Click any link below to download `v1.4.0-BETA`, or update inside Y Play and pick **Small** or **Universal** in the prompt:
+Signed R8-minified binary packages for **`v1.5.0-Stable`** (`versionCode 13`, Stable release). Click any link below to download directly from [GitHub Releases](https://github.com/yuan-desu-ultea/Y-Play/releases/latest), or update inside Y Play and pick **Small** or **Universal** in the prompt:
 
 | Variant | Direct Download | Size | SHA-256 |
 | --- | --- | --- | --- |
-| **Small — ARM64 (Recommended)** | [yplay-v1.4.0-BETA-arm64-v8a-release-signed.apk](https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.4.0-BETA/yplay-v1.4.0-BETA-arm64-v8a-release-signed.apk) | `67,369,941 B` (`~64.2 MB`) | `5ace3c1857a00fddc287901ce8bd79115553b4c1ac6430dc1f2d491b7e2fb526` |
-| **Small — ARMv7 (32-bit)** | [yplay-v1.4.0-BETA-armeabi-v7a-release-signed.apk](https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.4.0-BETA/yplay-v1.4.0-BETA-armeabi-v7a-release-signed.apk) | `60,713,959 B` (`~57.9 MB`) | `b174e8e466d96b931b808ab5f69b5fa4bc35a67435636468574290baae9253a8` |
-| **Small — x86_64** | [yplay-v1.4.0-BETA-x86_64-release-signed.apk](https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.4.0-BETA/yplay-v1.4.0-BETA-x86_64-release-signed.apk) | `70,368,186 B` (`~67.1 MB`) | `1ec6aeccf17f6ab98f70d9b753fe11c35a55eb2c6c692ab8ac457c4586c9c950` |
-| **Small — x86** | [yplay-v1.4.0-BETA-x86-release-signed.apk](https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.4.0-BETA/yplay-v1.4.0-BETA-x86-release-signed.apk) | `65,960,863 B` (`~62.9 MB`) | `10519c1592c1e5ffc2667fc391fa7c697dc340071ef24dad613e18f7c499adae` |
-| **Universal (All ABIs)** | [yplay-v1.4.0-BETA-universal-release-signed.apk](https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.4.0-BETA/yplay-v1.4.0-BETA-universal-release-signed.apk) | `212,816,839 B` (`~203.0 MB`) | `01559d7bae8880e7f17b348f68bedf9b4cfcd8ed3c871740bc0fdf05c48b455c` |
-| **Web Companion (PWA Archive)** | [yplay-v1.4.0-BETA-web-pwa.zip](https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.4.0-BETA/yplay-v1.4.0-BETA-web-pwa.zip) | `281,229 B` (`~274.6 KB`) | `bbe4c0eb1baca11f49fcb9ae70e4a53bb963c839d31f5d47ced9a423e68abeb9` |
+| **Small — ARM64 (Recommended)** | [yplay-v1.5.0-Stable-arm64-v8a-release-signed.apk](https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.5.0-Stable/yplay-v1.5.0-Stable-arm64-v8a-release-signed.apk) | `69,173,306 B` (`~66.0 MB`) | `c891ad7a45ce311fa0bdf83d78c66868ef4df48acbe3b6f5b6dbd21d5a98bf74` |
+| **Small — ARMv7 (32-bit)** | [yplay-v1.5.0-Stable-armeabi-v7a-release-signed.apk](https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.5.0-Stable/yplay-v1.5.0-Stable-armeabi-v7a-release-signed.apk) | `62,517,324 B` (`~59.6 MB`) | `83b14041e5eaefd36a4bea42b8024e30ddec0561fe83433da525683ad982e916` |
+| **Small — x86_64** | [yplay-v1.5.0-Stable-x86_64-release-signed.apk](https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.5.0-Stable/yplay-v1.5.0-Stable-x86_64-release-signed.apk) | `72,175,647 B` (`~68.8 MB`) | `01cdc5878d995aa802d33cd50abc614249062b3503b781d31730d86ab27b32ba` |
+| **Small — x86** | [yplay-v1.5.0-Stable-x86-release-signed.apk](https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.5.0-Stable/yplay-v1.5.0-Stable-x86-release-signed.apk) | `67,764,228 B` (`~64.6 MB`) | `19d4bb665990c8c2ea5ea13cdec9af7f2b312dcedcbe9f5bc1aec7ab529bd0ad` |
+| **Universal (All ABIs)** | [yplay-v1.5.0-Stable-universal-release-signed.apk](https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.5.0-Stable/yplay-v1.5.0-Stable-universal-release-signed.apk) | `214,620,204 B` (`~204.7 MB`) | `4b2d98399e356a2ca34964169585bfc3e02ab782d54be1b7be5d8318f025b0fb` |
+| **Web Companion (PWA Archive)** | [yplay-v1.5.0-Stable-web-pwa.zip](https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.5.0-Stable/yplay-v1.5.0-Stable-web-pwa.zip) | `156,384 B` (`~152.7 KB`) | `3cf2ba5cc75aec26635b77878657f81791af6baa8bcb220f369ab1bc0eab4874` |
 
 **Test Signer Certificate SHA-256:** `b2e3577912185891b625ac09dc24ac7d02121d853cb76511c35da0fba09a624b`
 
 > [!TIP]
-> Most modern Android devices run **ARM64 (`arm64-v8a`)**. Open the downloaded `.apk`, allow installs from your browser/file manager once, and turn on **Settings -> Join Open Beta** to choose between Small or Universal builds and install future updates directly inside Y Play.
+> Most modern Android devices run **ARM64 (`arm64-v8a`)**. Open the downloaded `.apk`, allow installs from your browser/file manager once, and use **Settings -> Check for updates** to choose between Small or Universal builds directly inside Y Play (`v1.5.0-Stable` ships on both Stable and Open Beta update channels).
 
 ---
 
