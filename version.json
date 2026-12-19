@@ -1,39 +1,39 @@
 {
   "channel": "stable",
-  "versionName": "1.5.0-Stable",
-  "versionCode": 13,
-  "apkUrl": "https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.5.0-Stable/yplay-v1.5.0-Stable-universal-release-signed.apk",
-  "sha256": "4b2d98399e356a2ca34964169585bfc3e02ab782d54be1b7be5d8318f025b0fb",
-  "sizeBytes": 214620204,
+  "versionName": "1.6.0-Stable",
+  "versionCode": 14,
+  "apkUrl": "https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.6.0-Stable/yplay-v1.6.0-Stable-universal-release-signed.apk",
+  "sha256": "a0e4ea9ef789f4a1977a8213275802ffd40b53b3df80b2decd2fb003fea6b242",
+  "sizeBytes": 214640684,
   "minSdk": 29,
   "mandatory": false,
-  "releasePageUrl": "https://github.com/yuan-desu-ultea/Y-Play/releases/tag/v1.5.0-Stable",
+  "releasePageUrl": "https://github.com/yuan-desu-ultea/Y-Play/releases/tag/v1.6.0-Stable",
   "notes": [
-    "8-rank XiTrue points engine (Wood to Crimson), 10 pts/audible hr, and 32 per-title tasks",
-    "Pre-rendered 1024px 3D badges with zero-recomposition GPU springs, 34x7 Watch Heatmap, and 1080x1350 PNG share",
-    "Custom DoH Private DNS (including dns.adguard.com), backend ad/popup blocker, and 3-page Home slider morphs",
-    "Sequential Video -> Audio -> Mix downloads eliminating adaptive stream timeouts"
+    "Minor streaming bugs fixed: proxy deadlock, IPv4-first connect (2500ms), and tighter DoH/DoT timeouts",
+    "Sniffer & WebView fixes: non-media JSON rejection, path-only ad/junk filtering, bytestart stripping & fetch/XHR hooks",
+    "Playback fallback reliability: attached CandidateFallback on warm/switch paths, video-only retry on missing audio & statusHint UI",
+    "Social extractors, apex+www cookies, temp Netscape yt-dlp cookies, t.co unwrapping & StreamCacheStore v4"
   ],
   "abiUrls": {
     "arm64-v8a": {
-      "apkUrl": "https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.5.0-Stable/yplay-v1.5.0-Stable-arm64-v8a-release-signed.apk",
-      "sha256": "c891ad7a45ce311fa0bdf83d78c66868ef4df48acbe3b6f5b6dbd21d5a98bf74",
-      "sizeBytes": 69173306
+      "apkUrl": "https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.6.0-Stable/yplay-v1.6.0-Stable-arm64-v8a-release-signed.apk",
+      "sha256": "66d4b31d5de560c6f19f336f6a3f05d0312b42b08ced491fbcd125212585c6d2",
+      "sizeBytes": 69193786
     },
     "armeabi-v7a": {
-      "apkUrl": "https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.5.0-Stable/yplay-v1.5.0-Stable-armeabi-v7a-release-signed.apk",
-      "sha256": "83b14041e5eaefd36a4bea42b8024e30ddec0561fe83433da525683ad982e916",
-      "sizeBytes": 62517324
+      "apkUrl": "https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.6.0-Stable/yplay-v1.6.0-Stable-armeabi-v7a-release-signed.apk",
+      "sha256": "665af4b75e7c1a7628e37d1abf4bbe455ef9e2ee377b95bc046916555f667b55",
+      "sizeBytes": 62537804
     },
     "x86_64": {
-      "apkUrl": "https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.5.0-Stable/yplay-v1.5.0-Stable-x86_64-release-signed.apk",
-      "sha256": "01cdc5878d995aa802d33cd50abc614249062b3503b781d31730d86ab27b32ba",
-      "sizeBytes": 72175647
+      "apkUrl": "https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.6.0-Stable/yplay-v1.6.0-Stable-x86_64-release-signed.apk",
+      "sha256": "c0b8b259b65df4ca8734632fe79a32d469d6d7a96eee307bf2dd944bb4f0d5f7",
+      "sizeBytes": 72196127
     },
     "x86": {
-      "apkUrl": "https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.5.0-Stable/yplay-v1.5.0-Stable-x86-release-signed.apk",
-      "sha256": "19d4bb665990c8c2ea5ea13cdec9af7f2b312dcedcbe9f5bc1aec7ab529bd0ad",
-      "sizeBytes": 67764228
+      "apkUrl": "https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.6.0-Stable/yplay-v1.6.0-Stable-x86-release-signed.apk",
+      "sha256": "3aac3c993f9b10686f4c4a66b7d41595e55eb19d2a7dde9793355ff370b6b87d",
+      "sizeBytes": 67784708
     }
   }
 }
