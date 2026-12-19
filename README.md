@@ -58,7 +58,8 @@
 
 | Release | Build & Date | Downloads (Live / Synced) | Peak Feature |
 | --- | --- | --- | --- |
-| [`v1.5.0-Stable`](https://github.com/yuan-desu-ultea/Y-Play/releases/tag/v1.5.0-Stable) | Build `13` · Dec 18 | ![v1.5.0-Stable downloads](https://img.shields.io/github/downloads/yuan-desu-ultea/Y-Play/v1.5.0-Stable/total?style=flat-square&color=C61826&labelColor=09090C&label=Live) (`15` synced) | First Stable release: 8-rank XiTrue points/badges, 34x7 heatmap, Custom DoH + Ad/Popup blocker & Video->Audio->Mix downloads |
+| [`v1.6.0-Stable`](https://github.com/yuan-desu-ultea/Y-Play/releases/tag/v1.6.0-Stable) | Build `14` · Dec 19 | ![v1.6.0-Stable downloads](https://img.shields.io/github/downloads/yuan-desu-ultea/Y-Play/v1.6.0-Stable/total?style=flat-square&color=C61826&labelColor=09090C&label=Live) (`0` on fresh Build 14 assets) | Minor streaming bugs fixed: proxy deadlock, sniffer probes, IG/social extraction, CandidateFallback & DNS/cookie hardening |
+| [`v1.5.0-Stable`](https://github.com/yuan-desu-ultea/Y-Play/releases/tag/v1.5.0-Stable) | Build `13` · Dec 18 | ![v1.5.0-Stable downloads](https://img.shields.io/github/downloads/yuan-desu-ultea/Y-Play/v1.5.0-Stable/total?style=flat-square&color=1F2937&labelColor=09090C&label=Live) (`15` synced) | First Stable release: 8-rank XiTrue points/badges, 34x7 heatmap, Custom DoH + Ad/Popup blocker & Video->Audio->Mix downloads |
 | [`v1.4.0-BETA`](https://github.com/yuan-desu-ultea/Y-Play/releases/tag/v1.4.0-BETA) | Build `12` · Dec 17 | ![v1.4.0-BETA downloads](https://img.shields.io/github/downloads/yuan-desu-ultea/Y-Play/v1.4.0-BETA/total?style=flat-square&color=1F2937&labelColor=09090C&label=Live) (`16` synced) | Network Private DNS, 7-tier 3D Material Badges, un-mirrored Seeker spring HUD & orientation lock fixes |
 | [`v1.3.5-BETA`](https://github.com/yuan-desu-ultea/Y-Play/releases/tag/v1.3.5-BETA) | Build `11` · Dec 16 | ![v1.3.5-BETA downloads](https://img.shields.io/github/downloads/yuan-desu-ultea/Y-Play/v1.3.5-BETA/total?style=flat-square&color=1F2937&labelColor=09090C&label=Live) (`21` synced) | 32-bit float 10-band EQ, Small/Universal OTA, Display Size presets & API 29–33 optimization |
 | [`v1.3.0-BETA`](https://github.com/yuan-desu-ultea/Y-Play/releases/tag/v1.3.0-BETA) | Build `9` · Dec 15 | ![v1.3.0-BETA downloads](https://img.shields.io/github/downloads/yuan-desu-ultea/Y-Play/v1.3.0-BETA/total?style=flat-square&color=1F2937&labelColor=09090C&label=Live) (`43` synced) | Offline XiTrue XT Cards (QR / `.html`) & Live Audio FFT Stage |
@@ -68,7 +69,7 @@
 | [`v1.2.11-beta`](https://github.com/yuan-desu-ultea/Y-Play/releases/tag/v1.2.11-beta) | Build `4` · Dec 9 | ![v1.2.11-beta downloads](https://img.shields.io/github/downloads/yuan-desu-ultea/Y-Play/v1.2.11-beta/total?style=flat-square&color=1F2937&labelColor=09090C&label=Live) (`12` synced) | Native Media3 `<200ms` cache playback & Social Sniffer |
 | [`v1.2.0`](https://github.com/yuan-desu-ultea/Y-Play/releases/tag/v1.2.0) | Build `3` · Dec 8 | ![v1.2.0 downloads](https://img.shields.io/github/downloads/yuan-desu-ultea/Y-Play/v1.2.0/total?style=flat-square&color=1F2937&labelColor=09090C&label=Live) (`12` synced) | Android 10+ foundation & standalone Web Companion |
 
-> **All-Time GitHub Total:** **`163` downloads** across `9` releases (auto-synced `2026-12-19` via GitHub Actions + live shields).
+> **All-Time GitHub Total:** **`163` downloads** across `10` releases (auto-synced `2026-12-19` via GitHub Actions + live shields).
 <!-- RELEASE_GRAPH_END -->
 
 ---
