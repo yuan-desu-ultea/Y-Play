@@ -1,9 +1,5 @@
 -keepattributes *Annotation*,Signature,InnerClasses,EnclosingMethod
 
-# Keep local scanner and extractor entrypoints
--keep class com.yplay.player.media.DeviceMediaScanner { *; }
--keep class com.yplay.player.update.** { *; }
-
 # Keep youtubedl-android, commons-compress, commons-io & Jackson JSON models
 -keep class com.yausername.** { *; }
 -keep class org.apache.commons.** { *; }
@@ -23,25 +19,13 @@
 -dontwarn org.bouncycastle.**
 -dontwarn org.openjsse.**
 
-# Keep Media3 ExoPlayer & extractors
--keep class androidx.media3.** { *; }
+# Media3, CameraX, Navigation, WorkManager, Room, and ZXing ship their own consumer rules
+# (or are pure non-reflective bytecode); keep only RoomDatabase no-arg constructors under R8 full mode.
 -dontwarn androidx.media3.**
--keep class com.yplay.player.extract.** { *; }
-
-# Keep RoomDatabase subclasses (WorkManager WorkDatabase_Impl) and WorkManager under R8 full mode
+-dontwarn com.google.zxing.**
 -keep class * extends androidx.room.RoomDatabase {
     void <init>();
 }
--keep class androidx.room.** { *; }
--keep class androidx.work.** { *; }
-
-# Keep ZXing QR encoder/decoder, CameraX, Navigation Compose, AudioProcessor, and XiTrue offline card models
--keep class com.google.zxing.** { *; }
--dontwarn com.google.zxing.**
--keep class androidx.camera.** { *; }
--keep class androidx.navigation.** { *; }
--keep class com.yplay.player.playback.YPlayParametricEqProcessor { *; }
--keep class com.yplay.player.xitrue.** { *; }
 
 # Defensive keep for any @JavascriptInterface methods and release diagnostics line numbers
 -keepattributes SourceFile,LineNumberTable
