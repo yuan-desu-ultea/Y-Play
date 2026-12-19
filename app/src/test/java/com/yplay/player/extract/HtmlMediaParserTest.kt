@@ -62,4 +62,23 @@ class HtmlMediaParserTest {
         val urls = HtmlMediaParser.parse(html, base).candidates.map { it.url }
         assertEquals(2, urls.size)
     }
+
+    @Test
+    fun rejectsNonMediaJsonSrcFileEntriesUnescapesLowercaseHexAndStripsByteRanges() {
+        val html = """
+            <script>
+              window.__ASSETS__ = {
+                "file": "https://cdn.example.com/poster/thumb.jpg",
+                "src": "https://cdn.example.com/player/bundle.js?v=1",
+                "meta": "https://cdn.example.com/config/manifest.json"
+              };
+              window.__IG__ = {
+                "video_url": "https:\u002f\u002fscontent.cdninstagram.com\u002fv\u002fclip.mp4\u003fefg\u003dabc\u0026bytestart\u003d0\u0026byteend\u003d65535"
+              };
+            </script>
+        """.trimIndent()
+        val parsed = HtmlMediaParser.parse(html, "https://www.instagram.com/reel/abc/")
+        val urls = parsed.candidates.map { it.url }
+        assertEquals(listOf("https://scontent.cdninstagram.com/v/clip.mp4?efg=abc"), urls)
+    }
 }

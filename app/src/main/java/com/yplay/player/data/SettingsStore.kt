@@ -31,7 +31,7 @@ data class YPlaySettings(
     val audioOnlyOnMobileData: Boolean = false,
     val startBufferMs: Int = 1250,
     val maxBufferSec: Int = 60,
-    val serverMode: String = "native", // "native" | "piped" | "invidious" | "cobalt" | "custom"
+    val serverMode: String = "native", // "native" | "piped" | "invidious" | "cobalt" | "ytdlp_only"
     val customServerUrl: String = "",
 
     // Playback & 10-Band Preamp Audio EQ
@@ -228,7 +228,12 @@ class SettingsStore private constructor(private val appContext: Context) {
 
     private fun loadInitial(): YPlaySettings {
         val rawJson = prefs.getString(KEY_SETTINGS_JSON, null)
-        val parsed = if (!rawJson.isNullOrBlank()) parseJson(rawJson) else YPlaySettings()
+        val parsed = if (!rawJson.isNullOrBlank()) {
+            parseJson(rawJson)
+        } else {
+            val am = appContext.getSystemService(Context.ACTIVITY_SERVICE) as? android.app.ActivityManager
+            YPlaySettings(lowRamBuffer = am?.isLowRamDevice ?: false)
+        }
         val treeUri = prefs.getString(KEY_DL_TREE_URI, null)?.trim().orEmpty()
         val treeLabel = prefs.getString(KEY_DL_TREE_LABEL, null)?.trim().orEmpty()
         return if (treeUri.isNotBlank() && parsed.customDownloadTreeUri != treeUri) {

@@ -1,5 +1,7 @@
 package com.yplay.player.extractor
 
+import com.yplay.player.extract.ExtractFailureReason
+import com.yplay.player.extract.ExtractGateException
 import okhttp3.Cache
 import okhttp3.ConnectionPool
 import okhttp3.Headers
@@ -126,7 +128,9 @@ class SharedHttpClient private constructor() : Downloader() {
     fun fetchTextFollowingRedirects(
         url: String,
         headers: Map<String, String> = emptyMap(),
-        maxBytes: Int = 2 * 1024 * 1024
+        maxBytes: Int = 2 * 1024 * 1024,
+        allowErrorBody: Boolean = false,
+        throwOnGateStatus: Boolean = false
     ): Pair<String, String>? {
         val merged = mergeSiteCookies(url, headers)
         val reqBuilder = okhttp3.Request.Builder().url(url).get()
@@ -138,8 +142,16 @@ class SharedHttpClient private constructor() : Downloader() {
         if (!hasUa) {
             reqBuilder.header("User-Agent", DEFAULT_USER_AGENT)
         }
-        return runCatching {
+        return try {
             client.newCall(reqBuilder.build()).execute().use { resp ->
+                if (throwOnGateStatus) {
+                    when (resp.code) {
+                        401 -> throw ExtractGateException(ExtractFailureReason.NEEDS_SIGN_IN, 401, "HTTP 401 login required")
+                        429 -> throw ExtractGateException(ExtractFailureReason.RATE_LIMITED, 429, "HTTP 429 rate limited")
+                        403 -> throw ExtractGateException(ExtractFailureReason.SITE_BLOCKED, 403, "HTTP 403 blocked")
+                    }
+                }
+                if (!resp.isSuccessful && !allowErrorBody) return@use null
                 val finalUrl = resp.request.url.toString()
                 val body = resp.body ?: return@use finalUrl to ""
                 val bytes = body.source().let { src ->
@@ -150,22 +162,35 @@ class SharedHttpClient private constructor() : Downloader() {
                 }
                 finalUrl to String(bytes, Charsets.UTF_8)
             }
-        }.getOrNull()
+        } catch (g: ExtractGateException) {
+            throw g
+        } catch (_: Throwable) {
+            null
+        }
     }
 
     fun resolveFinalUrl(url: String, headers: Map<String, String> = emptyMap()): String {
         val merged = mergeSiteCookies(url, headers)
-        val reqBuilder = okhttp3.Request.Builder().url(url).get()
-        var hasUa = false
-        for ((k, v) in merged) {
-            if (k.equals("User-Agent", ignoreCase = true)) hasUa = true
-            reqBuilder.header(k, v)
+        fun buildReq(head: Boolean): okhttp3.Request {
+            val reqBuilder = okhttp3.Request.Builder().url(url)
+            if (head) reqBuilder.head() else reqBuilder.get()
+            var hasUa = false
+            for ((k, v) in merged) {
+                if (k.equals("User-Agent", ignoreCase = true)) hasUa = true
+                reqBuilder.header(k, v)
+            }
+            if (!hasUa) reqBuilder.header("User-Agent", DEFAULT_USER_AGENT)
+            return reqBuilder.build()
         }
-        if (!hasUa) {
-            reqBuilder.header("User-Agent", DEFAULT_USER_AGENT)
-        }
+        val headResult = runCatching {
+            client.newCall(buildReq(head = true)).execute().use { resp ->
+                if (resp.code in setOf(400, 403, 405, 501)) null else resp.request.url.toString()
+            }
+        }.getOrNull()
+        if (!headResult.isNullOrBlank()) return headResult
+
         return runCatching {
-            client.newCall(reqBuilder.build()).execute().use { resp ->
+            client.newCall(buildReq(head = false)).execute().use { resp ->
                 resp.request.url.toString()
             }
         }.getOrDefault(url)

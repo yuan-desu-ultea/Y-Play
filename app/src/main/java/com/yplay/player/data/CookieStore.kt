@@ -5,6 +5,7 @@ import android.webkit.CookieManager
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import java.io.File
 import java.net.URI
 
 data class SiteCookieStatus(
@@ -40,8 +41,13 @@ class CookieStore private constructor(private val appContext: Context) {
         val cm = runCatching { CookieManager.getInstance() }.getOrNull() ?: return false
         val merged = LinkedHashMap<String, String>()
         for (domain in spec.domains) {
-            val raw = runCatching { cm.getCookie("https://$domain") }.getOrNull().orEmpty()
-            parseCookiePairs(raw, merged)
+            // Query both apex and www. host-only cookies (used by Instagram, TikTok, Reddit, Pinterest).
+            val rawApex = runCatching { cm.getCookie("https://$domain") }.getOrNull().orEmpty()
+            parseCookiePairs(rawApex, merged)
+            if (!domain.startsWith("www.") && !domain.startsWith("accounts.")) {
+                val rawWww = runCatching { cm.getCookie("https://www.$domain") }.getOrNull().orEmpty()
+                parseCookiePairs(rawWww, merged)
+            }
         }
         if (merged.isEmpty()) return false
         val header = merged.entries.joinToString("; ") { "${it.key}=${it.value}" }
@@ -57,11 +63,19 @@ class CookieStore private constructor(private val appContext: Context) {
             runCatching {
                 val cm = CookieManager.getInstance()
                 for (d in spec.domains) {
-                    val existing = cm.getCookie("https://$d").orEmpty()
-                    existing.split(';').forEach { part ->
-                        val name = part.substringBefore('=').trim()
-                        if (name.isNotEmpty()) {
-                            cm.setCookie("https://$d", "$name=; Max-Age=0; path=/")
+                    val origins = if (!d.startsWith("www.") && !d.startsWith("accounts.")) {
+                        listOf("https://$d", "https://www.$d")
+                    } else {
+                        listOf("https://$d")
+                    }
+                    for (origin in origins) {
+                        val existing = cm.getCookie(origin).orEmpty()
+                        existing.split(';').forEach { part ->
+                            val name = part.substringBefore('=').trim()
+                            if (name.isNotEmpty()) {
+                                cm.setCookie(origin, "$name=; Max-Age=0; path=/; Secure")
+                                cm.setCookie(origin, "$name=; Domain=.$d; Max-Age=0; path=/; Secure")
+                            }
                         }
                     }
                 }
@@ -88,6 +102,45 @@ class CookieStore private constructor(private val appContext: Context) {
         } ?: return null
         val stored = prefs.getString(keyFor(matched.key), null)?.trim()
         return stored?.takeIf { it.isNotBlank() }
+    }
+
+    /** Writes a temporary domain-scoped Netscape cookies.txt file for embedded yt-dlp (caller deletes in finally). */
+    fun exportNetscapeCookieFile(targetUrl: String, cacheDir: File): File? {
+        val host = runCatching { URI(targetUrl).host?.lowercase() }.getOrNull() ?: return null
+        val matched = SUPPORTED_SITES.firstOrNull { spec ->
+            spec.domains.any { d -> host == d || host.endsWith(".$d") }
+        } ?: return null
+        val rawHeader = prefs.getString(keyFor(matched.key), null)?.trim().orEmpty()
+        if (rawHeader.isBlank()) return null
+
+        val pairs = LinkedHashMap<String, String>()
+        parseCookiePairs(rawHeader, pairs)
+        if (pairs.isEmpty()) return null
+
+        val expiresSec = (System.currentTimeMillis() / 1000L) + 86_400L
+        val cookieFile = File.createTempFile("yp_ck_", ".txt", cacheDir)
+        return try {
+            val text = buildString {
+                appendLine("# Netscape HTTP Cookie File")
+                for (domain in matched.domains) {
+                    val netscapeDomain = if (domain.startsWith(".")) domain else ".$domain"
+                    for ((name, value) in pairs) {
+                        append(netscapeDomain)
+                        append('\t').append("TRUE")
+                        append('\t').append('/')
+                        append('\t').append("TRUE")
+                        append('\t').append(expiresSec)
+                        append('\t').append(name)
+                        append('\t').appendLine(value)
+                    }
+                }
+            }
+            cookieFile.writeText(text, Charsets.UTF_8)
+            cookieFile
+        } catch (_: Throwable) {
+            runCatching { cookieFile.delete() }
+            null
+        }
     }
 
     private fun parseCookiePairs(raw: String, out: MutableMap<String, String>) {
@@ -121,11 +174,15 @@ class CookieStore private constructor(private val appContext: Context) {
 
         val SUPPORTED_SITES = listOf(
             SiteSpec("youtube", "YouTube", "https://accounts.google.com/ServiceLogin?service=youtube", listOf("youtube.com", "youtu.be", "accounts.google.com")),
-            SiteSpec("instagram", "Instagram", "https://www.instagram.com/accounts/login/", listOf("instagram.com")),
+            SiteSpec("instagram", "Instagram", "https://www.instagram.com/accounts/login/", listOf("instagram.com", "instagr.am")),
             SiteSpec("tiktok", "TikTok", "https://www.tiktok.com/login", listOf("tiktok.com")),
             SiteSpec("x", "X / Twitter", "https://x.com/i/flow/login", listOf("x.com", "twitter.com")),
             SiteSpec("reddit", "Reddit", "https://www.reddit.com/login/", listOf("reddit.com")),
-            SiteSpec("pinterest", "Pinterest", "https://www.pinterest.com/login/", listOf("pinterest.com"))
+            SiteSpec("pinterest", "Pinterest", "https://www.pinterest.com/login/", listOf("pinterest.com")),
+            SiteSpec("facebook", "Facebook", "https://m.facebook.com/login/", listOf("facebook.com", "fb.watch")),
+            SiteSpec("vimeo", "Vimeo", "https://vimeo.com/log_in", listOf("vimeo.com")),
+            SiteSpec("dailymotion", "Dailymotion", "https://www.dailymotion.com/signin", listOf("dailymotion.com")),
+            SiteSpec("twitch", "Twitch", "https://www.twitch.tv/login", listOf("twitch.tv"))
         )
 
         @Volatile

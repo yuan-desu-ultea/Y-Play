@@ -455,10 +455,13 @@ fun PlayerScreen(
                             modifier = Modifier.size(34.dp)
                         )
                         Text(
-                            text = if (ui.resolvingStream) "Resolving stream..." else "Loading video...",
+                            text = status.statusHint?.takeIf { it.isNotBlank() }
+                                ?: if (ui.resolvingStream) "Resolving stream..." else "Loading video...",
                             color = Color.White.copy(alpha = 0.9f),
                             fontSize = 12.sp,
-                            fontWeight = FontWeight.Medium
+                            fontWeight = FontWeight.Medium,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.padding(horizontal = 24.dp)
                         )
                     }
                 }

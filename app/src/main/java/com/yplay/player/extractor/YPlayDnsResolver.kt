@@ -600,9 +600,9 @@ class YPlayDnsResolver(
         .dns(bootstrapDns)
         .connectionPool(ConnectionPool(2, 2, TimeUnit.MINUTES))
         .protocols(listOf(Protocol.HTTP_2, Protocol.HTTP_1_1))
-        .connectTimeout(4, TimeUnit.SECONDS)
-        .readTimeout(4, TimeUnit.SECONDS)
-        .writeTimeout(4, TimeUnit.SECONDS)
+        .connectTimeout(2500, TimeUnit.MILLISECONDS)
+        .readTimeout(2500, TimeUnit.MILLISECONDS)
+        .writeTimeout(2500, TimeUnit.MILLISECONDS)
         .followRedirects(true)
         .followSslRedirects(true)
         .build()
@@ -840,9 +840,11 @@ class YPlayDnsResolver(
             v4.rcode == DnsWireCodec.RCODE_NXDOMAIN ||
             v4.rcode == DnsWireCodec.RCODE_REFUSED ||
             (v4.rcode == DnsWireCodec.RCODE_NOERROR && v4.addresses.isEmpty())
+        // Only treat NODATA+SOA as a block when BOTH v4 and v6 actually answered (never when one timed out as null).
         val soaNodataBlock = filteringProvider &&
-            ((v4?.rcode == DnsWireCodec.RCODE_NOERROR && v4.nsCount > 0 && v4.addresses.isEmpty()) ||
-                (v6?.rcode == DnsWireCodec.RCODE_NOERROR && v6.nsCount > 0 && v6.addresses.isEmpty()))
+            v4 != null && v6 != null &&
+            v4.rcode == DnsWireCodec.RCODE_NOERROR && v4.nsCount > 0 && v4.addresses.isEmpty() &&
+            v6.rcode == DnsWireCodec.RCODE_NOERROR && v6.nsCount > 0 && v6.addresses.isEmpty()
 
         if (sinkholed || (v4Rejected && v6RejectedOrEmpty) || (v6Rejected && v4Empty) || soaNodataBlock) {
             return emptyList<InetAddress>() to true
@@ -895,6 +897,7 @@ class YPlayDnsResolver(
     ): QueryOutcome {
         val dohQueryBytes = runCatching { DnsWireCodec.buildQuery(hostname, qtype, transactionId = 0) }.getOrNull()
             ?: return QueryOutcome.TransportFailure
+        val deadlineNs = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(4_500L)
 
         val pref = preferredTransportByConfig[sig]
         // Private DNS bare hostnames work cleanly over DoT (853); DoH-first remains faster for built-in CDNs.
@@ -907,9 +910,11 @@ class YPlayDnsResolver(
         }
 
         for (kind in order) {
+            if (System.nanoTime() >= deadlineNs) break
             when (kind) {
                 DnsTransportKind.DOH -> {
                     for (dohUrl in ep.dohUrls) {
+                        if (System.nanoTime() >= deadlineNs) break
                         val ans = executeDohQuery(dohUrl, dohQueryBytes)
                         if (ans != null) {
                             preferredTransportByConfig.putIfAbsent(sig, DnsTransportKind.DOH)
@@ -1023,11 +1028,11 @@ class YPlayDnsResolver(
                 val factory = SSLSocketFactory.getDefault() as SSLSocketFactory
                 val sock = factory.createSocket() as SSLSocket
                 sock.use { tls ->
-                    tls.soTimeout = 3500
+                    tls.soTimeout = 2500
                     val params = tls.sslParameters
                     params.serverNames = listOf(SNIHostName(dotHost))
                     tls.sslParameters = params
-                    tls.connect(InetSocketAddress(targetAddr, 853), 3500)
+                    tls.connect(InetSocketAddress(targetAddr, 853), 2500)
                     tls.startHandshake()
                     if (!HttpsURLConnection.getDefaultHostnameVerifier().verify(dotHost, tls.session)) {
                         return@runCatching null

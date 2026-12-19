@@ -160,7 +160,15 @@ class StreamResolver(private val appContext: Context) {
         val ytdlpFallbackPlugin = object : MediaExtractor {
             override val name: String = "yt-dlp"
             override fun canHandle(url: String): Boolean = StreamPicker.isHttpUrl(url)
-            override suspend fun extract(url: String): SniffResult? = ytdlpSniffFallback(url, null)
+            override suspend fun extract(url: String): SniffResult? {
+                val processId = "yp_${System.nanoTime()}"
+                return try {
+                    ytdlpSniffFallback(url, null, processId)
+                } catch (ce: kotlinx.coroutines.CancellationException) {
+                    runCatching { YoutubeDL.getInstance().destroyProcessById(processId) }
+                    throw ce
+                }
+            }
         }
         val deviceUa = runCatching { WebSettings.getDefaultUserAgent(appContext) }
             .getOrNull()?.takeIf { it.isNotBlank() } ?: MediaSniffer.DEFAULT_UA
@@ -176,7 +184,8 @@ class StreamResolver(private val appContext: Context) {
         val ttExtractor = TikTokExtractor(appContext, ::ytdlpSniffFallback)
         val pinExtractor = PinterestExtractor(appContext, ::ytdlpSniffFallback)
         val rdExtractor = RedditExtractor(appContext, ::ytdlpSniffFallback)
-        val igExtractor = InstagramExtractor(appContext, ::ytdlpSniffFallback)
+        // Delegate yt-dlp fallback to LinkRouter so Instagram only runs yt-dlp once.
+        val igExtractor = InstagramExtractor(appContext, ::ytdlpSniffFallback, invokeFallbackInternally = false)
         val mediaSnifferPlugin = MediaSniffer(
             userAgent = deviceUa,
             probeLimit = deviceTier.mediaSnifferProbeLimit,
@@ -210,7 +219,14 @@ class StreamResolver(private val appContext: Context) {
                     override suspend fun extract(url: String): SniffResult? = delegate.extract(url)
                 }
             ),
-            perExtractorTimeoutMs = deviceTier.extractorTimeoutMs
+            perExtractorTimeoutMs = deviceTier.extractorTimeoutMs,
+            urlUnwrapper = { u ->
+                if (u.contains("://t.co/", ignoreCase = true)) {
+                    SharedHttpClient.instance.resolveFinalUrl(u)
+                } else {
+                    u
+                }
+            }
         )
     }
 
@@ -307,7 +323,8 @@ class StreamResolver(private val appContext: Context) {
         forceRefresh: Boolean = false,
         preferredClient: String = "auto",
         serverMode: String = "native",
-        serverUrl: String = ""
+        serverUrl: String = "",
+        allowWebViewFallback: Boolean = true
     ): ResolvedStreamPayload {
         val trimmedUrl = rawUrl.trim()
         require(StreamPicker.isHttpUrl(trimmedUrl)) {
@@ -325,7 +342,9 @@ class StreamResolver(private val appContext: Context) {
         val clientKey = preferredClient.trim().lowercase().ifBlank { "auto" }
         val srvMode = serverMode.trim().lowercase().ifBlank { "native" }
         val srvUrl = serverUrl.trim().trimEnd('/')
-        val cacheKey = "$cleanUrl|$clientKey|$srvMode|$srvUrl|$effectiveRegion|$effectiveLang"
+        val activeDns = SharedHttpClient.instance.dnsResolver
+        val cacheKey = "$cleanUrl|$clientKey|$srvMode|$srvUrl|$effectiveRegion|$effectiveLang|" +
+            "${activeDns.activeModeId()}|${activeDns.activeCustomHost()}|${settings.allowOptionalSiteCookies}"
         if (forceRefresh) {
             cache.keys.filter { it.startsWith("$cleanUrl|") || it.startsWith("$trimmedUrl|") }
                 .forEach { cache.remove(it) }
@@ -358,7 +377,7 @@ class StreamResolver(private val appContext: Context) {
                     runCatching { resolveViaCobalt(cleanUrl, srvUrl) }
                         .getOrElse {
                             if (StreamPicker.isYouTubeUrl(cleanUrl)) resolveYouTubeWithFallback(cleanUrl, clientKey, effectiveRegion, effectiveLang)
-                            else resolveViaLinkRouter(cleanUrl, srvMode, effectiveRegion)
+                            else resolveViaLinkRouter(cleanUrl, srvMode, effectiveRegion, allowWebViewFallback)
                         }
                 }
                 srvMode == "piped" && StreamPicker.isYouTubeUrl(cleanUrl) && StreamPicker.isHttpUrl(srvUrl) -> {
@@ -371,7 +390,7 @@ class StreamResolver(private val appContext: Context) {
                 }
                 srvMode == "ytdlp_only" -> resolveViaYtDlp(cleanUrl, countryCode = effectiveRegion)
                 StreamPicker.isYouTubeUrl(cleanUrl) -> resolveYouTubeWithFallback(cleanUrl, clientKey, effectiveRegion, effectiveLang)
-                else -> resolveViaLinkRouter(cleanUrl, srvMode, effectiveRegion)
+                else -> resolveViaLinkRouter(cleanUrl, srvMode, effectiveRegion, allowWebViewFallback)
             }
         } catch (t: Throwable) {
             if (t !is InterruptedException && t !is kotlinx.coroutines.CancellationException) {
@@ -410,9 +429,14 @@ class StreamResolver(private val appContext: Context) {
         return payload
     }
 
-    private fun resolveViaLinkRouter(cleanUrl: String, srvMode: String, region: String = "US"): ResolvedStreamPayload {
+    private fun resolveViaLinkRouter(
+        cleanUrl: String,
+        srvMode: String,
+        region: String = "US",
+        allowWebViewFallback: Boolean = true
+    ): ResolvedStreamPayload {
         if (srvMode == "ytdlp_only") return resolveViaYtDlp(cleanUrl, countryCode = region)
-        val outcome = linkRouter.routeBlocking(cleanUrl)
+        val outcome = linkRouter.routeBlocking(cleanUrl, allowWebViewFallback)
         val result = outcome.result
             ?: throw IllegalStateException(
                 outcome.attempts.lastOrNull { it.reason.isNotBlank() }?.reason
@@ -496,9 +520,12 @@ class StreamResolver(private val appContext: Context) {
         )
     }
 
-    private fun ytdlpSniffFallback(url: String, referer: String?): SniffResult? {
+    private fun ytdlpSniffFallback(url: String, referer: String?): SniffResult? =
+        ytdlpSniffFallback(url, referer, processId = "yp_${System.nanoTime()}")
+
+    private fun ytdlpSniffFallback(url: String, referer: String?, processId: String): SniffResult? {
         return runCatching {
-            val payload = resolveViaYtDlp(url = url, referer = referer)
+            val payload = resolveViaYtDlp(url = url, referer = referer, processId = processId)
             val candidates = payload.toMediaCandidates()
             if (candidates.isEmpty()) null
             else SniffResult(
@@ -590,8 +617,10 @@ class StreamResolver(private val appContext: Context) {
 
     private fun resolveViaPiped(url: String, pipedBase: String, region: String = "US"): ResolvedStreamPayload {
         val vidId = extractYouTubeId(url) ?: throw IllegalStateException("Invalid YouTube URL")
-        val fetched = SharedHttpClient.instance.fetchTextFollowingRedirects("$pipedBase/streams/$vidId?region=$region")
-            ?: throw IllegalStateException("Piped server unreachable")
+        val fetched = SharedHttpClient.instance.fetchTextFollowingRedirects(
+            "$pipedBase/streams/$vidId?region=$region",
+            allowErrorBody = true
+        ) ?: throw IllegalStateException("Piped server unreachable")
         val root = JSONObject(fetched.second)
         if (root.has("error") && !root.has("title")) {
             throw IllegalStateException(root.optString("message", root.optString("error", "Piped error")))
@@ -702,8 +731,10 @@ class StreamResolver(private val appContext: Context) {
 
     private fun resolveViaInvidious(url: String, invBase: String, region: String = "US"): ResolvedStreamPayload {
         val vidId = extractYouTubeId(url) ?: throw IllegalStateException("Invalid YouTube URL")
-        val fetched = SharedHttpClient.instance.fetchTextFollowingRedirects("$invBase/api/v1/videos/$vidId?region=$region")
-            ?: throw IllegalStateException("Invidious server unreachable")
+        val fetched = SharedHttpClient.instance.fetchTextFollowingRedirects(
+            "$invBase/api/v1/videos/$vidId?region=$region",
+            allowErrorBody = true
+        ) ?: throw IllegalStateException("Invidious server unreachable")
         val root = JSONObject(fetched.second)
         if (root.has("error")) {
             throw IllegalStateException(root.optString("error", "Invidious error"))
@@ -1059,7 +1090,8 @@ class StreamResolver(private val appContext: Context) {
         url: String,
         extractorArgs: String? = null,
         referer: String? = null,
-        countryCode: String? = null
+        countryCode: String? = null,
+        processId: String = "yp_${System.nanoTime()}"
     ): ResolvedStreamPayload {
         ensureYtDlpInitialized()
         if (!ytdlpInitialized.get()) {
@@ -1076,14 +1108,21 @@ class StreamResolver(private val appContext: Context) {
         } else {
             -1
         }
+        val tempCookieFile = if (SettingsStore.get(appContext).current.allowOptionalSiteCookies) {
+            runCatching { CookieStore.get(appContext).exportNetscapeCookieFile(url, appContext.cacheDir) }.getOrNull()
+        } else {
+            null
+        }
         try {
             val request = YoutubeDLRequest(url)
                 .addOption("--dump-single-json")
                 .addOption("--no-playlist")
                 .addOption("--no-warnings")
-                .addOption("--no-check-certificates")
-                .addOption("--socket-timeout", "20")
+                .addOption("--socket-timeout", "15")
                 .addOption("--user-agent", SharedHttpClient.DEFAULT_USER_AGENT)
+            if (tempCookieFile != null && tempCookieFile.isFile) {
+                request.addOption("--cookies", tempCookieFile.absolutePath)
+            }
             if (localProxyPort > 0) {
                 request.addOption("--proxy", "http://127.0.0.1:$localProxyPort")
             }
@@ -1097,7 +1136,7 @@ class StreamResolver(private val appContext: Context) {
                 request.addOption("--extractor-args", extractorArgs)
             }
 
-            val response = YoutubeDL.getInstance().execute(request)
+            val response = YoutubeDL.getInstance().execute(request, processId)
             val stdout = response.out.trim()
             if (stdout.isEmpty()) {
                 val err = response.err.trim()
@@ -1116,7 +1155,8 @@ class StreamResolver(private val appContext: Context) {
             root
         }
 
-        val rootHeaders = jsonMapToHeaders(target.optJSONObject("http_headers"), url)
+        val fallbackUrl = target.optString("url").ifBlank { target.optString("manifest_url") }
+        val rootHeaders = jsonMapToHeaders(target.optJSONObject("http_headers"), url, fallbackUrl.ifBlank { null })
         val candidates = ArrayList<StreamCandidate>()
 
         fun appendFormatArray(arr: JSONArray?) {
@@ -1126,7 +1166,8 @@ class StreamResolver(private val appContext: Context) {
                 val fUrl = obj.optString("url")
                 val fManifest = obj.optString("manifest_url")
                 if (fUrl.isBlank() && fManifest.isBlank()) continue
-                val fHeaders = jsonMapToHeaders(obj.optJSONObject("http_headers"), url)
+                val mediaTarget = fUrl.ifBlank { fManifest }
+                val fHeaders = jsonMapToHeaders(obj.optJSONObject("http_headers"), url, mediaTarget)
                     .ifEmpty { rootHeaders }
                 val protocol = obj.optString("protocol")
                 val ext = obj.optString("ext", "mp4")
@@ -1162,7 +1203,6 @@ class StreamResolver(private val appContext: Context) {
         appendFormatArray(target.optJSONArray("formats"))
         appendFormatArray(target.optJSONArray("requested_formats"))
 
-        val fallbackUrl = target.optString("url").ifBlank { target.optString("manifest_url") }
         val fallbackExt = target.optString("ext", "mp4")
         val liveStatus = target.optString("live_status")
         val isLive = target.optBoolean("is_live", false) ||
@@ -1206,6 +1246,9 @@ class StreamResolver(private val appContext: Context) {
             isLive = isLive
         )
         } finally {
+            if (tempCookieFile != null) {
+                runCatching { tempCookieFile.delete() }
+            }
             if (acquiredDnsProxy) {
                 YPlayLocalDnsProxy.shared.releaseLease()
             }
@@ -1239,7 +1282,11 @@ class StreamResolver(private val appContext: Context) {
         }
     }
 
-    private fun jsonMapToHeaders(obj: JSONObject?, pageUrl: String): Map<String, String> {
+    private fun jsonMapToHeaders(
+        obj: JSONObject?,
+        pageUrl: String,
+        targetMediaUrl: String? = null
+    ): Map<String, String> {
         val raw = LinkedHashMap<String, String>()
         if (obj != null) {
             val keys = obj.keys()
@@ -1249,7 +1296,7 @@ class StreamResolver(private val appContext: Context) {
                 if (v.isNotBlank()) raw[k] = v
             }
         }
-        return StreamPicker.sanitizeStreamHeaders(raw, pageUrl)
+        return StreamPicker.sanitizeStreamHeaders(raw, pageUrl, targetMediaUrl)
     }
 
     private fun resolveRegionAndLang(useDeviceRegion: Boolean, configuredRegion: String, configuredLang: String): Pair<String, String> {

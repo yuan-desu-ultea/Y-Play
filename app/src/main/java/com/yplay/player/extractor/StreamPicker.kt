@@ -1,5 +1,6 @@
 package com.yplay.player.extractor
 
+import com.yplay.player.extract.BackendPopupAdBlocker
 import java.net.URI
 import kotlin.math.abs
 
@@ -100,6 +101,24 @@ object StreamPicker {
         return (scheme == "http" || scheme == "https") && !uri.host.isNullOrBlank()
     }
 
+    /** Removes Meta/Instagram partial byte-range query params so CDNs return full playable files. */
+    fun stripByteRangeParams(url: String): String {
+        if (!url.contains("bytestart=", ignoreCase = true) && !url.contains("byteend=", ignoreCase = true)) {
+            return url
+        }
+        val fragSplit = url.split('#', limit = 2)
+        val main = fragSplit[0]
+        val frag = if (fragSplit.size > 1) "#${fragSplit[1]}" else ""
+        val base = main.substringBefore('?')
+        val query = main.substringAfter('?', "")
+        if (query.isEmpty()) return url
+        val filtered = query.split('&').filterNot { pair ->
+            val key = pair.substringBefore('=').lowercase()
+            key == "bytestart" || key == "byteend"
+        }
+        return if (filtered.isEmpty()) "$base$frag" else "$base?${filtered.joinToString("&")}$frag"
+    }
+
     fun isYouTubeUrl(url: String): Boolean {
         val host = runCatching { URI(url.trim()).host?.lowercase().orEmpty() }.getOrElse { "" }
         return host == "youtu.be" ||
@@ -165,17 +184,21 @@ object StreamPicker {
 
     fun extractInstagramMediaFromHtml(sourceUrl: String, html: String): InstagramParsedMedia? {
         if (html.isBlank()) return null
+        val normalizedHtml = unescapeExtractedUrl(html).replace("\\\"", "\"")
 
         val jsonVideoPatterns = listOf(
-            Regex(""""video_url"\s*:\s*"([^"]+)""""),
-            Regex(""""playback_url"\s*:\s*"([^"]+)""""),
-            Regex(""""video_versions"\s*:\s*\[\s*\{[^}]*?"url"\s*:\s*"([^"]+)"""")
+            Regex(""""video_url"\s*:\s*"(https?://[^"]+)""""),
+            Regex(""""playback_url"\s*:\s*"(https?://[^"]+)""""),
+            Regex(""""browser_native_hd_url"\s*:\s*"(https?://[^"]+)""""),
+            Regex(""""browser_native_sd_url"\s*:\s*"(https?://[^"]+)""""),
+            Regex(""""video_versions"\s*:\s*\[\s*\{[^{}]*?"url"\s*:\s*"(https?://[^"]+)""""),
+            Regex("""<BaseURL>\s*(https?://[^<]+)\s*</BaseURL>""", RegexOption.IGNORE_CASE)
         )
         var foundVideo = ""
         for (rx in jsonVideoPatterns) {
-            val m = rx.find(html)
+            val m = rx.find(normalizedHtml)
             if (m != null) {
-                val candidate = unescapeExtractedUrl(m.groupValues[1])
+                val candidate = stripByteRangeParams(unescapeExtractedUrl(m.groupValues[1]))
                 if (isHttpUrl(candidate)) {
                     foundVideo = candidate
                     break
@@ -188,7 +211,7 @@ object StreamPicker {
                 ?: findMetaContent(html, "og:video")
                 ?: findMetaContent(html, "twitter:player:stream")
             if (!metaVideo.isNullOrBlank()) {
-                val candidate = unescapeExtractedUrl(metaVideo)
+                val candidate = stripByteRangeParams(unescapeExtractedUrl(metaVideo))
                 if (isHttpUrl(candidate)) {
                     foundVideo = candidate
                 }
@@ -230,12 +253,18 @@ object StreamPicker {
     private fun unescapeExtractedUrl(raw: String): String {
         return unescapeHtmlEntities(
             raw.replace("\\/", "/")
-                .replace("\\u0026", "&")
-                .replace("\\u003d", "=")
-                .replace("\\u003f", "?")
-                .replace("\\u0025", "%")
-                .replace("\\u002F", "/")
-                .replace("\\u002f", "/")
+                .replace("\\x2f", "/", ignoreCase = true)
+                .replace("\\x26", "&", ignoreCase = true)
+                .replace("\\x3d", "=", ignoreCase = true)
+                .replace("\\x3f", "?", ignoreCase = true)
+                .replace("\\x3a", ":", ignoreCase = true)
+                .replace("\\u0026", "&", ignoreCase = true)
+                .replace("\\u002f", "/", ignoreCase = true)
+                .replace("\\u003d", "=", ignoreCase = true)
+                .replace("\\u003f", "?", ignoreCase = true)
+                .replace("\\u003c", "<", ignoreCase = true)
+                .replace("\\u003e", ">", ignoreCase = true)
+                .replace("\\u0025", "%", ignoreCase = true)
         ).trim()
     }
 
@@ -256,8 +285,9 @@ object StreamPicker {
         val out = LinkedHashMap<String, String>()
         val targetHost = targetMediaUrl?.let { runCatching { URI(it.trim()).host?.lowercase() }.getOrNull() }
         val pageHost = pageUrl?.let { runCatching { URI(it.trim()).host?.lowercase() }.getOrNull() }
-        val allowCookieOnTarget = targetHost == null || pageHost == null ||
-            targetHost == pageHost || targetHost.endsWith(".$pageHost") || pageHost.endsWith(".$targetHost")
+        // Fail closed when targetMediaUrl is absent, and match registrable site root (www.site.com <-> cdn.site.com).
+        val allowCookieOnTarget = targetHost != null && pageHost != null &&
+            BackendPopupAdBlocker.siteRoot(targetHost) == BackendPopupAdBlocker.siteRoot(pageHost)
 
         if (rawHeaders != null) {
             for ((k, v) in rawHeaders) {

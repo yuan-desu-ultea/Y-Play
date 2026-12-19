@@ -77,6 +77,7 @@ data class NativePlaybackStatus(
     val subtitleCuesCount: Int = 0,
     val switchingQualityLabel: String? = null,
     val timings: PlaybackTimings = PlaybackTimings(),
+    val statusHint: String? = null,
     val lastError: String? = null
 )
 
@@ -102,6 +103,7 @@ data class NativePlaybackSnapshot(
     val subtitleCuesCount: Int = 0,
     val switchingQualityLabel: String? = null,
     val timings: PlaybackTimings = PlaybackTimings(),
+    val statusHint: String? = null,
     val lastError: String? = null
 )
 
@@ -254,6 +256,7 @@ class NativeMediaEngine(
     private var playerReadyMs = -1L
     private var ttffMs = -1L
     private var lastErrorMsg: String? = null
+    private var statusHintMsg: String? = null
     private var activeSessionId = 0L
     private var activeCandidateIndex = 0
     private var parkedWarm = true
@@ -555,6 +558,7 @@ class NativeMediaEngine(
         playerReadyMs = -1L
         ttffMs = -1L
         lastErrorMsg = null
+        statusHintMsg = null
         lastCueText = null
         if (!isAudioOnly && hostContainer === stageContainer && !stageVisible) {
             stageVisible = true
@@ -600,16 +604,24 @@ class NativeMediaEngine(
                 onCandidateActive = { idx, cand, fallbackErr ->
                     if (session != activeSessionId) return@CandidateFallback
                     activeCandidateIndex = idx
+                    statusHintMsg = fallbackErr
                     if (cand.url.startsWith("http", ignoreCase = true)) {
                         SharedHttpClient.instance.preconnectHost(cand.url)
                     }
                     emitCandidateEvent(idx, cand, fallbackErr)
+                    if (fallbackErr != null) emitEvent("state")
+                },
+                onRetrying = { msg ->
+                    if (session != activeSessionId) return@CandidateFallback
+                    statusHintMsg = msg
+                    emitEvent("state")
                 },
                 onExhausted = { err ->
                     if (session != activeSessionId) return@CandidateFallback
+                    statusHintMsg = null
                     emitError(err, fatal = true)
                 }
-            )
+            ).also { it.attachToAlreadyPrepared(activeCandidateIndex) }
             updateTextureLayout()
             emitCandidateEvent(activeCandidateIndex, candidates[activeCandidateIndex], null)
             emitEvent("state")
@@ -625,10 +637,14 @@ class NativeMediaEngine(
             player = readyStandby
             standbyPlayer = oldPlayer
             standbyPrimaryUrl = null
+            val oldEq = primaryEqProcessor
+            primaryEqProcessor = standbyEqProcessor
+            standbyEqProcessor = oldEq
 
             player.addListener(this)
             player.playbackParameters = PlaybackParameters(currentRate)
             player.volume = if (currentMuted) 0f else currentVolume
+            applyAudioEffects()
             bindStageToActivePlayer(force = true)
             player.playWhenReady = true
             player.play()
@@ -652,16 +668,24 @@ class NativeMediaEngine(
                 onCandidateActive = { idx, cand, fallbackErr ->
                     if (session != activeSessionId) return@CandidateFallback
                     activeCandidateIndex = idx
+                    statusHintMsg = fallbackErr
                     if (cand.url.startsWith("http", ignoreCase = true)) {
                         SharedHttpClient.instance.preconnectHost(cand.url)
                     }
                     emitCandidateEvent(idx, cand, fallbackErr)
+                    if (fallbackErr != null) emitEvent("state")
+                },
+                onRetrying = { msg ->
+                    if (session != activeSessionId) return@CandidateFallback
+                    statusHintMsg = msg
+                    emitEvent("state")
                 },
                 onExhausted = { err ->
                     if (session != activeSessionId) return@CandidateFallback
+                    statusHintMsg = null
                     emitError(err, fatal = true)
                 }
-            )
+            ).also { it.attachToAlreadyPrepared(activeCandidateIndex) }
             updateTextureLayout()
             emitCandidateEvent(activeCandidateIndex, candidates[activeCandidateIndex], null)
             emitEvent("state")
@@ -689,11 +713,19 @@ class NativeMediaEngine(
             onCandidateActive = { idx, cand, fallbackErr ->
                 if (session != activeSessionId) return@CandidateFallback
                 activeCandidateIndex = idx
+                statusHintMsg = fallbackErr
                 SharedHttpClient.instance.preconnectHost(cand.url)
                 emitCandidateEvent(idx, cand, fallbackErr)
+                if (fallbackErr != null) emitEvent("state")
+            },
+            onRetrying = { msg ->
+                if (session != activeSessionId) return@CandidateFallback
+                statusHintMsg = msg
+                emitEvent("state")
             },
             onExhausted = { err ->
                 if (session != activeSessionId) return@CandidateFallback
+                statusHintMsg = null
                 emitError(err, fatal = true)
             }
         )
@@ -811,13 +843,21 @@ class NativeMediaEngine(
                             onCandidateActive = { idx, c, err ->
                                 if (session != activeSessionId) return@CandidateFallback
                                 activeCandidateIndex = idx
+                                statusHintMsg = err
                                 emitCandidateEvent(idx, c, err)
+                                if (err != null) emitEvent("state")
+                            },
+                            onRetrying = { msg ->
+                                if (session != activeSessionId) return@CandidateFallback
+                                statusHintMsg = msg
+                                emitEvent("state")
                             },
                             onExhausted = { err ->
                                 if (session != activeSessionId) return@CandidateFallback
+                                statusHintMsg = null
                                 emitError(err, fatal = true)
                             }
-                        )
+                        ).also { it.attachToAlreadyPrepared(activeCandidateIndex) }
                         player.playWhenReady = wasPlaying
                         if (wasPlaying) player.play() else player.pause()
                         updateTextureLayout()
@@ -1176,6 +1216,8 @@ class NativeMediaEngine(
     override fun onPlaybackStateChanged(playbackState: Int) {
         if (parkedWarm) return
         if (playbackState == Player.STATE_READY) {
+            statusHintMsg = null
+            lastErrorMsg = null
             applyAudioEffects()
             if (applyVideoSize(player.videoSize)) {
                 updateTextureLayout()
@@ -1226,8 +1268,10 @@ class NativeMediaEngine(
 
     override fun onPlayerError(error: PlaybackException) {
         if (parkedWarm) return
-        // CandidateFallback handles automatic advancement and reports fatal exhaustion via onExhausted
         Log.w("YPlayPerf", "Player error candidate=$activeCandidateIndex: ${error.errorCodeName}", error)
+        if (fallback == null) {
+            emitError(error.errorCodeName, fatal = true)
+        }
     }
 
     private fun updateTicker() {
@@ -1348,6 +1392,7 @@ class NativeMediaEngine(
             subtitleCuesCount = subtitleCues.size,
             switchingQualityLabel = switchingQualityLabel,
             timings = timings,
+            statusHint = statusHintMsg,
             lastError = lastErrorMsg
         )
         _snapshot.value = NativePlaybackSnapshot(
@@ -1371,6 +1416,7 @@ class NativeMediaEngine(
             subtitleCuesCount = subtitleCues.size,
             switchingQualityLabel = switchingQualityLabel,
             timings = timings,
+            statusHint = statusHintMsg,
             lastError = lastErrorMsg
         )
 

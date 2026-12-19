@@ -167,11 +167,14 @@ class YPlayDnsResolverTest {
         assertNotNull(refusedRes)
         assertTrue(refusedRes!!.second)
 
-        // Filtering provider SOA empty NODATA blocks explicitly
+        // Filtering provider SOA empty NODATA blocks explicitly when BOTH v4 and v6 answered with SOA NODATA
         val soaV4 = DnsWireAnswer(4, DnsWireCodec.RCODE_NOERROR, false, 1, emptyList(), emptyList(), false, 60)
         val soaRes = resolver.evaluateAnswers(soaV4, nodataV6, filteringProvider = true)
         assertNotNull(soaRes)
         assertTrue(soaRes!!.second)
+
+        // Must NOT trigger soaNodataBlock when v4 is null (e.g. IPv4 lookup timed out) and v6 is NOERROR + SOA empty
+        assertNull(resolver.evaluateAnswers(null, nodataV6, filteringProvider = true))
 
         // Complete transport failure returns null to allow OS fallback
         assertNull(resolver.evaluateAnswers(null, null, filteringProvider = true))

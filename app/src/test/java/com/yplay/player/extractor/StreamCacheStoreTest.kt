@@ -35,7 +35,9 @@ class StreamCacheStoreTest {
                         url = "https://cdn.example.com/video_1080.mp4",
                         audioUrl = "https://cdn.example.com/audio_128.m4a",
                         hasAudio = true,
-                        headers = mapOf("User-Agent" to "YPlay-Test")
+                        headers = mapOf("User-Agent" to "YPlay-Test"),
+                        fps = 60,
+                        codec = "vp09"
                     )
                 ),
                 defaultQualityIndex = 0,
@@ -72,6 +74,8 @@ class StreamCacheStoreTest {
             assertTrue(hit.isLive)
             assertEquals(1, hit.qualities.size)
             assertEquals("https://cdn.example.com/audio_128.m4a", hit.qualities[0].audioUrl)
+            assertEquals(60, hit.qualities[0].fps)
+            assertEquals("vp09", hit.qualities[0].codec)
             assertEquals("Audio HD (M4A 128k)", hit.audioTracks[0].label)
             assertEquals("en", hit.subtitle?.lang)
 

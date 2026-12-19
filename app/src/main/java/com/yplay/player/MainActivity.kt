@@ -227,11 +227,19 @@ class MainActivity : AppCompatActivity() {
         nativeStageContainer.addView(nativeSurfaceView)
         nativeStageContainer.addView(nativeTextureView)
 
-        val snifferHost = FrameLayout(this).apply {
-            layoutParams = FrameLayout.LayoutParams(1, 1)
+        val snifferHost = object : FrameLayout(this) {
+            override fun dispatchTouchEvent(ev: android.view.MotionEvent?): Boolean = false
+        }.apply {
+            // Give WebViewNetworkSniffer a real mobile viewport so lazy-loaded players & IntersectionObserver fire.
+            layoutParams = FrameLayout.LayoutParams(
+                resources.displayMetrics.widthPixels.coerceAtLeast(360),
+                (resources.displayMetrics.heightPixels / 2).coerceAtLeast(640)
+            )
             alpha = 0f
             isClickable = false
             isFocusable = false
+            isFocusableInTouchMode = false
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
         }
         (window.decorView as? ViewGroup)?.addView(snifferHost)
         WebViewNetworkSniffer.setHostContainer(snifferHost)
@@ -836,5 +844,8 @@ class MainActivity : AppCompatActivity() {
     }.getOrNull()
 
     private fun extractFirstHttpUrl(text: String): String? =
-        Regex("""https?://[^\s<>"']+""", RegexOption.IGNORE_CASE).find(text)?.value
+        Regex("""https?://[^\s<>"']+""", RegexOption.IGNORE_CASE)
+            .find(text)
+            ?.value
+            ?.trimEnd('.', ',', ';', ')', ']')
 }

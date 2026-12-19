@@ -79,6 +79,12 @@ const PEAK_META = {
     svgLines: ['8-Rank XiTrue +', 'DoH DNS & Muxed DL'],
     tablePeak: 'First Stable release: 8-rank XiTrue points/badges, 34x7 heatmap, Custom DoH + Ad/Popup blocker & Video->Audio->Mix downloads',
   },
+  'v1.6.0-Stable': {
+    build: 14,
+    shortDate: 'Dec 19',
+    svgLines: ['Minor Streaming', 'Bugs Fixed'],
+    tablePeak: 'Minor streaming bugs fixed: proxy deadlock, sniffer probes, IG/social extraction, CandidateFallback & DNS/cookie hardening',
+  },
 };
 
 function escapeXml(str) {

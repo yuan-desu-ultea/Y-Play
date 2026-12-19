@@ -6,12 +6,18 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import okhttp3.Call
+import okhttp3.Callback
 import okhttp3.Request
+import okhttp3.Response
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.io.InputStream
 import java.net.URI
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
 
 enum class MediaKind { HLS, DASH, VIDEO, AUDIO }
 
@@ -62,9 +68,9 @@ internal fun kindOf(url: String, mime: String?): MediaKind? {
     // Never capture single segmented .ts/.m4s chunks as standalone streams
     if (ext(".ts", ".m4s", ".cmfv", ".cmfa", ".vtt", ".srt")) return null
     return when {
-        ext(".m3u8") || m == "application/vnd.apple.mpegurl" || m == "application/x-mpegurl" ||
+        ext(".m3u8") || m.contains("mpegurl") ||
             query.contains("format=m3u8") || rawLow.contains("/manifest(format=m3u8") -> MediaKind.HLS
-        ext(".mpd") || m == "application/dash+xml" || query.contains("format=mpd") ||
+        ext(".mpd") || m.contains("dash+xml") || query.contains("format=mpd") ||
             rawLow.contains("/manifest(format=mpd") -> MediaKind.DASH
         m.startsWith("video/") || ext(".mp4", ".webm", ".m4v", ".mov", ".mkv") ||
             query.contains("mime=video/") || query.contains("mime=video%2f") ||
@@ -90,8 +96,16 @@ internal object HtmlMediaParser {
     internal val JUNK = Regex("""sprite|thumb|poster|favicon|init\.mp4|/seg(ment)?[-_]?\d|chunk[-_]?\d""")
     internal val AD = Regex("""(^|[/_.-])(ads?|adserver|preroll|doubleclick|beacon)([/_.?-]|$)""")
     internal val EMBED_SKIP = Regex("""doubleclick|googlesyndication|adservice|/ads?/|facebook\.com/plugins|twitter\.com/widgets|recaptcha|googletagmanager""")
+    private val NON_MEDIA_EXTS = listOf(
+        ".jpg", ".jpeg", ".png", ".webp", ".gif", ".svg", ".ico",
+        ".js", ".mjs", ".css", ".json", ".woff", ".woff2", ".xml", ".txt", ".html", ".htm"
+    )
 
-    fun parse(rawHtml: String, baseUrl: String): ParsedPage {
+    fun parse(
+        rawHtml: String,
+        baseUrl: String,
+        isHostBlocked: (String) -> Boolean = { false }
+    ): ParsedPage {
         val html = unescape(rawHtml)
         val found = LinkedHashMap<String, RawCandidate>()
         val embeds = LinkedHashSet<String>()
@@ -100,6 +114,8 @@ internal object HtmlMediaParser {
 
         fun add(candidate: String?, mime: String?, bonus: Int, fallback: MediaKind? = null) {
             val url = resolve(baseUrl, candidate) ?: return
+            val path = runCatching { URI(url).rawPath.orEmpty().lowercase() }.getOrElse { url.lowercase().substringBefore('?') }
+            if (JUNK.containsMatchIn(path)) return
             val kind = kindOf(url, mime) ?: fallback ?: return
             if (BackendPopupAdBlocker.isBlockedMediaCandidateUrl(url)) return
             val low = url.lowercase()
@@ -110,21 +126,15 @@ internal object HtmlMediaParser {
 
         fun addJsonMedia(rawUrl: String?, bonus: Int) {
             val resolved = resolve(baseUrl, rawUrl) ?: return
-            val fallback = when {
-                resolved.contains(".m3u8", true) || resolved.contains("m3u8", true) -> MediaKind.HLS
-                resolved.contains(".mpd", true) -> MediaKind.DASH
-                resolved.contains(".mp3", true) || resolved.contains(".m4a", true) -> MediaKind.AUDIO
-                else -> MediaKind.VIDEO
-            }
-            add(resolved, null, bonus, fallback)
+            val path = resolved.lowercase().substringBefore('#').substringBefore('?')
+            // Never accept images, scripts, stylesheets, or arbitrary JSON files as VIDEO.
+            if (NON_MEDIA_EXTS.any { path.endsWith(it) }) return
+            add(resolved, null, bonus, fallback = null)
         }
 
         fun embed(candidate: String?) {
             val url = resolve(baseUrl, candidate) ?: return
-            val dnsResolver = SharedHttpClient.instance.dnsResolver
-            val blocked = BackendPopupAdBlocker.isBlockedSubresourceUrl(url) { host ->
-                dnsResolver.isHostBlockedByPolicy(host)
-            }
+            val blocked = BackendPopupAdBlocker.isBlockedSubresourceUrl(url, isHostBlocked)
             if (!blocked && !EMBED_SKIP.containsMatchIn(url.lowercase()) && embeds.size < 6) {
                 embeds.add(url)
             }
@@ -195,15 +205,17 @@ internal object HtmlMediaParser {
 
     fun unescape(s: String): String = s
         .replace("\\/", "/")
-        .replace("\\x2F", "/", ignoreCase = true)
+        .replace("\\x2f", "/", ignoreCase = true)
         .replace("\\x26", "&", ignoreCase = true)
-        .replace("\\x3D", "=", ignoreCase = true)
-        .replace("\\x3A", ":", ignoreCase = true)
+        .replace("\\x3d", "=", ignoreCase = true)
+        .replace("\\x3f", "?", ignoreCase = true)
+        .replace("\\x3a", ":", ignoreCase = true)
         .replace("\\u0026", "&", ignoreCase = true)
-        .replace("\\u002F", "/", ignoreCase = true)
-        .replace("\\u003D", "=", ignoreCase = true)
-        .replace("\\u003C", "<", ignoreCase = true)
-        .replace("\\u003E", ">", ignoreCase = true)
+        .replace("\\u002f", "/", ignoreCase = true)
+        .replace("\\u003d", "=", ignoreCase = true)
+        .replace("\\u003f", "?", ignoreCase = true)
+        .replace("\\u003c", "<", ignoreCase = true)
+        .replace("\\u003e", ">", ignoreCase = true)
         .replace("\\u0025", "%", ignoreCase = true)
         .replace("\\\"", "\"")
         .replace("&amp;", "&")
@@ -212,25 +224,10 @@ internal object HtmlMediaParser {
         val cleaned = raw?.trim()?.trimEnd(',', ';', '.', ')') ?: return null
         if (cleaned.isEmpty() || cleaned.startsWith("blob:") || cleaned.startsWith("data:")) return null
         return try {
-            URI(base).resolve(cleaned.replace(" ", "%20")).toString().takeIf { it.startsWith("http") }
-        } catch (g: ExtractGateException) {
-            throw g
+            val resolved = URI(base).resolve(cleaned.replace(" ", "%20")).toString()
+            if (!resolved.startsWith("http")) null else StreamPicker.stripByteRangeParams(resolved)
         } catch (_: Exception) {
             null
-        }
-    }
-
-    private fun detectGateWall(html: String, finalUrl: String): ExtractGateException? {
-        val lowUrl = finalUrl.lowercase()
-        val lowBody = html.take(48_000).lowercase()
-        return when {
-            lowUrl.contains("/accounts/login") || lowUrl.contains("accounts.google.com") ||
-                lowBody.contains("log in to continue") || lowBody.contains("sign in to view") ->
-                ExtractGateException(ExtractFailureReason.NEEDS_SIGN_IN, 401, "Login required by page")
-            lowUrl.contains("consent.youtube") || lowBody.contains("captcha") ||
-                lowBody.contains("cf-challenge") || lowBody.contains("access denied") ->
-                ExtractGateException(ExtractFailureReason.SITE_BLOCKED, 403, "Consent or anti-bot wall blocked static fetch")
-            else -> null
         }
     }
 }
@@ -259,22 +256,16 @@ class MediaSniffer(
     private class Page(val finalUrl: String, val contentType: String, val body: String?)
 
     private suspend fun sniff(url: String, referer: String?, depth: Int): SniffResult? {
-        if (depth == 0 && StreamPicker.isInstagramUrl(url) && !url.contains("/embed", ignoreCase = true)) {
-            for (embedUrl in StreamPicker.buildInstagramEmbedUrls(url)) {
-                val r = runCatching { sniff(embedUrl, "https://www.instagram.com/", 1) }.getOrNull()
-                if (r != null && r.candidates.isNotEmpty()) {
-                    return r.copy(pageUrl = url, extractorName = "$name:IgEmbed")
-                }
-            }
-        }
+        // Avoid duplicating InstagramExtractor's embed requests here.
         val reqHeaders = pageHeaders(url, referer)
         val page = fetch(url, reqHeaders) ?: return null
 
-        val direct = kindOf(page.finalUrl, page.contentType)
+        val cleanFinalUrl = StreamPicker.stripByteRangeParams(page.finalUrl)
+        val direct = kindOf(cleanFinalUrl, page.contentType)
         if (direct != null) {
-            val c = MediaCandidate(page.finalUrl, direct, page.contentType.ifEmpty { null }, 100, mediaHeaders(page.finalUrl, page.finalUrl))
+            val c = MediaCandidate(cleanFinalUrl, direct, page.contentType.ifEmpty { null }, 100, mediaHeaders(cleanFinalUrl, cleanFinalUrl))
             return SniffResult(
-                pageUrl = page.finalUrl,
+                pageUrl = cleanFinalUrl,
                 title = null,
                 thumbnail = null,
                 candidates = listOf(c),
@@ -283,7 +274,11 @@ class MediaSniffer(
         }
 
         val html = page.body ?: return null
-        val parsed = HtmlMediaParser.parse(html, page.finalUrl)
+        val dnsResolver = SharedHttpClient.instance.dnsResolver
+        // Cache-only DNS check keeps HTML parsing non-blocking.
+        val parsed = HtmlMediaParser.parse(html, page.finalUrl) { host ->
+            dnsResolver.isHostKnownBlocked(host)
+        }
         val verified = verify(parsed.candidates, page.finalUrl)
 
         if (verified.isEmpty() && followEmbeds && depth == 0) {
@@ -318,7 +313,8 @@ class MediaSniffer(
             raw.asSequence()
                 .filterNot { cand ->
                     BackendPopupAdBlocker.isBlockedMediaCandidateUrl(cand.url) { host ->
-                        dnsResolver.isHostBlockedByPolicy(host)
+                        // Use cache-only DNS lookup so candidate filtering never stalls on DoH/DoT.
+                        dnsResolver.isHostKnownBlocked(host)
                     }
                 }
                 .sortedByDescending { it.score }
@@ -341,36 +337,44 @@ class MediaSniffer(
         }
 
     /** true = valid media, false = definitely not media, null = inconclusive (CDN rejects Range/bot check). */
-    private fun probe(c: RawCandidate, headers: Map<String, String>): Boolean? {
+    private suspend fun probe(c: RawCandidate, headers: Map<String, String>): Boolean? {
         val builder = Request.Builder().url(c.url).get()
         headers.forEach { (k, v) -> builder.header(k, v) }
-        cookieProvider?.invoke(c.url)?.takeIf { it.isNotBlank() && headers.keys.none { k -> k.equals("Cookie", true) } }
-            ?.let { builder.header("Cookie", it) }
         if (c.kind != MediaKind.HLS && c.kind != MediaKind.DASH) {
             builder.header("Range", "bytes=0-2047")
         }
+        val call = SharedHttpClient.instance.client.newCall(builder.build())
         return try {
-            SharedHttpClient.instance.client.newCall(builder.build()).execute().use { resp ->
+            executeCancellable(call) { resp ->
                 val code = resp.code
                 if (code !in 200..299) {
-                    return if (code in setOf(400, 401, 403, 405, 416, 429)) null else false
+                    return@executeCancellable if (code in setOf(400, 401, 403, 405, 416, 429)) null else false
                 }
                 val type = resp.header("Content-Type")?.substringBefore(';')?.trim()?.lowercase().orEmpty()
-                if (type.contains("html")) return false
-                if (type.contains("mpegurl") || type.startsWith("video/") || type.startsWith("audio/")) {
-                    return true
+                if (type.contains("html") || type.startsWith("image/") || type.startsWith("text/") ||
+                    type.contains("javascript") || type.contains("json") || type.contains("css") ||
+                    type.startsWith("font/")
+                ) {
+                    return@executeCancellable false
                 }
-                val stream = resp.body?.byteStream() ?: return true
+                if (type.contains("mpegurl") || type.contains("dash+xml") ||
+                    type.startsWith("video/") || type.startsWith("audio/")
+                ) {
+                    return@executeCancellable true
+                }
+                val stream = resp.body?.byteStream() ?: return@executeCancellable false
                 when (c.kind) {
                     MediaKind.HLS -> {
-                        val head = firstBytes(stream, 2048).trimStart('\uFEFF').trim()
+                        val head = readUpTo(stream, 2048).trimStart('\uFEFF').trim()
                         head.contains("#EXTM3U", ignoreCase = true)
                     }
                     MediaKind.DASH -> {
-                        val head = firstBytes(stream, 2048).trimStart('\uFEFF').trim()
+                        val head = readUpTo(stream, 2048).trimStart('\uFEFF').trim()
                         head.contains("<MPD", ignoreCase = true)
                     }
-                    else -> true
+                    else -> {
+                        if (type == "application/octet-stream" || type.isEmpty()) true else false
+                    }
                 }
             }
         } catch (_: IOException) {
@@ -378,38 +382,58 @@ class MediaSniffer(
         }
     }
 
-    private fun fetch(startUrl: String, headers: Map<String, String>): Page? {
+    private suspend fun fetch(startUrl: String, headers: Map<String, String>): Page? {
         val builder = Request.Builder().url(startUrl).get()
         headers.forEach { (k, v) -> builder.header(k, v) }
+        val call = SharedHttpClient.instance.client.newCall(builder.build())
         return try {
-            SharedHttpClient.instance.client.newCall(builder.build()).execute().use { resp ->
+            executeCancellable(call) { resp ->
                 if (resp.code !in 200..299) {
                     when (resp.code) {
                         401 -> throw ExtractGateException(ExtractFailureReason.NEEDS_SIGN_IN, 401, "HTTP 401 login required")
                         429 -> throw ExtractGateException(ExtractFailureReason.RATE_LIMITED, 429, "HTTP 429 rate limited")
                         403 -> throw ExtractGateException(ExtractFailureReason.SITE_BLOCKED, 403, "HTTP 403 blocked")
-                        else -> return null
+                        else -> return@executeCancellable null
                     }
                 }
                 val finalUrl = resp.request.url.toString()
                 val rawType = resp.header("Content-Type").orEmpty()
                 val type = rawType.substringBefore(';').trim().lowercase()
-                if (kindOf(finalUrl, type) != null) return Page(finalUrl, type, null)
+                if (kindOf(finalUrl, type) != null) return@executeCancellable Page(finalUrl, type, null)
                 val htmlish = type.startsWith("text/") || type.contains("html") ||
                     type.contains("json") || type.contains("xml")
-                if (!htmlish) return Page(finalUrl, type, null)
+                if (!htmlish) return@executeCancellable Page(finalUrl, type, null)
                 val charset = Regex("charset=([\\w-]+)", RegexOption.IGNORE_CASE)
                     .find(rawType)?.groupValues?.get(1) ?: "UTF-8"
-                val stream = resp.body?.byteStream() ?: return Page(finalUrl, type, "")
+                val stream = resp.body?.byteStream() ?: return@executeCancellable Page(finalUrl, type, "")
                 val body = readCapped(stream, maxHtmlBytes, charset)
                 Page(finalUrl, type, body)
             }
         } catch (g: ExtractGateException) {
             throw g
-        } catch (_: Exception) {
+        } catch (_: IOException) {
             null
         }
     }
+
+    private suspend fun <T> executeCancellable(call: Call, handler: (Response) -> T): T =
+        suspendCancellableCoroutine { cont ->
+            cont.invokeOnCancellation { runCatching { call.cancel() } }
+            call.enqueue(object : Callback {
+                override fun onFailure(call: Call, e: IOException) {
+                    if (cont.isActive) cont.resumeWithException(e)
+                }
+
+                override fun onResponse(call: Call, response: Response) {
+                    try {
+                        val result = response.use(handler)
+                        if (cont.isActive) cont.resume(result)
+                    } catch (t: Throwable) {
+                        if (cont.isActive) cont.resumeWithException(t)
+                    }
+                }
+            })
+        }
 
     private fun detectGateWall(html: String, finalUrl: String): ExtractGateException? {
         val lowUrl = finalUrl.lowercase()
@@ -440,10 +464,15 @@ class MediaSniffer(
         }
     }
 
-    private fun firstBytes(input: InputStream, n: Int): String {
-        val buf = ByteArray(n)
-        val read = input.read(buf)
-        return if (read <= 0) "" else String(buf, 0, read, Charsets.UTF_8)
+    private fun readUpTo(input: InputStream, maxBytes: Int): String {
+        val out = ByteArrayOutputStream(maxBytes)
+        val buf = ByteArray(512)
+        while (out.size() < maxBytes) {
+            val n = input.read(buf, 0, minOf(buf.size, maxBytes - out.size()))
+            if (n <= 0) break
+            out.write(buf, 0, n)
+        }
+        return out.toString("UTF-8")
     }
 
     private fun pageHeaders(url: String, referer: String?): Map<String, String> = buildMap {
@@ -460,12 +489,13 @@ class MediaSniffer(
         val origin = pageUri?.let { "${it.scheme}://${it.authority}" }
         val pageHost = pageUri?.host?.lowercase().orEmpty()
         val candHost = runCatching { URI(candidateUrl).host?.lowercase().orEmpty() }.getOrElse { "" }
-        val sameHost = pageHost.isNotEmpty() && (candHost == pageHost || candHost.endsWith(".$pageHost"))
+        val sameSite = pageHost.isNotEmpty() && candHost.isNotEmpty() &&
+            BackendPopupAdBlocker.siteRoot(candHost) == BackendPopupAdBlocker.siteRoot(pageHost)
         return buildMap {
             put("User-Agent", userAgent)
             put("Referer", pageUrl)
             origin?.let { put("Origin", it) }
-            if (sameHost) {
+            if (sameSite) {
                 cookieProvider?.invoke(candidateUrl)?.takeIf { it.isNotBlank() }?.let { put("Cookie", it) }
             }
             putAll(extraHeaders)

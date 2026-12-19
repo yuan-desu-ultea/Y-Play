@@ -154,6 +154,8 @@ class StreamCacheStore(
                 out.writeBoolean(q.audioUrl != null)
                 if (q.audioUrl != null) out.writeUTF(q.audioUrl)
                 out.writeBoolean(q.hasAudio)
+                out.writeInt(q.fps)
+                out.writeUTF(q.codec)
                 writeHeaders(out, q.headers)
             }
 
@@ -219,6 +221,8 @@ class StreamCacheStore(
                 val hasAudUrl = inp.readBoolean()
                 val audioUrl = if (hasAudUrl) inp.readUTF() else null
                 val hasAudio = inp.readBoolean()
+                val fps = inp.readInt()
+                val codec = inp.readUTF()
                 val headers = readHeaders(inp)
                 qualities += QualityChoice(
                     id = id,
@@ -229,7 +233,9 @@ class StreamCacheStore(
                     url = url,
                     audioUrl = audioUrl,
                     hasAudio = hasAudio,
-                    headers = headers
+                    headers = headers,
+                    fps = fps,
+                    codec = codec
                 )
             }
 
@@ -320,6 +326,7 @@ class StreamCacheStore(
     }
 
     companion object {
-        private const val FORMAT_VERSION = 3
+        // Bumped to 4 to automatically invalidate pre-fix poisoned cache entries.
+        private const val FORMAT_VERSION = 4
     }
 }

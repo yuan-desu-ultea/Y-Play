@@ -97,10 +97,18 @@ fun MediaCandidate.toMediaSource(cache: Cache? = null, context: Context): MediaS
     }
 
     val itemBuilder = MediaItem.Builder().setUri(url)
-    when (kind) {
+    val lowMime = mime?.substringBefore(';')?.trim()?.lowercase().orEmpty()
+    val effectiveKind = when {
+        kind == MediaKind.HLS || lowMime.contains("mpegurl") -> MediaKind.HLS
+        kind == MediaKind.DASH || lowMime.contains("dash+xml") -> MediaKind.DASH
+        else -> kind
+    }
+    when (effectiveKind) {
         MediaKind.HLS -> itemBuilder.setMimeType(MimeTypes.APPLICATION_M3U8)
         MediaKind.DASH -> itemBuilder.setMimeType(MimeTypes.APPLICATION_MPD)
-        else -> Unit
+        else -> if (lowMime.startsWith("video/") || lowMime.startsWith("audio/")) {
+            itemBuilder.setMimeType(lowMime)
+        }
     }
     val item = itemBuilder.build()
 
@@ -112,9 +120,9 @@ fun MediaCandidate.toMediaSource(cache: Cache? = null, context: Context): MediaS
         }
     }
 
-    val mainSource = buildMain(item, kind)
+    val mainSource = buildMain(item, effectiveKind)
     val pairedAud = sanitizePairedAudioUrl(audioUrl, url)
-    return if (pairedAud != null && kind == MediaKind.VIDEO) {
+    return if (pairedAud != null && effectiveKind == MediaKind.VIDEO) {
         val audHeaders = StreamPicker.sanitizeStreamHeaders(headers, pageUrl = pageRef, targetMediaUrl = pairedAud)
         val audExtra = audHeaders.filterKeys { !it.equals("User-Agent", ignoreCase = true) }
         val audFactory = OkHttpDataSource.Factory(SharedHttpClient.instance.client)
@@ -212,6 +220,7 @@ class CandidateFallback(
     private val startPositionMs: Long = C.TIME_UNSET,
     private val isLiveStream: Boolean = false,
     private val onCandidateActive: (index: Int, candidate: MediaCandidate, fallbackFromError: String?) -> Unit = { _, _, _ -> },
+    private val onRetrying: (message: String) -> Unit = {},
     private val onExhausted: (lastError: String) -> Unit = {}
 ) : Player.Listener {
 
@@ -223,6 +232,18 @@ class CandidateFallback(
         private set
     private var attached = false
     private var retriesForCurrent = 0
+    private var triedVideoOnlyForCurrent = false
+
+    fun attachToAlreadyPrepared(currentIndex: Int) {
+        if (candidates.isEmpty()) return
+        index = currentIndex.coerceIn(0, candidates.lastIndex)
+        retriesForCurrent = 0
+        triedVideoOnlyForCurrent = false
+        if (!attached) {
+            player.addListener(this)
+            attached = true
+        }
+    }
 
     fun start(initialIndex: Int = 0) {
         if (candidates.isEmpty()) {
@@ -231,6 +252,7 @@ class CandidateFallback(
         }
         index = initialIndex.coerceIn(0, candidates.lastIndex)
         retriesForCurrent = 0
+        triedVideoOnlyForCurrent = false
         if (!attached) {
             player.addListener(this)
             attached = true
@@ -242,6 +264,7 @@ class CandidateFallback(
         if (targetIndex !in candidates.indices) return false
         cancelPendingRetry()
         retriesForCurrent = 0
+        triedVideoOnlyForCurrent = false
         val curPos = player.currentPosition.coerceAtLeast(0L)
         index = targetIndex
         loadCurrent(fallbackError = null, seekMs = curPos)
@@ -252,6 +275,7 @@ class CandidateFallback(
         if (index + 1 >= candidates.size) return false
         cancelPendingRetry()
         retriesForCurrent = 0
+        triedVideoOnlyForCurrent = false
         index++
         val pos = player.currentPosition.coerceAtLeast(0L)
         loadCurrent(fallbackError = reason, seekMs = if (pos > 0L) pos else startPositionMs)
@@ -271,8 +295,9 @@ class CandidateFallback(
         pendingRetry = null
     }
 
-    private fun loadCurrent(fallbackError: String?, seekMs: Long) {
-        val cand = candidates[index]
+    private fun loadCurrent(fallbackError: String?, seekMs: Long, stripPairedAudio: Boolean = false) {
+        val raw = candidates[index]
+        val cand = if (stripPairedAudio) raw.copy(audioUrl = null) else raw
         onCandidateActive(index, cand, fallbackError)
         val source = cand.toMediaSource(cache, context)
         if (seekMs != C.TIME_UNSET && seekMs > 0L) {
@@ -286,17 +311,31 @@ class CandidateFallback(
 
     override fun onPlayerError(error: PlaybackException) {
         val httpCode = extractHttpErrorCode(error)
+        val hardFail = httpCode in setOf(400, 401, 403, 404, 410, 451)
+
+        // If a paired audio track (e.g., silent Reddit clip) returned 403/404, fall back to video-only once.
+        val curCand = candidates.getOrNull(index)
+        if (!triedVideoOnlyForCurrent && curCand?.audioUrl != null && httpCode in setOf(403, 404)) {
+            triedVideoOnlyForCurrent = true
+            val resumeAt = player.currentPosition.coerceAtLeast(0L).let { if (it > 0L && !isLiveStream) it else startPositionMs }
+            onRetrying("Audio track unavailable — playing video only...")
+            loadCurrent(fallbackError = "Audio track missing (HTTP $httpCode)", seekMs = resumeAt, stripPairedAudio = true)
+            return
+        }
+
         val transientHttp = httpCode != null && (httpCode == 408 || httpCode in 500..599)
         val transientIo = error.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED ||
             error.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT ||
             error.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW
-        if ((transientHttp || transientIo || isLiveStream) && retriesForCurrent < MAX_TRANSIENT_RETRIES) {
+        if (!hardFail && (transientHttp || transientIo || isLiveStream) && retriesForCurrent < MAX_TRANSIENT_RETRIES) {
             retriesForCurrent++
             val resumeAt = player.currentPosition.coerceAtLeast(0L).let { if (it > 0L && !isLiveStream) it else startPositionMs }
+            val msg = "Retrying stream (attempt $retriesForCurrent/$MAX_TRANSIENT_RETRIES)..."
+            onRetrying(msg)
             cancelPendingRetry()
             val retryTask = Runnable {
                 if (attached) {
-                    loadCurrent(fallbackError = "Retrying stream (attempt $retriesForCurrent)", seekMs = resumeAt)
+                    loadCurrent(fallbackError = msg, seekMs = resumeAt)
                 }
             }
             pendingRetry = retryTask

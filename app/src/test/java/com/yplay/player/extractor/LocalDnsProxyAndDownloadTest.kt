@@ -15,6 +15,10 @@ import java.net.ServerSocket
 import java.net.Socket
 import java.net.UnknownHostException
 import java.nio.charset.StandardCharsets
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 
 class LocalDnsProxyAndDownloadTest {
 
@@ -157,5 +161,78 @@ class LocalDnsProxyAndDownloadTest {
         """.trimIndent()
         val encPlan = MediaDownloadHelpers.parseHlsMediaSegments(encryptedText, "https://cdn.example.com/hls/enc.m3u8")
         assertTrue(encPlan.isEncrypted)
+    }
+
+    @Test
+    fun localDnsProxyHandlesMoreThanFourConcurrentConnectTunnelsWithoutStalling() {
+        val originServer = ServerSocket(0, 16, InetAddress.getByName("127.0.0.1"))
+        val originPort = originServer.localPort
+        val acceptedCount = AtomicInteger(0)
+        val totalClients = 8
+        val allEnteredBarrier = CountDownLatch(totalClients)
+        val releaseOrigin = CountDownLatch(1)
+
+        val acceptThread = Thread {
+            val workerSockets = mutableListOf<Socket>()
+            while (acceptedCount.get() < totalClients && !originServer.isClosed) {
+                val sock = runCatching { originServer.accept() }.getOrNull() ?: break
+                workerSockets += sock
+                acceptedCount.incrementAndGet()
+                Thread {
+                    runCatching {
+                        val reader = BufferedReader(InputStreamReader(sock.getInputStream()))
+                        val line = reader.readLine().orEmpty()
+                        allEnteredBarrier.countDown()
+                        releaseOrigin.await(4, TimeUnit.SECONDS)
+                        sock.getOutputStream().write("OK:$line\n".toByteArray(StandardCharsets.US_ASCII))
+                        sock.getOutputStream().flush()
+                        sock.close()
+                    }
+                }.apply { isDaemon = true; start() }
+            }
+        }.apply { isDaemon = true; start() }
+
+        val proxy = YPlayLocalDnsProxy(
+            dnsLookup = { _ -> listOf(InetAddress.getByName("127.0.0.1")) }
+        )
+        val clientPool = Executors.newFixedThreadPool(totalClients)
+        try {
+            val proxyPort = proxy.acquirePort()
+            val results = Array(totalClients) { "" }
+            val done = CountDownLatch(totalClients)
+            for (idx in 0 until totalClients) {
+                clientPool.execute {
+                    try {
+                        Socket().use { s ->
+                            s.soTimeout = 5000
+                            s.connect(InetSocketAddress("127.0.0.1", proxyPort), 3000)
+                            val out = s.getOutputStream()
+                            out.write("CONNECT stream$idx.test:$originPort HTTP/1.1\r\nHost: stream$idx.test:$originPort\r\n\r\n".toByteArray())
+                            out.flush()
+                            val reader = BufferedReader(InputStreamReader(s.getInputStream()))
+                            val status = reader.readLine().orEmpty()
+                            reader.readLine()
+                            out.write("REQ_$idx\n".toByteArray(StandardCharsets.US_ASCII))
+                            out.flush()
+                            results[idx] = "$status|${reader.readLine().orEmpty()}"
+                        }
+                    } finally {
+                        done.countDown()
+                    }
+                }
+            }
+            assertTrue("All $totalClients concurrent CONNECT tunnels should reach origin simultaneously", allEnteredBarrier.await(4, TimeUnit.SECONDS))
+            releaseOrigin.countDown()
+            assertTrue("All $totalClients concurrent clients must finish", done.await(5, TimeUnit.SECONDS))
+            for (idx in 0 until totalClients) {
+                assertTrue("Client $idx failed: ${results[idx]}", results[idx].contains("200") && results[idx].contains("OK:REQ_$idx"))
+            }
+        } finally {
+            releaseOrigin.countDown()
+            clientPool.shutdownNow()
+            proxy.stop()
+            runCatching { originServer.close() }
+            runCatching { acceptThread.join(500) }
+        }
     }
 }

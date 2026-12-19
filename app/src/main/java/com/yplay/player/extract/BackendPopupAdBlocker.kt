@@ -168,8 +168,12 @@ internal object BackendPopupAdBlocker {
         dnsBlockedCheck: (String) -> Boolean = { false }
     ): Boolean {
         if (isBlockedSubresourceUrl(rawUrl, dnsBlockedCheck)) return true
-        val low = rawUrl.lowercase()
-        return HtmlMediaParser.JUNK.containsMatchIn(low) || HtmlMediaParser.AD.containsMatchIn(low)
+        val uri = runCatching { URI(rawUrl.trim()) }.getOrNull() ?: return false
+        val host = uri.host.orEmpty().lowercase()
+        // Inspect path only so query params like ?ad=0 or ?poster=... never drop real videos.
+        val path = uri.rawPath.orEmpty().lowercase()
+        if (isSafeMediaCdnHost(host)) return HtmlMediaParser.JUNK.containsMatchIn(path)
+        return HtmlMediaParser.JUNK.containsMatchIn(path) || HtmlMediaParser.AD.containsMatchIn(path)
     }
 
     /**

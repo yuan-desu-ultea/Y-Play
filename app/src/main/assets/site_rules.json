@@ -1,7 +1,7 @@
 {
   "sites": {
     "x": {
-      "hosts": ["x.com", "twitter.com", "mobile.twitter.com", "fxtwitter.com", "vxtwitter.com", "t.co"],
+      "hosts": ["x.com", "twitter.com", "mobile.twitter.com", "fxtwitter.com", "vxtwitter.com"],
       "referer": "https://x.com/",
       "origin": "https://x.com",
       "jsonPatterns": [
@@ -17,7 +17,7 @@
         "\"playAddr\"\\s*:\\s*\"([^\"]+)\"",
         "\"downloadAddr\"\\s*:\\s*\"([^\"]+)\"",
         "\"PlayUrl\"\\s*:\\s*\"([^\"]+)\"",
-        "\"play_addr\"\\s*:\\s*\\{\"url_list\"\\s*:\\s*\\[\"([^\"]+)\""
+        "\"play_addr\"\\s*:\\s*\\{[^{}]*\"url_list\"\\s*:\\s*\\[\"([^\"]+)\""
       ]
     },
     "pinterest": {
@@ -25,9 +25,9 @@
       "referer": "https://www.pinterest.com/",
       "origin": "https://www.pinterest.com",
       "jsonPatterns": [
-        "\"V_720P\"\\s*:\\s*\\{\"url\"\\s*:\\s*\"([^\"]+)\"",
-        "\"V_HLSV4\"\\s*:\\s*\\{\"url\"\\s*:\\s*\"([^\"]+)\"",
-        "\"url\"\\s*:\\s*\"(https:[^\"]+\\.(?:m3u8|mp4)[^\"]*)\""
+        "\"V_HLSV4\"\\s*:\\s*\\{[^{}]*\"url\"\\s*:\\s*\"([^\"]+)\"",
+        "\"V_720P\"\\s*:\\s*\\{[^{}]*\"url\"\\s*:\\s*\"([^\"]+)\"",
+        "\"url\"\\s*:\\s*\"(https?:[^\"]+\\.(?:m3u8|mp4)(?:\\?[^\"]*)?)\""
       ]
     },
     "reddit": {
@@ -37,12 +37,15 @@
       "jsonPatterns": []
     },
     "instagram": {
-      "hosts": ["instagram.com", "www.instagram.com", "instagr.am", "ddinstagram.com"],
+      "hosts": ["instagram.com", "www.instagram.com", "m.instagram.com", "instagr.am", "ddinstagram.com"],
       "referer": "https://www.instagram.com/",
       "origin": "https://www.instagram.com",
       "jsonPatterns": [
         "\"video_url\"\\s*:\\s*\"([^\"]+)\"",
-        "\"playback_url\"\\s*:\\s*\"([^\"]+)\""
+        "\"playback_url\"\\s*:\\s*\"([^\"]+)\"",
+        "\"browser_native_hd_url\"\\s*:\\s*\"([^\"]+)\"",
+        "\"browser_native_sd_url\"\\s*:\\s*\"([^\"]+)\"",
+        "\"video_versions\"\\s*:\\s*\\[\\s*\\{[^{}]*\"url\"\\s*:\\s*\"([^\"]+)\""
       ]
     },
     "facebook": {
@@ -53,7 +56,10 @@
         "\"browser_native_hd_url\"\\s*:\\s*\"([^\"]+)\"",
         "\"browser_native_sd_url\"\\s*:\\s*\"([^\"]+)\"",
         "\"playable_url_quality_hd\"\\s*:\\s*\"([^\"]+)\"",
-        "\"playable_url\"\\s*:\\s*\"([^\"]+)\""
+        "\"playable_url\"\\s*:\\s*\"([^\"]+)\"",
+        "\"hd_src_no_ratelimit\"\\s*:\\s*\"([^\"]+)\"",
+        "\"sd_src_no_ratelimit\"\\s*:\\s*\"([^\"]+)\"",
+        "\"progressive_url\"\\s*:\\s*\"([^\"]+)\""
       ]
     },
     "vimeo": {
@@ -61,7 +67,7 @@
       "referer": "https://vimeo.com/",
       "origin": "https://vimeo.com",
       "jsonPatterns": [
-        "\"url\"\\s*:\\s*\"(https:[^\"]+\\.(?:mp4|m3u8)[^\"]*)\""
+        "\"url\"\\s*:\\s*\"(https?:[^\"]+\\.(?:mp4|m3u8)(?:\\?[^\"]*)?)\""
       ]
     },
     "dailymotion": {
@@ -69,7 +75,7 @@
       "referer": "https://www.dailymotion.com/",
       "origin": "https://www.dailymotion.com",
       "jsonPatterns": [
-        "\"url\"\\s*:\\s*\"(https:[^\"]+\\.m3u8[^\"]*)\""
+        "\"url\"\\s*:\\s*\"(https?:[^\"]+\\.m3u8(?:\\?[^\"]*)?)\""
       ]
     },
     "twitch": {

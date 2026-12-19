@@ -30,18 +30,21 @@ class YPlayApplication : Application() {
         super.onCreate()
         val diagnostics = DiagnosticsManager.get(applicationContext)
         diagnostics.installUncaughtHandler()
-        // Move crash ingestion, disk cache creation, and lightweight NewPipe init off the main thread.
+
+        // Wire cookies, DNS config, and HTTP disk cache synchronously before MainActivity handles cold-start intents.
+        val cookieStore = CookieStore.get(applicationContext)
+        val initialSettings = settingsStore.current
+        SharedHttpClient.instance.cookieHeaderProvider = { url ->
+            if (settingsStore.current.allowOptionalSiteCookies) cookieStore.cookieHeaderForUrl(url) else null
+        }
+        SharedHttpClient.instance.setDnsConfig(
+            modeId = initialSettings.dnsMode,
+            customHost = initialSettings.customDnsHost
+        )
+        SharedHttpClient.instance.initCache(applicationContext.cacheDir)
+
         appScope.launch {
             diagnostics.ingestPendingCrashIfAny()
-            val cookieStore = CookieStore.get(applicationContext)
-            SharedHttpClient.instance.cookieHeaderProvider = { url ->
-                if (settingsStore.current.allowOptionalSiteCookies) cookieStore.cookieHeaderForUrl(url) else null
-            }
-            SharedHttpClient.instance.setDnsConfig(
-                modeId = settingsStore.current.dnsMode,
-                customHost = settingsStore.current.customDnsHost
-            )
-            SharedHttpClient.instance.initCache(applicationContext.cacheDir)
             appScope.launch {
                 settingsStore.settings
                     .map { it.dnsMode to it.customDnsHost }

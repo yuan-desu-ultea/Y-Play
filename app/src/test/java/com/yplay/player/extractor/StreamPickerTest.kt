@@ -99,19 +99,27 @@ class StreamPickerTest {
 
     @Test
     fun `sanitizes hop-by-hop headers and injects social referer`() {
-        val cleaned = StreamPicker.sanitizeStreamHeaders(
+        val cleanedWithTarget = StreamPicker.sanitizeStreamHeaders(
             mapOf(
                 "Host" to "instagram.com",
                 "Content-Length" to "999",
                 "Cookie" to "session=abc"
             ),
-            "https://www.instagram.com/reel/123/"
+            pageUrl = "https://www.instagram.com/reel/123/",
+            targetMediaUrl = "https://www.instagram.com/cdn/clip.mp4"
         )
-        assertFalse(cleaned.containsKey("Host"))
-        assertFalse(cleaned.containsKey("Content-Length"))
-        assertEquals("session=abc", cleaned["Cookie"])
-        assertEquals("https://www.instagram.com/", cleaned["Referer"])
-        assertTrue(cleaned.keys.any { it.equals("User-Agent", ignoreCase = true) })
+        assertFalse(cleanedWithTarget.containsKey("Host"))
+        assertFalse(cleanedWithTarget.containsKey("Content-Length"))
+        assertEquals("session=abc", cleanedWithTarget["Cookie"])
+        assertEquals("https://www.instagram.com/", cleanedWithTarget["Referer"])
+        assertTrue(cleanedWithTarget.keys.any { it.equals("User-Agent", ignoreCase = true) })
+
+        val cleanedWithoutTarget = StreamPicker.sanitizeStreamHeaders(
+            mapOf("Cookie" to "session=abc"),
+            pageUrl = "https://www.instagram.com/reel/123/",
+            targetMediaUrl = null
+        )
+        assertFalse("Must fail closed when targetMediaUrl is null", cleanedWithoutTarget.containsKey("Cookie"))
     }
 
     @Test
@@ -272,5 +280,23 @@ class StreamPickerTest {
         assertFalse(com.yplay.player.playback.isPlayableMediaUri("blob:https://example.com/uuid"))
         assertFalse(com.yplay.player.playback.isPlayableMediaUri("data:video/mp4;base64,AAAA"))
         assertTrue(com.yplay.player.playback.isPlayableMediaUri("https://cdn.example.com/video.m3u8"))
+
+        // stripByteRangeParams preserves fragments and removes only bytestart/byteend
+        assertEquals(
+            "https://cdn.example.com/video.mp4?id=42&tag=hd#t=10",
+            StreamPicker.stripByteRangeParams("https://cdn.example.com/video.mp4?id=42&bytestart=0&byteend=999&tag=hd#t=10")
+        )
+        assertEquals(
+            "https://cdn.example.com/video.mp4#frag",
+            StreamPicker.stripByteRangeParams("https://cdn.example.com/video.mp4?bytestart=0&byteend=512#frag")
+        )
+
+        // Registrable siteRoot matches subdomains (www.example.com <-> cdn.example.com)
+        val sameSiteHeaders = StreamPicker.sanitizeStreamHeaders(
+            rawHeaders = mapOf("Cookie" to "session=site_root_ok"),
+            pageUrl = "https://www.example.com/watch/1",
+            targetMediaUrl = "https://cdn.example.com/streams/master.m3u8"
+        )
+        assertEquals("session=site_root_ok", sameSiteHeaders["Cookie"])
     }
 }

@@ -405,6 +405,16 @@ fun ShareSheetHost(
                 }
             }
 
+            if (!ui.shareAnalyzing && resolved == null && ui.shareError.isNotBlank()) {
+                Text(
+                    text = ui.shareError,
+                    color = p.accentText,
+                    style = MaterialTheme.typography.bodyMedium,
+                    maxLines = 3,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+
             YAccentButton(
                 text = "Play now",
                 modifier = Modifier.fillMaxWidth(),

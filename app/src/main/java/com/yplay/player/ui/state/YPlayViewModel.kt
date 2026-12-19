@@ -223,6 +223,7 @@ data class NativeUiState(
     val pendingShareUrl: String? = null,
     val pendingSharePayload: ResolvedStreamPayload? = null,
     val shareAnalyzing: Boolean = false,
+    val shareError: String = "",
     val showDownloadSheetFor: PlayerQueueItem? = null,
     val showServerPickerSheet: Boolean = false,
     val showPlaylistPickerFor: PlayerQueueItem? = null,
@@ -307,6 +308,9 @@ class YPlayController(
 
     private var analyzeJob: Job? = null
     private var shareAnalyzeJob: Job? = null
+    private var queueResolveJob: Job? = null
+    private var activeResolveToken: Long = 0L
+    private var lastSurfacedPlayerError: String? = null
     private var ytFeedJob: Job? = null
     private var discoverJob: Job? = null
     private var sleepTimerJob: Job? = null
@@ -638,7 +642,12 @@ class YPlayController(
             return
         }
         val already = _ui.value.linkPayload
-        if (autoPlay && already != null && already.sourceUrl == raw) {
+        val normalizedRaw = if (StreamPicker.isInstagramUrl(raw)) {
+            StreamPicker.normalizeInstagramUrl(raw)
+        } else {
+            raw
+        }
+        if (autoPlay && already != null && (already.sourceUrl == raw || already.sourceUrl == normalizedRaw)) {
             playStreamPayload(already)
             return
         }
@@ -766,7 +775,7 @@ class YPlayController(
         val clean = url.trim()
         if (clean.isBlank()) return
         onLinkTextEdited(clean)
-        _ui.update { it.copy(navTab = MainNavTab.STREAM, linkStageLabel = titleHint) }
+        _ui.update { it.copy(navTab = MainNavTab.STREAM) }
         analyzeAndOptionallyPlay(autoPlay = true)
     }
 
@@ -798,6 +807,9 @@ class YPlayController(
             dataRepo.getResumePositionMs(item.id).takeIf { it > 0L }
                 ?: dataRepo.getResumePositionMs("st_" + item.sourceUrl.hashCode().toString(16))
         } else 0L
+        queueResolveJob?.cancel()
+        activeResolveToken++
+        lastSurfacedPlayerError = null
         mediaEngine.cancelPendingQualitySwitch()
         recordXiTrueCounterEvent(deltaTaps = 1)
 
@@ -879,7 +891,7 @@ class YPlayController(
                         audioOnly = audioOnly,
                         availableQualities = payload.qualities,
                         selectedQualityId = if (s.defaultQuality == "auto") "auto" else payload.qualities.getOrNull(chosen)?.id ?: "auto",
-                        hasSubtitlesTrack = payload.subtitle != null
+                        hasSubtitlesTrack = payload.availableSubtitles.isNotEmpty() || payload.subtitle != null
                     )
                 }
                 host.setAudioOnlyFlag(audioOnly)
@@ -900,13 +912,20 @@ class YPlayController(
                 recordHistoryIfAllowed(item, payload.extractor)
                 schedulePreResolveAndWarm(queue, index)
                 return
+            } else {
+                // Stop infinite re-resolve loop when a cached payload has zero playable candidates.
+                val reason = payloadErrorIfEmpty(item.sourceUrl, payload) ?: "No playable stream candidates found"
+                _ui.update { it.copy(resolvingStream = false, resolvingError = reason) }
+                showToast(reason)
+                return
             }
         }
 
-        // Lazy resolve target queue item on IO with loading overlay (never black blank screen)
-        scope.launch {
+        // Lazy resolve on Dispatchers.IO so slow extractors never starve the 2-thread bgDispatcher.
+        val token = activeResolveToken
+        queueResolveJob = scope.launch {
             try {
-                val resolved = withContext(YPlayApplication.bgDispatcher) {
+                val resolved = withContext(Dispatchers.IO) {
                     streamResolver.resolve(
                         rawUrl = item.sourceUrl,
                         forceRefresh = false,
@@ -915,6 +934,7 @@ class YPlayController(
                         serverUrl = s.customServerUrl
                     )
                 }
+                if (token != activeResolveToken || _ui.value.activeItem?.id != item.id) return@launch
                 val updated = item.copy(
                     title = resolved.title.ifBlank { item.title },
                     subtitle = "${resolved.extractor} • ${resolved.uploader}".trim(' ', '•'),
@@ -925,12 +945,12 @@ class YPlayController(
                 )
                 val newQueue = _ui.value.queue.toMutableList()
                 if (index in newQueue.indices) newQueue[index] = updated
-                if (_ui.value.queueIndex == index) {
-                    _ui.update { it.copy(resolvingStream = false, resolvingError = "") }
-                    playStreamPayload(resolved, newQueue, index)
-                }
+                _ui.update { it.copy(resolvingStream = false, resolvingError = "") }
+                playStreamPayload(resolved, newQueue, index)
+            } catch (ce: CancellationException) {
+                throw ce
             } catch (t: Throwable) {
-                if (_ui.value.queueIndex == index) {
+                if (token == activeResolveToken) {
                     val reason = t.message?.ifBlank { "Unable to resolve stream" } ?: "Unable to resolve stream"
                     _ui.update { it.copy(resolvingStream = false, resolvingError = reason) }
                     showToast(reason)
@@ -1249,6 +1269,8 @@ class YPlayController(
 
     fun closePlayerCompletely() {
         var wasFs = false
+        queueResolveJob?.cancel()
+        activeResolveToken++
         saveCurrentWatchProgress()
         sleepTimerJob?.cancel()
         mediaEngine.stopAndParkWarm()
@@ -1670,24 +1692,46 @@ class YPlayController(
             it.copy(
                 pendingShareUrl = clean,
                 pendingSharePayload = null,
-                shareAnalyzing = true
+                shareAnalyzing = true,
+                shareError = ""
             )
         }
         shareAnalyzeJob?.cancel()
         shareAnalyzeJob = scope.launch(Dispatchers.IO) {
             val st = settingsStore.current
-            val payload = runCatching {
-                streamResolver.resolve(clean, serverMode = st.serverMode, serverUrl = st.customServerUrl)
-            }.getOrNull()
-            withContext(Dispatchers.Main.immediate) {
-                _ui.update { it.copy(pendingSharePayload = payload, shareAnalyzing = false) }
+            try {
+                val payload = streamResolver.resolve(clean, serverMode = st.serverMode, serverUrl = st.customServerUrl)
+                val err = payloadErrorIfEmpty(clean, payload).orEmpty()
+                withContext(Dispatchers.Main.immediate) {
+                    _ui.update {
+                        it.copy(
+                            pendingSharePayload = if (err.isEmpty()) payload else null,
+                            shareAnalyzing = false,
+                            shareError = err
+                        )
+                    }
+                }
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (t: Throwable) {
+                val msg = t.message?.ifBlank { "Unable to resolve link" } ?: "Unable to resolve link"
+                withContext(Dispatchers.Main.immediate) {
+                    _ui.update { it.copy(pendingSharePayload = null, shareAnalyzing = false, shareError = msg) }
+                }
             }
         }
     }
 
     fun dismissShareSheet() {
         shareAnalyzeJob?.cancel()
-        _ui.update { it.copy(pendingShareUrl = null, pendingSharePayload = null, shareAnalyzing = false) }
+        _ui.update {
+            it.copy(
+                pendingShareUrl = null,
+                pendingSharePayload = null,
+                shareAnalyzing = false,
+                shareError = ""
+            )
+        }
     }
 
     fun syncExtensionRepo(rawUrl: String) {
@@ -2100,6 +2144,15 @@ class YPlayController(
             playbackSnapshot.collectLatest { snap ->
                 val active = _ui.value.activeItem
                 val s = settingsStore.current
+                if (snap.lastError != lastSurfacedPlayerError) {
+                    lastSurfacedPlayerError = snap.lastError
+                    if (!snap.lastError.isNullOrBlank()) {
+                        _ui.update { it.copy(resolvingStream = false, resolvingError = snap.lastError) }
+                        showToast(snap.lastError)
+                    } else if (!_ui.value.resolvingStream && _ui.value.resolvingError.isNotBlank()) {
+                        _ui.update { it.copy(resolvingError = "") }
+                    }
+                }
                 // Handle A-B loop repeat
                 if (_ui.value.abPhase == AbLoopPhase.LOOP_ACTIVE && snap.isPlaying) {
                     val endMs = _ui.value.abEndMs

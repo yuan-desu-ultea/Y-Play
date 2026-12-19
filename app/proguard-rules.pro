@@ -42,3 +42,9 @@
 -keep class androidx.navigation.** { *; }
 -keep class com.yplay.player.playback.YPlayParametricEqProcessor { *; }
 -keep class com.yplay.player.xitrue.** { *; }
+
+# Defensive keep for any @JavascriptInterface methods and release diagnostics line numbers
+-keepattributes SourceFile,LineNumberTable
+-keepclassmembers class * {
+    @android.webkit.JavascriptInterface <methods>;
+}

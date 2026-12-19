@@ -45,7 +45,7 @@ class PreResolveQueue(
     private val workerSeq = AtomicInteger(1)
     private val boundedThreads = maxThreads.coerceIn(1, 2)
     private val executor = ThreadPoolExecutor(
-        1,
+        boundedThreads,
         boundedThreads,
         30L,
         TimeUnit.SECONDS,
@@ -56,8 +56,20 @@ class PreResolveQueue(
                 priority = Thread.MIN_PRIORITY
             }
         },
-        ThreadPoolExecutor.DiscardOldestPolicy()
-    )
+        { runnable, _ ->
+            // Clean up inFlight if queue overflows so evicted URLs can be pre-resolved later.
+            if (runnable is PreResolveTask) {
+                inFlight.remove(runnable.url)
+            }
+        }
+    ).apply { allowCoreThreadTimeOut(true) }
+
+    private class PreResolveTask(
+        val url: String,
+        private val block: () -> Unit
+    ) : Runnable {
+        override fun run() = block()
+    }
 
     fun enqueueNext(
         urls: List<String>,
@@ -71,14 +83,16 @@ class PreResolveQueue(
             if (!StreamPicker.isHttpUrl(u)) continue
             if (!inFlight.add(u)) continue
             scheduled++
-            executor.execute {
+            executor.execute(PreResolveTask(u) {
                 try {
+                    // Never spin up WebViewNetworkSniffer or touch global ProxyController in background.
                     val payload = resolver.resolve(
                         rawUrl = u,
                         forceRefresh = false,
                         preferredClient = "auto",
                         serverMode = serverMode,
-                        serverUrl = serverUrl
+                        serverUrl = serverUrl,
+                        allowWebViewFallback = false
                     )
                     val firstStream = payload.qualities.firstOrNull()?.url
                         ?: payload.audioTracks.firstOrNull()?.url
@@ -89,7 +103,7 @@ class PreResolveQueue(
                 } finally {
                     inFlight.remove(u)
                 }
-            }
+            })
         }
         return scheduled
     }

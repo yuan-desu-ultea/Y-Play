@@ -76,30 +76,38 @@ data class RouteOutcome(
  */
 class LinkRouter(
     private val extractors: List<MediaExtractor>,
-    private val perExtractorTimeoutMs: Long = 15_000L
+    private val perExtractorTimeoutMs: Long = 15_000L,
+    private val urlUnwrapper: ((String) -> String)? = null
 ) {
-    fun routeBlocking(url: String): RouteOutcome = runBlocking {
-        route(url)
+    fun routeBlocking(url: String, allowWebViewFallback: Boolean = true): RouteOutcome = runBlocking {
+        route(url, allowWebViewFallback)
     }
 
-    suspend fun route(url: String): RouteOutcome = withContext(Dispatchers.IO) {
+    suspend fun route(url: String, allowWebViewFallback: Boolean = true): RouteOutcome = withContext(Dispatchers.IO) {
         val attempts = ArrayList<ExtractorAttempt>()
-        val cleanUrl = url.trim()
-        if (!cleanUrl.startsWith("http://", true) && !cleanUrl.startsWith("https://", true)) {
+        val initialUrl = url.trim()
+        if (!initialUrl.startsWith("http://", true) && !initialUrl.startsWith("https://", true)) {
             return@withContext RouteOutcome(null, attempts, ExtractFailureReason.INVALID_URL)
         }
+        // Unwrap generic shortlinks (e.g. t.co) before selecting a platform-specific extractor.
+        val cleanUrl = urlUnwrapper?.let { unwrap ->
+            runCatching { unwrap(initialUrl) }.getOrNull()?.takeIf { it.startsWith("http", true) }
+        } ?: initialUrl
+
         var lastThrowable: Throwable? = null
         var unverifiedFallback: SniffResult? = null
         var unverifiedPlugin: String? = null
 
         for (plugin in extractors) {
+            if (!allowWebViewFallback && plugin.name == "WebViewSniffer") continue
             if (!runCatching { plugin.canHandle(cleanUrl) }.getOrDefault(false)) continue
             val t0 = System.currentTimeMillis()
             var timedOut = false
+            val pluginTimeoutMs = if (plugin.name == "yt-dlp") maxOf(perExtractorTimeoutMs, 30_000L) else perExtractorTimeoutMs
             val res = try {
-                withTimeoutOrNull(perExtractorTimeoutMs) {
+                withTimeoutOrNull(pluginTimeoutMs) {
                     plugin.extract(cleanUrl)
-                }.also { if (it == null && (System.currentTimeMillis() - t0) >= perExtractorTimeoutMs - 150L) timedOut = true }
+                }.also { if (it == null && (System.currentTimeMillis() - t0) >= pluginTimeoutMs - 150L) timedOut = true }
             } catch (t: Throwable) {
                 if (t is CancellationException) throw t
                 lastThrowable = t
@@ -143,7 +151,7 @@ class LinkRouter(
                     ok = false,
                     elapsedMs = ms,
                     candidateCount = 0,
-                    reason = if (timedOut) "Timed out after ${perExtractorTimeoutMs}ms" else "No playable candidates",
+                    reason = if (timedOut) "Timed out after ${pluginTimeoutMs}ms" else "No playable candidates",
                     gateReason = if (timedOut) ExtractFailureReason.TIMEOUT else null
                 )
             }

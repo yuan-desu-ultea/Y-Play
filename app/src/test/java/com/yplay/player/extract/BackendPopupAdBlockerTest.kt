@@ -37,6 +37,10 @@ class BackendPopupAdBlockerTest {
                 h in dnsBlocked
             }
         )
+
+        // Path-only filtering ensures query parameters like ?ad=0 or ?poster=... never block real streams
+        assertFalse(BackendPopupAdBlocker.isBlockedMediaCandidateUrl("https://media.example.org/watch/movie.mp4?ad=0&poster=https://img.example.org/cover.jpg"))
+        assertTrue(BackendPopupAdBlocker.isBlockedMediaCandidateUrl("https://media.example.org/poster/preview.mp4"))
     }
 
     @Test

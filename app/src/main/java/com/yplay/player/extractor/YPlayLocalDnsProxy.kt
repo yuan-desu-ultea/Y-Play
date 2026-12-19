@@ -6,6 +6,7 @@ import java.io.BufferedInputStream
 import java.io.ByteArrayOutputStream
 import java.io.InputStream
 import java.io.OutputStream
+import java.net.Inet4Address
 import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.ServerSocket
@@ -13,7 +14,7 @@ import java.net.Socket
 import java.net.URI
 import java.nio.charset.StandardCharsets
 import java.util.concurrent.Executors
-import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.SynchronousQueue
 import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
@@ -33,6 +34,7 @@ class YPlayLocalDnsProxy internal constructor(
 ) {
     private val lock = Any()
     private val activeLeases = AtomicInteger(0)
+    private val workerSeq = AtomicInteger(1)
 
     @Volatile
     private var serverSocket: ServerSocket? = null
@@ -44,14 +46,32 @@ class YPlayLocalDnsProxy internal constructor(
     var port: Int = -1
         private set
 
+    // Scale immediately past 2 concurrent HTTPS CONNECT tunnels instead of stalling in a queue.
     private val workerPool = ThreadPoolExecutor(
-        2,
-        18,
+        16,
+        48,
         30L,
         TimeUnit.SECONDS,
-        LinkedBlockingQueue(64),
-        ThreadPoolExecutor.DiscardOldestPolicy()
+        SynchronousQueue(),
+        { runnable ->
+            Thread(runnable, "YPlay-DnsProxyWorker-${workerSeq.getAndIncrement()}").apply {
+                isDaemon = true
+            }
+        },
+        { runnable, _ ->
+            // Fail fast and close rejected sockets rather than leaking them silently.
+            if (runnable is CloseableSocketTask) {
+                runCatching { runnable.socket.close() }
+            }
+        }
     ).apply { allowCoreThreadTimeOut(true) }
+
+    private class CloseableSocketTask(
+        val socket: Socket,
+        private val block: () -> Unit
+    ) : Runnable {
+        override fun run() = block()
+    }
 
     fun acquirePort(): Int {
         synchronized(lock) {
@@ -105,7 +125,7 @@ class YPlayLocalDnsProxy internal constructor(
                     break
                 }
                 try {
-                    workerPool.execute { handleClient(client) }
+                    workerPool.execute(CloseableSocketTask(client) { handleClient(client) })
                 } catch (_: Throwable) {
                     runCatching { client.close() }
                 }
@@ -280,11 +300,13 @@ class YPlayLocalDnsProxy internal constructor(
                 UpstreamConnect.Failed
             }
         }
-        for (addr in addrs) {
+        // Prefer IPv4 first and keep connect timeout short to avoid multi-IP IPv6 stalls.
+        val ordered = addrs.sortedBy { if (it is Inet4Address) 0 else 1 }
+        for (addr in ordered) {
             val s = Socket()
             try {
                 s.tcpNoDelay = true
-                s.connect(InetSocketAddress(addr, targetPort), 7000)
+                s.connect(InetSocketAddress(addr, targetPort), 2_500)
                 return UpstreamConnect.Ready(s)
             } catch (_: Throwable) {
                 runCatching { s.close() }
@@ -307,9 +329,11 @@ class YPlayLocalDnsProxy internal constructor(
         }
         try {
             copyStream(upIn, clientOut)
-            runCatching { client.shutdownOutput() }
         } finally {
-            runCatching { pumpFuture.get(5, TimeUnit.SECONDS) }
+            // Close both sockets immediately on EOF instead of blocking up to 5s in pumpFuture.get().
+            runCatching { upstream.close() }
+            runCatching { client.close() }
+            runCatching { pumpFuture.cancel(true) }
         }
     }
 
