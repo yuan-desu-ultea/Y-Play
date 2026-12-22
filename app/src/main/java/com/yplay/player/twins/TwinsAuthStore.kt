@@ -35,7 +35,8 @@ data class TwinsFriend(
     private val internalUid: String,
     val displayName: String,
     val avatarUrl: String = "",
-    val status: TwinsFriendStatus = TwinsFriendStatus.PENDING
+    val status: TwinsFriendStatus = TwinsFriendStatus.PENDING,
+    val isIncoming: Boolean = true
 ) {
     val initials: String
         get() = displayName.trim().firstOrNull()?.uppercaseChar()?.toString() ?: "Y"
@@ -195,12 +196,17 @@ class TwinsAuthStore(context: Context) {
                 ?.takeIf { it.isNotBlank() } ?: cleanEmail.substringBefore('@').take(24)
             require(uid.isNotBlank() && token.isNotBlank()) { "Invalid login response" }
             val existing = loadSession()
+            val remoteProfile = fetchOwnProfile(config, uid, token)
+            val stableCode = remoteProfile?.first?.takeIf { it.isNotBlank() }
+                ?: existing.friendCode.takeIf { existing.userId == uid && it.isNotBlank() }
+                ?: "YP-${TwinsCrypto.generateRoomCode(4)}"
+            val stableName = remoteProfile?.second?.takeIf { it.isNotBlank() } ?: savedName
             val session = TwinsAuthSession(
                 userId = uid,
                 accessToken = token,
                 refreshToken = json.optString("refresh_token"),
-                friendCode = existing.friendCode.ifBlank { "YP-${TwinsCrypto.generateRoomCode(4)}" },
-                displayName = savedName,
+                friendCode = stableCode,
+                displayName = stableName,
                 avatarUrl = existing.avatarUrl
             )
             saveSession(session)
@@ -241,9 +247,27 @@ class TwinsAuthStore(context: Context) {
         }
     }
 
+    private fun fetchOwnProfile(config: TwinsSupabaseConfig, uid: String, jwt: String): Pair<String, String>? {
+        return runCatching {
+            val req = Request.Builder()
+                .url("${config.cleanBaseUrl}/rest/v1/twins_profiles?uid=eq.$uid&select=friend_code,display_name&limit=1")
+                .addHeader("apikey", config.anonKey)
+                .addHeader("Authorization", "Bearer $jwt")
+                .get()
+                .build()
+            SharedHttpClient.instance.client.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) return@use null
+                val arr = org.json.JSONArray(resp.body?.string().orEmpty())
+                val row = arr.optJSONObject(0) ?: return@use null
+                row.optString("friend_code") to row.optString("display_name")
+            }
+        }.getOrNull()
+    }
+
     private fun upsertPrivateProfile(config: TwinsSupabaseConfig, session: TwinsAuthSession) {
         runCatching {
-            val body = """{"uid":${jsonStr(session.userId)},"display_name":${jsonStr(session.displayName)},"avatar_url":${jsonStr(session.avatarUrl)},"friend_code":${jsonStr(session.friendCode)}}"""
+            val safeAvatar = TwinsSupabaseTransport.sanitizeRemoteAvatar(session.avatarUrl)
+            val body = """{"uid":${jsonStr(session.userId)},"display_name":${jsonStr(session.displayName)},"avatar_url":${jsonStr(safeAvatar)},"friend_code":${jsonStr(session.friendCode)}}"""
             val req = Request.Builder()
                 .url("${config.cleanBaseUrl}/rest/v1/twins_profiles")
                 .addHeader("apikey", config.anonKey)
@@ -298,13 +322,14 @@ class TwinsAuthStore(context: Context) {
                 val o = rows.optJSONObject(i) ?: continue
                 val owner = o.optString("owner_uid")
                 val friend = o.optString("friend_uid")
+                val isIncoming = friend == session.userId
                 val other = if (owner == session.userId) friend else owner
                 val st = when (o.optString("status")) {
                     "accepted" -> TwinsFriendStatus.ACCEPTED
                     "blocked" -> TwinsFriendStatus.BLOCKED
                     else -> TwinsFriendStatus.PENDING
                 }
-                if (other.isNotBlank() && st != TwinsFriendStatus.BLOCKED) add(other to st)
+                if (other.isNotBlank() && st != TwinsFriendStatus.BLOCKED) add(Triple(other, st, isIncoming))
             }
         }
         if (links.isEmpty()) return@runCatching emptyList()
@@ -329,14 +354,44 @@ class TwinsAuthStore(context: Context) {
             }
         }
 
-        links.map { (otherUid, st) ->
+        links.map { (otherUid, st, isIncoming) ->
             val info = profMap[otherUid]
             TwinsFriend(
                 internalUid = otherUid,
-                displayName = if (st == TwinsFriendStatus.ACCEPTED) (info?.first ?: "Friend") else "Request",
+                displayName = if (st == TwinsFriendStatus.ACCEPTED) (info?.first ?: "Friend") else if (isIncoming) "Incoming request" else "Sent request",
                 avatarUrl = if (st == TwinsFriendStatus.ACCEPTED) (info?.second.orEmpty()) else "",
-                status = st
+                status = st,
+                isIncoming = isIncoming
             )
+        }
+    }
+
+    /** Sends a pending friend request using a shareable `YP-XXXX` friend code via privacy-safe RPC. */
+    fun sendFriendRequestByCode(config: TwinsSupabaseConfig, rawCode: String): Result<String> = runCatching {
+        val session = refreshSessionIfNeeded(config)
+        require(session.isSignedIn && config.isConfigured) { "Sign in first" }
+        val code = rawCode.trim().uppercase()
+        require(code.length in 6..16) { "Enter a valid friend code (e.g. YP-XXXX)" }
+        val body = """{"p_code":${jsonStr(code)}}"""
+        val req = Request.Builder()
+            .url("${config.cleanBaseUrl}/rest/v1/rpc/request_friend_by_code")
+            .addHeader("apikey", config.anonKey)
+            .addHeader("Authorization", "Bearer ${session.accessToken}")
+            .post(body.toRequestBody(jsonMedia))
+            .build()
+        SharedHttpClient.instance.client.newCall(req).execute().use { resp ->
+            val raw = resp.body?.string().orEmpty()
+            if (!resp.isSuccessful) {
+                if (resp.code == 404 || raw.contains("PGRST202")) {
+                    error("Friend-code lookup isn't enabled on server yet — run updated twins_friends_auth.sql")
+                }
+                error(extractAuthError(raw, resp.code))
+            }
+            when (raw.trim().trim('"')) {
+                "already_friends" -> "Already friends"
+                "already_pending" -> "Friend request already pending"
+                else -> "Friend request sent"
+            }
         }
     }
 

@@ -76,3 +76,59 @@ drop policy if exists "twins_friends_delete_participant" on public.twins_friends
 create policy "twins_friends_delete_participant" on public.twins_friends
     for delete to authenticated
     using (owner_uid = (select auth.uid()) or friend_uid = (select auth.uid()));
+
+-- Privacy-preserving friend request by shareable friend code (e.g. YP-8K4M).
+-- Never exposes the target user's uid, display_name, or avatar_url before acceptance.
+create or replace function public.request_friend_by_code(p_code text)
+returns text
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+    v_me uuid := auth.uid();
+    v_code text := upper(trim(coalesce(p_code, '')));
+    v_target uuid;
+    v_existing text;
+begin
+    if v_me is null then
+        raise exception 'Authentication required';
+    end if;
+    if char_length(v_code) < 6 or char_length(v_code) > 16 then
+        raise exception 'Enter a valid friend code (e.g. YP-XXXX)';
+    end if;
+
+    select p.uid into v_target
+    from public.twins_profiles p
+    where upper(p.friend_code) = v_code
+    limit 1;
+
+    if v_target is null then
+        raise exception 'No TWINS account found with code %', v_code;
+    end if;
+    if v_target = v_me then
+        raise exception 'You cannot add your own friend code';
+    end if;
+
+    select f.status into v_existing
+    from public.twins_friends f
+    where (f.owner_uid = v_me and f.friend_uid = v_target)
+       or (f.owner_uid = v_target and f.friend_uid = v_me)
+    limit 1;
+
+    if v_existing = 'accepted' then
+        return 'already_friends';
+    elsif v_existing = 'pending' then
+        return 'already_pending';
+    elsif v_existing = 'blocked' then
+        raise exception 'Cannot send friend request';
+    end if;
+
+    insert into public.twins_friends (owner_uid, friend_uid, status)
+    values (v_me, v_target, 'pending');
+    return 'sent';
+end;
+$$;
+
+revoke all on function public.request_friend_by_code(text) from public, anon;
+grant execute on function public.request_friend_by_code(text) to authenticated;

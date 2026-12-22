@@ -39,4 +39,17 @@ class TwinsAuthPrivacyTest {
         assertFalse(TwinsAuthStore.isValidEmail("not-an-email"))
         assertFalse(TwinsAuthStore.isValidEmail(""))
     }
+
+    @Test
+    fun outgoingPendingFriend_isMarkedNotIncoming() {
+        val outgoing = TwinsFriend(
+            internalUid = "uuid-out-1",
+            displayName = "Sent request",
+            status = TwinsFriendStatus.PENDING,
+            isIncoming = false
+        )
+        assertFalse(outgoing.isIncoming)
+        assertNull(outgoing.visibleUserIdOrNull())
+        assertFalse(outgoing.canInviteToParty())
+    }
 }

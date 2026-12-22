@@ -47,6 +47,7 @@ class TwinsLanEngine : TwinsTransport {
     @Volatile private var serverSocket: ServerSocket? = null
     @Volatile private var clientSocket: Socket? = null
     @Volatile private var clientWriter: BufferedWriter? = null
+    private val clientWriteLock = Any()
     @Volatile private var maxPeopleLimit: Int = 6
     @Volatile private var onRemoteSync: ((TwinsSyncEvent) -> Unit)? = null
     @Volatile private var onStateEvent: ((String) -> Unit)? = null
@@ -60,7 +61,8 @@ class TwinsLanEngine : TwinsTransport {
         val initials: String,
         val avatarUrl: String,
         val writer: BufferedWriter,
-        val socket: Socket
+        val socket: Socket,
+        val writeLock: Any = Any()
     )
 
     private val peers = CopyOnWriteArrayList<ConnectedPeer>()
@@ -226,7 +228,10 @@ class TwinsLanEngine : TwinsTransport {
                     .put("peerCount", peers.size + 1)
                     .put("max", _state.value.maxPeople)
                     .put("started", _state.value.roomStarted)
-                sendEncrypted(writer, welcome.toString(), key)
+                    .put("members", buildMembersJsonArray(hostName, hostAvatar))
+                synchronized(peer.writeLock) {
+                    sendEncrypted(writer, welcome.toString(), key)
+                }
                 broadcastMemberRoster(hostName, hostAvatar, key)
 
                 while (true) {
@@ -316,7 +321,8 @@ class TwinsLanEngine : TwinsTransport {
                 val welcome = JSONObject(TwinsCrypto.decrypt(welcomeLine, key))
                 sock.soTimeout = 0
 
-                val count = welcome.optInt("peerCount", 2).coerceAtLeast(1)
+                val initialMembers = parseMembersJsonArray(welcome.optJSONArray("members"))
+                val count = maxOf(welcome.optInt("peerCount", 2), initialMembers.size).coerceAtLeast(1)
                 _state.value = TwinsRoomState(
                     active = true,
                     connecting = false,
@@ -331,7 +337,8 @@ class TwinsLanEngine : TwinsTransport {
                     peakPeerCount = count,
                     startedAtMs = System.currentTimeMillis(),
                     roomStarted = welcome.optBoolean("started", false),
-                    saltBase64 = resolvedSaltB64
+                    saltBase64 = resolvedSaltB64,
+                    members = initialMembers
                 )
                 onStateEvent?.invoke("Joined $resolvedCode")
 
@@ -514,7 +521,7 @@ class TwinsLanEngine : TwinsTransport {
         _state.update { it.copy(members = list, peerCount = count, peakPeerCount = maxOf(it.peakPeerCount, count)) }
     }
 
-    private fun broadcastMemberRoster(hostName: String, hostAvatar: String, key: SecretKeySpec) {
+    private fun buildMembersJsonArray(hostName: String, hostAvatar: String): JSONArray {
         val arr = JSONArray()
         arr.put(
             JSONObject()
@@ -534,7 +541,34 @@ class TwinsLanEngine : TwinsTransport {
                     .put("status", "READY")
             )
         }
-        val payload = JSONObject().put("type", "members").put("list", arr).toString()
+        return arr
+    }
+
+    private fun parseMembersJsonArray(arr: JSONArray?): List<TwinsMember> {
+        if (arr == null) return emptyList()
+        return buildList(arr.length()) {
+            for (i in 0 until arr.length()) {
+                val m = arr.optJSONObject(i) ?: continue
+                val st = when (m.optString("status")) {
+                    "HOST" -> TwinsMemberStatus.HOST
+                    "JOINING" -> TwinsMemberStatus.JOINING
+                    else -> TwinsMemberStatus.READY
+                }
+                add(
+                    TwinsMember(
+                        id = m.optString("id"),
+                        displayName = m.optString("name", "Guest"),
+                        initials = m.optString("initials", "G"),
+                        avatarUrl = m.optString("avatar"),
+                        status = st
+                    )
+                )
+            }
+        }.sortedByDescending { it.status == TwinsMemberStatus.HOST }
+    }
+
+    private fun broadcastMemberRoster(hostName: String, hostAvatar: String, key: SecretKeySpec) {
+        val payload = JSONObject().put("type", "members").put("list", buildMembersJsonArray(hostName, hostAvatar)).toString()
         sendFrame(payload, key)
     }
 
@@ -542,26 +576,7 @@ class TwinsLanEngine : TwinsTransport {
         val obj = JSONObject(plain)
         when (obj.optString("type")) {
             "members" -> {
-                val arr = obj.optJSONArray("list") ?: return
-                val list = buildList(arr.length()) {
-                    for (i in 0 until arr.length()) {
-                        val m = arr.optJSONObject(i) ?: continue
-                        val st = when (m.optString("status")) {
-                            "HOST" -> TwinsMemberStatus.HOST
-                            "JOINING" -> TwinsMemberStatus.JOINING
-                            else -> TwinsMemberStatus.READY
-                        }
-                        add(
-                            TwinsMember(
-                                id = m.optString("id"),
-                                displayName = m.optString("name", "Guest"),
-                                initials = m.optString("initials", "G"),
-                                avatarUrl = m.optString("avatar"),
-                                status = st
-                            )
-                        )
-                    }
-                }
+                val list = parseMembersJsonArray(obj.optJSONArray("list"))
                 if (list.isNotEmpty()) {
                     _state.update {
                         it.copy(members = list, peerCount = list.size, peakPeerCount = maxOf(it.peakPeerCount, list.size))
@@ -638,10 +653,12 @@ class TwinsLanEngine : TwinsTransport {
                 broadcastRaw(enc, exclude = null)
             } else {
                 clientWriter?.let { w ->
-                    runCatching {
-                        w.write(enc)
-                        w.newLine()
-                        w.flush()
+                    synchronized(clientWriteLock) {
+                        runCatching {
+                            w.write(enc)
+                            w.newLine()
+                            w.flush()
+                        }
                     }
                 }
             }
@@ -658,10 +675,12 @@ class TwinsLanEngine : TwinsTransport {
     private fun broadcastRaw(encryptedLine: String, exclude: BufferedWriter?) {
         peers.forEach { p ->
             if (p.writer !== exclude) {
-                runCatching {
-                    p.writer.write(encryptedLine)
-                    p.writer.newLine()
-                    p.writer.flush()
+                synchronized(p.writeLock) {
+                    runCatching {
+                        p.writer.write(encryptedLine)
+                        p.writer.newLine()
+                        p.writer.flush()
+                    }
                 }
             }
         }

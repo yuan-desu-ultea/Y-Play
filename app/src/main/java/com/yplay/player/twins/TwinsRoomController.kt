@@ -56,6 +56,15 @@ class TwinsRoomController(
     private val _friends = MutableStateFlow<List<TwinsFriend>>(emptyList())
     val friends: StateFlow<List<TwinsFriend>> = _friends.asStateFlow()
 
+    private val _friendStatusMessage = MutableStateFlow("")
+    val friendStatusMessage: StateFlow<String> = _friendStatusMessage.asStateFlow()
+
+    private val _friendStatusIsError = MutableStateFlow(false)
+    val friendStatusIsError: StateFlow<Boolean> = _friendStatusIsError.asStateFlow()
+
+    private val _friendBusy = MutableStateFlow(false)
+    val friendBusy: StateFlow<Boolean> = _friendBusy.asStateFlow()
+
     private val _sessions = MutableStateFlow(historyStore.loadAll())
     val sessions: StateFlow<List<TwinsSessionRecord>> = _sessions.asStateFlow()
 
@@ -157,6 +166,12 @@ class TwinsRoomController(
             scope.launch {
                 val activeSession = authStore.refreshSessionIfNeeded(supabaseConfig)
                 _authSession.value = activeSession
+                if (!activeSession.isSignedIn) {
+                    _roomState.update { it.copy(connecting = false) }
+                    _authError.value = "Session expired — please sign in again"
+                    _screenStep.value = TwinsScreenStep.AUTH
+                    return@launch
+                }
                 val code = presetCode.trim().uppercase().take(6).takeIf { it.length >= 4 } ?: TwinsCrypto.generateRoomCode()
                 val salt = TwinsCrypto.generateSaltBytes()
                 val saltB64 = Base64.getEncoder().encodeToString(salt)
@@ -193,8 +208,8 @@ class TwinsRoomController(
                     saltBase64 = saltB64,
                     members = listOf(hostMember)
                 )
-                transport.startPolling()
                 transport.sendPresence(hostMember)
+                transport.startPolling()
                 _screenStep.value = TwinsScreenStep.LOBBY
                 onToastCallback?.invoke("Online E2EE room $code ready")
             }
@@ -246,6 +261,12 @@ class TwinsRoomController(
             scope.launch {
                 val activeSession = authStore.refreshSessionIfNeeded(supabaseConfig)
                 _authSession.value = activeSession
+                if (!activeSession.isSignedIn) {
+                    _roomState.update { it.copy(connecting = false) }
+                    _authError.value = "Session expired — please sign in again"
+                    _screenStep.value = TwinsScreenStep.AUTH
+                    return@launch
+                }
                 val cfg = supabaseConfig.copy(accessJwt = activeSession.accessToken)
                 val lookup = TwinsSupabaseTransport.lookupOnlineRoom(cfg, cleanCode, activeSession.accessToken)
                 if (lookup.isFailure) {
@@ -279,8 +300,8 @@ class TwinsRoomController(
                     saltBase64 = meta.saltBase64,
                     members = listOf(me)
                 )
-                transport.startPolling()
                 transport.sendPresence(me)
+                transport.startPolling()
                 _screenStep.value = TwinsScreenStep.LOBBY
                 onToastCallback?.invoke("Joined online room $cleanCode")
             }
@@ -323,8 +344,37 @@ class TwinsRoomController(
         onCountdown = { sec, url, title -> runOnlineCountdown(sec, url, title) },
         onMemberSeen = { member ->
             _roomState.update { s ->
-                val merged = (s.members.filterNot { it.id == member.id } + member)
-                s.copy(members = merged, peerCount = merged.size, peakPeerCount = maxOf(s.peakPeerCount, merged.size))
+                val cleanId = member.id.ifBlank { "name_${member.displayName.lowercase()}" }
+                val normalized = member.copy(id = cleanId)
+                val merged = (s.members.filterNot { it.id == cleanId } + normalized)
+                    .sortedByDescending { it.status == TwinsMemberStatus.HOST }
+                s.copy(
+                    members = merged,
+                    peerCount = merged.size,
+                    peakPeerCount = maxOf(s.peakPeerCount, merged.size)
+                )
+            }
+        },
+        onMemberLeft = { leavingId ->
+            _roomState.update { s ->
+                val remaining = s.members.filterNot { it.id == leavingId }
+                if (remaining.isEmpty()) s
+                else s.copy(members = remaining, peerCount = remaining.size)
+            }
+        },
+        onAuthExpired = {
+            val refreshed = authStore.refreshSessionIfNeeded(supabaseConfig)
+            _authSession.value = refreshed
+            refreshed.accessToken.takeIf { refreshed.isSignedIn }
+        },
+        onWrongPasswordDetected = {
+            _roomState.update {
+                val msg = if (isHost) {
+                    "Received an unreadable frame — verify your guest has the exact room password."
+                } else {
+                    "Wrong room password — could not decrypt other users. Leave and rejoin with the host's exact password."
+                }
+                it.copy(error = msg)
             }
         },
         onError = { msg -> _roomState.update { it.copy(error = msg) } }
@@ -541,14 +591,34 @@ class TwinsRoomController(
     fun refreshFriends() {
         if (!_authSession.value.isSignedIn || !supabaseConfig.isConfigured) return
         scope.launch {
+            val active = authStore.refreshSessionIfNeeded(supabaseConfig)
+            _authSession.value = active
             authStore.fetchFriends(supabaseConfig).onSuccess { _friends.value = it }
+        }
+    }
+
+    fun sendFriendRequestByCode(code: String) {
+        if (!_authSession.value.isSignedIn || !supabaseConfig.isConfigured) return
+        _friendBusy.value = true
+        _friendStatusMessage.value = ""
+        _friendStatusIsError.value = false
+        scope.launch {
+            val res = authStore.sendFriendRequestByCode(supabaseConfig, code)
+            _friendBusy.value = false
+            res.onSuccess { msg ->
+                _friendStatusMessage.value = msg
+                _friendStatusIsError.value = false
+                onToastCallback?.invoke(msg)
+                refreshFriends()
+            }.onFailure { err ->
+                _friendStatusMessage.value = err.message ?: "Could not send request"
+                _friendStatusIsError.value = true
+            }
         }
     }
 
     fun acceptFriend(friend: TwinsFriend) {
         val uid = friend.visibleUserIdOrNull()
-        // For pending requests we still keep internalUid inside TwinsAuthStore calls via friend.hash?
-        // Actually add an internal helper on TwinsFriend so UI never displays it.
         scope.launch {
             val target = uid ?: friend.internalUidForBackend()
             authStore.acceptFriend(supabaseConfig, target).onSuccess { refreshFriends() }

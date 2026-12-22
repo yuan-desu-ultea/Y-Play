@@ -14,6 +14,7 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
 import java.security.MessageDigest
+import java.util.concurrent.ConcurrentHashMap
 import javax.crypto.spec.SecretKeySpec
 
 /**
@@ -57,6 +58,9 @@ class TwinsSupabaseTransport(
     private val onQueueRemove: (String) -> Unit = {},
     private val onCountdown: (Int, String, String) -> Unit = { _, _, _ -> },
     private val onMemberSeen: (TwinsMember) -> Unit = {},
+    private val onMemberLeft: (String) -> Unit = {},
+    private val onAuthExpired: () -> String? = { null },
+    private val onWrongPasswordDetected: () -> Unit = {},
     private val onError: (String) -> Unit = {},
     private val deleteRoomOnLeave: Boolean = false
 ) : TwinsTransport {
@@ -68,7 +72,14 @@ class TwinsSupabaseTransport(
     @Volatile private var sessionJwt: String = config.accessJwt
     @Volatile private var lastSeenFrameId: Long = 0L
     @Volatile private var closed: Boolean = false
+    @Volatile private var selfMember: TwinsMember? = null
+    @Volatile private var lastPresenceSentMs: Long = 0L
+    @Volatile private var hasDecryptedRemoteFrame: Boolean = false
+    @Volatile private var wrongPasswordNotified: Boolean = false
     private val sentFrameIds = java.util.Collections.synchronizedSet(HashSet<String>())
+    private val undecryptableFrameIds = java.util.Collections.synchronizedSet(HashSet<String>())
+    private val memberLastSeenMs = ConcurrentHashMap<String, Long>()
+    private val memberRepliedAtMs = ConcurrentHashMap<String, Long>()
     private var pollJob: Job? = null
 
     private fun ensureSessionJwt(): String? {
@@ -87,6 +98,13 @@ class TwinsSupabaseTransport(
             ensureSessionJwt() ?: return@launch
             while (isActive && !closed) {
                 fetchNewFrames()
+                val now = System.currentTimeMillis()
+                // Periodic presence heartbeat so late-joining peers & transient drops recover
+                val self = selfMember
+                if (self != null && now - lastPresenceSentMs >= PRESENCE_HEARTBEAT_MS) {
+                    sendPresenceNow(self)
+                }
+                pruneStaleMembers(now)
                 delay(intervalMs.coerceIn(750L, 10_000L))
             }
         }
@@ -108,8 +126,33 @@ class TwinsSupabaseTransport(
     }
 
     fun sendPresence(member: TwinsMember) {
-        val plain = """{"type":"presence","id":${jsonStr(member.id)},"name":${jsonStr(member.displayName)},"initials":${jsonStr(member.initials)},"avatar":${jsonStr(member.avatarUrl)},"status":${jsonStr(member.status.name)}}"""
+        val sanitized = member.copy(avatarUrl = sanitizeRemoteAvatar(member.avatarUrl))
+        selfMember = sanitized
+        lastPresenceSentMs = System.currentTimeMillis()
+        val frameId = "p_${sanitized.id}_${lastPresenceSentMs}"
+        sentFrameIds.add(frameId)
+        val plain = """{"type":"presence","fid":${jsonStr(frameId)},"id":${jsonStr(sanitized.id)},"name":${jsonStr(sanitized.displayName)},"initials":${jsonStr(sanitized.initials)},"avatar":${jsonStr(sanitized.avatarUrl)},"status":${jsonStr(sanitized.status.name)}}"""
         enqueueEncryptedFrame(plain)
+    }
+
+    private fun sendPresenceNow(member: TwinsMember) {
+        lastPresenceSentMs = System.currentTimeMillis()
+        val frameId = "p_${member.id}_${lastPresenceSentMs}"
+        sentFrameIds.add(frameId)
+        val plain = """{"type":"presence","fid":${jsonStr(frameId)},"id":${jsonStr(member.id)},"name":${jsonStr(member.displayName)},"initials":${jsonStr(member.initials)},"avatar":${jsonStr(member.avatarUrl)},"status":${jsonStr(member.status.name)}}"""
+        postEncryptedFrameSync(plain, allowAuthRefresh = true)
+    }
+
+    private fun pruneStaleMembers(nowMs: Long) {
+        val selfId = selfMember?.id
+        val stale = memberLastSeenMs.entries.filter { (id, ts) ->
+            id != selfId && nowMs - ts > PRESENCE_STALE_MS
+        }.map { it.key }
+        stale.forEach { id ->
+            memberLastSeenMs.remove(id)
+            memberRepliedAtMs.remove(id)
+            onMemberLeft(id)
+        }
     }
 
     override fun sendChat(message: TwinsChatMessage) {
@@ -122,39 +165,61 @@ class TwinsSupabaseTransport(
     }
 
     override fun leave() {
+        val leavingSelf = selfMember
         closed = true
         pollJob?.cancel()
         pollJob = null
-        if (deleteRoomOnLeave && config.isConfigured) {
-            scope.launch { deleteOnlineRoom(config, roomCode, sessionJwt) }
+        if (config.isConfigured && (leavingSelf != null || deleteRoomOnLeave)) {
+            scope.launch {
+                if (leavingSelf != null && leavingSelf.id.isNotBlank()) {
+                    val leaveJson = """{"type":"leave","id":${jsonStr(leavingSelf.id)}}"""
+                    postEncryptedFrameSync(leaveJson, allowAuthRefresh = false)
+                }
+                if (deleteRoomOnLeave) {
+                    deleteOnlineRoom(config, roomCode, sessionJwt)
+                }
+            }
         }
     }
 
     private fun enqueueEncryptedFrame(plainJson: String) {
         if (closed || !config.isConfigured) return
         scope.launch {
-            runCatching {
-                val jwt = ensureSessionJwt() ?: return@launch
-                val bodyJson = buildEncryptedPostBody(roomHash, plainJson, roomKey)
-                val req = Request.Builder()
-                    .url("${config.cleanBaseUrl}/rest/v1/twins_frames")
-                    .addHeader("apikey", config.anonKey)
-                    .addHeader("Authorization", "Bearer $jwt")
-                    .addHeader("Prefer", "return=minimal")
-                    .post(bodyJson.toRequestBody(jsonMedia))
-                    .build()
-                SharedHttpClient.instance.client.newCall(req).execute().use { resp ->
-                    if (!resp.isSuccessful) {
-                        onError("Relay send failed (HTTP ${resp.code})")
-                    }
-                }
-            }.onFailure { err ->
-                onError(err.message ?: "Relay send failed")
-            }
+            postEncryptedFrameSync(plainJson, allowAuthRefresh = true)
         }
     }
 
-    private fun fetchNewFrames() {
+    private fun postEncryptedFrameSync(plainJson: String, allowAuthRefresh: Boolean) {
+        if (!config.isConfigured) return
+        runCatching {
+            val jwt = ensureSessionJwt() ?: return
+            val bodyJson = buildEncryptedPostBody(roomHash, plainJson, roomKey)
+            val req = Request.Builder()
+                .url("${config.cleanBaseUrl}/rest/v1/twins_frames")
+                .addHeader("apikey", config.anonKey)
+                .addHeader("Authorization", "Bearer $jwt")
+                .addHeader("Prefer", "return=minimal")
+                .post(bodyJson.toRequestBody(jsonMedia))
+                .build()
+            SharedHttpClient.instance.client.newCall(req).execute().use { resp ->
+                if (resp.code == 401 && allowAuthRefresh) {
+                    val refreshed = onAuthExpired()
+                    if (!refreshed.isNullOrBlank()) {
+                        sessionJwt = refreshed
+                        postEncryptedFrameSync(plainJson, allowAuthRefresh = false)
+                        return
+                    }
+                }
+                if (!resp.isSuccessful) {
+                    onError("Relay send failed (HTTP ${resp.code})")
+                }
+            }
+        }.onFailure { err ->
+            onError(err.message ?: "Relay send failed")
+        }
+    }
+
+    private fun fetchNewFrames(allowAuthRefresh: Boolean = true) {
         if (closed || !config.isConfigured) return
         runCatching {
             val jwt = ensureSessionJwt() ?: return
@@ -167,6 +232,16 @@ class TwinsSupabaseTransport(
                 .get()
                 .build()
             SharedHttpClient.instance.client.newCall(req).execute().use { resp ->
+                if (resp.code == 401 && allowAuthRefresh) {
+                    val refreshed = onAuthExpired()
+                    if (!refreshed.isNullOrBlank()) {
+                        sessionJwt = refreshed
+                        fetchNewFrames(allowAuthRefresh = false)
+                    } else {
+                        onError("Session expired — please sign in to TWINS again")
+                    }
+                    return
+                }
                 if (!resp.isSuccessful) return
                 val raw = resp.body?.string().orEmpty()
                 if (raw.isBlank()) return
@@ -177,7 +252,15 @@ class TwinsSupabaseTransport(
                     if (id > lastSeenFrameId) lastSeenFrameId = id
                     val cipher = row.optString("cipher_b64")
                     if (cipher.isBlank()) continue
-                    val plain = runCatching { TwinsCrypto.decrypt(cipher, roomKey) }.getOrNull() ?: continue
+                    val plain = runCatching { TwinsCrypto.decrypt(cipher, roomKey) }.getOrNull()
+                    if (plain == null) {
+                        undecryptableFrameIds.add(id.toString())
+                        if (!hasDecryptedRemoteFrame && !wrongPasswordNotified && undecryptableFrameIds.isNotEmpty()) {
+                            wrongPasswordNotified = true
+                            onWrongPasswordDetected()
+                        }
+                        continue
+                    }
                     dispatchDecryptedPayload(plain)
                 }
             }
@@ -234,17 +317,41 @@ class TwinsSupabaseTransport(
                 onCountdown(obj.optInt("sec", 10).coerceIn(1, 30), obj.optString("url"), obj.optString("title"))
             }
             "presence" -> {
+                val fid = obj.optString("fid")
+                if (fid.isNotBlank() && fid in sentFrameIds) return
+                val rawId = obj.optString("id").trim()
+                val name = obj.optString("name", "Guest").trim().ifBlank { "Guest" }
+                val memberId = rawId.ifBlank { "name_${name.lowercase()}" }
+                val self = selfMember
+                if (self != null && memberId == self.id) return
+                hasDecryptedRemoteFrame = true
+                val now = System.currentTimeMillis()
+                val isFirstOrOld = (memberLastSeenMs.put(memberId, now) == null)
                 val st = runCatching { TwinsMemberStatus.valueOf(obj.optString("status")) }
                     .getOrDefault(TwinsMemberStatus.READY)
                 onMemberSeen(
                     TwinsMember(
-                        id = obj.optString("id"),
-                        displayName = obj.optString("name", "Guest"),
-                        initials = obj.optString("initials", "G"),
-                        avatarUrl = obj.optString("avatar"),
+                        id = memberId,
+                        displayName = name,
+                        initials = obj.optString("initials").ifBlank { name.firstOrNull()?.uppercaseChar()?.toString() ?: "G" },
+                        avatarUrl = sanitizeRemoteAvatar(obj.optString("avatar")),
                         status = st
                     )
                 )
+                // Immediately reply with our presence so a newly joined peer sees us right away
+                val lastReply = memberRepliedAtMs[memberId] ?: 0L
+                if (self != null && (isFirstOrOld || now - lastReply >= PRESENCE_REPLY_COOLDOWN_MS)) {
+                    memberRepliedAtMs[memberId] = now
+                    sendPresenceNow(self)
+                }
+            }
+            "leave" -> {
+                val leavingId = obj.optString("id").trim()
+                if (leavingId.isNotBlank() && leavingId != selfMember?.id) {
+                    memberLastSeenMs.remove(leavingId)
+                    memberRepliedAtMs.remove(leavingId)
+                    onMemberLeft(leavingId)
+                }
             }
             "sync" -> {
                 onSync(
@@ -262,6 +369,19 @@ class TwinsSupabaseTransport(
 
     companion object {
         private val JSON_MEDIA = "application/json; charset=utf-8".toMediaType()
+        private const val PRESENCE_HEARTBEAT_MS = 12_000L
+        private const val PRESENCE_REPLY_COOLDOWN_MS = 5_000L
+        private const val PRESENCE_STALE_MS = 45_000L
+
+        /** Never transmit device-local filesystem paths (e.g. /data/user/0/...) to other peers. */
+        internal fun sanitizeRemoteAvatar(raw: String): String {
+            val trimmed = raw.trim()
+            return if (trimmed.startsWith("https://", ignoreCase = true) || trimmed.startsWith("http://", ignoreCase = true)) {
+                trimmed
+            } else {
+                ""
+            }
+        }
 
         fun createOnlineRoom(
             config: TwinsSupabaseConfig,

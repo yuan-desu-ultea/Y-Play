@@ -76,6 +76,9 @@ class TwinsLanAndQrTest {
             assertTrue("Guest should join via salt handshake; err=${guest.state.value.error}", guest.state.value.active)
             assertEquals("Test Room", guest.state.value.roomName)
             assertTrue("Host peerCount should increment to 2", host.state.value.peerCount >= 2)
+            assertEquals("Host should list both host and guest", listOf("Yuan", "Nitin"), host.state.value.members.map { it.displayName })
+            assertEquals("Guest should immediately see both host and guest from welcome frame", listOf("Yuan", "Nitin"), guest.state.value.members.map { it.displayName })
+            assertEquals(2, guest.state.value.peerCount)
         } finally {
             guest.leave()
             host.leave()
@@ -118,5 +121,12 @@ class TwinsLanAndQrTest {
             guest.leave()
             host.leave()
         }
+    }
+
+    @Test
+    fun sanitizeRemoteAvatar_stripsLocalFilePaths() {
+        assertEquals("", TwinsSupabaseTransport.sanitizeRemoteAvatar("/data/user/0/com.yplay.player/files/avatar.jpg"))
+        assertEquals("", TwinsSupabaseTransport.sanitizeRemoteAvatar("file:///sdcard/me.png"))
+        assertEquals("https://example.com/a.jpg", TwinsSupabaseTransport.sanitizeRemoteAvatar("https://example.com/a.jpg"))
     }
 }

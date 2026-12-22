@@ -107,6 +107,9 @@ fun TwinsHubScreen(
     val authError by twins.authError.collectAsState()
     val pendingOtpEmail by twins.pendingOtpEmail.collectAsState()
     val friends by twins.friends.collectAsState()
+    val friendStatusMessage by twins.friendStatusMessage.collectAsState()
+    val friendStatusIsError by twins.friendStatusIsError.collectAsState()
+    val friendBusy by twins.friendBusy.collectAsState()
     val sessions by twins.sessions.collectAsState()
     val qrInvite by twins.pendingQrInvite.collectAsState()
 
@@ -178,11 +181,15 @@ fun TwinsHubScreen(
                 TwinsScreenStep.FRIENDS -> TwinsFriendsView(
                     friends = friends,
                     isSignedIn = authSession.isSignedIn,
+                    myCode = authSession.friendCode,
+                    friendBusy = friendBusy,
+                    friendStatusMessage = friendStatusMessage,
+                    friendStatusIsError = friendStatusIsError,
                     onSignIn = { twins.navigateTo(TwinsScreenStep.AUTH) },
+                    onSendRequestByCode = { twins.sendFriendRequestByCode(it) },
                     onAccept = { twins.acceptFriend(it) },
                     onReject = { twins.rejectOrRemoveFriend(it) },
                     onCopyMyCode = { onCopyText("TWINS Friend Code", authSession.friendCode) },
-                    myCode = authSession.friendCode,
                     onBack = { twins.navigateTo(TwinsScreenStep.MENU) }
                 )
 
@@ -236,6 +243,8 @@ fun TwinsHubScreen(
 
                 TwinsScreenStep.LOBBY -> TwinsLobbyView(
                     roomState = roomState,
+                    selfUserId = authSession.userId,
+                    selfDisplayName = displayName,
                     selfAvatarPath = avatarPath,
                     onCopyCode = { onCopyText("TWINS Room Code", roomState.roomCode) },
                     onInviteFriends = { twins.navigateTo(TwinsScreenStep.INVITE) },
@@ -622,13 +631,18 @@ private fun TwinsFriendsView(
     friends: List<TwinsFriend>,
     isSignedIn: Boolean,
     myCode: String,
+    friendBusy: Boolean,
+    friendStatusMessage: String,
+    friendStatusIsError: Boolean,
     onSignIn: () -> Unit,
+    onSendRequestByCode: (String) -> Unit,
     onAccept: (TwinsFriend) -> Unit,
     onReject: (TwinsFriend) -> Unit,
     onCopyMyCode: () -> Unit,
     onBack: () -> Unit
 ) {
     val p = LocalYPlayPalette.current
+    var targetCode by remember { mutableStateOf("") }
     TwinsStepHeader(title = "Friends", badge = "Private")
 
     if (!isSignedIn) {
@@ -653,16 +667,38 @@ private fun TwinsFriendsView(
         }
     }
 
+    YMatteCard {
+        TwinsInputField(
+            label = "Add friend by code",
+            value = targetCode,
+            placeholder = "YP-XXXX",
+            onValueChange = { targetCode = it.uppercase().take(16) }
+        )
+        YAccentButton(
+            text = if (friendBusy) "Sending..." else "Send Request",
+            enabled = !friendBusy && targetCode.trim().length >= 6,
+            onClick = { onSendRequestByCode(targetCode) },
+            modifier = Modifier.fillMaxWidth()
+        )
+        if (friendStatusMessage.isNotBlank()) {
+            Text(
+                text = friendStatusMessage,
+                color = if (friendStatusIsError) p.destructiveText else p.success,
+                fontSize = 11.5.sp
+            )
+        }
+    }
+
     val pending = friends.filter { it.status == TwinsFriendStatus.PENDING }
     val accepted = friends.filter { it.status == TwinsFriendStatus.ACCEPTED }
 
     if (pending.isNotEmpty()) {
-        Text("Requests (slide left to reject)", color = p.textSecondary, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
+        Text("Requests (slide left to reject/cancel)", color = p.textSecondary, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
         YMatteCard {
             pending.forEach { req ->
                 TwinsSwipeRow(
-                    key = req.initials + req.displayName,
-                    actionLabel = "Reject",
+                    key = "${req.isIncoming}_${req.displayName}_${req.hashCode()}",
+                    actionLabel = if (req.isIncoming) "Reject" else "Cancel",
                     onSwiped = { onReject(req) }
                 ) {
                     Row(
@@ -677,7 +713,19 @@ private fun TwinsFriendsView(
                                 Text("ID hidden until accepted", color = p.textMuted, fontSize = 10.5.sp)
                             }
                         }
-                        YSecondaryPill(text = "Accept", selected = true, onClick = { onAccept(req) })
+                        if (req.isIncoming) {
+                            YSecondaryPill(text = "Accept", selected = true, onClick = { onAccept(req) })
+                        } else {
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(p.surfaceSolid)
+                                    .border(1.dp, p.border, RoundedCornerShape(10.dp))
+                                    .padding(horizontal = 9.dp, vertical = 4.dp)
+                            ) {
+                                Text("Pending", color = p.textMuted, fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold)
+                            }
+                        }
                     }
                 }
             }
@@ -1023,6 +1071,8 @@ private fun TwinsJoinRoomView(
 @Composable
 private fun TwinsLobbyView(
     roomState: TwinsRoomState,
+    selfUserId: String,
+    selfDisplayName: String,
     selfAvatarPath: String,
     onCopyCode: () -> Unit,
     onInviteFriends: () -> Unit,
@@ -1111,13 +1161,21 @@ private fun TwinsLobbyView(
             listOf(TwinsMember("self", "You", "Y", selfAvatarPath, if (roomState.isHost) TwinsMemberStatus.HOST else TwinsMemberStatus.READY))
         }
         roster.forEach { m ->
+            val isMe = (selfUserId.isNotBlank() && m.id == selfUserId) ||
+                (roomState.isHost && m.status == TwinsMemberStatus.HOST) ||
+                (!roomState.isHost && m.status != TwinsMemberStatus.HOST && m.displayName.equals(selfDisplayName, ignoreCase = true))
             Row(
                 modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-                    TwinsAvatarPfp(initials = m.initials, localAvatarPath = m.avatarUrl, size = 30.dp, isSelf = m.status == TwinsMemberStatus.HOST)
+                    TwinsAvatarPfp(
+                        initials = m.initials,
+                        localAvatarPath = if (isMe && m.avatarUrl.isBlank()) selfAvatarPath else m.avatarUrl,
+                        size = 30.dp,
+                        isSelf = isMe
+                    )
                     Text(m.displayName, color = p.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                 }
                 Box(
@@ -1130,6 +1188,13 @@ private fun TwinsLobbyView(
                     Text(m.status.label, color = p.textSecondary, fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
+        }
+        if (roster.size <= 1 && roomState.error.isBlank() && !roomState.connecting) {
+            Text(
+                text = "Waiting for others to join with code ${roomState.roomCode} and the exact room password.",
+                color = p.textMuted,
+                fontSize = 11.sp
+            )
         }
     }
 

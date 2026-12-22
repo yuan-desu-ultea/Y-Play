@@ -1,5 +1,15 @@
 # Changelog
 
+## [1.7.1-Stable] — 2026-12-22 (`versionCode 16` — Stable Maintenance Update: TWINS Live Presence, Roster Sync & Add Friend by Code)
+
+### Added
+- **Add Friend by `YP-XXXX` Code (`TwinsAuthStore`, `TwinsRoomController`, `TwinsScreens`, `supabase/twins_friends_auth.sql`):** Added the **Add friend by code** input card on the Friends screen, privacy-safe `public.request_friend_by_code(p_code)` `SECURITY DEFINER` RPC (never exposes target UID, display name, or avatar before acceptance), and incoming vs outgoing pending request states (`Accept` vs `Pending` + slide-left `Reject`/`Cancel`).
+- **Online E2EE Wrong-Password Detection & Presence Heartbeat (`TwinsSupabaseTransport`):** Added `12s` presence heartbeats, immediate reply to newly seen peers, explicit `leave` frames, `45s` stale-member pruning, silent `401` JWT refresh/retry, and Lobby errors when room frames fail AES-GCM decryption instead of dropping silently.
+
+### Fixed
+- **Wi-Fi LAN Roster Visibility (`TwinsLanEngine`):** Embedded the full `members` roster inside the `welcome` frame so guests see everyone immediately on join, and synchronized per-socket writes (`writeLock` / `clientWriteLock`) to prevent interleaved encrypted frames.
+- **Profile & Lobby Hygiene (`TwinsAuthStore`, `TwinsScreens`):** Preserved existing server `friend_code` and `display_name` when signing back in, stripped device-local avatar file paths before sending over the wire, fixed `TwinsLobbyView` self-avatar highlight, and added a waiting hint when only 1 member is visible.
+
 ## [1.7.0-Stable] — 2026-12-22 (`versionCode 15` — Stable Release: TWINS Watch Rooms, On-Device For You Feed, Mono B&W Theme, HEVC 4K Seek & BG Data Saver)
 
 ### Added
