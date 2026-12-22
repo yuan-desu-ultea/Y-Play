@@ -18,7 +18,7 @@ import javax.crypto.spec.SecretKeySpec
 
 /**
  * Configuration for the blind E2EE Supabase relay.
- * Use ONLY the project URL and public ANON key — NEVER embed a `service_role` key in the APK.
+ * Use ONLY the project URL and public publishable/ANON key — NEVER embed a `service_role` key in the APK.
  */
 data class TwinsSupabaseConfig(
     val projectUrl: String,
@@ -32,16 +32,20 @@ data class TwinsSupabaseConfig(
         get() = projectUrl.trim().trimEnd('/')
 }
 
+data class TwinsOnlineRoomMeta(
+    val saltBase64: String,
+    val maxPeople: Int
+)
+
 /**
  * Zero-trust E2EE relay transport backed by Supabase PostgREST.
  *
  * Security guarantees:
  * 1. Passwords NEVER leave the device (not even hashed).
  * 2. Room codes are hashed with SHA-256 (`room_hash`) before leaving the device.
- * 3. EVERY message, sender name, link preview, queue item, and sync event is encrypted
- *    locally with AES-256-GCM (random 12-byte IV) BEFORE network transmission.
+ * 3. EVERY message, sender name, avatar, link preview, queue item, countdown, and sync event
+ *    is encrypted locally with AES-256-GCM (random 12-byte IV) BEFORE network transmission.
  * 4. Tampered or wrong-key frames fail `AEADBadTagException` and are silently dropped.
- * 5. Zero extra SDK dependencies — reuses Y Play's shared OkHttp HTTP/2 pool.
  */
 class TwinsSupabaseTransport(
     private val config: TwinsSupabaseConfig,
@@ -49,7 +53,12 @@ class TwinsSupabaseTransport(
     private val roomKey: SecretKeySpec,
     private val onChat: (TwinsChatMessage) -> Unit,
     private val onSync: (TwinsSyncEvent) -> Unit,
-    private val onError: (String) -> Unit = {}
+    private val onQueueAdd: (TwinsLinkPreview) -> Unit = {},
+    private val onQueueRemove: (String) -> Unit = {},
+    private val onCountdown: (Int, String, String) -> Unit = { _, _, _ -> },
+    private val onMemberSeen: (TwinsMember) -> Unit = {},
+    private val onError: (String) -> Unit = {},
+    private val deleteRoomOnLeave: Boolean = false
 ) : TwinsTransport {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -59,41 +68,18 @@ class TwinsSupabaseTransport(
     @Volatile private var sessionJwt: String = config.accessJwt
     @Volatile private var lastSeenFrameId: Long = 0L
     @Volatile private var closed: Boolean = false
+    private val sentFrameIds = java.util.Collections.synchronizedSet(HashSet<String>())
     private var pollJob: Job? = null
 
-    /** Obtains a signed Supabase anonymous JWT so `to authenticated` RLS policies verify `auth.uid()`. */
     private fun ensureSessionJwt(): String? {
         if (sessionJwt != config.anonKey && sessionJwt.count { it == '.' } == 2) return sessionJwt
-        return runCatching {
-            val req = Request.Builder()
-                .url("${config.cleanBaseUrl}/auth/v1/signup")
-                .addHeader("apikey", config.anonKey)
-                .post("{}".toRequestBody(jsonMedia))
-                .build()
-            SharedHttpClient.instance.client.newCall(req).execute().use { resp ->
-                if (!resp.isSuccessful) {
-                    val msg = resp.body?.string().orEmpty()
-                    onError(
-                        if (msg.contains("anonymous_provider_disabled")) {
-                            "Enable Anonymous Sign-Ins in Supabase Auth"
-                        } else {
-                            "Supabase Auth failed (HTTP ${resp.code})"
-                        }
-                    )
-                    return null
-                }
-                val token = JSONObject(resp.body?.string().orEmpty()).optString("access_token")
-                if (token.isNotBlank()) {
-                    sessionJwt = token
-                    token
-                } else null
-            }
-        }.getOrNull()
+        onError("Sign in to TWINS to use Online E2EE rooms")
+        return null
     }
 
     fun startPolling(intervalMs: Long = 1_500L) {
         if (!config.isConfigured) {
-            onError("Online relay not configured (missing Supabase URL/anon key)")
+            onError("Online relay not configured")
             return
         }
         pollJob?.cancel()
@@ -106,20 +92,42 @@ class TwinsSupabaseTransport(
         }
     }
 
-    override fun sendChat(message: TwinsChatMessage) {
-        val plain = encodeChatPayload(message)
+    fun sendQueueAdd(preview: TwinsLinkPreview) {
+        val plain = """{"type":"queue_add","url":${jsonStr(preview.url)},"title":${jsonStr(preview.title)},"source":${jsonStr(preview.source)},"dur":${preview.durationSec},"thumb":${jsonStr(preview.thumbUrl)},"quality":${jsonStr(preview.qualityLabel)}}"""
         enqueueEncryptedFrame(plain)
     }
 
-    override fun sendSync(event: TwinsSyncEvent) {
-        val plain = encodeSyncPayload(event)
+    fun sendQueueRemove(url: String) {
+        val plain = """{"type":"queue_remove","url":${jsonStr(url)}}"""
         enqueueEncryptedFrame(plain)
+    }
+
+    fun sendCountdown(seconds: Int, mediaUrl: String, mediaTitle: String) {
+        val plain = """{"type":"countdown","sec":$seconds,"url":${jsonStr(mediaUrl)},"title":${jsonStr(mediaTitle)}}"""
+        enqueueEncryptedFrame(plain)
+    }
+
+    fun sendPresence(member: TwinsMember) {
+        val plain = """{"type":"presence","id":${jsonStr(member.id)},"name":${jsonStr(member.displayName)},"initials":${jsonStr(member.initials)},"avatar":${jsonStr(member.avatarUrl)},"status":${jsonStr(member.status.name)}}"""
+        enqueueEncryptedFrame(plain)
+    }
+
+    override fun sendChat(message: TwinsChatMessage) {
+        if (message.id.isNotBlank()) sentFrameIds.add(message.id)
+        enqueueEncryptedFrame(encodeChatPayload(message))
+    }
+
+    override fun sendSync(event: TwinsSyncEvent) {
+        enqueueEncryptedFrame(encodeSyncPayload(event))
     }
 
     override fun leave() {
         closed = true
         pollJob?.cancel()
         pollJob = null
+        if (deleteRoomOnLeave && config.isConfigured) {
+            scope.launch { deleteOnlineRoom(config, roomCode, sessionJwt) }
+        }
     }
 
     private fun enqueueEncryptedFrame(plainJson: String) {
@@ -169,7 +177,6 @@ class TwinsSupabaseTransport(
                     if (id > lastSeenFrameId) lastSeenFrameId = id
                     val cipher = row.optString("cipher_b64")
                     if (cipher.isBlank()) continue
-                    // Strict fail-closed decryption: ignore any frame that doesn't verify under roomKey
                     val plain = runCatching { TwinsCrypto.decrypt(cipher, roomKey) }.getOrNull() ?: continue
                     dispatchDecryptedPayload(plain)
                 }
@@ -181,6 +188,8 @@ class TwinsSupabaseTransport(
         val obj = runCatching { JSONObject(plain) }.getOrNull() ?: return
         when (obj.optString("type")) {
             "chat" -> {
+                val msgId = obj.optString("id")
+                if (msgId.isNotBlank() && msgId in sentFrameIds) return
                 val lpObj = obj.optJSONObject("link")
                 val preview = lpObj?.let {
                     TwinsLinkPreview(
@@ -194,14 +203,46 @@ class TwinsSupabaseTransport(
                 }
                 onChat(
                     TwinsChatMessage(
-                        id = obj.optString("id"),
+                        id = msgId,
                         senderName = obj.optString("sender", "Guest"),
                         senderInitials = obj.optString("initials", "G"),
+                        senderAvatar = obj.optString("avatar"),
                         isHost = obj.optBoolean("isHost", false),
                         isSelf = false,
                         text = obj.optString("text"),
                         linkPreview = preview,
                         timestampMs = obj.optLong("ts", System.currentTimeMillis())
+                    )
+                )
+            }
+            "queue_add" -> {
+                val preview = TwinsLinkPreview(
+                    url = obj.optString("url"),
+                    title = obj.optString("title"),
+                    source = obj.optString("source", "Stream"),
+                    durationSec = obj.optLong("dur", 0L),
+                    thumbUrl = obj.optString("thumb"),
+                    qualityLabel = obj.optString("quality")
+                )
+                if (preview.url.isNotBlank()) onQueueAdd(preview)
+            }
+            "queue_remove" -> {
+                val url = obj.optString("url")
+                if (url.isNotBlank()) onQueueRemove(url)
+            }
+            "countdown" -> {
+                onCountdown(obj.optInt("sec", 10).coerceIn(1, 30), obj.optString("url"), obj.optString("title"))
+            }
+            "presence" -> {
+                val st = runCatching { TwinsMemberStatus.valueOf(obj.optString("status")) }
+                    .getOrDefault(TwinsMemberStatus.READY)
+                onMemberSeen(
+                    TwinsMember(
+                        id = obj.optString("id"),
+                        displayName = obj.optString("name", "Guest"),
+                        initials = obj.optString("initials", "G"),
+                        avatarUrl = obj.optString("avatar"),
+                        status = st
                     )
                 )
             }
@@ -220,6 +261,66 @@ class TwinsSupabaseTransport(
     }
 
     companion object {
+        private val JSON_MEDIA = "application/json; charset=utf-8".toMediaType()
+
+        fun createOnlineRoom(
+            config: TwinsSupabaseConfig,
+            roomCode: String,
+            saltBase64: String,
+            maxPeople: Int,
+            jwt: String
+        ): Result<Unit> = runCatching {
+            val hash = sha256Hex(roomCode)
+            val body = """{"room_hash":${jsonStr(hash)},"salt_b64":${jsonStr(saltBase64)},"max_people":${maxPeople.coerceIn(2, 12)}}"""
+            val req = Request.Builder()
+                .url("${config.cleanBaseUrl}/rest/v1/twins_rooms")
+                .addHeader("apikey", config.anonKey)
+                .addHeader("Authorization", "Bearer $jwt")
+                .addHeader("Prefer", "return=minimal")
+                .post(body.toRequestBody(JSON_MEDIA))
+                .build()
+            SharedHttpClient.instance.client.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) error("Could not create online room (HTTP ${resp.code})")
+            }
+        }
+
+        fun lookupOnlineRoom(
+            config: TwinsSupabaseConfig,
+            roomCode: String,
+            jwt: String
+        ): Result<TwinsOnlineRoomMeta> = runCatching {
+            val hash = sha256Hex(roomCode)
+            val req = Request.Builder()
+                .url("${config.cleanBaseUrl}/rest/v1/twins_rooms?room_hash=eq.$hash&select=salt_b64,max_people&limit=1")
+                .addHeader("apikey", config.anonKey)
+                .addHeader("Authorization", "Bearer $jwt")
+                .get()
+                .build()
+            SharedHttpClient.instance.client.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) error("Online lookup failed (HTTP ${resp.code})")
+                val arr = JSONArray(resp.body?.string().orEmpty())
+                if (arr.length() == 0) error("Room $roomCode not found or expired")
+                val row = arr.getJSONObject(0)
+                TwinsOnlineRoomMeta(
+                    saltBase64 = row.optString("salt_b64"),
+                    maxPeople = row.optInt("max_people", 6).coerceIn(2, 12)
+                )
+            }
+        }
+
+        fun deleteOnlineRoom(config: TwinsSupabaseConfig, roomCode: String, jwt: String) {
+            runCatching {
+                val hash = sha256Hex(roomCode)
+                val req = Request.Builder()
+                    .url("${config.cleanBaseUrl}/rest/v1/twins_rooms?room_hash=eq.$hash")
+                    .addHeader("apikey", config.anonKey)
+                    .addHeader("Authorization", "Bearer $jwt")
+                    .delete()
+                    .build()
+                SharedHttpClient.instance.client.newCall(req).execute().close()
+            }
+        }
+
         /** One-way SHA-256 hash so plaintext room codes are never stored in Supabase. */
         fun sha256Hex(roomCode: String): String {
             val md = MessageDigest.getInstance("SHA-256")
@@ -256,7 +357,7 @@ class TwinsSupabaseTransport(
             val linkPart = message.linkPreview?.let { lp ->
                 ""","link":{"url":${jsonStr(lp.url)},"title":${jsonStr(lp.title)},"source":${jsonStr(lp.source)},"dur":${lp.durationSec},"thumb":${jsonStr(lp.thumbUrl)},"quality":${jsonStr(lp.qualityLabel)}}"""
             }.orEmpty()
-            return """{"type":"chat","id":${jsonStr(message.id)},"sender":${jsonStr(message.senderName)},"initials":${jsonStr(message.senderInitials)},"isHost":${message.isHost},"text":${jsonStr(message.text)},"ts":${message.timestampMs}$linkPart}"""
+            return """{"type":"chat","id":${jsonStr(message.id)},"sender":${jsonStr(message.senderName)},"initials":${jsonStr(message.senderInitials)},"avatar":${jsonStr(message.senderAvatar)},"isHost":${message.isHost},"text":${jsonStr(message.text)},"ts":${message.timestampMs}$linkPart}"""
         }
 
         fun encodeSyncPayload(event: TwinsSyncEvent): String {

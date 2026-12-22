@@ -238,7 +238,7 @@ fun StreamScreen(
                         Box(modifier = Modifier.weight(1f)) {
                             if (ui.linkInput.isEmpty()) {
                                 Text(
-                                    text = "YouTube, social, playlist, or HLS link",
+                                    text = "Paste video or playlist link",
                                     color = p.textMuted,
                                     fontSize = YTokens.TextBody,
                                     maxLines = 1,
@@ -454,10 +454,10 @@ fun StreamScreen(
                                 overflow = TextOverflow.Ellipsis
                             )
                             Spacer(Modifier.height(4.dp))
-                            val sub = if (latestWatch.isLive) {
-                                "Live · ${latestWatch.subtitle.ifBlank { "Stream" }}"
-                            } else {
-                                "Resume ${formatDurationMs(latestWatch.positionMs)} · ${if (latestWatch.isLocal) "Local" else "Stream"}"
+                            val sub = when {
+                                latestWatch.isLive -> "Live · ${latestWatch.subtitle.ifBlank { "Stream" }}"
+                                latestWatch.positionMs < 2_000L -> "Started · ${if (latestWatch.isLocal) "Local" else "Stream"}"
+                                else -> "Resume ${formatDurationMs(latestWatch.positionMs)} · ${if (latestWatch.isLocal) "Local" else "Stream"}"
                             }
                             Text(
                                 text = sub,

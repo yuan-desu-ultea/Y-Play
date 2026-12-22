@@ -34,8 +34,8 @@ import com.yplay.player.data.XiTrueSummary
 import com.yplay.player.data.YPlayDataRepository
 import com.yplay.player.data.YPlaySettings
 import com.yplay.player.diagnostics.DiagnosticsManager
-import com.yplay.player.twins.TwinsLanEngine
-import com.yplay.player.twins.TwinsSessionHistoryStore
+import com.yplay.player.twins.TwinsRoomController
+import com.yplay.player.twins.TwinsScreenStep
 import com.yplay.player.extract.LinkRouter
 import com.yplay.player.extract.MediaCandidate
 import com.yplay.player.extract.MediaKind
@@ -123,7 +123,8 @@ enum class SubScreen {
     DOWNLOADS,
     SEARCH,
     YT_FEED,
-    PROFILE
+    PROFILE,
+    TWINS
 }
 
 enum class LibraryFilterTab { ALL, RECENT, FOLDERS }
@@ -286,8 +287,11 @@ class YPlayController(
     val cookieStore = CookieStore.get(appContext)
     val updateManager = AppUpdateManager.get(appContext)
     val diagnosticsManager = DiagnosticsManager.get(appContext)
-    val twinsEngine = TwinsLanEngine()
-    val twinsHistoryStore = TwinsSessionHistoryStore(appContext)
+    val twinsController = TwinsRoomController(
+        context = appContext,
+        regionProvider = { settingsStore.current.effectiveCountryCode() },
+        languageProvider = { settingsStore.current.contentLanguage }
+    )
 
     val settings: StateFlow<YPlaySettings> = settingsStore.settings
     val watchProgress: StateFlow<List<WatchProgressRecord>> = dataRepo.watchProgress
@@ -357,6 +361,25 @@ class YPlayController(
     init {
         refreshResolverAndCacheStats()
         observePlaybackLoopAndService()
+        twinsController.bindCallbacks(
+            onRemoteSync = { ev ->
+                scope.launch(Dispatchers.Main.immediate) {
+                    when (ev.action) {
+                        "play" -> {
+                            if (ev.mediaUrl.isNotBlank() && ev.mediaUrl != _ui.value.activeItem?.sourceUrl) {
+                                playStreamUrl(ev.mediaUrl, ev.mediaTitle.ifBlank { "TWINS Stream" })
+                            } else {
+                                mediaEngine.control("play")
+                            }
+                            if (ev.positionMs > 0L) mediaEngine.control("seek", (ev.positionMs / 1000.0).toString())
+                        }
+                        "pause" -> mediaEngine.control("pause")
+                        "seek" -> mediaEngine.control("seek", (ev.positionMs / 1000.0).toString())
+                    }
+                }
+            },
+            onToast = { msg -> showToast(msg) }
+        )
         scope.launch(YPlayApplication.bgDispatcher) {
             val idInfo = UserIdentityVault.loadOrCreateIdentity(appContext)
             _ui.update {
@@ -502,6 +525,22 @@ class YPlayController(
         if (st.isPlayerOpen) {
             minimizePlayer()
             return true
+        }
+        if (st.subScreen == SubScreen.TWINS) {
+            if (twinsController.roomState.value.isLockedInRoom) {
+                showToast("Locked in room during countdown")
+                return true
+            }
+            val currentStep = twinsController.screenStep.value
+            if (currentStep != TwinsScreenStep.MENU) {
+                val parentStep = when (currentStep) {
+                    TwinsScreenStep.OTP -> TwinsScreenStep.AUTH
+                    TwinsScreenStep.INVITE -> TwinsScreenStep.LOBBY
+                    else -> TwinsScreenStep.MENU
+                }
+                twinsController.navigateTo(parentStep)
+                return true
+            }
         }
         if (st.navTab != MainNavTab.SETTINGS) {
             val stack = tabSubStacks[st.navTab]
@@ -1974,6 +2013,10 @@ class YPlayController(
     }
 
     fun openIncomingXiTrueText(rawText: String, tempFilePath: String? = null) {
+        if (twinsController.applyQrJoinPayload(rawText)) {
+            _ui.update { it.copy(showXiTrueScanner = false, isPlayerOpen = false, subScreen = SubScreen.TWINS) }
+            return
+        }
         scope.launch(Dispatchers.IO) {
             val nowMs = System.currentTimeMillis()
             val elapsedMs = SystemClock.elapsedRealtime()

@@ -43,8 +43,8 @@
 
 > [!TIP]
 > **Quick Install (`v1.7.0-Stable` · Build `15` · TWINS, For You Feed & Mono B&W):**
-> - **Small — ARM64 Phones (`62.3 MB`):** [**Direct Download (`yplay-v1.7.0-Stable-arm64-v8a-release-signed.apk`)**](https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.7.0-Stable/yplay-v1.7.0-Stable-arm64-v8a-release-signed.apk)
-> - **Universal — All Android Devices (`201.0 MB`):** [**Direct Download (`yplay-v1.7.0-Stable-universal-release-signed.apk`)**](https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.7.0-Stable/yplay-v1.7.0-Stable-universal-release-signed.apk)
+> - **Small — ARM64 Phones (`62.4 MB`):** [**Direct Download (`yplay-v1.7.0-Stable-arm64-v8a-release-signed.apk`)**](https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.7.0-Stable/yplay-v1.7.0-Stable-arm64-v8a-release-signed.apk)
+> - **Universal — All Android Devices (`201.1 MB`):** [**Direct Download (`yplay-v1.7.0-Stable-universal-release-signed.apk`)**](https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.7.0-Stable/yplay-v1.7.0-Stable-universal-release-signed.apk)
 > - **In-App Updates & Package Switch:** Open **Settings -> Check for updates** or **Switch APK package** to pick **Small** vs **Universal** inside Y Play (OTA endpoint: [`version.json`](https://yuan-desu-ultea.github.io/Y-Play/version.json)).
 
 ---
@@ -166,11 +166,11 @@ Signed R8-minified binary packages for **`v1.7.0-Stable`** (`versionCode 15`, St
 
 | Variant | Direct Download | Size | SHA-256 |
 | --- | --- | --- | --- |
-| **Small — ARM64 (Recommended)** | [yplay-v1.7.0-Stable-arm64-v8a-release-signed.apk](https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.7.0-Stable/yplay-v1.7.0-Stable-arm64-v8a-release-signed.apk) | `65,288,704 B` (`~62.3 MB`) | `c6c93b6eafdbb3fb3829640091aa242d5a3ac58e545871b791cb1de444dc0283` |
-| **Small — ARMv7 (32-bit)** | [yplay-v1.7.0-Stable-armeabi-v7a-release-signed.apk](https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.7.0-Stable/yplay-v1.7.0-Stable-armeabi-v7a-release-signed.apk) | `58,632,722 B` (`~55.9 MB`) | `0f1d2cb2dac7cb1f1c4152440b55ed2538672341c33743a6029087f40ee49f38` |
-| **Small — x86_64** | [yplay-v1.7.0-Stable-x86_64-release-signed.apk](https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.7.0-Stable/yplay-v1.7.0-Stable-x86_64-release-signed.apk) | `68,286,949 B` (`~65.1 MB`) | `2748510e6937845e941fe48cf1bb836b601d023fb5c0d4e408058b12cd824afd` |
-| **Small — x86** | [yplay-v1.7.0-Stable-x86-release-signed.apk](https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.7.0-Stable/yplay-v1.7.0-Stable-x86-release-signed.apk) | `63,879,626 B` (`~60.9 MB`) | `f1e83299d325c6eec06b00ea0d5caa3efb79d2001c321e6917d360dc6cb65430` |
-| **Universal (All ABIs)** | [yplay-v1.7.0-Stable-universal-release-signed.apk](https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.7.0-Stable/yplay-v1.7.0-Stable-universal-release-signed.apk) | `210,735,602 B` (`~201.0 MB`) | `16b658ee5e25c0f520a93091d34ba7be062d50d43ce186fb51cba683efc9509d` |
+| **Small — ARM64 (Recommended)** | [yplay-v1.7.0-Stable-arm64-v8a-release-signed.apk](https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.7.0-Stable/yplay-v1.7.0-Stable-arm64-v8a-release-signed.apk) | `65,395,200 B` (`~62.4 MB`) | `0ee6db533be5efdf71e1703583abd30eadc7d962e6c41f36535e492ec9408987` |
+| **Small — ARMv7 (32-bit)** | [yplay-v1.7.0-Stable-armeabi-v7a-release-signed.apk](https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.7.0-Stable/yplay-v1.7.0-Stable-armeabi-v7a-release-signed.apk) | `58,739,218 B` (`~56.0 MB`) | `096499eb9a3e85b3a84c21b9a67ed84332acea678a593af5ca4f9b2ebed0b202` |
+| **Small — x86_64** | [yplay-v1.7.0-Stable-x86_64-release-signed.apk](https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.7.0-Stable/yplay-v1.7.0-Stable-x86_64-release-signed.apk) | `68,393,445 B` (`~65.2 MB`) | `4953c09b42a9c882f136548b47ce8039f612c5c893ed8065d38523d477c10c8d` |
+| **Small — x86** | [yplay-v1.7.0-Stable-x86-release-signed.apk](https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.7.0-Stable/yplay-v1.7.0-Stable-x86-release-signed.apk) | `63,986,122 B` (`~61.0 MB`) | `92a95b982a8dbfecb8498aa6b26d14f07612feb64ea76844077f245cd4ac8e0c` |
+| **Universal (All ABIs)** | [yplay-v1.7.0-Stable-universal-release-signed.apk](https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.7.0-Stable/yplay-v1.7.0-Stable-universal-release-signed.apk) | `210,838,002 B` (`~201.1 MB`) | `fb78c6588c7fb801f39a5b98b3e1bf53491fa61cf9dba8522988677d9a725584` |
 | **Web Companion (PWA Archive)** | [yplay-v1.7.0-Stable-web-pwa.zip](https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.7.0-Stable/yplay-v1.7.0-Stable-web-pwa.zip) | `281,229 B` (`~274.6 KB`) | `bbe4c0eb1baca11f49fcb9ae70e4a53bb963c839d31f5d47ced9a423e68abeb9` |
 
 **Test Signer Certificate SHA-256:** `b2e3577912185891b625ac09dc24ac7d02121d853cb76511c35da0fba09a624b`

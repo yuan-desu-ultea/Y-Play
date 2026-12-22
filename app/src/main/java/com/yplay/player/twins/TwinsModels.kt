@@ -1,6 +1,41 @@
 package com.yplay.player.twins
 
 import androidx.compose.runtime.Immutable
+import java.net.URLDecoder
+import java.net.URLEncoder
+
+enum class TwinsTransportMode(val label: String) {
+    LAN("Wi-Fi LAN"),
+    ONLINE_E2EE("Online E2EE")
+}
+
+enum class TwinsScreenStep {
+    MENU,
+    AUTH,
+    OTP,
+    PROFILE,
+    FRIENDS,
+    INVITE,
+    CREATE,
+    JOIN,
+    LOBBY,
+    HISTORY
+}
+
+enum class TwinsMemberStatus(val label: String) {
+    HOST("Host"),
+    READY("Ready"),
+    JOINING("Joining")
+}
+
+@Immutable
+data class TwinsMember(
+    val id: String,
+    val displayName: String,
+    val initials: String,
+    val avatarUrl: String = "",
+    val status: TwinsMemberStatus = TwinsMemberStatus.READY
+)
 
 /**
  * Shared metadata attached when a user drops a video link or search result into TWINS chat.
@@ -21,6 +56,7 @@ data class TwinsChatMessage(
     val id: String,
     val senderName: String,
     val senderInitials: String,
+    val senderAvatar: String = "",
     val isHost: Boolean = false,
     val isSelf: Boolean = false,
     val text: String = "",
@@ -43,31 +79,92 @@ data class TwinsSyncEvent(
     val timestampMs: Long = System.currentTimeMillis()
 )
 
+data class TwinsQrInvite(
+    val code: String,
+    val mode: TwinsTransportMode,
+    val hostAddress: String = "",
+    val port: Int = 0,
+    val saltBase64: String = "",
+    val maxPeople: Int = 6
+)
+
 @Immutable
 data class TwinsRoomState(
     val active: Boolean = false,
+    val connecting: Boolean = false,
     val isHost: Boolean = false,
+    val transportMode: TwinsTransportMode = TwinsTransportMode.LAN,
     val roomCode: String = "",
     val roomName: String = "Movie Night",
     val hostAddress: String = "",
     val port: Int = 0,
     val maxPeople: Int = 6,
     val peerCount: Int = 1,
+    val peakPeerCount: Int = 1,
+    val startedAtMs: Long = 0L,
+    val roomStarted: Boolean = false,
     val countdownSeconds: Int = 0,
     val isLockedInRoom: Boolean = false,
+    val autoBurnChat: Boolean = true,
+    val hostControlsOnly: Boolean = true,
     val saltBase64: String = "",
+    val members: List<TwinsMember> = emptyList(),
     val messages: List<TwinsChatMessage> = emptyList(),
     val queue: List<TwinsLinkPreview> = emptyList(),
     val pendingRequests: List<TwinsJoinRequest> = emptyList(),
+    val statusNote: String = "",
     val error: String = ""
 ) {
-    /** QR payload intentionally excludes the password so it must be shared separately. */
-    fun toQrPayload(): String = "yplay://twins?code=$roomCode&host=$hostAddress&port=$port&salt=$saltBase64&max=$maxPeople"
+    /** QR payload intentionally EXCLUDES the room password so it must be shared separately. */
+    fun toQrPayload(): String {
+        val enc = { s: String -> URLEncoder.encode(s, "UTF-8") }
+        return buildString {
+            append("yplay://twins?code=").append(enc(roomCode))
+            append("&mode=").append(if (transportMode == TwinsTransportMode.ONLINE_E2EE) "online" else "lan")
+            if (hostAddress.isNotBlank()) append("&host=").append(enc(hostAddress))
+            if (port > 0) append("&port=").append(port)
+            if (saltBase64.isNotBlank()) append("&salt=").append(enc(saltBase64))
+            append("&max=").append(maxPeople)
+        }
+    }
+
+    companion object {
+        fun parseQrPayload(raw: String): TwinsQrInvite? {
+            val trimmed = raw.trim()
+            if (!trimmed.startsWith("yplay://twins", ignoreCase = true)) return null
+            val query = trimmed.substringAfter('?', "")
+            if (query.isBlank()) return null
+            val params = mutableMapOf<String, String>()
+            query.split('&').forEach { pair ->
+                val idx = pair.indexOf('=')
+                if (idx > 0) {
+                    val k = pair.substring(0, idx).lowercase()
+                    val v = runCatching { URLDecoder.decode(pair.substring(idx + 1), "UTF-8") }.getOrDefault(pair.substring(idx + 1))
+                    params[k] = v
+                }
+            }
+            val code = params["code"]?.trim()?.uppercase()?.take(6).orEmpty()
+            if (code.length < 4) return null
+            val mode = if (params["mode"].equals("online", ignoreCase = true)) {
+                TwinsTransportMode.ONLINE_E2EE
+            } else {
+                TwinsTransportMode.LAN
+            }
+            return TwinsQrInvite(
+                code = code,
+                mode = mode,
+                hostAddress = params["host"].orEmpty().trim(),
+                port = params["port"]?.toIntOrNull() ?: 0,
+                saltBase64 = params["salt"].orEmpty().trim(),
+                maxPeople = (params["max"]?.toIntOrNull() ?: 6).coerceIn(2, 12)
+            )
+        }
+    }
 }
 
 /**
  * Transport abstraction so zero-backend LAN sockets work offline today,
- * while an E2EE Internet relay (miles away) can plug in later without changing UI code.
+ * and the blind E2EE Supabase relay plugs into the exact same UI.
  */
 interface TwinsTransport {
     fun sendChat(message: TwinsChatMessage)

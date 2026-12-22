@@ -57,7 +57,7 @@ import com.yplay.player.data.WatchProgressRecord
 import com.yplay.player.data.XiTrueEngine
 import com.yplay.player.data.XiTrueSummary
 import com.yplay.player.data.YPlaySettings
-import com.yplay.player.twins.TwinsRoomDialog
+import com.yplay.player.twins.TwinsHeartsIcon
 import com.yplay.player.media.DeviceVideoEntry
 import com.yplay.player.ui.components.YAccentButton
 import com.yplay.player.ui.components.YFlatListRow
@@ -296,54 +296,28 @@ fun HomeScreen(
 
             // TWINS — by Y Play entry row directly below Home Carousel
             item("home_twins_entry") {
-                val twinsState by controller.twinsEngine.state.collectAsState()
-                var showTwinsDialog by remember { mutableStateOf(false) }
+                val twinsState by controller.twinsController.roomState.collectAsState()
                 Box(modifier = Modifier.padding(horizontal = YTokens.Space16)) {
                     YFlatListRow(
                         title = if (twinsState.active) "TWINS · ${twinsState.roomCode}" else "TWINS — by Y Play",
                         subtitle = if (twinsState.active) {
-                            "${twinsState.peerCount} live · Encrypted"
+                            "${twinsState.peerCount} live · ${twinsState.transportMode.label}"
                         } else {
                             "Private watch room & chat"
                         },
+                        leading = {
+                            Box(
+                                modifier = Modifier
+                                    .size(36.dp)
+                                    .clip(RoundedCornerShape(11.dp))
+                                    .background(p.accentSoft),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                TwinsHeartsIcon(tint = p.accentText, size = 20.dp)
+                            }
+                        },
                         trailing = { ChevronIcon(tint = p.textMuted) },
-                        onClick = { showTwinsDialog = true }
-                    )
-                }
-                if (showTwinsDialog) {
-                    var twinsSessions by remember { mutableStateOf(controller.twinsHistoryStore.loadAll()) }
-                    TwinsRoomDialog(
-                        roomState = twinsState,
-                        defaultDisplayName = settings.xitrueDisplayName.ifBlank { "You" },
-                        onHostRoom = { name, pw, cap ->
-                            controller.twinsEngine.hostRoom(
-                                roomName = name,
-                                password = pw,
-                                maxPeople = cap,
-                                displayName = settings.xitrueDisplayName.ifBlank { "Host" }
-                            )
-                        },
-                        onJoinRoom = { ip, port, salt, code, pw ->
-                            controller.twinsEngine.joinRoom(
-                                hostAddress = ip,
-                                port = port,
-                                saltBase64 = salt,
-                                password = pw,
-                                displayName = settings.xitrueDisplayName.ifBlank { "Guest" },
-                                roomCode = code
-                            )
-                        },
-                        onLeaveRoom = { controller.twinsEngine.leave() },
-                        onDismiss = { showTwinsDialog = false },
-                        sessions = twinsSessions,
-                        onDeleteSession = { id ->
-                            controller.twinsHistoryStore.deleteById(id)
-                            twinsSessions = controller.twinsHistoryStore.loadAll()
-                        },
-                        onClearSessions = {
-                            controller.twinsHistoryStore.clearAll()
-                            twinsSessions = emptyList()
-                        }
+                        onClick = { controller.openSubScreen(SubScreen.TWINS) }
                     )
                 }
             }

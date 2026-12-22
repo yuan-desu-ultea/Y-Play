@@ -316,10 +316,12 @@ fun MainComposeRoot(
                                     ui.subScreen == SubScreen.SEARCH -> "Search"
                                     ui.subScreen == SubScreen.YT_FEED -> "YT Feed"
                                     ui.subScreen == SubScreen.PROFILE -> "My Profile"
+                                    ui.subScreen == SubScreen.TWINS -> "TWINS"
                                     ui.navTab == MainNavTab.SETTINGS && ui.settingsSubPage != SettingsSubPage.ROOT -> ui.settingsSubPage.title
                                     isSettingsRoot -> "Settings"
                                     else -> "Y PLAY"
                                 }
+                                val twinsState by controller.twinsController.roomState.collectAsState()
                                 YTopChromeBar(
                                     title = chromeTitle,
                                     isDarkTheme = isDark,
@@ -338,6 +340,9 @@ fun MainComposeRoot(
                                     onOpenInfo = { controller.setShowHoloDevOverlay(true) },
                                     onCheckUpdates = { controller.updateManager.checkManually() },
                                     onOpenProfile = { controller.openSubScreen(SubScreen.PROFILE) },
+                                    onOpenTwins = { controller.openSubScreen(SubScreen.TWINS) },
+                                    twinsActiveCount = if (twinsState.active) twinsState.peerCount else 0,
+                                    showTwinsButton = ui.navTab == MainNavTab.HOME && ui.subScreen == SubScreen.NONE,
                                     profileDisplayName = settings.xitrueDisplayName,
                                     profileAvatarPath = settings.profileAvatarPath,
                                     showProfileButton = false,
@@ -347,9 +352,9 @@ fun MainComposeRoot(
                                     onBack = chromeBack
                                 )
 
-                                // Bottom clearance = nav overlay height (108dp) + 8dp gap (+ mini player when docked)
+                                // Bottom clearance = nav overlay height (108dp) + 16dp gap (+ mini player when docked)
                                 val bottomPad = PaddingValues(
-                                    bottom = if (ui.activeItem != null && !ui.isPlayerOpen) 180.dp else 116.dp
+                                    bottom = if (ui.activeItem != null && !ui.isPlayerOpen) 188.dp else 124.dp
                                 )
 
                                 val saveableStateHolder = rememberSaveableStateHolder()
@@ -418,6 +423,22 @@ fun MainComposeRoot(
                                                         controller = controller,
                                                         bottomPadding = bottomPad
                                                     )
+                                                    SubScreen.TWINS -> com.yplay.player.twins.TwinsHubScreen(
+                                                        twins = controller.twinsController,
+                                                        settings = settings,
+                                                        activeMediaUrl = ui.activeItem?.sourceUrl.orEmpty(),
+                                                        activeMediaTitle = ui.activeItem?.title.orEmpty(),
+                                                        onOpenQrScanner = { controller.setShowXiTrueScanner(true) },
+                                                        onOpenPlayerWithChat = {
+                                                            if (ui.activeItem != null) {
+                                                                controller.reopenMinimizedPlayer()
+                                                            } else {
+                                                                controller.showToast("Play a video to open chat")
+                                                            }
+                                                        },
+                                                        onCopyText = { label, text -> controller.copyText(label, text) },
+                                                        bottomPadding = bottomPad
+                                                    )
                                                     SubScreen.NONE -> HomeScreen(
                                                         ui = ui,
                                                         settings = settings,
@@ -474,6 +495,22 @@ fun MainComposeRoot(
                                                         settings = settings,
                                                         xitrueSummary = xitrueSummary,
                                                         controller = controller,
+                                                        bottomPadding = bottomPad
+                                                    )
+                                                    SubScreen.TWINS -> com.yplay.player.twins.TwinsHubScreen(
+                                                        twins = controller.twinsController,
+                                                        settings = settings,
+                                                        activeMediaUrl = ui.activeItem?.sourceUrl.orEmpty(),
+                                                        activeMediaTitle = ui.activeItem?.title.orEmpty(),
+                                                        onOpenQrScanner = { controller.setShowXiTrueScanner(true) },
+                                                        onOpenPlayerWithChat = {
+                                                            if (ui.activeItem != null) {
+                                                                controller.reopenMinimizedPlayer()
+                                                            } else {
+                                                                controller.showToast("Play a video to open chat")
+                                                            }
+                                                        },
+                                                        onCopyText = { label, text -> controller.copyText(label, text) },
                                                         bottomPadding = bottomPad
                                                     )
                                                     SubScreen.NONE -> StreamScreen(

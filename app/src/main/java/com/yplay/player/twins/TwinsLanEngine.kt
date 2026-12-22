@@ -2,18 +2,22 @@ package com.yplay.player.twins
 
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.BufferedReader
 import java.io.BufferedWriter
 import java.io.InputStreamReader
 import java.io.OutputStreamWriter
 import java.net.Inet4Address
+import java.net.InetSocketAddress
 import java.net.NetworkInterface
 import java.net.ServerSocket
 import java.net.Socket
@@ -25,7 +29,13 @@ import javax.crypto.spec.SecretKeySpec
 
 /**
  * Zero-backend encrypted LAN host & client for TWINS — by Y Play.
- * Uses newline-delimited AES-256-GCM frames over TCP so passwords and chat never travel in plaintext.
+ *
+ * Protocol:
+ * 1. Optional pre-auth handshake (`salt_req` -> `salt_res`) exchanges ONLY the public 16-byte
+ *    random salt + room code check so manual `IP:Port` joins never fail from a missing salt.
+ *    Passwords are NEVER sent over the network.
+ * 2. All subsequent frames are newline-delimited AES-256-GCM ciphertexts keyed via PBKDF2.
+ * 3. Wrong password fails `AEADBadTagException` and counts toward a 3-try / 30s IP lockout.
  */
 class TwinsLanEngine : TwinsTransport {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -39,57 +49,105 @@ class TwinsLanEngine : TwinsTransport {
     @Volatile private var clientWriter: BufferedWriter? = null
     @Volatile private var maxPeopleLimit: Int = 6
     @Volatile private var onRemoteSync: ((TwinsSyncEvent) -> Unit)? = null
+    @Volatile private var onStateEvent: ((String) -> Unit)? = null
 
-    private val peerWriters = CopyOnWriteArrayList<BufferedWriter>()
+    private var acceptJob: Job? = null
+    private var countdownJob: Job? = null
+
+    private data class ConnectedPeer(
+        val id: String,
+        val displayName: String,
+        val initials: String,
+        val avatarUrl: String,
+        val writer: BufferedWriter,
+        val socket: Socket
+    )
+
+    private val peers = CopyOnWriteArrayList<ConnectedPeer>()
     private val failedAttempts = ConcurrentHashMap<String, Pair<Int, Long>>()
 
     fun setSyncListener(listener: (TwinsSyncEvent) -> Unit) {
         onRemoteSync = listener
     }
 
-    fun hostRoom(roomName: String, password: String, maxPeople: Int, displayName: String) {
+    fun setStatusListener(listener: (String) -> Unit) {
+        onStateEvent = listener
+    }
+
+    fun hostRoom(
+        roomName: String,
+        password: String,
+        maxPeople: Int,
+        displayName: String,
+        avatarUrl: String = "",
+        presetCode: String = "",
+        autoBurnChat: Boolean = true,
+        hostControlsOnly: Boolean = true
+    ) {
         leave()
         if (password.length < 4) {
             _state.update { it.copy(error = "Password must be at least 4 characters") }
             return
         }
-        val code = TwinsCrypto.generateRoomCode()
+        val code = presetCode.trim().uppercase().take(6).takeIf { it.length >= 4 } ?: TwinsCrypto.generateRoomCode()
         val salt = TwinsCrypto.generateSaltBytes()
         val key = TwinsCrypto.deriveKey(password, salt)
         val clampedMax = maxPeople.coerceIn(2, 12)
+        val cleanHost = displayName.trim().take(24).ifBlank { "Host" }
         roomKey = key
         maxPeopleLimit = clampedMax
 
-        scope.launch {
+        _state.update { it.copy(connecting = true, error = "") }
+        acceptJob = scope.launch {
             runCatching {
                 val ss = ServerSocket(0)
                 serverSocket = ss
                 val localIp = resolveLocalIpv4()
                 val saltB64 = Base64.getEncoder().encodeToString(salt)
+                val hostMember = TwinsMember(
+                    id = "host",
+                    displayName = cleanHost,
+                    initials = cleanHost.firstOrNull()?.uppercaseChar()?.toString() ?: "H",
+                    avatarUrl = avatarUrl,
+                    status = TwinsMemberStatus.HOST
+                )
                 _state.value = TwinsRoomState(
                     active = true,
+                    connecting = false,
                     isHost = true,
+                    transportMode = TwinsTransportMode.LAN,
                     roomCode = code,
                     roomName = roomName.trim().ifBlank { "TWINS Room" },
                     hostAddress = localIp,
                     port = ss.localPort,
                     maxPeople = clampedMax,
                     peerCount = 1,
-                    saltBase64 = saltB64
+                    peakPeerCount = 1,
+                    startedAtMs = System.currentTimeMillis(),
+                    autoBurnChat = autoBurnChat,
+                    hostControlsOnly = hostControlsOnly,
+                    saltBase64 = saltB64,
+                    members = listOf(hostMember)
                 )
+                onStateEvent?.invoke("Room $code ready on Wi-Fi LAN")
                 while (!ss.isClosed) {
                     val sock = ss.accept()
-                    handlePeerSocket(sock, displayName)
+                    handlePeerSocket(sock, cleanHost, avatarUrl)
                 }
             }.onFailure { err ->
-                if (_state.value.active) {
-                    _state.update { it.copy(error = err.message ?: "Room closed") }
+                if (serverSocket != null) {
+                    _state.update {
+                        it.copy(
+                            connecting = false,
+                            error = err.message?.ifBlank { "Room closed" } ?: "Room closed"
+                        )
+                    }
                 }
             }
         }
     }
 
-    private fun handlePeerSocket(sock: Socket, hostName: String) {
+    private fun handlePeerSocket(sock: Socket, hostName: String, hostAvatar: String) {
         scope.launch {
             val ip = sock.inetAddress?.hostAddress.orEmpty()
             val now = System.currentTimeMillis()
@@ -98,34 +156,78 @@ class TwinsLanEngine : TwinsTransport {
                 runCatching { sock.close() }
                 return@launch
             }
-            if (peerWriters.size + 1 >= maxPeopleLimit) {
+            if (peers.size + 1 >= maxPeopleLimit) {
                 runCatching { sock.close() }
                 return@launch
             }
 
+            sock.soTimeout = 15_000
             val writer = BufferedWriter(OutputStreamWriter(sock.getOutputStream(), Charsets.UTF_8))
             val reader = BufferedReader(InputStreamReader(sock.getInputStream(), Charsets.UTF_8))
-            val key = roomKey ?: run { sock.close(); return@launch }
+            val key = roomKey ?: run { runCatching { sock.close() }; return@launch }
 
+            var registeredPeer: ConnectedPeer? = null
             try {
-                // First line must decrypt cleanly with the room password key
-                val authLine = reader.readLine() ?: run { sock.close(); return@launch }
-                val authJson = JSONObject(TwinsCrypto.decrypt(authLine, key))
+                var firstLine = reader.readLine() ?: run { sock.close(); return@launch }
+
+                // Pre-auth salt handshake allows manual IP:Port joins without scanning QR
+                if (firstLine.startsWith("{")) {
+                    val req = JSONObject(firstLine)
+                    if (req.optString("type") == "salt_req") {
+                        val reqCode = req.optString("code").trim().uppercase()
+                        val expectedCode = _state.value.roomCode.uppercase()
+                        if (reqCode.isNotBlank() && reqCode != expectedCode) {
+                            writer.write(JSONObject().put("type", "err").put("msg", "Room code mismatch").toString())
+                            writer.newLine()
+                            writer.flush()
+                            sock.close()
+                            return@launch
+                        }
+                        val saltRes = JSONObject()
+                            .put("type", "salt_res")
+                            .put("salt", _state.value.saltBase64)
+                            .put("roomName", _state.value.roomName)
+                            .put("max", _state.value.maxPeople)
+                            .put("code", expectedCode)
+                        writer.write(saltRes.toString())
+                        writer.newLine()
+                        writer.flush()
+                        firstLine = reader.readLine() ?: run { sock.close(); return@launch }
+                    }
+                }
+
+                // Encrypted join frame proves caller derived the correct AES-256-GCM key
+                val authJson = JSONObject(TwinsCrypto.decrypt(firstLine, key))
                 if (authJson.optString("type") != "join") {
                     sock.close()
                     return@launch
                 }
+                sock.soTimeout = 0 // Connected cleanly; disable read timeout
                 failedAttempts.remove(ip)
-                val peerName = authJson.optString("name").ifBlank { "Guest" }
-                peerWriters.add(writer)
-                _state.update { it.copy(peerCount = peerWriters.size + 1) }
+
+                val peerName = authJson.optString("name").trim().take(24).ifBlank { "Guest" }
+                val peerAvatar = authJson.optString("avatar").trim().take(512)
+                val peer = ConnectedPeer(
+                    id = UUID.randomUUID().toString(),
+                    displayName = peerName,
+                    initials = peerName.firstOrNull()?.uppercaseChar()?.toString() ?: "G",
+                    avatarUrl = peerAvatar,
+                    writer = writer,
+                    socket = sock
+                )
+                registeredPeer = peer
+                peers.add(peer)
+                updateRosterFromPeers(hostName, hostAvatar, key)
 
                 val welcome = JSONObject()
                     .put("type", "welcome")
                     .put("host", hostName)
                     .put("roomName", _state.value.roomName)
-                    .put("peerCount", peerWriters.size + 1)
+                    .put("peerCount", peers.size + 1)
+                    .put("max", _state.value.maxPeople)
+                    .put("started", _state.value.roomStarted)
                 sendEncrypted(writer, welcome.toString(), key)
+                broadcastMemberRoster(hostName, hostAvatar, key)
 
                 while (true) {
                     val line = reader.readLine() ?: break
@@ -134,11 +236,16 @@ class TwinsLanEngine : TwinsTransport {
                     broadcastRaw(line, exclude = writer)
                 }
             } catch (_: Throwable) {
-                val prev = failedAttempts[ip]?.first ?: 0
-                failedAttempts[ip] = (prev + 1) to (System.currentTimeMillis() + 30_000L)
+                if (registeredPeer == null) {
+                    val prev = failedAttempts[ip]?.first ?: 0
+                    failedAttempts[ip] = (prev + 1) to (System.currentTimeMillis() + 30_000L)
+                }
             } finally {
-                peerWriters.remove(writer)
-                _state.update { it.copy(peerCount = peerWriters.size + 1) }
+                if (registeredPeer != null) {
+                    peers.remove(registeredPeer)
+                    updateRosterFromPeers(hostName, hostAvatar, key)
+                    broadcastMemberRoster(hostName, hostAvatar, key)
+                }
                 runCatching { sock.close() }
             }
         }
@@ -150,37 +257,83 @@ class TwinsLanEngine : TwinsTransport {
         saltBase64: String,
         password: String,
         displayName: String,
-        roomCode: String
+        roomCode: String,
+        avatarUrl: String = ""
     ) {
         leave()
-        scope.launch {
+        val cleanIp = hostAddress.trim()
+        val cleanCode = roomCode.trim().uppercase()
+        if (cleanIp.isBlank() || port !in 1..65535) {
+            _state.update { it.copy(error = "Enter a valid host IP & port (e.g. 192.168.1.12:44556)") }
+            return
+        }
+        if (password.length < 4) {
+            _state.update { it.copy(error = "Password must be at least 4 characters") }
+            return
+        }
+
+        _state.update { it.copy(connecting = true, error = "") }
+        acceptJob = scope.launch {
             runCatching {
-                val salt = Base64.getDecoder().decode(saltBase64)
-                val key = TwinsCrypto.deriveKey(password, salt)
-                roomKey = key
-                val sock = Socket(hostAddress.trim(), port)
+                val sock = Socket()
+                sock.connect(InetSocketAddress(cleanIp, port), 5_000)
+                sock.soTimeout = 10_000
                 clientSocket = sock
                 val writer = BufferedWriter(OutputStreamWriter(sock.getOutputStream(), Charsets.UTF_8))
                 val reader = BufferedReader(InputStreamReader(sock.getInputStream(), Charsets.UTF_8))
                 clientWriter = writer
 
+                // Negotiate public salt from host if caller joined manually without QR
+                var resolvedSaltB64 = saltBase64.trim()
+                var resolvedCode = cleanCode
+                if (resolvedSaltB64.isBlank()) {
+                    val saltReq = JSONObject().put("type", "salt_req").put("code", cleanCode)
+                    writer.write(saltReq.toString())
+                    writer.newLine()
+                    writer.flush()
+                    val resLine = reader.readLine() ?: error("Host didn't respond")
+                    val res = JSONObject(resLine)
+                    if (res.optString("type") == "err") {
+                        error(res.optString("msg", "Room code mismatch"))
+                    }
+                    resolvedSaltB64 = res.optString("salt")
+                    if (resolvedCode.isBlank()) resolvedCode = res.optString("code")
+                }
+                require(resolvedSaltB64.isNotBlank()) { "Unable to fetch room handshake salt" }
+
+                val salt = Base64.getDecoder().decode(resolvedSaltB64)
+                val key = TwinsCrypto.deriveKey(password, salt)
+                roomKey = key
+
+                val cleanName = displayName.trim().take(24).ifBlank { "Guest" }
                 val joinFrame = JSONObject()
                     .put("type", "join")
-                    .put("name", displayName.ifBlank { "Guest" })
+                    .put("name", cleanName)
+                    .put("avatar", avatarUrl.trim().take(512))
                 sendEncrypted(writer, joinFrame.toString(), key)
 
-                val welcomeLine = reader.readLine() ?: error("Wrong password or room full")
+                val welcomeLine = reader.readLine() ?: error("Wrong password, room full, or locked out")
                 val welcome = JSONObject(TwinsCrypto.decrypt(welcomeLine, key))
+                sock.soTimeout = 0
+
+                val count = welcome.optInt("peerCount", 2).coerceAtLeast(1)
                 _state.value = TwinsRoomState(
                     active = true,
+                    connecting = false,
                     isHost = false,
-                    roomCode = roomCode,
+                    transportMode = TwinsTransportMode.LAN,
+                    roomCode = resolvedCode,
                     roomName = welcome.optString("roomName", "TWINS Room"),
-                    hostAddress = hostAddress,
+                    hostAddress = cleanIp,
                     port = port,
-                    peerCount = welcome.optInt("peerCount", 2),
-                    saltBase64 = saltBase64
+                    maxPeople = welcome.optInt("max", 6).coerceIn(2, 12),
+                    peerCount = count,
+                    peakPeerCount = count,
+                    startedAtMs = System.currentTimeMillis(),
+                    roomStarted = welcome.optBoolean("started", false),
+                    saltBase64 = resolvedSaltB64
                 )
+                onStateEvent?.invoke("Joined $resolvedCode")
 
                 while (true) {
                     val line = reader.readLine() ?: break
@@ -188,11 +341,24 @@ class TwinsLanEngine : TwinsTransport {
                     handleIncomingJson(plain, isHostSender = true)
                 }
             }.onFailure { err ->
+                runCatching { clientSocket?.close() }
+                clientSocket = null
+                clientWriter = null
+                roomKey = null
                 _state.update {
-                    it.copy(active = false, error = err.message?.ifBlank { "Couldn't unlock room" } ?: "Couldn't unlock room")
+                    it.copy(
+                        active = false,
+                        connecting = false,
+                        error = err.message?.ifBlank { "Wrong password or unreachable host" }
+                            ?: "Wrong password or unreachable host"
+                    )
                 }
             }
         }
+    }
+
+    fun admitJoinRequest(id: String) {
+        _state.update { s -> s.copy(pendingRequests = s.pendingRequests.filterNot { it.id == id }) }
     }
 
     fun rejectJoinRequest(id: String) {
@@ -246,14 +412,15 @@ class TwinsLanEngine : TwinsTransport {
     }
 
     private fun runCountdownLoop(totalSeconds: Int, mediaUrl: String, mediaTitle: String) {
-        scope.launch {
+        countdownJob?.cancel()
+        countdownJob = scope.launch {
             for (sec in totalSeconds downTo 1) {
                 if (!_state.value.active) return@launch
                 _state.update { it.copy(countdownSeconds = sec, isLockedInRoom = true) }
-                kotlinx.coroutines.delay(1000L)
+                delay(1000L)
             }
             if (!_state.value.active) return@launch
-            _state.update { it.copy(countdownSeconds = 0, isLockedInRoom = false) }
+            _state.update { it.copy(countdownSeconds = 0, isLockedInRoom = false, roomStarted = true) }
             val startEvent = TwinsSyncEvent(action = "play", positionMs = 0L, mediaUrl = mediaUrl, mediaTitle = mediaTitle)
             if (_state.value.isHost) {
                 sendSync(startEvent)
@@ -271,6 +438,7 @@ class TwinsLanEngine : TwinsTransport {
             .put("id", message.id.ifBlank { UUID.randomUUID().toString() })
             .put("sender", message.senderName)
             .put("initials", message.senderInitials)
+            .put("avatar", message.senderAvatar)
             .put("isHost", _state.value.isHost)
             .put("text", message.text)
             .put("ts", message.timestampMs)
@@ -302,20 +470,104 @@ class TwinsLanEngine : TwinsTransport {
     }
 
     override fun leave() {
-        runCatching { serverSocket?.close() }
-        runCatching { clientSocket?.close() }
-        peerWriters.forEach { w -> runCatching { w.close() } }
-        peerWriters.clear()
+        acceptJob?.cancel()
+        countdownJob?.cancel()
+        val ss = serverSocket
         serverSocket = null
+        runCatching { ss?.close() }
+        runCatching { clientSocket?.close() }
+        peers.forEach { p ->
+            runCatching { p.writer.close() }
+            runCatching { p.socket.close() }
+        }
+        peers.clear()
         clientSocket = null
         clientWriter = null
         roomKey = null
         _state.value = TwinsRoomState() // Auto-burns chat in memory on close
     }
 
+    private fun updateRosterFromPeers(hostName: String, hostAvatar: String, @Suppress("UNUSED_PARAMETER") key: SecretKeySpec) {
+        val list = buildList {
+            add(
+                TwinsMember(
+                    id = "host",
+                    displayName = hostName,
+                    initials = hostName.firstOrNull()?.uppercaseChar()?.toString() ?: "H",
+                    avatarUrl = hostAvatar,
+                    status = TwinsMemberStatus.HOST
+                )
+            )
+            peers.forEach { peer ->
+                add(
+                    TwinsMember(
+                        id = peer.id,
+                        displayName = peer.displayName,
+                        initials = peer.initials,
+                        avatarUrl = peer.avatarUrl,
+                        status = TwinsMemberStatus.READY
+                    )
+                )
+            }
+        }
+        val count = list.size
+        _state.update { it.copy(members = list, peerCount = count, peakPeerCount = maxOf(it.peakPeerCount, count)) }
+    }
+
+    private fun broadcastMemberRoster(hostName: String, hostAvatar: String, key: SecretKeySpec) {
+        val arr = JSONArray()
+        arr.put(
+            JSONObject()
+                .put("id", "host")
+                .put("name", hostName)
+                .put("initials", hostName.firstOrNull()?.uppercaseChar()?.toString() ?: "H")
+                .put("avatar", hostAvatar)
+                .put("status", "HOST")
+        )
+        peers.forEach { peer ->
+            arr.put(
+                JSONObject()
+                    .put("id", peer.id)
+                    .put("name", peer.displayName)
+                    .put("initials", peer.initials)
+                    .put("avatar", peer.avatarUrl)
+                    .put("status", "READY")
+            )
+        }
+        val payload = JSONObject().put("type", "members").put("list", arr).toString()
+        sendFrame(payload, key)
+    }
+
     private fun handleIncomingJson(plain: String, isHostSender: Boolean) {
         val obj = JSONObject(plain)
         when (obj.optString("type")) {
+            "members" -> {
+                val arr = obj.optJSONArray("list") ?: return
+                val list = buildList(arr.length()) {
+                    for (i in 0 until arr.length()) {
+                        val m = arr.optJSONObject(i) ?: continue
+                        val st = when (m.optString("status")) {
+                            "HOST" -> TwinsMemberStatus.HOST
+                            "JOINING" -> TwinsMemberStatus.JOINING
+                            else -> TwinsMemberStatus.READY
+                        }
+                        add(
+                            TwinsMember(
+                                id = m.optString("id"),
+                                displayName = m.optString("name", "Guest"),
+                                initials = m.optString("initials", "G"),
+                                avatarUrl = m.optString("avatar"),
+                                status = st
+                            )
+                        )
+                    }
+                }
+                if (list.isNotEmpty()) {
+                    _state.update {
+                        it.copy(members = list, peerCount = list.size, peakPeerCount = maxOf(it.peakPeerCount, list.size))
+                    }
+                }
+            }
             "chat" -> {
                 val lpObj = obj.optJSONObject("link")
                 val preview = lpObj?.let {
@@ -332,6 +584,7 @@ class TwinsLanEngine : TwinsTransport {
                     id = obj.optString("id", UUID.randomUUID().toString()),
                     senderName = obj.optString("sender", "Guest"),
                     senderInitials = obj.optString("initials", "G"),
+                    senderAvatar = obj.optString("avatar"),
                     isHost = obj.optBoolean("isHost", isHostSender),
                     isSelf = false,
                     text = obj.optString("text"),
@@ -403,12 +656,12 @@ class TwinsLanEngine : TwinsTransport {
     }
 
     private fun broadcastRaw(encryptedLine: String, exclude: BufferedWriter?) {
-        peerWriters.forEach { w ->
-            if (w !== exclude) {
+        peers.forEach { p ->
+            if (p.writer !== exclude) {
                 runCatching {
-                    w.write(encryptedLine)
-                    w.newLine()
-                    w.flush()
+                    p.writer.write(encryptedLine)
+                    p.writer.newLine()
+                    p.writer.flush()
                 }
             }
         }

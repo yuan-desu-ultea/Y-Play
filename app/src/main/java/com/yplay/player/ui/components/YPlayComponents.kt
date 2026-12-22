@@ -564,6 +564,7 @@ fun YSecondaryPill(
     modifier: Modifier = Modifier,
     selected: Boolean = false,
     destructive: Boolean = false,
+    enabled: Boolean = true,
     leadingIcon: (@Composable () -> Unit)? = null,
     onClick: () -> Unit
 ) {
@@ -582,14 +583,14 @@ fun YSecondaryPill(
         destructive -> p.destructiveText
         selected -> p.accentText
         else -> p.textPrimary
-    }
+    }.let { if (enabled) it else it.copy(alpha = 0.45f) }
     Box(
         modifier = modifier
             .defaultMinSize(minHeight = 44.dp)
             .clip(shape)
-            .background(bg)
-            .border(1.dp, if (selected) p.accent.copy(alpha = 0.42f) else p.border, shape)
-            .yPressScaleClickable(onClick = onClick)
+            .background(if (enabled) bg else bg.copy(alpha = 0.55f))
+            .border(1.dp, if (selected) p.accent.copy(alpha = if (enabled) 0.42f else 0.2f) else p.border, shape)
+            .yPressScaleClickable(enabled = enabled, onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 9.dp),
         contentAlignment = Alignment.Center
     ) {
@@ -783,6 +784,9 @@ fun YTopChromeBar(
     onOpenInfo: () -> Unit = {},
     onCheckUpdates: () -> Unit = {},
     onOpenProfile: () -> Unit = {},
+    onOpenTwins: () -> Unit = {},
+    twinsActiveCount: Int = 0,
+    showTwinsButton: Boolean = false,
     profileDisplayName: String = "Y Play User",
     profileAvatarPath: String = "",
     showProfileButton: Boolean = true,
@@ -832,6 +836,31 @@ fun YTopChromeBar(
                     style = MaterialTheme.typography.headlineSmall,
                     maxLines = 1,
                     modifier = Modifier.weight(1f)
+                )
+            }
+        }
+
+        if (showTwinsButton && onBack == null) {
+            Row(
+                modifier = Modifier
+                    .padding(end = 4.dp)
+                    .height(34.dp)
+                    .clip(CircleShape)
+                    .background(if (twinsActiveCount > 0) p.accent else p.accentSoft)
+                    .border(1.dp, p.accent.copy(alpha = 0.34f), CircleShape)
+                    .yPressScaleClickable(onClick = onOpenTwins)
+                    .padding(horizontal = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
+                val tint = if (twinsActiveCount > 0 && p.accent == Color.White) Color.Black else if (twinsActiveCount > 0) Color.White else p.accentText
+                com.yplay.player.twins.TwinsHeartsIcon(tint = tint, size = 16.dp)
+                Text(
+                    text = if (twinsActiveCount > 0) "$twinsActiveCount live" else "TWINS",
+                    color = tint,
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1
                 )
             }
         }

@@ -40,8 +40,11 @@ data class TwinsFriend(
     val initials: String
         get() = displayName.trim().firstOrNull()?.uppercaseChar()?.toString() ?: "Y"
 
-    /** Returns `null` for non-accepted contacts so internal user IDs never leak. */
+    /** Returns `null` for non-accepted contacts so internal user IDs never leak to UI. */
     fun visibleUserIdOrNull(): String? = if (status == TwinsFriendStatus.ACCEPTED) internalUid else null
+
+    /** Backend-only UID for accept/reject API mutations — never display this in UI. */
+    internal fun internalUidForBackend(): String = internalUid
 
     /** Only accepted friends can be invited directly to a private TWINS party by name & PFP. */
     fun canInviteToParty(): Boolean = status == TwinsFriendStatus.ACCEPTED
@@ -117,6 +120,12 @@ class TwinsAuthStore(context: Context) {
                 upsertPrivateProfile(config, session)
                 false // Signed in immediately (email confirm disabled on server)
             } else {
+                // Supabase returns 200 with empty identities when email is already registered
+                val userObj = json.optJSONObject("user") ?: json
+                val identities = userObj.optJSONArray("identities")
+                if (identities != null && identities.length() == 0) {
+                    error("Account already exists — switch to Sign In")
+                }
                 true // 6-digit OTP email sent; user must verify via verifyEmailOtp()
             }
         }
@@ -246,9 +255,145 @@ class TwinsAuthStore(context: Context) {
         }
     }
 
+    /** Refreshes an expired JWT silently if a refresh token is stored. */
+    fun refreshSessionIfNeeded(config: TwinsSupabaseConfig): TwinsAuthSession {
+        val cur = loadSession()
+        if (!cur.isSignedIn || cur.refreshToken.isBlank() || !config.isConfigured) return cur
+        return runCatching {
+            val body = """{"refresh_token":${jsonStr(cur.refreshToken)}}"""
+            val req = Request.Builder()
+                .url("${config.cleanBaseUrl}/auth/v1/token?grant_type=refresh_token")
+                .addHeader("apikey", config.anonKey)
+                .post(body.toRequestBody(jsonMedia))
+                .build()
+            SharedHttpClient.instance.client.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) return@runCatching cur
+                val json = JSONObject(resp.body?.string().orEmpty())
+                val newAccess = json.optString("access_token")
+                val newRefresh = json.optString("refresh_token").ifBlank { cur.refreshToken }
+                if (newAccess.count { it == '.' } != 2) return@runCatching cur
+                val updated = cur.copy(accessToken = newAccess, refreshToken = newRefresh)
+                saveSession(updated)
+                updated
+            }
+        }.getOrDefault(cur)
+    }
+
+    /** Fetches accepted & pending friend relationships (names/PFPs only visible for accepted friends under RLS). */
+    fun fetchFriends(config: TwinsSupabaseConfig): Result<List<TwinsFriend>> = runCatching {
+        val session = loadSession()
+        require(session.isSignedIn && config.isConfigured) { "Sign in to load friends" }
+        val req = Request.Builder()
+            .url("${config.cleanBaseUrl}/rest/v1/twins_friends?select=owner_uid,friend_uid,status")
+            .addHeader("apikey", config.anonKey)
+            .addHeader("Authorization", "Bearer ${session.accessToken}")
+            .get()
+            .build()
+        val rows = SharedHttpClient.instance.client.newCall(req).execute().use { resp ->
+            if (!resp.isSuccessful) error("Could not load friends (HTTP ${resp.code})")
+            org.json.JSONArray(resp.body?.string().orEmpty())
+        }
+        val links = buildList {
+            for (i in 0 until rows.length()) {
+                val o = rows.optJSONObject(i) ?: continue
+                val owner = o.optString("owner_uid")
+                val friend = o.optString("friend_uid")
+                val other = if (owner == session.userId) friend else owner
+                val st = when (o.optString("status")) {
+                    "accepted" -> TwinsFriendStatus.ACCEPTED
+                    "blocked" -> TwinsFriendStatus.BLOCKED
+                    else -> TwinsFriendStatus.PENDING
+                }
+                if (other.isNotBlank() && st != TwinsFriendStatus.BLOCKED) add(other to st)
+            }
+        }
+        if (links.isEmpty()) return@runCatching emptyList()
+
+        // Accepted friend profiles are returned by RLS; pending rows stay hidden (name falls back cleanly)
+        val profReq = Request.Builder()
+            .url("${config.cleanBaseUrl}/rest/v1/twins_profiles?select=uid,display_name,avatar_url")
+            .addHeader("apikey", config.anonKey)
+            .addHeader("Authorization", "Bearer ${session.accessToken}")
+            .get()
+            .build()
+        val profMap = mutableMapOf<String, Pair<String, String>>()
+        runCatching {
+            SharedHttpClient.instance.client.newCall(profReq).execute().use { resp ->
+                if (!resp.isSuccessful) return@use
+                val arr = org.json.JSONArray(resp.body?.string().orEmpty())
+                for (i in 0 until arr.length()) {
+                    val p = arr.optJSONObject(i) ?: continue
+                    val uid = p.optString("uid")
+                    if (uid.isNotBlank()) profMap[uid] = p.optString("display_name", "Friend") to p.optString("avatar_url")
+                }
+            }
+        }
+
+        links.map { (otherUid, st) ->
+            val info = profMap[otherUid]
+            TwinsFriend(
+                internalUid = otherUid,
+                displayName = if (st == TwinsFriendStatus.ACCEPTED) (info?.first ?: "Friend") else "Request",
+                avatarUrl = if (st == TwinsFriendStatus.ACCEPTED) (info?.second.orEmpty()) else "",
+                status = st
+            )
+        }
+    }
+
+    /** Sends a pending friend request by target UUID (when shared inside a room/QR). */
+    fun sendFriendRequest(config: TwinsSupabaseConfig, targetUid: String): Result<Unit> = runCatching {
+        val session = loadSession()
+        require(session.isSignedIn && config.isConfigured) { "Sign in first" }
+        val body = """{"owner_uid":${jsonStr(session.userId)},"friend_uid":${jsonStr(targetUid)},"status":"pending"}"""
+        val req = Request.Builder()
+            .url("${config.cleanBaseUrl}/rest/v1/twins_friends")
+            .addHeader("apikey", config.anonKey)
+            .addHeader("Authorization", "Bearer ${session.accessToken}")
+            .addHeader("Prefer", "return=minimal")
+            .post(body.toRequestBody(jsonMedia))
+            .build()
+        SharedHttpClient.instance.client.newCall(req).execute().use { resp ->
+            if (!resp.isSuccessful) error("Could not send request (HTTP ${resp.code})")
+        }
+    }
+
+    fun acceptFriend(config: TwinsSupabaseConfig, otherUid: String): Result<Unit> = runCatching {
+        val session = loadSession()
+        require(session.isSignedIn && config.isConfigured) { "Sign in first" }
+        val body = """{"status":"accepted"}"""
+        val req = Request.Builder()
+            .url("${config.cleanBaseUrl}/rest/v1/twins_friends?owner_uid=eq.$otherUid&friend_uid=eq.${session.userId}")
+            .addHeader("apikey", config.anonKey)
+            .addHeader("Authorization", "Bearer ${session.accessToken}")
+            .addHeader("Prefer", "return=minimal")
+            .patch(body.toRequestBody(jsonMedia))
+            .build()
+        SharedHttpClient.instance.client.newCall(req).execute().use { resp ->
+            if (!resp.isSuccessful) error("Could not accept request (HTTP ${resp.code})")
+        }
+    }
+
+    fun removeOrRejectFriend(config: TwinsSupabaseConfig, otherUid: String): Result<Unit> = runCatching {
+        val session = loadSession()
+        require(session.isSignedIn && config.isConfigured) { "Sign in first" }
+        val req = Request.Builder()
+            .url("${config.cleanBaseUrl}/rest/v1/twins_friends?or=(and(owner_uid.eq.${session.userId},friend_uid.eq.$otherUid),and(owner_uid.eq.$otherUid,friend_uid.eq.${session.userId}))")
+            .addHeader("apikey", config.anonKey)
+            .addHeader("Authorization", "Bearer ${session.accessToken}")
+            .delete()
+            .build()
+        SharedHttpClient.instance.client.newCall(req).execute().use { resp ->
+            if (!resp.isSuccessful) error("Could not remove friend (HTTP ${resp.code})")
+        }
+    }
+
     private fun extractAuthError(raw: String, code: Int): String = runCatching {
         val o = JSONObject(raw)
-        o.optString("msg").ifBlank { o.optString("error_description").ifBlank { "Auth error ($code)" } }
+        o.optString("msg")
+            .ifBlank { o.optString("error_description") }
+            .ifBlank { o.optString("message") }
+            .ifBlank { o.optString("error") }
+            .ifBlank { "Auth error ($code)" }
     }.getOrDefault("Auth error ($code)")
 
     /**
