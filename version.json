@@ -1,39 +1,40 @@
-{
+﻿{
+  "versionCode": 15,
+  "versionName": "1.7.0-Stable",
   "channel": "stable",
-  "versionName": "1.6.0-Stable",
-  "versionCode": 14,
-  "apkUrl": "https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.6.0-Stable/yplay-v1.6.0-Stable-universal-release-signed.apk",
-  "sha256": "a0e4ea9ef789f4a1977a8213275802ffd40b53b3df80b2decd2fb003fea6b242",
-  "sizeBytes": 214640684,
-  "minSdk": 29,
-  "mandatory": false,
-  "releasePageUrl": "https://github.com/yuan-desu-ultea/Y-Play/releases/tag/v1.6.0-Stable",
-  "notes": [
-    "Minor streaming bugs fixed: proxy deadlock, IPv4-first connect (2500ms), and tighter DoH/DoT timeouts",
-    "Sniffer & WebView fixes: non-media JSON rejection, path-only ad/junk filtering, bytestart stripping & fetch/XHR hooks",
-    "Playback fallback reliability: attached CandidateFallback on warm/switch paths, video-only retry on missing audio & statusHint UI",
-    "Social extractors, apex+www cookies, temp Netscape yt-dlp cookies, t.co unwrapping & StreamCacheStore v4"
-  ],
+  "prerelease": false,
+  "minSupportedVersionCode": 1,
+  "publishedAt": "2026-12-22T15:45:00+05:30",
+  "releasePageUrl": "https://github.com/yuan-desu-ultea/Y-Play/releases/tag/v1.7.0-Stable",
+  "apkUrl": "https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.7.0-Stable/yplay-v1.7.0-Stable-universal-release-signed.apk",
+  "sha256": "16b658ee5e25c0f520a93091d34ba7be062d50d43ce186fb51cba683efc9509d",
+  "sizeBytes": 210735602,
   "abiUrls": {
     "arm64-v8a": {
-      "apkUrl": "https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.6.0-Stable/yplay-v1.6.0-Stable-arm64-v8a-release-signed.apk",
-      "sha256": "66d4b31d5de560c6f19f336f6a3f05d0312b42b08ced491fbcd125212585c6d2",
-      "sizeBytes": 69193786
+      "url": "https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.7.0-Stable/yplay-v1.7.0-Stable-arm64-v8a-release-signed.apk",
+      "sha256": "c6c93b6eafdbb3fb3829640091aa242d5a3ac58e545871b791cb1de444dc0283",
+      "sizeBytes": 65288704
     },
     "armeabi-v7a": {
-      "apkUrl": "https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.6.0-Stable/yplay-v1.6.0-Stable-armeabi-v7a-release-signed.apk",
-      "sha256": "665af4b75e7c1a7628e37d1abf4bbe455ef9e2ee377b95bc046916555f667b55",
-      "sizeBytes": 62537804
+      "url": "https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.7.0-Stable/yplay-v1.7.0-Stable-armeabi-v7a-release-signed.apk",
+      "sha256": "0f1d2cb2dac7cb1f1c4152440b55ed2538672341c33743a6029087f40ee49f38",
+      "sizeBytes": 58632722
     },
     "x86_64": {
-      "apkUrl": "https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.6.0-Stable/yplay-v1.6.0-Stable-x86_64-release-signed.apk",
-      "sha256": "c0b8b259b65df4ca8734632fe79a32d469d6d7a96eee307bf2dd944bb4f0d5f7",
-      "sizeBytes": 72196127
+      "url": "https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.7.0-Stable/yplay-v1.7.0-Stable-x86_64-release-signed.apk",
+      "sha256": "2748510e6937845e941fe48cf1bb836b601d023fb5c0d4e408058b12cd824afd",
+      "sizeBytes": 68286949
     },
     "x86": {
-      "apkUrl": "https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.6.0-Stable/yplay-v1.6.0-Stable-x86-release-signed.apk",
-      "sha256": "3aac3c993f9b10686f4c4a66b7d41595e55eb19d2a7dde9793355ff370b6b87d",
-      "sizeBytes": 67784708
+      "url": "https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.7.0-Stable/yplay-v1.7.0-Stable-x86-release-signed.apk",
+      "sha256": "f1e83299d325c6eec06b00ea0d5caa3efb79d2001c321e6917d360dc6cb65430",
+      "sizeBytes": 63879626
     }
-  }
+  },
+  "changelog": [
+    "TWINS - by Y Play: password-locked watch rooms (AES-256-GCM), auto codes, 10s sync countdown + room lock, Up next queue, HUD chat drawer & on-device Sessions history.",
+    "Blind E2EE Supabase relay & Email + Password + 6-digit OTP auth (strict RLS, zero plaintext columns, IDs hidden until accepted).",
+    "Personalized on-device For You YouTube feed (10-min cache, fixed double-fetch, skeleton rows, view counts) & new Mono B&W theme.",
+    "HEVC x265 10-bit 4K seek fix, zero background video data in Audio/BG mode, YouTube CC + .lrc lyrics separation, Stream multi-select delete, Library pull-to-refresh, Download drop animation & Help star-rating popup."
+  ]
 }
