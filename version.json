@@ -1,40 +1,48 @@
-﻿{
-  "versionCode": 15,
-  "versionName": "1.7.0-Stable",
-  "channel": "stable",
-  "prerelease": false,
-  "minSupportedVersionCode": 1,
-  "publishedAt": "2026-12-22T15:45:00+05:30",
-  "releasePageUrl": "https://github.com/yuan-desu-ultea/Y-Play/releases/tag/v1.7.0-Stable",
-  "apkUrl": "https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.7.0-Stable/yplay-v1.7.0-Stable-universal-release-signed.apk",
-  "sha256": "16b658ee5e25c0f520a93091d34ba7be062d50d43ce186fb51cba683efc9509d",
-  "sizeBytes": 210735602,
-  "abiUrls": {
-    "arm64-v8a": {
-      "url": "https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.7.0-Stable/yplay-v1.7.0-Stable-arm64-v8a-release-signed.apk",
-      "sha256": "c6c93b6eafdbb3fb3829640091aa242d5a3ac58e545871b791cb1de444dc0283",
-      "sizeBytes": 65288704
-    },
-    "armeabi-v7a": {
-      "url": "https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.7.0-Stable/yplay-v1.7.0-Stable-armeabi-v7a-release-signed.apk",
-      "sha256": "0f1d2cb2dac7cb1f1c4152440b55ed2538672341c33743a6029087f40ee49f38",
-      "sizeBytes": 58632722
-    },
-    "x86_64": {
-      "url": "https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.7.0-Stable/yplay-v1.7.0-Stable-x86_64-release-signed.apk",
-      "sha256": "2748510e6937845e941fe48cf1bb836b601d023fb5c0d4e408058b12cd824afd",
-      "sizeBytes": 68286949
-    },
-    "x86": {
-      "url": "https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.7.0-Stable/yplay-v1.7.0-Stable-x86-release-signed.apk",
-      "sha256": "f1e83299d325c6eec06b00ea0d5caa3efb79d2001c321e6917d360dc6cb65430",
-      "sizeBytes": 63879626
-    }
-  },
-  "changelog": [
-    "TWINS - by Y Play: password-locked watch rooms (AES-256-GCM), auto codes, 10s sync countdown + room lock, Up next queue, HUD chat drawer & on-device Sessions history.",
-    "Blind E2EE Supabase relay & Email + Password + 6-digit OTP auth (strict RLS, zero plaintext columns, IDs hidden until accepted).",
-    "Personalized on-device For You YouTube feed (10-min cache, fixed double-fetch, skeleton rows, view counts) & new Mono B&W theme.",
-    "HEVC x265 10-bit 4K seek fix, zero background video data in Audio/BG mode, YouTube CC + .lrc lyrics separation, Stream multi-select delete, Library pull-to-refresh, Download drop animation & Help star-rating popup."
-  ]
+{
+    "versionCode":  16,
+    "versionName":  "1.7.1-Stable",
+    "channel":  "stable",
+    "prerelease":  false,
+    "minSdk":  29,
+    "minSupportedVersionCode":  1,
+    "mandatory":  false,
+    "publishedAt":  "2026-12-22T18:56:00+05:30",
+    "releasePageUrl":  "https://github.com/yuan-desu-ultea/Y-Play/releases/tag/v1.7.1-Stable",
+    "apkUrl":  "https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.7.1-Stable/yplay-v1.7.1-Stable-universal-release-signed.apk",
+    "sha256":  "3e83b102df9a6db606f4c3ca898de9fde5e029dca8933451b41f8dff0100d7cf",
+    "sizeBytes":  210850290,
+    "abiUrls":  {
+                    "arm64-v8a":  {
+                                      "url":  "https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.7.1-Stable/yplay-v1.7.1-Stable-arm64-v8a-release-signed.apk",
+                                      "sha256":  "81a17ba10daf61c71b63907a5e4029ee926672ef215ff953e5c15b52c179f239",
+                                      "sizeBytes":  65403392
+                                  },
+                    "armeabi-v7a":  {
+                                        "url":  "https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.7.1-Stable/yplay-v1.7.1-Stable-armeabi-v7a-release-signed.apk",
+                                        "sha256":  "96014f4cae8ac130f791266a0d66cea262bcd558cae40a6fbd0564c7219fd541",
+                                        "sizeBytes":  58747410
+                                    },
+                    "x86_64":  {
+                                   "url":  "https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.7.1-Stable/yplay-v1.7.1-Stable-x86_64-release-signed.apk",
+                                   "sha256":  "37287f0fc3cbebed563b1f56cfcb5a9badd8f94c2e14d2630a14aa01211dcfcf",
+                                   "sizeBytes":  68405733
+                               },
+                    "x86":  {
+                                "url":  "https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.7.1-Stable/yplay-v1.7.1-Stable-x86-release-signed.apk",
+                                "sha256":  "5e9353b1e06824159e8a67455fb116dbb106c815a7e4513f106c76cc8b1aea2a",
+                                "sizeBytes":  63994314
+                            }
+                },
+    "notes":  [
+                  "TWINS Online E2EE: added 12s presence heartbeat, instant reply to new peers, leave frames, 45s stale pruning, and 401 JWT refresh.",
+                  "Wrong-password detection: Lobby now shows a clear error instead of silently dropping unreadable frames.",
+                  "Wi-Fi LAN roster sync: welcome frame now includes all members immediately + synchronized socket writes.",
+                  "Friends by code: added YP-XXXX Add Friend card, incoming vs outgoing pending status, and stable server friend_code on sign-in."
+              ],
+    "changelog":  [
+                      "TWINS Online E2EE: added 12s presence heartbeat, instant reply to new peers, leave frames, 45s stale pruning, and 401 JWT refresh.",
+                      "Wrong-password detection: Lobby now shows a clear error instead of silently dropping unreadable frames.",
+                      "Wi-Fi LAN roster sync: welcome frame now includes all members immediately + synchronized socket writes.",
+                      "Friends by code: added YP-XXXX Add Friend card, incoming vs outgoing pending status, and stable server friend_code on sign-in."
+                  ]
 }
