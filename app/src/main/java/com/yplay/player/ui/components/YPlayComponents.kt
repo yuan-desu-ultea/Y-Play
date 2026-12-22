@@ -454,9 +454,10 @@ fun YProgressThumbnail(
             .clip(shape)
             .background(Brush.linearGradient(listOf(p.heroStart.copy(alpha = 0.72f), p.surfaceSolid)))
     ) {
-        if (thumbBitmap != null) {
+        val bmp = thumbBitmap
+        if (bmp != null) {
             Image(
-                bitmap = thumbBitmap!!,
+                bitmap = bmp,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize()
@@ -1065,9 +1066,10 @@ fun YMiniPlayerBar(
                         .border(1.dp, p.border, RoundedCornerShape(10.dp)),
                     contentAlignment = Alignment.Center
                 ) {
-                    if (thumbBitmap != null) {
+                    val bmp = thumbBitmap
+                    if (bmp != null) {
                         Image(
-                            bitmap = thumbBitmap!!,
+                            bitmap = bmp,
                             contentDescription = null,
                             contentScale = ContentScale.Crop,
                             modifier = Modifier.fillMaxSize()
@@ -1353,9 +1355,10 @@ fun YProfileAvatarBadge(
             .border(1.dp, p.border, CircleShape),
         contentAlignment = Alignment.Center
     ) {
-        if (avatarBmp != null) {
+        val avBmp = avatarBmp
+        if (avBmp != null) {
             Image(
-                bitmap = avatarBmp!!.asImageBitmap(),
+                bitmap = avBmp.asImageBitmap(),
                 contentDescription = displayName,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize()

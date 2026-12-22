@@ -85,6 +85,12 @@ const PEAK_META = {
     svgLines: ['Minor Streaming', 'Bugs Fixed'],
     tablePeak: 'Minor streaming bugs fixed: proxy deadlock, sniffer probes, IG/social extraction, CandidateFallback & DNS/cookie hardening',
   },
+  'v1.7.0-Stable': {
+    build: 15,
+    shortDate: 'Dec 22',
+    svgLines: ['TWINS, For You', '& Mono B&W'],
+    tablePeak: 'TWINS E2EE watch rooms, on-device For You YT feed, Mono B&W theme, HEVC 4K seek, BG video data saver, CC/LRC & Stream multi-delete',
+  },
 };
 
 function escapeXml(str) {

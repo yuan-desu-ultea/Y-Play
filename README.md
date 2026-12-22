@@ -11,7 +11,7 @@
 
 <p align="center">
   <a href="CHANGELOG.md">
-    <img src="https://img.shields.io/badge/Stable%20Release-v1.6.0--Stable-C61826?style=for-the-badge" alt="Stable Release v1.6.0-Stable" />
+    <img src="https://img.shields.io/badge/Stable%20Release-v1.7.0--Stable-C61826?style=for-the-badge" alt="Stable Release v1.7.0-Stable" />
   </a>
   <a href="https://github.com/yuan-desu-ultea/Y-Play/releases">
     <img src="https://img.shields.io/github/downloads/yuan-desu-ultea/Y-Play/total?style=for-the-badge&color=1F2937&labelColor=0F172A&label=Downloads" alt="GitHub total downloads" />
@@ -31,9 +31,9 @@
 </p>
 
 <p align="center">
-  <strong>Latest Release:</strong> <a href="https://github.com/yuan-desu-ultea/Y-Play/releases/tag/v1.6.0-Stable"><code>v1.6.0-Stable</code></a> (Build <code>14</code>) &nbsp;&bull;&nbsp;
-  <a href="https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.6.0-Stable/yplay-v1.6.0-Stable-arm64-v8a-release-signed.apk"><strong>Download APK (Small · ARM64)</strong></a> &nbsp;&bull;&nbsp;
-  <a href="https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.6.0-Stable/yplay-v1.6.0-Stable-universal-release-signed.apk"><strong>Universal APK</strong></a> &nbsp;&bull;&nbsp;
+  <strong>Latest Release:</strong> <a href="https://github.com/yuan-desu-ultea/Y-Play/releases/tag/v1.7.0-Stable"><code>v1.7.0-Stable</code></a> (Build <code>15</code>) &nbsp;&bull;&nbsp;
+  <a href="https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.7.0-Stable/yplay-v1.7.0-Stable-arm64-v8a-release-signed.apk"><strong>Download APK (Small · ARM64)</strong></a> &nbsp;&bull;&nbsp;
+  <a href="https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.7.0-Stable/yplay-v1.7.0-Stable-universal-release-signed.apk"><strong>Universal APK</strong></a> &nbsp;&bull;&nbsp;
   <a href="https://github.com/yuan-desu-ultea/Y-Play/releases/latest">Latest Release</a> &nbsp;&bull;&nbsp;
   <a href="CHANGELOG.md">Changelog</a> &nbsp;&bull;&nbsp;
   <a href="#screenshots">Screenshots</a> &nbsp;&bull;&nbsp;
@@ -42,9 +42,9 @@
 </p>
 
 > [!TIP]
-> **Quick Install (`v1.6.0-Stable` · Build `14` · Minor Streaming Bugs Fixed):**
-> - **Small — ARM64 Phones (`66.0 MB`):** [**Direct Download (`yplay-v1.6.0-Stable-arm64-v8a-release-signed.apk`)**](https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.6.0-Stable/yplay-v1.6.0-Stable-arm64-v8a-release-signed.apk)
-> - **Universal — All Android Devices (`204.7 MB`):** [**Direct Download (`yplay-v1.6.0-Stable-universal-release-signed.apk`)**](https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.6.0-Stable/yplay-v1.6.0-Stable-universal-release-signed.apk)
+> **Quick Install (`v1.7.0-Stable` · Build `15` · TWINS, For You Feed & Mono B&W):**
+> - **Small — ARM64 Phones (`62.3 MB`):** [**Direct Download (`yplay-v1.7.0-Stable-arm64-v8a-release-signed.apk`)**](https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.7.0-Stable/yplay-v1.7.0-Stable-arm64-v8a-release-signed.apk)
+> - **Universal — All Android Devices (`201.0 MB`):** [**Direct Download (`yplay-v1.7.0-Stable-universal-release-signed.apk`)**](https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.7.0-Stable/yplay-v1.7.0-Stable-universal-release-signed.apk)
 > - **In-App Updates & Package Switch:** Open **Settings -> Check for updates** or **Switch APK package** to pick **Small** vs **Universal** inside Y Play (OTA endpoint: [`version.json`](https://yuan-desu-ultea.github.io/Y-Play/version.json)).
 
 ---
@@ -136,14 +136,14 @@
 
 ---
 
-## What's New in `v1.6.0-Stable` (`Build 14` — Minor Streaming Bugs Fixed)
+## What's New in `v1.7.0-Stable` (`Build 15` — TWINS Watch Rooms, For You Feed & Mono B&W)
 
-- **Proxy Deadlock & DNS Accuracy (`YPlayLocalDnsProxy`, `YPlayDnsResolver`):** Scaled local proxy workers (`16..48`, `SynchronousQueue`) with `CloseableSocketTask` cleanup, IPv4-first upstream connect (`2500ms`), immediate relay teardown, tighter `2500ms` DoH/DoT timeouts (`4500ms` deadline), and fixed `soaNodataBlock` so single-family timeouts never falsely block domains.
-- **Sniffer, Probe & WebView Fixes (`MediaSniffer`, `WebViewNetworkSniffer`, `BackendPopupAdBlocker`, `MainActivity`):** Rejected non-media JSON strings (`.jpg`/`.js`/`.json`), switched `probe()`/`fetch()` to cancellable `readUpTo()` checks, filtered `JUNK`/`AD` against URL paths only, stripped Meta/IG `bytestart`/`byteend` params, expanded lowercase hex unescapes, added `fetch`/`XHR`/JSON hooks, raised trap threshold (`zIndex >= 999`), resized `snifferHost` to a real mobile viewport, and switched WebView DNS checks to cache-only `isHostKnownBlocked()`.
-- **Playback Fallback & Error Surfacing (`NativeMediaEngine`, `SniffPlayback`, `YPlayViewModel`, `PlayerScreen`, `UpdateAndShareSheets`):** Attached `CandidateFallback` on warm/prewarm/quality-switch paths, swapped EQ processors on warm swap, added single video-only retry on paired-audio `403`/`404`, excluded permanent HTTP codes from live retries, broke empty-candidate re-resolve loops, moved lazy queue resolve to `Dispatchers.IO`, and surfaced `statusHint` and `shareError` in UI.
-- **Social Extractors, Cookies, Routing & Cache (`SocialExtractors`, `StreamResolver`, `LinkRouter`, `CookieStore`, `SharedHttpClient`, `StreamCacheStore`, `SettingsStore`, `site_rules.json`, `AndroidManifest.xml`, `proguard-rules.pro`):** Scoped cookies via `siteRoot()`, added apex + `www.` import/clear and temporary Netscape `--cookies` export for `yt-dlp` (removed `--no-check-certificates`, added `destroyProcessById()` on timeout), unwrapped `t.co`, disabled background WebView sniffing in `PreResolveQueue`, bumped `StreamCacheStore` to `FORMAT_VERSION = 4` (`fps`/`codec`), defaulted `lowRamBuffer` from `isLowRamDevice`, updated `site_rules.json`, added missing `<intent-filter>` hosts, and added `@JavascriptInterface` + line-number ProGuard rules.
+- **TWINS — by Y Play (`com.yplay.player.twins`):** Password-locked watch rooms with auto-generated 6-char room codes, `PBKDF2WithHmacSHA256` + `AES-256-GCM` encryption, LAN TCP host/client (`Max people` `2–12`), **10s backward countdown + room lock**, shared **`Up next` queue**, Player HUD **`Chat` pill & sliding drawer** (`animateItem()`, auto-scroll, PFPs, rich link previews, **slide-left-to-reject**), overlapping hearts mark, **`N live`** count, and on-device **`Sessions` history**.
+- **Blind E2EE Supabase Relay & Auth:** Zero-plaintext Postgres schema (`twins_rooms`, `twins_frames`, `twins_profiles`, `twins_friends`) with strict RLS, SHA-256 `room_hash`, Email + Password + 6-digit OTP verification, and privacy rule hiding raw `userId` until friendship is accepted.
+- **Personalized `For You` YouTube Feed & Mono B&W Theme:** On-device interest seeds, fixed Music/Gaming double-fetch, 10-min TTL cache, `PullToRefreshBox`, skeleton rows, compact view counts, and pure `#000000`/`#FFFFFF` **Mono B&W** theme mode.
+- **Playback, Subtitles & UI Polish:** HEVC x265 10-bit 4K seeking fix, zero background video data (`C.TRACK_TYPE_VIDEO` disabled in Audio/BG), YouTube CC `fmt=json3`/`srv3` + `.lrc` lyrics separation, Stream dedup + multi-select delete, Library pull-to-refresh, Download file-drop animation, Help star-rating popup, `!!` cleanups, and `signingConfigs.release` support.
 
-Prior release highlights (`v1.5.0-Stable`, Build `13`): 8-rank XiTrue points/badges, 34×7 heatmap, `1080×1350` PNG share, Custom DoH Private DNS & sequential Video -> Audio -> Mix downloads. Full release history is in [CHANGELOG.md](CHANGELOG.md).
+Full release history is in [CHANGELOG.md](CHANGELOG.md).
 
 ---
 
@@ -159,23 +159,23 @@ Prior release highlights (`v1.5.0-Stable`, Build `13`): 8-rank XiTrue points/bad
 
 ---
 
-## Downloads (`v1.6.0-Stable` — Latest GitHub Release)
+## Downloads (`v1.7.0-Stable` — Latest GitHub Release)
 
-Signed R8-minified binary packages for **`v1.6.0-Stable`** (`versionCode 14`, Stable release — minor streaming bugs fixed). Click any link below to download directly from [GitHub Releases](https://github.com/yuan-desu-ultea/Y-Play/releases/latest), or update inside Y Play and pick **Small** or **Universal** in the prompt:
+Signed R8-minified binary packages for **`v1.7.0-Stable`** (`versionCode 15`, Stable release — optimized R8 build, `-3.7 MB` vs unoptimized v1.6.0). Click any link below to download directly from [GitHub Releases](https://github.com/yuan-desu-ultea/Y-Play/releases/latest), or update inside Y Play and pick **Small** or **Universal** in the prompt:
 
 | Variant | Direct Download | Size | SHA-256 |
 | --- | --- | --- | --- |
-| **Small — ARM64 (Recommended)** | [yplay-v1.6.0-Stable-arm64-v8a-release-signed.apk](https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.6.0-Stable/yplay-v1.6.0-Stable-arm64-v8a-release-signed.apk) | `69,193,786 B` (`~66.0 MB`) | `66d4b31d5de560c6f19f336f6a3f05d0312b42b08ced491fbcd125212585c6d2` |
-| **Small — ARMv7 (32-bit)** | [yplay-v1.6.0-Stable-armeabi-v7a-release-signed.apk](https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.6.0-Stable/yplay-v1.6.0-Stable-armeabi-v7a-release-signed.apk) | `62,537,804 B` (`~59.6 MB`) | `665af4b75e7c1a7628e37d1abf4bbe455ef9e2ee377b95bc046916555f667b55` |
-| **Small — x86_64** | [yplay-v1.6.0-Stable-x86_64-release-signed.apk](https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.6.0-Stable/yplay-v1.6.0-Stable-x86_64-release-signed.apk) | `72,196,127 B` (`~68.9 MB`) | `c0b8b259b65df4ca8734632fe79a32d469d6d7a96eee307bf2dd944bb4f0d5f7` |
-| **Small — x86** | [yplay-v1.6.0-Stable-x86-release-signed.apk](https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.6.0-Stable/yplay-v1.6.0-Stable-x86-release-signed.apk) | `67,784,708 B` (`~64.6 MB`) | `3aac3c993f9b10686f4c4a66b7d41595e55eb19d2a7dde9793355ff370b6b87d` |
-| **Universal (All ABIs)** | [yplay-v1.6.0-Stable-universal-release-signed.apk](https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.6.0-Stable/yplay-v1.6.0-Stable-universal-release-signed.apk) | `214,640,684 B` (`~204.7 MB`) | `a0e4ea9ef789f4a1977a8213275802ffd40b53b3df80b2decd2fb003fea6b242` |
-| **Web Companion (PWA Archive)** | [yplay-v1.6.0-Stable-web-pwa.zip](https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.6.0-Stable/yplay-v1.6.0-Stable-web-pwa.zip) | `156,384 B` (`~152.7 KB`) | `3cf2ba5cc75aec26635b77878657f81791af6baa8bcb220f369ab1bc0eab4874` |
+| **Small — ARM64 (Recommended)** | [yplay-v1.7.0-Stable-arm64-v8a-release-signed.apk](https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.7.0-Stable/yplay-v1.7.0-Stable-arm64-v8a-release-signed.apk) | `65,288,704 B` (`~62.3 MB`) | `c6c93b6eafdbb3fb3829640091aa242d5a3ac58e545871b791cb1de444dc0283` |
+| **Small — ARMv7 (32-bit)** | [yplay-v1.7.0-Stable-armeabi-v7a-release-signed.apk](https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.7.0-Stable/yplay-v1.7.0-Stable-armeabi-v7a-release-signed.apk) | `58,632,722 B` (`~55.9 MB`) | `0f1d2cb2dac7cb1f1c4152440b55ed2538672341c33743a6029087f40ee49f38` |
+| **Small — x86_64** | [yplay-v1.7.0-Stable-x86_64-release-signed.apk](https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.7.0-Stable/yplay-v1.7.0-Stable-x86_64-release-signed.apk) | `68,286,949 B` (`~65.1 MB`) | `2748510e6937845e941fe48cf1bb836b601d023fb5c0d4e408058b12cd824afd` |
+| **Small — x86** | [yplay-v1.7.0-Stable-x86-release-signed.apk](https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.7.0-Stable/yplay-v1.7.0-Stable-x86-release-signed.apk) | `63,879,626 B` (`~60.9 MB`) | `f1e83299d325c6eec06b00ea0d5caa3efb79d2001c321e6917d360dc6cb65430` |
+| **Universal (All ABIs)** | [yplay-v1.7.0-Stable-universal-release-signed.apk](https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.7.0-Stable/yplay-v1.7.0-Stable-universal-release-signed.apk) | `210,735,602 B` (`~201.0 MB`) | `16b658ee5e25c0f520a93091d34ba7be062d50d43ce186fb51cba683efc9509d` |
+| **Web Companion (PWA Archive)** | [yplay-v1.7.0-Stable-web-pwa.zip](https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.7.0-Stable/yplay-v1.7.0-Stable-web-pwa.zip) | `281,229 B` (`~274.6 KB`) | `bbe4c0eb1baca11f49fcb9ae70e4a53bb963c839d31f5d47ced9a423e68abeb9` |
 
 **Test Signer Certificate SHA-256:** `b2e3577912185891b625ac09dc24ac7d02121d853cb76511c35da0fba09a624b`
 
 > [!TIP]
-> Most modern Android devices run **ARM64 (`arm64-v8a`)**. Open the downloaded `.apk`, allow installs from your browser/file manager once, and use **Settings -> Check for updates** to choose between Small or Universal builds directly inside Y Play (`v1.6.0-Stable` ships on both Stable and Open Beta update channels).
+> Most modern Android devices run **ARM64 (`arm64-v8a`)**. Open the downloaded `.apk`, allow installs from your browser/file manager once, and use **Settings -> Check for updates** to choose between Small or Universal builds directly inside Y Play (`v1.7.0-Stable` ships on both Stable and Open Beta update channels).
 
 ---
 

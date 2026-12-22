@@ -306,6 +306,7 @@ class MainActivity : AppCompatActivity() {
             }
         }
         composeController.setAppForeground(true)
+        nativeMediaEngine.setBackgroundVideoSuspended(false)
         composeController.setHasMediaPermission(hasMediaAccess())
         composeController.setHasCameraPermission(hasCameraAccess())
         composeController.setHasRecordAudioPermission(hasRecordAudioAccess())
@@ -332,8 +333,11 @@ class MainActivity : AppCompatActivity() {
         composeController.setAppForeground(false)
         val isPlayingNow = composeController.playbackSnapshot.value.isPlaying || playerIsPlaying
         val bgAllowed = composeController.settings.value.backgroundPlay
-        if (!isChangingConfigurations && !isInPictureInPictureMode && isPlayingNow && !bgAllowed) {
-            nativeMediaEngine.control("pause")
+        if (!isChangingConfigurations && !isInPictureInPictureMode) {
+            nativeMediaEngine.setBackgroundVideoSuspended(true)
+            if (isPlayingNow && !bgAllowed) {
+                nativeMediaEngine.control("pause")
+            }
         }
         super.onStop()
     }

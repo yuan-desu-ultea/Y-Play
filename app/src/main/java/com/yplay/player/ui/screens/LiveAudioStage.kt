@@ -371,9 +371,10 @@ fun LiveAudioStage(
                 .border(1.dp, p.accent.copy(alpha = haloAlpha + 0.14f), RoundedCornerShape(YTokens.RadiusOuter)),
             contentAlignment = Alignment.Center
         ) {
-            if (thumbBitmap != null) {
+            val artBmp = thumbBitmap
+            if (artBmp != null) {
                 Image(
-                    bitmap = thumbBitmap!!,
+                    bitmap = artBmp,
                     contentDescription = activeItem.title,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize()

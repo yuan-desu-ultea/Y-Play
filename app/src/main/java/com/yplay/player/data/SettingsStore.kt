@@ -15,7 +15,7 @@ import org.json.JSONObject
 @Immutable
 data class YPlaySettings(
     // Appearance & Motion
-    val themeMode: String = "dark", // "dark" | "light" | "system"
+    val themeMode: String = "dark", // "dark" | "light" | "mono" | "system"
     val accentHex: String = DEFAULT_ACCENT_HEX,
     val uiScalePreset: String = "default", // "v_small" | "small" | "default" | "large"
     val motionMode: String = "smooth", // "smooth" | "snappy" | "off"

@@ -572,7 +572,12 @@ private fun SettingsSubPageHost(
                     YMatteCard {
                         YSectionLabel("Theme")
                         YSegmentedPills(
-                            options = listOf("dark" to "Dark", "light" to "Light", "system" to "System"),
+                            options = listOf(
+                                "dark" to "Dark",
+                                "light" to "Light",
+                                "mono" to "Mono B&W",
+                                "system" to "System"
+                            ),
                             selectedKey = settings.themeMode,
                             onSelect = { controller.setThemeMode(it) }
                         )

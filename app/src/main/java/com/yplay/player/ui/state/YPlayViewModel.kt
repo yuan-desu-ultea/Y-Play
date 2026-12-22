@@ -34,6 +34,8 @@ import com.yplay.player.data.XiTrueSummary
 import com.yplay.player.data.YPlayDataRepository
 import com.yplay.player.data.YPlaySettings
 import com.yplay.player.diagnostics.DiagnosticsManager
+import com.yplay.player.twins.TwinsLanEngine
+import com.yplay.player.twins.TwinsSessionHistoryStore
 import com.yplay.player.extract.LinkRouter
 import com.yplay.player.extract.MediaCandidate
 import com.yplay.player.extract.MediaKind
@@ -284,10 +286,27 @@ class YPlayController(
     val cookieStore = CookieStore.get(appContext)
     val updateManager = AppUpdateManager.get(appContext)
     val diagnosticsManager = DiagnosticsManager.get(appContext)
+    val twinsEngine = TwinsLanEngine()
+    val twinsHistoryStore = TwinsSessionHistoryStore(appContext)
 
     val settings: StateFlow<YPlaySettings> = settingsStore.settings
     val watchProgress: StateFlow<List<WatchProgressRecord>> = dataRepo.watchProgress
     val recentStreams: StateFlow<List<RecentStreamRecord>> = dataRepo.recentStreams
+
+    fun deleteRecentStreams(ids: Set<String>) {
+        if (ids.isEmpty()) return
+        scope.launch(Dispatchers.IO) {
+            dataRepo.deleteRecentStreams(ids)
+        }
+        showToast("Removed ${ids.size} from history")
+    }
+
+    fun clearAllRecentStreams() {
+        scope.launch(Dispatchers.IO) {
+            dataRepo.clearAllRecentStreams()
+        }
+        showToast("Stream history cleared")
+    }
     val savedStreams: StateFlow<List<MediaItemRecord>> = dataRepo.savedStreams
     val playlists: StateFlow<List<PlaylistRecord>> = dataRepo.playlists
     val searchHistory: StateFlow<List<String>> = dataRepo.searchHistory
@@ -961,9 +980,10 @@ class YPlayController(
 
     private fun choosePreferredCandidateIndex(payload: ResolvedStreamPayload, s: YPlaySettings): Int {
         if (payload.qualities.isEmpty()) return 0
+        val configuredQuality = s.defaultQuality.toIntOrNull()
         val effectiveCap = when {
             s.dataSaverMax480p && isMeteredConnection() -> 480
-            s.defaultQuality.toIntOrNull() != null -> s.defaultQuality.toIntOrNull()!!
+            configuredQuality != null -> configuredQuality
             else -> return payload.defaultQualityIndex.coerceIn(0, payload.qualities.lastIndex)
         }
         val underCap = payload.qualities.withIndex().filter { it.value.height in 1..effectiveCap }
@@ -1563,23 +1583,50 @@ class YPlayController(
         forceRefresh: Boolean = false
     ) {
         val region = settingsStore.current.effectiveCountryCode()
+        val lang = settingsStore.current.contentLanguage
+        val cached = if (!forceRefresh) YouTubeFeedRepository.getCached(region, lang, category) else null
         _ui.update {
             it.copy(
                 ytFeedCategory = category,
-                ytFeedLoading = true,
+                ytFeedLoading = cached == null,
+                ytFeedItems = cached ?: if (it.ytFeedCategory == category) it.ytFeedItems else emptyList(),
                 ytFeedError = "",
                 ytFeedRegion = region
             )
         }
+        if (cached != null) return
         ytFeedJob?.cancel()
         ytFeedJob = scope.launch(Dispatchers.IO) {
             try {
-                val items = YouTubeFeedRepository.fetchFeed(
-                    region = region,
-                    lang = settingsStore.current.contentLanguage,
-                    category = category,
-                    limit = 24
-                )
+                val items = if (category == YtFeedCategory.FOR_YOU) {
+                    val seeds = buildList {
+                        searchHistory.value.take(3).forEach { add(it) }
+                        recentStreams.value
+                            .filter { it.sourceUrl.contains("youtube", true) || it.sourceUrl.contains("youtu.be", true) }
+                            .take(4)
+                            .forEach { rec ->
+                                val cleanTitle = rec.title.substringBefore('|').substringBefore('-').trim()
+                                if (cleanTitle.length in 3..42) add(cleanTitle)
+                            }
+                    }
+                    val watched = recentStreams.value.map { it.sourceUrl }.toSet()
+                    YouTubeFeedRepository.fetchPersonalizedFeed(
+                        region = region,
+                        lang = lang,
+                        seedQueries = seeds,
+                        excludeUrls = watched,
+                        limit = 24,
+                        forceRefresh = forceRefresh
+                    )
+                } else {
+                    YouTubeFeedRepository.fetchFeed(
+                        region = region,
+                        lang = lang,
+                        category = category,
+                        limit = 24,
+                        forceRefresh = forceRefresh
+                    )
+                }
                 withContext(Dispatchers.Main.immediate) {
                     _ui.update {
                         it.copy(

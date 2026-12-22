@@ -29,9 +29,12 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -54,6 +57,7 @@ import com.yplay.player.data.WatchProgressRecord
 import com.yplay.player.data.XiTrueEngine
 import com.yplay.player.data.XiTrueSummary
 import com.yplay.player.data.YPlaySettings
+import com.yplay.player.twins.TwinsRoomDialog
 import com.yplay.player.media.DeviceVideoEntry
 import com.yplay.player.ui.components.YAccentButton
 import com.yplay.player.ui.components.YFlatListRow
@@ -290,6 +294,60 @@ fun HomeScreen(
                 )
             }
 
+            // TWINS — by Y Play entry row directly below Home Carousel
+            item("home_twins_entry") {
+                val twinsState by controller.twinsEngine.state.collectAsState()
+                var showTwinsDialog by remember { mutableStateOf(false) }
+                Box(modifier = Modifier.padding(horizontal = YTokens.Space16)) {
+                    YFlatListRow(
+                        title = if (twinsState.active) "TWINS · ${twinsState.roomCode}" else "TWINS — by Y Play",
+                        subtitle = if (twinsState.active) {
+                            "${twinsState.peerCount} live · Encrypted"
+                        } else {
+                            "Private watch room & chat"
+                        },
+                        trailing = { ChevronIcon(tint = p.textMuted) },
+                        onClick = { showTwinsDialog = true }
+                    )
+                }
+                if (showTwinsDialog) {
+                    var twinsSessions by remember { mutableStateOf(controller.twinsHistoryStore.loadAll()) }
+                    TwinsRoomDialog(
+                        roomState = twinsState,
+                        defaultDisplayName = settings.xitrueDisplayName.ifBlank { "You" },
+                        onHostRoom = { name, pw, cap ->
+                            controller.twinsEngine.hostRoom(
+                                roomName = name,
+                                password = pw,
+                                maxPeople = cap,
+                                displayName = settings.xitrueDisplayName.ifBlank { "Host" }
+                            )
+                        },
+                        onJoinRoom = { ip, port, salt, code, pw ->
+                            controller.twinsEngine.joinRoom(
+                                hostAddress = ip,
+                                port = port,
+                                saltBase64 = salt,
+                                password = pw,
+                                displayName = settings.xitrueDisplayName.ifBlank { "Guest" },
+                                roomCode = code
+                            )
+                        },
+                        onLeaveRoom = { controller.twinsEngine.leave() },
+                        onDismiss = { showTwinsDialog = false },
+                        sessions = twinsSessions,
+                        onDeleteSession = { id ->
+                            controller.twinsHistoryStore.deleteById(id)
+                            twinsSessions = controller.twinsHistoryStore.loadAll()
+                        },
+                        onClearSessions = {
+                            controller.twinsHistoryStore.clearAll()
+                            twinsSessions = emptyList()
+                        }
+                    )
+                }
+            }
+
             // Continue watching row
             if (watchProgress.isNotEmpty()) {
                 item("home_continue_header") {
@@ -484,17 +542,36 @@ fun LibraryScreen(
         } else emptyList()
     }
 
-    LazyColumn(
-        modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(
-            start = YTokens.Space16,
-            end = YTokens.Space16,
-            top = YTokens.Space8,
-            bottom = bottomPadding.calculateBottomPadding() + YTokens.Space16
-        ),
-        verticalArrangement = Arrangement.spacedBy(YTokens.Space8)
+    var isRefreshing by remember { mutableStateOf(false) }
+    LaunchedEffect(isRefreshing) {
+        if (isRefreshing) {
+            kotlinx.coroutines.delay(550L)
+            isRefreshing = false
+        }
+    }
+
+    @OptIn(ExperimentalMaterial3Api::class)
+    PullToRefreshBox(
+        isRefreshing = isRefreshing,
+        onRefresh = {
+            if (!isRefreshing) {
+                isRefreshing = true
+                controller.refreshLocalVideos()
+            }
+        },
+        modifier = modifier.fillMaxSize()
     ) {
-        item("lib_controls") {
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(
+                start = YTokens.Space16,
+                end = YTokens.Space16,
+                top = YTokens.Space8,
+                bottom = bottomPadding.calculateBottomPadding() + YTokens.Space16
+            ),
+            verticalArrangement = Arrangement.spacedBy(YTokens.Space8)
+        ) {
+            item("lib_controls") {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -573,8 +650,9 @@ fun LibraryScreen(
                             modifier = Modifier.width(100.dp)
                         )
                     },
-                    onClick = { controller.playStreamUrl(sItem.sourceUrl, sItem.title) }
-                )
+                        onClick = { controller.playStreamUrl(sItem.sourceUrl, sItem.title) }
+                    )
+                }
             }
         }
     }

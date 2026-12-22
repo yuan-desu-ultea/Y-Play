@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -93,6 +94,9 @@ fun StreamScreen(
 
     var showPlaylistImportDialog by remember { mutableStateOf(false) }
     var showServerMenu by remember { mutableStateOf(false) }
+    var selectHistoryMode by remember { mutableStateOf(false) }
+    var selectedHistoryIds by remember { mutableStateOf(setOf<String>()) }
+    val dedupedRecents = remember(recentStreams) { recentStreams.distinctBy { it.sourceUrl } }
     var showAllRecents by remember { mutableStateOf(false) }
 
     LazyColumn(
@@ -470,30 +474,84 @@ fun StreamScreen(
             }
         }
 
-        // Recently played flat rows (36dp thumb height, icon-only add button, "See all" text link)
+        // Recently played flat rows (36dp thumb height, icon-only add button, "See all" & "Select" delete)
         item("recent_streams_header") {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                YSectionLabel("Recently played")
-                if (recentStreams.size > 5) {
-                    Text(
-                        text = if (showAllRecents) "Show less" else "See all",
-                        color = p.accentText,
-                        fontSize = YTokens.TextCaption,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = YTokens.TouchTargetMin)
-                            .clickable { showAllRecents = !showAllRecents }
-                            .padding(horizontal = YTokens.Space8, vertical = 14.dp)
-                    )
+                YSectionLabel(
+                    if (selectHistoryMode) "${selectedHistoryIds.size} selected" else "Recently played"
+                )
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(YTokens.Space8),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (dedupedRecents.isNotEmpty()) {
+                        if (selectHistoryMode) {
+                            Text(
+                                text = "All",
+                                color = p.textSecondary,
+                                fontSize = YTokens.TextCaption,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = YTokens.TouchTargetMin)
+                                    .clickable {
+                                        selectedHistoryIds = if (selectedHistoryIds.size == dedupedRecents.size) {
+                                            emptySet()
+                                        } else {
+                                            dedupedRecents.map { it.id }.toSet()
+                                        }
+                                    }
+                                    .padding(horizontal = YTokens.Space8, vertical = 14.dp)
+                            )
+                            Text(
+                                text = if (selectedHistoryIds.isEmpty()) "Cancel" else "Delete (${selectedHistoryIds.size})",
+                                color = if (selectedHistoryIds.isEmpty()) p.textSecondary else p.destructiveText,
+                                fontSize = YTokens.TextCaption,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = YTokens.TouchTargetMin)
+                                    .clickable {
+                                        if (selectedHistoryIds.isNotEmpty()) {
+                                            controller.deleteRecentStreams(selectedHistoryIds)
+                                        }
+                                        selectedHistoryIds = emptySet()
+                                        selectHistoryMode = false
+                                    }
+                                    .padding(horizontal = YTokens.Space8, vertical = 14.dp)
+                            )
+                        } else {
+                            Text(
+                                text = "Select",
+                                color = p.textSecondary,
+                                fontSize = YTokens.TextCaption,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = YTokens.TouchTargetMin)
+                                    .clickable { selectHistoryMode = true }
+                                    .padding(horizontal = YTokens.Space8, vertical = 14.dp)
+                            )
+                        }
+                    }
+                    if (!selectHistoryMode && dedupedRecents.size > 5) {
+                        Text(
+                            text = if (showAllRecents) "Show less" else "See all",
+                            color = p.accentText,
+                            fontSize = YTokens.TextCaption,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = YTokens.TouchTargetMin)
+                                .clickable { showAllRecents = !showAllRecents }
+                                .padding(horizontal = YTokens.Space8, vertical = 14.dp)
+                        )
+                    }
                 }
             }
         }
 
-        if (recentStreams.isEmpty()) {
+        if (dedupedRecents.isEmpty()) {
             item("no_recent_streams") {
                 Column(
                     modifier = Modifier.fillMaxWidth().padding(vertical = YTokens.Space12),
@@ -513,8 +571,9 @@ fun StreamScreen(
                 }
             }
         } else {
-            val visibleRecents = if (showAllRecents) recentStreams else recentStreams.take(5)
+            val visibleRecents = if (showAllRecents || selectHistoryMode) dedupedRecents else dedupedRecents.take(5)
             items(visibleRecents, key = { it.id }) { item ->
+                val isChecked = item.id in selectedHistoryIds
                 val queueItem = PlayerQueueItem(
                     id = item.id,
                     title = item.title,
@@ -543,16 +602,37 @@ fun StreamScreen(
                         )
                     },
                     trailing = {
-                        Box(
-                            modifier = Modifier
-                                .defaultMinSize(minWidth = YTokens.TouchTargetMin, minHeight = YTokens.TouchTargetMin)
-                                .yPressScaleClickable { controller.setPlaylistPickerFor(queueItem) },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            PlaylistQueueIcon(size = YTokens.IconSm, tint = p.textSecondary, contentDescription = "Add to playlist")
+                        if (selectHistoryMode) {
+                            Box(
+                                modifier = Modifier
+                                    .size(22.dp)
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(if (isChecked) p.accent else Color.Transparent)
+                                    .border(1.5.dp, if (isChecked) p.accent else p.border, RoundedCornerShape(6.dp)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                if (isChecked) {
+                                    Text("✓", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                }
+                            }
+                        } else {
+                            Box(
+                                modifier = Modifier
+                                    .defaultMinSize(minWidth = YTokens.TouchTargetMin, minHeight = YTokens.TouchTargetMin)
+                                    .yPressScaleClickable { controller.setPlaylistPickerFor(queueItem) },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                PlaylistQueueIcon(size = YTokens.IconSm, tint = p.textSecondary, contentDescription = "Add to playlist")
+                            }
                         }
                     },
-                    onClick = { controller.playStreamUrl(item.sourceUrl, item.title) }
+                    onClick = {
+                        if (selectHistoryMode) {
+                            selectedHistoryIds = if (isChecked) selectedHistoryIds - item.id else selectedHistoryIds + item.id
+                        } else {
+                            controller.playStreamUrl(item.sourceUrl, item.title)
+                        }
+                    }
                 )
             }
         }

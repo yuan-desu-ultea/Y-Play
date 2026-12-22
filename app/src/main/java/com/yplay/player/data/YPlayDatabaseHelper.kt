@@ -787,12 +787,39 @@ class YPlayDataRepository private constructor(private val appContext: Context) {
             put("is_live", if (record.isLive) 1 else 0)
             put("played_at", record.playedAt)
         }
-        dbHelper.writableDatabase.insertWithOnConflict("recent_streams", null, cv, SQLiteDatabase.CONFLICT_REPLACE)
+        val db = dbHelper.writableDatabase
+        // Deduplicate by source_url so replayed streams never appear twice in Stream history
+        if (record.sourceUrl.isNotBlank()) {
+            db.delete("recent_streams", "source_url = ?", arrayOf(record.sourceUrl))
+        }
+        db.insertWithOnConflict("recent_streams", null, cv, SQLiteDatabase.CONFLICT_REPLACE)
         // Cap to latest 60 items cleanly
-        dbHelper.writableDatabase.execSQL(
+        db.execSQL(
             "DELETE FROM recent_streams WHERE id NOT IN (SELECT id FROM recent_streams ORDER BY played_at DESC LIMIT 60)"
         )
         _recentStreams.value = queryRecentStreams()
+    }
+
+    @Synchronized
+    fun deleteRecentStreams(ids: Set<String>) {
+        if (ids.isEmpty()) return
+        val db = dbHelper.writableDatabase
+        db.beginTransaction()
+        try {
+            ids.forEach { id ->
+                db.delete("recent_streams", "id = ?", arrayOf(id))
+            }
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+        _recentStreams.value = queryRecentStreams()
+    }
+
+    @Synchronized
+    fun clearAllRecentStreams() {
+        dbHelper.writableDatabase.delete("recent_streams", null, null)
+        _recentStreams.value = emptyList()
     }
 
     @Synchronized

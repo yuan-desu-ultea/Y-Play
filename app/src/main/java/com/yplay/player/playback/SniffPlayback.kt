@@ -22,6 +22,7 @@ import androidx.media3.exoplayer.hls.HlsMediaSource
 import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.exoplayer.source.MergingMediaSource
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
+import androidx.media3.extractor.DefaultExtractorsFactory
 import com.yplay.player.extract.MediaCandidate
 import com.yplay.player.extract.MediaKind
 import com.yplay.player.extractor.SharedHttpClient
@@ -112,11 +113,14 @@ fun MediaCandidate.toMediaSource(cache: Cache? = null, context: Context): MediaS
     }
     val item = itemBuilder.build()
 
+    val progressiveExtractors = DefaultExtractorsFactory()
+        .setConstantBitrateSeekingEnabled(true)
+
     fun buildMain(mediaItem: MediaItem, mediaKind: MediaKind): MediaSource {
         return when (mediaKind) {
             MediaKind.HLS -> HlsMediaSource.Factory(baseUpstream).setAllowChunklessPreparation(true).createMediaSource(mediaItem)
             MediaKind.DASH -> DashMediaSource.Factory(baseUpstream).createMediaSource(mediaItem)
-            else -> ProgressiveMediaSource.Factory(baseUpstream).createMediaSource(mediaItem)
+            else -> ProgressiveMediaSource.Factory(baseUpstream, progressiveExtractors).createMediaSource(mediaItem)
         }
     }
 

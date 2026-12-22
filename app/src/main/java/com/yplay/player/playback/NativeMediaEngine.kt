@@ -323,6 +323,33 @@ class NativeMediaEngine(
         }
     }
 
+    private fun applyVideoTrackEnabled(targetPlayer: ExoPlayer, enabled: Boolean) {
+        runCatching {
+            val current = targetPlayer.trackSelectionParameters
+            val alreadyDisabled = current.disabledTrackTypes.contains(C.TRACK_TYPE_VIDEO)
+            if (alreadyDisabled == !enabled) return
+            targetPlayer.trackSelectionParameters = current.buildUpon()
+                .setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, !enabled)
+                .build()
+        }
+    }
+
+    /**
+     * Disables video track decoding and segment fetching while the app is backgrounded (non-PiP)
+     * or in audio-only mode to cut mobile data and battery drain.
+     */
+    fun setBackgroundVideoSuspended(suspended: Boolean) {
+        runOnMain {
+            val shouldEnableVideo = !audioOnly && !suspended
+            applyVideoTrackEnabled(player, shouldEnableVideo)
+            if (suspended) {
+                stageContainer.visibility = View.INVISIBLE
+            } else if (stageVisible && !audioOnly) {
+                stageContainer.visibility = View.VISIBLE
+            }
+        }
+    }
+
     private fun buildWarmPlayer(appCtx: Context, eqProcessor: YPlayParametricEqProcessor): ExoPlayer {
         val s = SettingsStore.get(appCtx).current
         val isLegacyOrLowRam = s.lowRamBuffer || Build.VERSION.SDK_INT <= Build.VERSION_CODES.TIRAMISU
@@ -545,6 +572,7 @@ class NativeMediaEngine(
         candidates = parsedCandidates
         activeCandidateIndex = initialIndex.coerceIn(0, candidates.lastIndex)
         audioOnly = isAudioOnly
+        applyVideoTrackEnabled(player, !isAudioOnly)
         isLiveStream = live
         fitMode = desiredFit.ifBlank { "contain" }
         zoomScale = 1f
@@ -1114,6 +1142,7 @@ class NativeMediaEngine(
                 }
                 "set_audio_only" -> {
                     audioOnly = arg == "true" || arg == "1"
+                    applyVideoTrackEnabled(player, !audioOnly)
                     if (audioOnly) {
                         stageContainer.visibility = View.INVISIBLE
                     } else if (stageVisible) {

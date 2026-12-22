@@ -4,16 +4,22 @@ import com.yplay.player.extractor.SharedHttpClient
 import com.yplay.player.extractor.StreamPicker
 import kotlin.math.roundToLong
 
+enum class TextTrackKind {
+    CC_SUBTITLE,
+    LRC_LYRICS
+}
+
 data class SubtitleCue(
     val startMs: Long,
     val endMs: Long,
-    val text: String
+    val text: String,
+    val kind: TextTrackKind = TextTrackKind.CC_SUBTITLE
 )
 
 /**
- * Pure Kotlin subtitle parser & player-position cue index.
+ * Pure Kotlin subtitle & synced-lyric parser with player-position cue index.
  * Supports SRT, WebVTT (including YouTube inline karaoke tags), YouTube JSON3,
- * and TimedText XML / TTML (`start`/`dur` seconds vs `t`/`d` milliseconds).
+ * TimedText XML / TTML (`start`/`dur` seconds vs `t`/`d` milliseconds), and LRC lyrics.
  */
 object SubtitleParser {
 
@@ -23,10 +29,31 @@ object SubtitleParser {
     )
     private val XML_TEXT_RE = Regex("""<(text|p)\b([^>]*)>(.*?)</\1>""", setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE))
     private val JSON3_EVENT_RE = Regex(""""events"\s*:\s*\[""")
+    private val LRC_LINE_TAG_RE = Regex("""\[(\d{1,3}):(\d{2})(?:[.,](\d{1,3}))?]""")
 
-    fun parse(rawInput: String): List<SubtitleCue> {
+    fun detectTrackKind(rawInput: String, nameOrUrl: String = ""): TextTrackKind {
+        val low = nameOrUrl.lowercase()
+        if (low.endsWith(".lrc") || low.contains(".lrc?")) return TextTrackKind.LRC_LYRICS
+        if (low.endsWith(".srt") || low.endsWith(".vtt") || low.endsWith(".ttml") || low.contains("timedtext")) {
+            return TextTrackKind.CC_SUBTITLE
+        }
+        val text = rawInput.trimStart('\uFEFF').trim()
+        val hasLrcTags = LRC_LINE_TAG_RE.findAll(text).take(2).count() >= 2
+        val hasSrtArrows = text.contains("-->")
+        return if (hasLrcTags && !hasSrtArrows && !JSON3_EVENT_RE.containsMatchIn(text)) {
+            TextTrackKind.LRC_LYRICS
+        } else {
+            TextTrackKind.CC_SUBTITLE
+        }
+    }
+
+    fun parse(rawInput: String, preferredKind: TextTrackKind? = null): List<SubtitleCue> {
         val text = rawInput.trimStart('\uFEFF').trim()
         if (text.isEmpty()) return emptyList()
+        if (preferredKind == TextTrackKind.LRC_LYRICS || (preferredKind == null && detectTrackKind(text) == TextTrackKind.LRC_LYRICS)) {
+            val lrc = parseLrc(text)
+            if (lrc.isNotEmpty()) return lrc
+        }
         return when {
             text.startsWith("{") && JSON3_EVENT_RE.containsMatchIn(text) -> parseYouTubeJson3(text)
             text.contains("<text", ignoreCase = true) || text.contains("<p", ignoreCase = true) -> {
@@ -35,6 +62,48 @@ object SubtitleParser {
             }
             else -> parseSrtOrVtt(text)
         }
+    }
+
+    /**
+     * Parses synced `.lrc` lyric files (`[mm:ss.xx] Line text`, supporting multiple timestamps per line).
+     */
+    fun parseLrc(rawInput: String): List<SubtitleCue> {
+        val normalized = rawInput.trimStart('\uFEFF').replace("\r\n", "\n").replace('\r', '\n')
+        val entries = mutableListOf<Pair<Long, String>>()
+        for (line in normalized.lineSequence()) {
+            val trimmed = line.trim()
+            if (trimmed.isEmpty()) continue
+            val tags = LRC_LINE_TAG_RE.findAll(trimmed).toList()
+            if (tags.isEmpty()) continue
+            val lyricText = trimmed.replace(LRC_LINE_TAG_RE, "").trim()
+            if (lyricText.isEmpty()) continue
+            for (m in tags) {
+                val mins = m.groupValues[1].toLongOrNull() ?: continue
+                val secs = m.groupValues[2].toLongOrNull() ?: continue
+                val fracRaw = m.groupValues[3]
+                val ms = when (fracRaw.length) {
+                    0 -> 0L
+                    1 -> (fracRaw.toLongOrNull() ?: 0L) * 100L
+                    2 -> (fracRaw.toLongOrNull() ?: 0L) * 10L
+                    else -> fracRaw.take(3).toLongOrNull() ?: 0L
+                }
+                entries += (mins * 60_000L + secs * 1000L + ms) to lyricText
+            }
+        }
+        if (entries.isEmpty()) return emptyList()
+        entries.sortBy { it.first }
+        val cues = ArrayList<SubtitleCue>(entries.size)
+        for (i in entries.indices) {
+            val (startMs, txt) = entries[i]
+            val nextStart = entries.getOrNull(i + 1)?.first
+            val endMs = if (nextStart != null && nextStart > startMs) {
+                minOf(nextStart, startMs + 12_000L)
+            } else {
+                startMs + 5_000L
+            }
+            cues += SubtitleCue(startMs = startMs, endMs = endMs, text = txt, kind = TextTrackKind.LRC_LYRICS)
+        }
+        return cues
     }
 
     fun parseSrtOrVtt(rawInput: String): List<SubtitleCue> {
@@ -289,11 +358,25 @@ object SubtitleFetcher {
 
     fun fetchAndParse(url: String, headers: Map<String, String> = emptyMap()): List<SubtitleCue> {
         if (!StreamPicker.isHttpUrl(url)) return emptyList()
-        val fetched = SharedHttpClient.instance.fetchTextFollowingRedirects(
-            url = url,
-            headers = headers,
-            maxBytes = 2 * 1024 * 1024
-        ) ?: return emptyList()
-        return SubtitleParser.parse(fetched.second)
+        val low = url.lowercase()
+        val candidates = buildList {
+            if (low.contains("youtube.com/api/timedtext") && !low.contains("fmt=")) {
+                val sep = if (url.contains('?')) '&' else '?'
+                add("${url}${sep}fmt=json3")
+                add("${url}${sep}fmt=srv3")
+            }
+            add(url)
+        }
+        val preferredKind = SubtitleParser.detectTrackKind("", url)
+        for (target in candidates) {
+            val fetched = SharedHttpClient.instance.fetchTextFollowingRedirects(
+                url = target,
+                headers = headers,
+                maxBytes = 2 * 1024 * 1024
+            ) ?: continue
+            val parsed = SubtitleParser.parse(fetched.second, preferredKind = preferredKind)
+            if (parsed.isNotEmpty()) return parsed
+        }
+        return emptyList()
     }
 }

@@ -278,9 +278,10 @@ class DownloadRepository private constructor(private val appContext: Context) {
     fun removeJob(id: String, deleteSavedFile: Boolean = false) {
         runningJobs.remove(id)?.cancel()
         val removed = _jobs.value.firstOrNull { it.id == id }
-        if (deleteSavedFile && !removed?.savedUri.isNullOrBlank()) {
+        val savedUri = removed?.savedUri?.takeIf { it.isNotBlank() }
+        if (deleteSavedFile && savedUri != null) {
             runCatching {
-                appContext.contentResolver.delete(Uri.parse(removed!!.savedUri), null, null)
+                appContext.contentResolver.delete(Uri.parse(savedUri), null, null)
             }
         }
         storedSpecs.remove(id)

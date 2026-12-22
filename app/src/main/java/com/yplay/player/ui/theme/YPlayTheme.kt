@@ -76,6 +76,31 @@ data class YPlayPalette(
             )
         }
 
+        fun monochrome(liteSurface: Boolean = false): YPlayPalette = YPlayPalette(
+            isDark = true,
+            bg = Color(0xFF000000),
+            surface = if (liteSurface) Color(0xFF101010) else Color(0xCC121212),
+            surfaceSolid = Color(0xFF101010),
+            pill = Color(0xFF1A1A1A),
+            input = Color(0xFF0A0A0A),
+            border = Color.White.copy(alpha = 0.16f),
+            divider = Color.White.copy(alpha = 0.10f),
+            accent = Color(0xFFFFFFFF),
+            accentText = Color(0xFFF5F5F5),
+            accentSoft = Color.White.copy(alpha = 0.14f),
+            success = Color(0xFFD4D4D8),
+            textPrimary = Color(0xFFFFFFFF),
+            textSecondary = Color(0xFFB4B4B4),
+            textMuted = Color(0xFF7A7A7A),
+            navOuter = Color(0xF00B0B0B),
+            navInner = Color(0xFF1F1F1F),
+            navBorder = Color.White.copy(alpha = 0.20f),
+            heroStart = Color(0xFF171717),
+            heroMid = Color(0xFF262626),
+            heroEnd = Color(0xFF3F3F46),
+            destructiveText = Color(0xFFE5E5E5)
+        )
+
         fun light(accent: Color = DefaultCarmine, liteSurface: Boolean = false): YPlayPalette {
             val darkerAccent = lerp(accent, Color(0xFF8A0E18), 0.15f)
             return YPlayPalette(
@@ -165,17 +190,22 @@ private val YPlayShapes = Shapes(
 @Composable
 fun YPlayTheme(
     darkTheme: Boolean = true,
+    monochromeTheme: Boolean = false,
     accentColor: Color = YPlayPalette.DefaultCarmine,
     liteSurface: Boolean = false,
     content: @Composable () -> Unit
 ) {
-    val palette = androidx.compose.runtime.remember(darkTheme, accentColor, liteSurface) {
-        if (darkTheme) YPlayPalette.dark(accentColor, liteSurface) else YPlayPalette.light(accentColor, liteSurface)
+    val palette = androidx.compose.runtime.remember(darkTheme, monochromeTheme, accentColor, liteSurface) {
+        when {
+            monochromeTheme -> YPlayPalette.monochrome(liteSurface)
+            darkTheme -> YPlayPalette.dark(accentColor, liteSurface)
+            else -> YPlayPalette.light(accentColor, liteSurface)
+        }
     }
-    val m3Scheme = if (darkTheme) {
+    val m3Scheme = if (darkTheme || monochromeTheme) {
         darkColorScheme(
             primary = palette.accent,
-            onPrimary = Color.White,
+            onPrimary = if (monochromeTheme) Color.Black else Color.White,
             secondary = palette.accentText,
             background = palette.bg,
             onBackground = palette.textPrimary,
@@ -188,7 +218,7 @@ fun YPlayTheme(
     } else {
         lightColorScheme(
             primary = palette.accent,
-            onPrimary = Color.White,
+            onPrimary = if (monochromeTheme) Color.Black else Color.White,
             secondary = palette.accentText,
             background = palette.bg,
             onBackground = palette.textPrimary,

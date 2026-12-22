@@ -223,9 +223,10 @@ fun MainComposeRoot(
         }
     }
 
+    val isMono = settings.themeMode == "mono"
     val isDark = when (settings.themeMode) {
         "light" -> false
-        "dark" -> true
+        "dark", "mono" -> true
         else -> isSystemInDarkTheme()
     }
     LaunchedEffect(isDark) {
@@ -279,6 +280,7 @@ fun MainComposeRoot(
         ) {
             YPlayTheme(
                 darkTheme = isDark,
+                monochromeTheme = isMono,
                 accentColor = settings.accentComposeColor(),
                 liteSurface = liteSurface
             ) {
@@ -321,7 +323,14 @@ fun MainComposeRoot(
                                 YTopChromeBar(
                                     title = chromeTitle,
                                     isDarkTheme = isDark,
-                                    onToggleTheme = { controller.setThemeMode(if (isDark) "light" else "dark") },
+                                    onToggleTheme = {
+                                        val nextMode = when (settings.themeMode) {
+                                            "dark" -> "light"
+                                            "light" -> "mono"
+                                            else -> "dark"
+                                        }
+                                        controller.setThemeMode(nextMode)
+                                    },
                                     onOpenSearch = { controller.openSubScreen(SubScreen.SEARCH) },
                                     onOpenDownloads = { controller.openSubScreen(SubScreen.DOWNLOADS) },
                                     onOpenDocs = { controller.openSettingsSubPage(SettingsSubPage.DOCS) },

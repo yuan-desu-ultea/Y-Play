@@ -621,8 +621,9 @@ object XiTrueEngine {
             .filter { it.ordinal <= rank.ordinal }
             .map { "${it.displayName} — ${it.unlockLabel}" }
 
+        val memberSinceMs = profileState?.memberSinceMs ?: 0L
         val resolvedSince = when {
-            (profileState?.memberSinceMs ?: 0L) > 0L -> profileState!!.memberSinceMs
+            memberSinceMs > 0L -> memberSinceMs
             earliestEpoch < Long.MAX_VALUE -> earliestEpoch
             else -> runCatching { LocalDate.parse(firstDay).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli() }.getOrDefault(System.currentTimeMillis())
         }

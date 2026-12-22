@@ -243,10 +243,11 @@ object MediaDownloadHelpers {
         cmd += inputAudioPath
 
         val fmt = format.lowercase()
-        val hasSeparateCoverInput = (fmt == "mp3" || fmt == "m4a") && !coverJpegPath.isNullOrBlank()
-        if (hasSeparateCoverInput) {
+        val validCoverPath = coverJpegPath?.takeIf { it.isNotBlank() }
+        val hasSeparateCoverInput = (fmt == "mp3" || fmt == "m4a") && validCoverPath != null
+        if (hasSeparateCoverInput && validCoverPath != null) {
             cmd += "-i"
-            cmd += coverJpegPath!!
+            cmd += validCoverPath
         }
 
         when (fmt) {
@@ -902,7 +903,8 @@ object MediaDownloadEngine {
                             throw HttpStreamExpiredException(code, "Stream URL expired (HTTP $code)")
                         }
                         if (code == 416) {
-                            if (written > 0L && (totalBytes == null || written >= totalBytes!!)) {
+                            val knownTotal = totalBytes
+                            if (written > 0L && (knownTotal == null || written >= knownTotal)) {
                                 done = true
                                 return@use
                             }
@@ -956,9 +958,10 @@ object MediaDownloadEngine {
                     } else {
                         Long.MAX_VALUE
                     }
+                    val knownTotal = totalBytes
                     done = when {
                         chunkModeSupported == false -> true
-                        totalBytes != null -> written >= totalBytes!! || chunkBytesRead <= 0L
+                        knownTotal != null -> written >= knownTotal || chunkBytesRead <= 0L
                         else -> chunkBytesRead < requestedSpan || chunkBytesRead <= 0L
                     }
                 } catch (e: HttpStreamExpiredException) {

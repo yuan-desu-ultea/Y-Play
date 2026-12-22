@@ -1,5 +1,21 @@
 # Changelog
 
+## [1.7.0-Stable] — 2026-12-22 (`versionCode 15` — Stable Release: TWINS Watch Rooms, On-Device For You Feed, Mono B&W Theme, HEVC 4K Seek & BG Data Saver)
+
+### Added
+- **TWINS — by Y Play (`com.yplay.player.twins`):** Password-locked watch rooms with auto-generated 6-char room codes, `PBKDF2WithHmacSHA256` + `AES-256-GCM` encryption (random 12-byte IV per frame), zero-backend Wi-Fi LAN TCP host/client (`Max people` `2–12`, 3-try/30s lockout), scaled overlapping-hearts brand mark, live **`N live`** count, eye/eye-off password fields, **10-second backward countdown + room lock**, shared **`Up next` queue**, Home entry row, Player HUD **`Chat` pill + sliding drawer** (auto-scroll, `animateItem()`, `HH:mm` timestamps, PFPs, rich link preview cards, inline suggestions with **slide-left-to-reject**), and strictly local on-device **`Sessions` history**.
+- **Blind E2EE Supabase Relay & Auth (`TwinsSupabaseTransport`, `TwinsAuthStore`, `supabase/`):** Zero-plaintext Postgres schema (`twins_rooms`, `twins_frames`, `twins_profiles`, `twins_friends`) with strict RLS (`get_advisors(type="security") → lints: []`), SHA-256 `room_hash`, Email + Password + 6-digit OTP verification flow, and privacy rule hiding raw `userId` until friendship is accepted.
+- **Personalized `For You` YouTube Feed (`YouTubeFeedRepository`, `YouTubeFeedScreen`):** On-device interest seeds from local search history + recent YouTube titles (no account required), 10-minute in-memory TTL cache, `PullToRefreshBox`, skeleton loading rows, and compact view counts.
+- **Mono B&W Theme (`YPlayTheme`, `SettingsScreens`):** Pure `#000000` AMOLED black, `#FFFFFF` accents with crisp black button text, and neutral grayscale surfaces (`themeMode = "mono"`).
+- **Stream Multi-Select Delete & Pull-to-Refresh (`StreamScreen`, `HomeAndLibraryScreens`):** Added **`Select` → checkboxes / `All` → `Delete (N)`** on Stream history and `PullToRefreshBox` on Library.
+- **Download File-Drop Animation & Help Star Rating Popup (`MediaStatusMorphIcons`, `SupportAndDevCards`):** Added spring arrow drop + tray catch spread on `DownloadIcon`, quick tips card, and 5-star dialog (4–5★ → GitHub Star, 1–3★ → diagnostic feedback).
+
+### Changed & Fixed
+- **HEVC x265 10-bit 4K Seeking (`SniffPlayback`):** Enabled `DefaultExtractorsFactory().setConstantBitrateSeekingEnabled(true)` alongside `SeekParameters.CLOSEST_SYNC` so large high-bitrate MKV/MP4 files scrub and skip cleanly.
+- **Smooth Audio Mode & Zero Background Video Data (`NativeMediaEngine`, `MainActivity`):** Disabled `C.TRACK_TYPE_VIDEO` via `TrackSelectionParameters` in Audio Mode and on `onStop()` (non-PiP), stopping both video decoding and segment fetching.
+- **YouTube CC & Separate `.lrc` Lyrics (`SubtitleEngine`):** Added `TextTrackKind` (`CC_SUBTITLE` / `LRC_LYRICS`), `.lrc` timestamp parser, and `fmt=json3` / `fmt=srv3` fallbacks for `youtube.com/api/timedtext`.
+- **Stream Deduplication & Performance:** Deduplicated `recent_streams` by `source_url` in both DB and UI, fixed Music/Gaming double-fetch in `YouTubeFeedRepository`, cleaned up `!!` force-unwraps across 6 files, and added `signingConfigs.release` reading from `keystore.properties` / `YPLAY_KEYSTORE_*` env vars.
+
 ## [1.6.0-Stable] — 2026-12-19 (`versionCode 14` — Stable Maintenance Update: Minor Streaming Bugs Fixed)
 
 ### Fixed

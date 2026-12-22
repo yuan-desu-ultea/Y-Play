@@ -7,6 +7,11 @@ import android.media.AudioManager
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Canvas
@@ -102,6 +107,10 @@ import com.yplay.player.data.YPlaySettings
 import com.yplay.player.playback.NativeMediaEngine
 import com.yplay.player.playback.NativePlaybackSnapshot
 import com.yplay.player.playback.NativePlaybackStatus
+import com.yplay.player.twins.TwinsChatDrawer
+import com.yplay.player.twins.TwinsChatMessage
+import com.yplay.player.twins.TwinsLinkPreview
+import com.yplay.player.twins.TwinsRoomDialog
 import kotlinx.coroutines.flow.StateFlow
 import com.yplay.player.ui.components.YDivider
 import com.yplay.player.ui.components.YHairlineSlider
@@ -268,6 +277,10 @@ fun PlayerScreen(
     val rootBg = if (ui.isFullscreen || ui.isPipMode) Color.Black else p.bg
 
     val isAudioNowPlayingScreen = ui.audioOnly && !ui.isPipMode && !ui.isFullscreen
+    val twinsState by controller.twinsEngine.state.collectAsState()
+    var showTwinsChat by remember { mutableStateOf(false) }
+    var showTwinsModal by remember { mutableStateOf(false) }
+    var rejectedSuggestionUrls by remember { mutableStateOf(setOf<String>()) }
 
     Column(
         modifier = modifier
@@ -340,6 +353,31 @@ fun PlayerScreen(
                             )
                         }
                     }
+                    Box(
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 36.dp)
+                            .clip(CircleShape)
+                            .background(if (showTwinsChat || twinsState.active) p.accentSoft else p.pill)
+                            .border(
+                                1.dp,
+                                if (showTwinsChat || twinsState.active) p.accent.copy(alpha = 0.42f) else p.border,
+                                CircleShape
+                            )
+                            .clickable(enabled = ui.isPlayerOpen) {
+                                if (twinsState.active) showTwinsChat = !showTwinsChat
+                                else showTwinsModal = true
+                            }
+                            .padding(horizontal = 12.dp, vertical = 7.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = if (twinsState.active) "Chat · ${twinsState.peerCount}" else "Chat",
+                            color = if (showTwinsChat || twinsState.active) p.accentText else p.textPrimary,
+                            fontSize = 13.sp,
+                            fontWeight = if (showTwinsChat || twinsState.active) FontWeight.Bold else FontWeight.Medium,
+                            maxLines = 1
+                        )
+                    }
                     PipIcon(
                         expanded = ui.isPipMode,
                         tint = p.textPrimary,
@@ -347,6 +385,82 @@ fun PlayerScreen(
                     )
                 }
             }
+        }
+
+        // Smoothly sliding TWINS Chat Drawer inside Player HUD (preserves playback & HUD)
+        AnimatedVisibility(
+            visible = showTwinsChat && twinsState.active && !ui.isPipMode,
+            enter = fadeIn(tween(180)) + expandVertically(spring(stiffness = Spring.StiffnessMediumLow)),
+            exit = fadeOut(tween(140)) + shrinkVertically(spring(stiffness = Spring.StiffnessMediumLow))
+        ) {
+            val chatSuggestions = remember(ui.ytFeedItems, rejectedSuggestionUrls) {
+                ui.ytFeedItems
+                    .filter { it.url !in rejectedSuggestionUrls }
+                    .take(4)
+                    .map {
+                        TwinsLinkPreview(
+                            url = it.url,
+                            title = it.title,
+                            source = it.channel.ifBlank { "YouTube" },
+                            durationSec = it.durationSec,
+                            thumbUrl = it.thumbUrl
+                        )
+                    }
+            }
+            TwinsChatDrawer(
+                roomState = twinsState,
+                suggestions = chatSuggestions,
+                onSendMessage = { text, preview ->
+                    val name = settings.xitrueDisplayName.ifBlank { "You" }
+                    controller.twinsEngine.sendChat(
+                        TwinsChatMessage(
+                            id = java.util.UUID.randomUUID().toString(),
+                            senderName = name,
+                            senderInitials = name.take(1).uppercase(),
+                            isHost = twinsState.isHost,
+                            isSelf = true,
+                            text = text,
+                            linkPreview = preview
+                        )
+                    )
+                },
+                onPlayPreview = { lp -> controller.playStreamUrl(lp.url, lp.title) },
+                onRejectSuggestion = { lp -> rejectedSuggestionUrls = rejectedSuggestionUrls + lp.url },
+                onClose = { showTwinsChat = false }
+            )
+        }
+        if (showTwinsModal) {
+            TwinsRoomDialog(
+                roomState = twinsState,
+                defaultDisplayName = settings.xitrueDisplayName.ifBlank { "You" },
+                onHostRoom = { name, pw, cap ->
+                    controller.twinsEngine.hostRoom(
+                        roomName = name,
+                        password = pw,
+                        maxPeople = cap,
+                        displayName = settings.xitrueDisplayName.ifBlank { "Host" }
+                    )
+                    showTwinsModal = false
+                    showTwinsChat = true
+                },
+                onJoinRoom = { ip, port, salt, code, pw ->
+                    controller.twinsEngine.joinRoom(
+                        hostAddress = ip,
+                        port = port,
+                        saltBase64 = salt,
+                        password = pw,
+                        displayName = settings.xitrueDisplayName.ifBlank { "Guest" },
+                        roomCode = code
+                    )
+                    showTwinsModal = false
+                    showTwinsChat = true
+                },
+                onLeaveRoom = {
+                    controller.twinsEngine.leave()
+                    showTwinsChat = false
+                },
+                onDismiss = { showTwinsModal = false }
+            )
         }
 
         // Dedicated Live Audio Now Playing (Page 3) OR Video Stage + HUD

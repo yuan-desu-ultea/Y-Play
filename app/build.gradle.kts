@@ -1,7 +1,31 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
 }
+
+val keystorePropsFile = rootProject.file("keystore.properties")
+val keystoreProps = Properties().apply {
+    if (keystorePropsFile.isFile) keystorePropsFile.inputStream().use { load(it) }
+}
+val releaseStorePath = System.getenv("YPLAY_KEYSTORE_PATH") ?: keystoreProps.getProperty("storeFile")
+val releaseStorePass = System.getenv("YPLAY_KEYSTORE_PASSWORD") ?: keystoreProps.getProperty("storePassword")
+val releaseKeyAlias = System.getenv("YPLAY_KEY_ALIAS") ?: keystoreProps.getProperty("keyAlias")
+val releaseKeyPass = System.getenv("YPLAY_KEY_PASSWORD") ?: keystoreProps.getProperty("keyPassword")
+val hasReleaseSigning = !releaseStorePath.isNullOrBlank() &&
+    !releaseStorePass.isNullOrBlank() &&
+    !releaseKeyAlias.isNullOrBlank() &&
+    !releaseKeyPass.isNullOrBlank() &&
+    file(releaseStorePath).isFile
+
+// Optional blind E2EE Supabase relay config (public URL + ANON key only; NEVER service_role)
+val localPropsFile = rootProject.file("local.properties")
+val localProps = Properties().apply {
+    if (localPropsFile.isFile) localPropsFile.inputStream().use { load(it) }
+}
+val supabaseUrl = (System.getenv("YPLAY_SUPABASE_URL") ?: localProps.getProperty("supabase.url") ?: "").trim()
+val supabaseAnonKey = (System.getenv("YPLAY_SUPABASE_ANON_KEY") ?: localProps.getProperty("supabase.anonKey") ?: "").trim()
 
 android {
     namespace = "com.yplay.player"
@@ -11,9 +35,11 @@ android {
         applicationId = "com.yplay.player"
         minSdk = 29
         targetSdk = 36
-        versionCode = 14
-        versionName = "1.6.0-Stable"
+        versionCode = 15
+        versionName = "1.7.0-Stable"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        buildConfigField("String", "SUPABASE_URL", "\"${supabaseUrl.replace("\"", "\\\"")}\"")
+        buildConfigField("String", "SUPABASE_ANON_KEY", "\"${supabaseAnonKey.replace("\"", "\\\"")}\"")
     }
 
     splits {
@@ -25,6 +51,17 @@ android {
         }
     }
 
+    signingConfigs {
+        if (hasReleaseSigning) {
+            create("release") {
+                storeFile = file(releaseStorePath!!)
+                storePassword = releaseStorePass
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPass
+            }
+        }
+    }
+
     buildTypes {
         debug {
             isDebuggable = true
@@ -33,6 +70,9 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             isDebuggable = false
+            if (hasReleaseSigning) {
+                signingConfig = signingConfigs.getByName("release")
+            }
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"

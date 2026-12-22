@@ -1505,5 +1505,105 @@ fun HelpAndSupportDocsScreen(
                 )
             }
         }
+
+        // Quick reference for CC vs LRC + Monochrome theme + Data saver
+        YMatteCard {
+            YSectionLabel("New & Quick Tips")
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text = "• Subtitles (CC) & Lyrics (.lrc) are detected separately for both online YouTube captions (JSON3/SRV3) and offline files.\n• Switching to Audio mode or leaving the app disables video tracks to save mobile data & battery.\n• Try the new Mono B&W theme in Settings → Appearance.\n• Pull down on Library to refresh local videos, or use Select on Stream history to delete multiple entries.",
+                color = p.textSecondary,
+                fontSize = 12.sp,
+                lineHeight = 18.sp
+            )
+        }
+
+        // Star rating prompt card
+        var showRateDialog by remember { mutableStateOf(false) }
+        var selectedStars by remember { mutableIntStateOf(5) }
+        YMatteCard {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Enjoying Y Play?",
+                        color = p.textPrimary,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Text(
+                        text = "Star the repo on GitHub or send private feedback",
+                        color = p.textSecondary,
+                        fontSize = 12.sp
+                    )
+                }
+                Spacer(Modifier.width(10.dp))
+                YAccentButton(text = "Rate ★", onClick = { showRateDialog = true })
+            }
+        }
+        if (showRateDialog) {
+            androidx.compose.material3.AlertDialog(
+                onDismissRequest = { showRateDialog = false },
+                containerColor = p.surfaceSolid,
+                title = {
+                    Text("Rate Y Play", color = p.textPrimary, fontWeight = FontWeight.Bold)
+                },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Text(
+                            text = if (selectedStars >= 4) {
+                                "Glad you're loving it! A GitHub Star helps more Android users discover Y Play."
+                            } else {
+                                "Tell us what felt off so we can fix it fast with your diagnostic code."
+                            },
+                            color = p.textSecondary,
+                            fontSize = 13.sp
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.Center
+                        ) {
+                            (1..5).forEach { star ->
+                                Text(
+                                    text = if (star <= selectedStars) "★" else "☆",
+                                    color = if (star <= selectedStars) p.accent else p.textMuted,
+                                    fontSize = 30.sp,
+                                    modifier = Modifier
+                                        .clickable {
+                                            selectedStars = star
+                                            haptics.tick()
+                                        }
+                                        .padding(horizontal = 6.dp, vertical = 4.dp)
+                                )
+                            }
+                        }
+                    }
+                },
+                confirmButton = {
+                    YAccentButton(
+                        text = if (selectedStars >= 4) "Star on GitHub" else "Send Feedback",
+                        onClick = {
+                            showRateDialog = false
+                            if (selectedStars >= 4) {
+                                controller.openExternalLink("https://github.com/yuan-desu-ultea/Y-Play")
+                            } else {
+                                val url = controller.diagnosticsManager.buildGitHubIssueUrl(
+                                    "Feedback ($selectedStars★)",
+                                    noteText.ifBlank { searchQuery },
+                                    if (includeLatestDiag) latestDiag else null
+                                )
+                                controller.openExternalLink(url)
+                            }
+                        }
+                    )
+                },
+                dismissButton = {
+                    YSecondaryPill(text = "Later", onClick = { showRateDialog = false })
+                }
+            )
+        }
     }
 }

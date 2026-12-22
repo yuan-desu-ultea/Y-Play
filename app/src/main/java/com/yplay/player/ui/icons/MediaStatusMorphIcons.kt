@@ -425,16 +425,19 @@ fun DownloadIcon(
             val stroke = Stroke(width = YIconDefaults.StrokeWidthDp * sc, cap = StrokeCap.Round, join = StrokeJoin.Round)
             val center = Offset(12f * sc, 12f * sc)
 
-            // Ready downward arrow + tray
+            // Ready downward arrow + tray with file-drop spring offset
             if (a > 0.02f) {
+                val dropY = (1f - a).coerceIn(0f, 1f) * 5.2f * sc
                 val ac = tint.copy(alpha = a.coerceIn(0f, 1f))
-                drawLine(ac, Offset(12f * sc, 4.8f * sc), Offset(12f * sc, 14.5f * sc), stroke.width, StrokeCap.Round)
+                drawLine(ac, Offset(12f * sc, 4.8f * sc + dropY), Offset(12f * sc, 14.5f * sc + dropY), stroke.width, StrokeCap.Round)
                 head.rewind()
-                head.moveTo(7.8f * sc, 10.8f * sc)
-                head.lineTo(12f * sc, 15.0f * sc)
-                head.lineTo(16.2f * sc, 10.8f * sc)
+                head.moveTo(7.8f * sc, 10.8f * sc + dropY)
+                head.lineTo(12f * sc, 15.0f * sc + dropY)
+                head.lineTo(16.2f * sc, 10.8f * sc + dropY)
                 drawPath(head, color = ac, style = stroke)
-                drawLine(ac, Offset(5.2f * sc, 18.8f * sc), Offset(18.8f * sc, 18.8f * sc), stroke.width, StrokeCap.Round)
+                // Tray base stays anchored with subtle catch widening on drop
+                val traySpread = (1f - a).coerceIn(0f, 1f) * 1.4f * sc
+                drawLine(ac, Offset((5.2f * sc) - traySpread, 18.8f * sc), Offset((18.8f * sc) + traySpread, 18.8f * sc), stroke.width, StrokeCap.Round)
             }
 
             // Progress ring during Downloading (or spinner fallback when total size is unknown)
