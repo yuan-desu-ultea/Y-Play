@@ -91,6 +91,18 @@ const PEAK_META = {
     svgLines: ['TWINS, For You', '& Mono B&W'],
     tablePeak: 'TWINS E2EE watch rooms, on-device For You YT feed, Mono B&W theme, HEVC 4K seek, BG video data saver, CC/LRC & Stream multi-delete',
   },
+  'v1.7.1-Stable': {
+    build: 16,
+    shortDate: 'Dec 22',
+    svgLines: ['TWINS Presence', '+ Friend Codes'],
+    tablePeak: 'TWINS Online E2EE presence heartbeat, wrong-password detection, LAN roster-in-welcome & Add Friend by `YP-XXXX` code',
+  },
+  'v1.7.2-Stable': {
+    build: 17,
+    shortDate: 'Dec 23',
+    svgLines: ['GPU Carousel +', 'Exact Back & UI'],
+    tablePeak: 'GPU-only Home carousel, unified exact-location Back stack, decluttered Settings pills, Player HUD chat & PiP exit scale fix',
+  },
 };
 
 function escapeXml(str) {

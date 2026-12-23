@@ -12,6 +12,16 @@
 - **PiP → Normal/Fullscreen Layout Shrink Fix (`YTokens`, `MainComposeRoot`, `MainActivity`):** Switched `FixedScale` from temporary PiP `containerSize` to real full-display short-side metrics (`maximumWindowMetrics` / `getRealMetrics`) with `lastStableShortSideDp` retention, restored fullscreen orientation/system bars on PiP exit, and guarded `onCreate`/`onResume` portrait locks.
 - **OTA BOM Hardening (`UpdatePolicy`):** Strips leading UTF-8 BOM (`\uFEFF`) before parsing `version.json`.
 
+### Performance & UX Improvements
+- Eliminated per-pixel recompositions across all 3 Home carousel cards during drag and replaced layout-pass pill-dot widths with draw-phase `Canvas` rendering.
+- Reduced Settings root clutter by cutting 12+ filler subtitle lines in favor of single-line rows with live status dots/pills and press-scale tap feedback while retaining hidden search keywords.
+- Replaced 3 fragmented navigation stacks with a single bounded `NavHistoryStack` (`-42` lines in `YPlayViewModel.kt`) with explicit push/pop transition directions and preserved scroll offsets.
+- Hardened OTA parsing (`UpdatePolicy.kt`) against accidental UTF-8 BOM prefixes in `version.json`.
+
+### Verification
+- `111` unit tests across `26` suites (`0` failures, `0` errors, `0` skipped); `lintDebug`: `0` errors (`92` pre-existing warnings); `lintVitalRelease` passed.
+- GitHub Release `v1.7.2-Stable` (5 signed APKs) + live BOM-free OTA feed (`gh-pages/version.json`) + SEO landing page (`https://yuan-desu-ultea.github.io/Y-Play/`).
+
 ## [1.7.1-Stable] — 2026-12-22 (`versionCode 16` — Stable Maintenance Update: TWINS Live Presence, Roster Sync & Add Friend by Code)
 
 ### Added

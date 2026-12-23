@@ -913,9 +913,9 @@ fun HoloDevCardOverlayHost(
                                     Text("What's New · v${BuildConfig.VERSION_NAME}", color = fgColor, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                                     Text("code ${BuildConfig.VERSION_CODE}", color = mutedColor, fontSize = 12.sp, fontFamily = FontFamily.Monospace)
                                 }
-                                Text("· 8-Rank XiTrue (Wood -> Crimson) & 1080×1350 Share", color = fgColor.copy(alpha = 0.88f), fontSize = 12.sp)
-                                Text("· Custom DoH Private DNS + Popup & Ad Blocker", color = fgColor.copy(alpha = 0.88f), fontSize = 12.sp)
-                                Text("· Video -> Audio -> Mix Downloads & 3-Page Slider", color = fgColor.copy(alpha = 0.88f), fontSize = 12.sp)
+                                Text("· GPU-Smooth Carousel & Exact-Location Back Stack", color = fgColor.copy(alpha = 0.88f), fontSize = 12.sp)
+                                Text("· TWINS E2EE Watch Party, Presence & Friend Codes", color = fgColor.copy(alpha = 0.88f), fontSize = 12.sp)
+                                Text("· Clean Settings, HUD Chat Layout & PiP Scale Fix", color = fgColor.copy(alpha = 0.88f), fontSize = 12.sp)
                             }
 
                             // 3-Column Metrics Strip

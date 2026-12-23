@@ -9,37 +9,39 @@ Follow these exact steps in order so self-updating builds remain verifiable and 
 
 ## Release Steps
 1. **Run automated checks**
-   ```bash
-   ./gradlew testDebugUnitTest lintDebug assembleRelease
+   ```powershell
+   .\gradlew.bat testDebugUnitTest lintDebug assembleRelease --console=plain
    ```
-2. **Sign all split APKs (`arm64-v8a`, `armeabi-v7a`, `x86_64`, `x86`, `universal`)** using the project signing key via `zipalign` + `apksigner`, then verify each APK with `apksigner verify`.
+2. **Sign all split APKs (`arm64-v8a`, `armeabi-v7a`, `x86_64`, `x86`, `universal`)** using the project signing key via `zipalign -f -p 4` + `apksigner sign`, then verify each APK with `apksigner verify --print-certs`.
 3. **Compute SHA-256 digests** for each signed APK:
    ```powershell
    Get-FileHash yplay-*-release-signed.apk -Algorithm SHA256
    ```
-4. **Upload signed APKs to GitHub Releases** under the release tag (mark `"prerelease": true` for beta builds). Include the SHA-256 hashes in the release notes or checksums block.
-5. **Update `version.json` LAST** (on GitHub Pages) after the APK URLs are live:
+4. **Upload signed APKs to GitHub Releases** under the release tag (mark `--prerelease` for beta builds, `--latest` for stable builds). Include the SHA-256 hashes and `versionCode: N` in the release notes.
+5. **Update `scripts/update-release-chart.mjs` (`PEAK_META`)** with the release's build number, date, SVG label, and table summary.
+6. **Update `version.json` LAST** (on the `gh-pages` branch, **UTF-8 without BOM** — never use PowerShell 5.1 `Set-Content -Encoding UTF8`) after the APK URLs are live:
    ```json
    {
-     "channel": "beta",
-     "versionName": "1.3.5-BETA",
-     "versionCode": 11,
-     "apkUrl": "https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.3.5-BETA/yplay-v1.3.5-BETA-universal-release-signed.apk",
-     "sha256": "f9a514b06f44ae425b9f12ce5eaa8a83c4285a6465c62fc3adf2fe1c9ef7788a",
-     "sizeBytes": 212698055,
+     "channel": "stable",
+     "versionName": "1.7.2-Stable",
+     "versionCode": 17,
+     "apkUrl": "https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.7.2-Stable/yplay-v1.7.2-Stable-universal-release-signed.apk",
+     "sha256": "a2fe663a8096d75facf4b485e36e88129f6599a09b1b3de89da3c02724c3763f",
+     "sizeBytes": 210858482,
      "minSdk": 29,
      "mandatory": false,
      "notes": [
-       "Android 10-13 optimization: leaf progress state, batched starfield & non-FBO morph icons",
-       "Single-owner Back stack fixes overlapping/stalled Back navigation",
-       "Display size presets (V Small, Small, Default, Large) in Settings -> Appearance"
+       "Smooth Home carousel: zero-recomposition GPU drag, spring fling & paused auto-advance on scroll",
+       "Exact-location Back stack with directional slide transitions & Settings scroll restoration",
+       "Decluttered Settings pills, Player HUD TWINS Chat layout & PiP exit scale fix"
      ],
      "abiUrls": {
        "arm64-v8a": {
-         "apkUrl": "https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.3.5-BETA/yplay-v1.3.5-BETA-arm64-v8a-release-signed.apk",
-         "sha256": "29328ffe243e7dca6b7ee36637752611fa6b860367412e771347b849db89ab7e",
-         "sizeBytes": 67251157
+         "url": "https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.7.2-Stable/yplay-v1.7.2-Stable-arm64-v8a-release-signed.apk",
+         "sha256": "5a771a9e252135bb98f9390e4c19265907cd38be423af70890e2df0fdb62b021",
+         "sizeBytes": 65411584
        }
      }
    }
    ```
+7. **Update `gh-pages/index.html`**, `sitemap.xml` `<lastmod>`, GitHub repo description, and verify all 4 GitHub Pages URLs return HTTP `200` after Pages finishes building.
