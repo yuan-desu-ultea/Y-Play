@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.7.2-Stable] — 2026-12-23 (`versionCode 17` — Stable Release: Smooth GPU Carousel, Exact-Location Back Stack, Decluttered Settings, Player HUD Chat & PiP Exit Fix)
+
+### Added
+- **Unified Exact-Location Back Stack (`NavHistoryStack`, `YPlayViewModel`, `MainComposeRoot`):** Replaced 3 fragmented navigation stacks with a single bounded `NavEntry` history stack + directional slide transitions (`navDirection`) and preserved `LazyListState` scroll positions across Settings root & sub-pages.
+- **Live Status Pills & Press Feedback (`YPlayComponents`, `SettingsScreens`):** Added inline status dots/pills (`statusDotColor`), `yPressScaleClickable` tap feedback, and hidden search keywords so trimming visible filler subtitles never breaks Settings search.
+
+### Changed & Fixed
+- **Zero-Recomposition Home Carousel (`HomeCarousel`, `HomeAndLibraryScreens`):** Deferred pager drag offsets strictly to `graphicsLayer` / `Canvas` draw phase, added spring fling physics (`damping = 0.86`, `stiffness = 380`), continuous Canvas pill-dot morph, one-shot reveal animation, and paused `5s` auto-advance during vertical Home scrolling.
+- **Player HUD TWINS Chat Layout (`PlayerScreen`, `TwinsUiSheet`, `TwinsRoomController`):** Moved `Chat` off the top bar beside `Audio` onto the bottom hybrid controls row; while open, hides extra hybrid controls, expands Portrait chat full-height (`weight(1f)`), docks Fullscreen side chat (`260dp`) beside the video & HUD without overlap/detach, and adds hairline dividers + duration badges + `"· slide left to reject"` subtext.
+- **PiP → Normal/Fullscreen Layout Shrink Fix (`YTokens`, `MainComposeRoot`, `MainActivity`):** Switched `FixedScale` from temporary PiP `containerSize` to real full-display short-side metrics (`maximumWindowMetrics` / `getRealMetrics`) with `lastStableShortSideDp` retention, restored fullscreen orientation/system bars on PiP exit, and guarded `onCreate`/`onResume` portrait locks.
+- **OTA BOM Hardening (`UpdatePolicy`):** Strips leading UTF-8 BOM (`\uFEFF`) before parsing `version.json`.
+
 ## [1.7.1-Stable] — 2026-12-22 (`versionCode 16` — Stable Maintenance Update: TWINS Live Presence, Roster Sync & Add Friend by Code)
 
 ### Added
