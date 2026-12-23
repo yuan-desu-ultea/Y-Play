@@ -5,8 +5,8 @@
 <h1 align="center">Y Play &mdash; Android Media Player &amp; Downloader</h1>
 
 <p align="center">
-  <strong>Native Android 10&ndash;16 Video &amp; Audio Player</strong> built with Kotlin, Jetpack Compose, Media3 (ExoPlayer), NewPipeExtractor, <code>yt-dlp</code>, and bundled FFmpeg.<br />
-  <code>360dp</code> FixedScale UI &bull; 8-Rank XiTrue XT Cards (Wood &rarr; Crimson) &bull; Custom DoH DNS &amp; Ad/Popup Blocker &bull; Video+Audio Muxed Downloader
+  <strong>Native Android 10&ndash;16 Video &amp; Audio Player, Downloader &amp; Private Watch Party</strong> built with Kotlin, Jetpack Compose, Media3 (ExoPlayer), NewPipeExtractor, <code>yt-dlp</code>, and FFmpeg.<br />
+  TWINS E2EE Watch Rooms &bull; On-Device For You YouTube Feed &bull; 10-Band Float EQ &bull; Custom DoH DNS &amp; AdBlock &bull; Mono B&amp;W Theme &bull; Zero-Jank GPU Carousel &bull; 8-Rank XiTrue
 </p>
 
 <p align="center">
@@ -35,6 +35,7 @@
   <a href="https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.7.2-Stable/yplay-v1.7.2-Stable-arm64-v8a-release-signed.apk"><strong>Download APK (Small · ARM64)</strong></a> &nbsp;&bull;&nbsp;
   <a href="https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.7.2-Stable/yplay-v1.7.2-Stable-universal-release-signed.apk"><strong>Universal APK</strong></a> &nbsp;&bull;&nbsp;
   <a href="https://github.com/yuan-desu-ultea/Y-Play/releases/latest">Latest Release</a> &nbsp;&bull;&nbsp;
+  <a href="https://yuan-desu-ultea.github.io/Y-Play/">Website</a> &nbsp;&bull;&nbsp;
   <a href="CHANGELOG.md">Changelog</a> &nbsp;&bull;&nbsp;
   <a href="#screenshots">Screenshots</a> &nbsp;&bull;&nbsp;
   <a href="#features">Features</a> &nbsp;&bull;&nbsp;
@@ -213,7 +214,7 @@ Signed R8-minified binary packages for **`v1.7.2-Stable`** (`versionCode 17`, St
 .\gradlew.bat testDebugUnitTest lintDebug assembleRelease connectedDebugAndroidTest --console=plain
 ```
 
-Signed Open Beta APKs are written under `app/build/outputs/apk/release/signed/` (and unsigned release APKs under `app/build/outputs/apk/release/`; see [docs/RELEASING.md](docs/RELEASING.md) for signing and GitHub Release upload steps). Legacy standalone Node/browser companion files remain archived under `web/`.
+Signed Stable release APKs are written under `app/build/outputs/apk/release/signed/` (and unsigned release APKs under `app/build/outputs/apk/release/`; see [docs/RELEASING.md](docs/RELEASING.md) for signing and GitHub Release upload steps). Legacy standalone Node/browser companion files remain archived under `web/`.
 
 ---
 
@@ -254,16 +255,40 @@ API keys, secret tokens, keystores (`*.jks`, `*.keystore`), and private streamin
 
 ---
 
+## FAQ
+
+<details>
+<summary><strong>What is Y Play?</strong></summary>
+<p>Y Play is a free, native Android 10–16 (API 29–36) video &amp; audio player, offline muxed downloader (MP4/MP3/Opus/M4A), YouTube &amp; social link streamer, and encrypted watch-party app built with Kotlin, Jetpack Compose, Media3, <code>NewPipeExtractor</code>, <code>yt-dlp</code>, and FFmpeg.</p>
+</details>
+
+<details>
+<summary><strong>How does TWINS watch party work privately?</strong></summary>
+<p>TWINS creates password-locked watch rooms over either local Wi-Fi LAN or an end-to-end encrypted blind relay (<code>PBKDF2WithHmacSHA256</code> + <code>AES-256-GCM</code>). Room passwords never leave your device, chat auto-burns on close, and raw user IDs stay hidden until a friend request is accepted.</p>
+</details>
+
+<details>
+<summary><strong>Which APK should I download?</strong></summary>
+<p>Most modern Android phones use <strong>Small — ARM64 (<code>arm64-v8a</code>, ~62.4 MB)</strong>. Use <strong>Universal (~201.1 MB)</strong> if you're unsure of your device ABI. Updates work directly inside Y Play via <strong>Settings &rarr; Check for updates</strong>.</p>
+</details>
+
+<details>
+<summary><strong>Does Y Play require a Google account or cloud tracking?</strong></summary>
+<p>No. Watch history, the personalized <strong>For You</strong> YouTube feed, playlists, EQ presets, and 8-rank XiTrue stats stay strictly on-device (<code>allowBackup="false"</code>). An email + 6-digit OTP account is only needed if you opt into online TWINS E2EE rooms and friend lists.</p>
+</details>
+
+---
+
 ## Developer & Links
 
 **Yuan Xieng** — AI-Skilled Android & Systems Developer
 
 - **Focus:** AI-assisted mobile engineering, Kotlin / Jetpack Compose architecture, zero-recomposition GPU draw-phase animations (`360dp` `FixedScale`, cached dot lattices, spring physics), and Media3 playback pipelines.
-- **Media & Offline Systems:** Hardware `SurfaceView`/`TextureView` rendering, 20Hz live FFT audio stage (`Visualizer`), 32-bit float 10-band EQ, Custom DoH `YPlayLocalDnsProxy` + backend popup/ad blocker, sequential Video -> Audio -> Mix FFmpeg downloads, and local SQLite `XiTrue` (`8` ranks) + auto Bug Code vaults.
-- **Quality & Release Workflow:** Automated JVM + Compose emulator testing, `Choreographer` frame-cadence checks, headless R8 release smoke verification, strict secret hygiene, and signed multi-ABI APK splits.
-- **Quick Links:** [GitHub Releases & APKs](https://github.com/yuan-desu-ultea/Y-Play/releases) &bull; [`CHANGELOG.md` (`v1.5.0-Stable`)](CHANGELOG.md) &bull; [GitHub Profile (`@yuan-desu-ultea`)](https://github.com/yuan-desu-ultea) &bull; [Instagram (`@yuanxieng`)](https://www.instagram.com/yuanxieng/) &bull; [Report Bug / Issues](https://github.com/yuan-desu-ultea/Y-Play/issues)
+- **Media & Offline Systems:** Hardware `SurfaceView`/`TextureView` rendering, 20Hz live FFT audio stage (`Visualizer`), 32-bit float 10-band EQ, Custom DoH `YPlayLocalDnsProxy` + backend popup/ad blocker, sequential Video -> Audio -> Mix FFmpeg downloads, TWINS E2EE watch rooms, and local SQLite `XiTrue` (`8` ranks) + auto Bug Code vaults.
+- **Quality & Release Workflow:** Automated JVM + Compose emulator testing (`111` passing tests across `26` suites), `Choreographer` frame-cadence checks, headless R8 release smoke verification, strict secret hygiene, and signed multi-ABI APK splits.
+- **Quick Links:** [Website & Direct Downloads](https://yuan-desu-ultea.github.io/Y-Play/) &bull; [GitHub Releases & APKs](https://github.com/yuan-desu-ultea/Y-Play/releases) &bull; [`CHANGELOG.md` (`v1.7.2-Stable`)](CHANGELOG.md) &bull; [GitHub Profile (`@yuan-desu-ultea`)](https://github.com/yuan-desu-ultea) &bull; [Instagram (`@yuanxieng`)](https://www.instagram.com/yuanxieng/) &bull; [Report Bug / Issues](https://github.com/yuan-desu-ultea/Y-Play/issues)
 
-<sub><strong>Searchable Topics:</strong> <code>android</code> &bull; <code>kotlin</code> &bull; <code>jetpack-compose</code> &bull; <code>media3</code> &bull; <code>exoplayer</code> &bull; <code>video-player</code> &bull; <code>audio-player</code> &bull; <code>youtube-downloader</code> &bull; <code>yt-dlp</code> &bull; <code>newpipe-extractor</code> &bull; <code>ffmpeg</code> &bull; <code>adblocker</code> &bull; <code>private-dns</code> &bull; <code>equalizer</code> &bull; <code>audio-visualizer</code> &bull; <code>picture-in-picture</code> &bull; <code>hls-player</code> &bull; <code>streaming-app</code> &bull; <code>xitrue</code></sub>
+<sub><strong>Searchable Topics:</strong> <code>android</code> &bull; <code>kotlin</code> &bull; <code>jetpack-compose</code> &bull; <code>media3</code> &bull; <code>exoplayer</code> &bull; <code>video-player</code> &bull; <code>audio-player</code> &bull; <code>watch-party</code> &bull; <code>e2ee</code> &bull; <code>youtube-client</code> &bull; <code>youtube-downloader</code> &bull; <code>yt-dlp</code> &bull; <code>newpipe-extractor</code> &bull; <code>ffmpeg</code> &bull; <code>adblocker</code> &bull; <code>private-dns</code> &bull; <code>equalizer</code> &bull; <code>picture-in-picture</code> &bull; <code>hls-player</code> &bull; <code>streaming-app</code></sub>
 
 ---
 
