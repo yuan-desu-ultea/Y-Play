@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 488" width="980" height="488" role="img" aria-label="Y Play all-time GitHub release downloads and peak feature evolution graph">
-  <!-- data-hash: v1.2.0:12|v1.2.11-beta:12|v1.2.12-beta:13|v1.1.13-BETA:16|v1.2.0-BETA:15|v1.3.0-BETA:48|v1.3.5-BETA:24|v1.4.0-BETA:16|v1.5.0-Stable:15|v1.6.0-Stable:25|v1.7.0-Stable:5|v1.7.1-Stable:12|v1.7.2-Stable:2 -->
+  <!-- data-hash: v1.2.0:12|v1.2.11-beta:12|v1.2.12-beta:13|v1.1.13-BETA:16|v1.2.0-BETA:15|v1.3.0-BETA:48|v1.3.5-BETA:24|v1.4.0-BETA:16|v1.5.0-Stable:15|v1.6.0-Stable:25|v1.7.0-Stable:10|v1.7.1-Stable:17|v1.7.2-Stable:14 -->
   <defs>
     <linearGradient id="bgDark" x1="0%" y1="0%" x2="100%" y2="100%">
       <stop offset="0%" stop-color="#050507"/>
@@ -40,7 +40,7 @@
   <text x="42" y="62" fill="#9CA3AF" font-family="'Segoe UI', -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif" font-size="12">GitHub Releases · Chronological Build 3 to Build 17 (Auto-Updated: Dec 23, 2026)</text>
 
   <rect x="712" y="22" width="240" height="50" rx="14" fill="#110609" stroke="#C61826" stroke-opacity="0.52" stroke-width="1"/>
-  <text x="832" y="44" text-anchor="middle" fill="#FFFFFF" font-family="'Segoe UI', -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif" font-size="14" font-weight="700">215 All-Time Downloads</text>
+  <text x="832" y="44" text-anchor="middle" fill="#FFFFFF" font-family="'Segoe UI', -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif" font-size="14" font-weight="700">237 All-Time Downloads</text>
   <text x="832" y="61" text-anchor="middle" fill="#FCA5A5" font-family="'Segoe UI', -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif" font-size="11">13 Releases · Peak 48 on v1.3.0-BETA</text>
 
   <!-- Band 1: Thin Pillar Bars -->
@@ -82,17 +82,17 @@
   <rect x="601.5" y="191" width="12" height="55" rx="6" fill="url(#pillarGrad)" stroke="#FDA4AF" stroke-opacity="0.30" stroke-width="0.75"/>
   <text x="607.5" y="181" text-anchor="middle" fill="#E5E7EB" font-family="'Segoe UI', -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif" font-size="12" font-weight="700">25</text>
 
-  <!-- v1.7.0-Stable: 5 -->
-  <rect x="700.5" y="235" width="12" height="11" rx="6" fill="url(#pillarGrad)" stroke="#FDA4AF" stroke-opacity="0.30" stroke-width="0.75"/>
-  <text x="706.5" y="225" text-anchor="middle" fill="#E5E7EB" font-family="'Segoe UI', -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif" font-size="12" font-weight="700">5</text>
+  <!-- v1.7.0-Stable: 10 -->
+  <rect x="700.5" y="224" width="12" height="22" rx="6" fill="url(#pillarGrad)" stroke="#FDA4AF" stroke-opacity="0.30" stroke-width="0.75"/>
+  <text x="706.5" y="214" text-anchor="middle" fill="#E5E7EB" font-family="'Segoe UI', -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif" font-size="12" font-weight="700">10</text>
 
-  <!-- v1.7.1-Stable: 12 -->
-  <rect x="799.5" y="219.6" width="12" height="26.4" rx="6" fill="url(#pillarGrad)" stroke="#FDA4AF" stroke-opacity="0.30" stroke-width="0.75"/>
-  <text x="805.5" y="209.6" text-anchor="middle" fill="#E5E7EB" font-family="'Segoe UI', -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif" font-size="12" font-weight="700">12</text>
+  <!-- v1.7.1-Stable: 17 -->
+  <rect x="799.5" y="208.6" width="12" height="37.4" rx="6" fill="url(#pillarGrad)" stroke="#FDA4AF" stroke-opacity="0.30" stroke-width="0.75"/>
+  <text x="805.5" y="198.6" text-anchor="middle" fill="#E5E7EB" font-family="'Segoe UI', -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif" font-size="12" font-weight="700">17</text>
 
-  <!-- v1.7.2-Stable: 2 -->
-  <rect x="898.5" y="240" width="12" height="6" rx="6" fill="url(#pillarGrad)" stroke="#FDA4AF" stroke-opacity="0.30" stroke-width="0.75"/>
-  <text x="904.5" y="230" text-anchor="middle" fill="#E5E7EB" font-family="'Segoe UI', -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif" font-size="12" font-weight="700">2</text>
+  <!-- v1.7.2-Stable: 14 -->
+  <rect x="898.5" y="215.2" width="12" height="30.8" rx="6" fill="url(#pillarGrad)" stroke="#FDA4AF" stroke-opacity="0.30" stroke-width="0.75"/>
+  <text x="904.5" y="205.2" text-anchor="middle" fill="#E5E7EB" font-family="'Segoe UI', -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif" font-size="12" font-weight="700">14</text>
 
   <!-- Band 2: Cumulative Adoption Trajectory -->
   <text x="60" y="269" fill="#9CA3AF" font-family="'Segoe UI', -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif" font-size="11" font-weight="600">Cumulative All-Time Downloads &amp; Improvement Arc</text>
@@ -109,35 +109,35 @@
   <line x1="805.5" y1="354" x2="805.5" y2="370" stroke="#FFFFFF" stroke-opacity="0.10" stroke-dasharray="2 2"/>
   <line x1="904.5" y1="354" x2="904.5" y2="370" stroke="#FB7185" stroke-opacity="0.45" stroke-dasharray="2 2"/>
 
-  <path d="M 112.5 354 L 112.5 350.9 L 211.5 323.6 L 310.5 317.3 L 409.5 313.1 L 508.5 309.2 L 607.5 302.6 L 706.5 301.3 L 805.5 298.2 L 904.5 297.6 L 904.5 354 Z" fill="url(#cumArea)"/>
-  <polyline points="112.5,350.9 211.5,323.6 310.5,317.3 409.5,313.1 508.5,309.2 607.5,302.6 706.5,301.3 805.5,298.2 904.5,297.6" fill="none" stroke="#FB7185" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M 112.5 354 L 112.5 351.1 L 211.5 326.4 L 310.5 320.7 L 409.5 316.9 L 508.5 313.3 L 607.5 307.4 L 706.5 305 L 805.5 301 L 904.5 297.6 L 904.5 354 Z" fill="url(#cumArea)"/>
+  <polyline points="112.5,351.1 211.5,326.4 310.5,320.7 409.5,316.9 508.5,313.3 607.5,307.4 706.5,305 805.5,301 904.5,297.6" fill="none" stroke="#FB7185" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
 
-  <circle cx="112.5" cy="350.9" r="3.6" fill="#050507" stroke="#FB7185" stroke-width="2"/>
-  <text x="112.5" y="339.9" text-anchor="middle" fill="#D1D5DB" font-family="'Segoe UI', -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif" font-size="10.5" font-weight="600">12</text>
+  <circle cx="112.5" cy="351.1" r="3.6" fill="#050507" stroke="#FB7185" stroke-width="2"/>
+  <text x="112.5" y="340.1" text-anchor="middle" fill="#D1D5DB" font-family="'Segoe UI', -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif" font-size="10.5" font-weight="600">12</text>
 
-  <circle cx="211.5" cy="323.6" r="4.2" fill="#FB0B18" stroke="#FFFFFF" stroke-width="1.5"/>
-  <text x="211.5" y="311.6" text-anchor="middle" fill="#FFFFFF" font-family="'Segoe UI', -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif" font-size="11" font-weight="700">116</text>
+  <circle cx="211.5" cy="326.4" r="4.2" fill="#FB0B18" stroke="#FFFFFF" stroke-width="1.5"/>
+  <text x="211.5" y="314.4" text-anchor="middle" fill="#FFFFFF" font-family="'Segoe UI', -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif" font-size="11" font-weight="700">116</text>
 
-  <circle cx="310.5" cy="317.3" r="3.6" fill="#050507" stroke="#FB7185" stroke-width="2"/>
-  <text x="310.5" y="306.3" text-anchor="middle" fill="#D1D5DB" font-family="'Segoe UI', -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif" font-size="10.5" font-weight="600">140</text>
+  <circle cx="310.5" cy="320.7" r="3.6" fill="#050507" stroke="#FB7185" stroke-width="2"/>
+  <text x="310.5" y="309.7" text-anchor="middle" fill="#D1D5DB" font-family="'Segoe UI', -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif" font-size="10.5" font-weight="600">140</text>
 
-  <circle cx="409.5" cy="313.1" r="3.6" fill="#050507" stroke="#FB7185" stroke-width="2"/>
-  <text x="409.5" y="302.1" text-anchor="middle" fill="#D1D5DB" font-family="'Segoe UI', -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif" font-size="10.5" font-weight="600">156</text>
+  <circle cx="409.5" cy="316.9" r="3.6" fill="#050507" stroke="#FB7185" stroke-width="2"/>
+  <text x="409.5" y="305.9" text-anchor="middle" fill="#D1D5DB" font-family="'Segoe UI', -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif" font-size="10.5" font-weight="600">156</text>
 
-  <circle cx="508.5" cy="309.2" r="3.6" fill="#050507" stroke="#FB7185" stroke-width="2"/>
-  <text x="508.5" y="298.2" text-anchor="middle" fill="#D1D5DB" font-family="'Segoe UI', -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif" font-size="10.5" font-weight="600">171</text>
+  <circle cx="508.5" cy="313.3" r="3.6" fill="#050507" stroke="#FB7185" stroke-width="2"/>
+  <text x="508.5" y="302.3" text-anchor="middle" fill="#D1D5DB" font-family="'Segoe UI', -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif" font-size="10.5" font-weight="600">171</text>
 
-  <circle cx="607.5" cy="302.6" r="3.6" fill="#050507" stroke="#FB7185" stroke-width="2"/>
-  <text x="607.5" y="291.6" text-anchor="middle" fill="#D1D5DB" font-family="'Segoe UI', -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif" font-size="10.5" font-weight="600">196</text>
+  <circle cx="607.5" cy="307.4" r="3.6" fill="#050507" stroke="#FB7185" stroke-width="2"/>
+  <text x="607.5" y="296.4" text-anchor="middle" fill="#D1D5DB" font-family="'Segoe UI', -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif" font-size="10.5" font-weight="600">196</text>
 
-  <circle cx="706.5" cy="301.3" r="3.6" fill="#050507" stroke="#FB7185" stroke-width="2"/>
-  <text x="706.5" y="290.3" text-anchor="middle" fill="#D1D5DB" font-family="'Segoe UI', -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif" font-size="10.5" font-weight="600">201</text>
+  <circle cx="706.5" cy="305" r="3.6" fill="#050507" stroke="#FB7185" stroke-width="2"/>
+  <text x="706.5" y="294" text-anchor="middle" fill="#D1D5DB" font-family="'Segoe UI', -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif" font-size="10.5" font-weight="600">206</text>
 
-  <circle cx="805.5" cy="298.2" r="3.6" fill="#050507" stroke="#FB7185" stroke-width="2"/>
-  <text x="805.5" y="287.2" text-anchor="middle" fill="#D1D5DB" font-family="'Segoe UI', -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif" font-size="10.5" font-weight="600">213</text>
+  <circle cx="805.5" cy="301" r="3.6" fill="#050507" stroke="#FB7185" stroke-width="2"/>
+  <text x="805.5" y="290" text-anchor="middle" fill="#D1D5DB" font-family="'Segoe UI', -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif" font-size="10.5" font-weight="600">223</text>
 
   <circle cx="904.5" cy="297.6" r="4.2" fill="#FB0B18" stroke="#FFFFFF" stroke-width="1.5"/>
-  <text x="904.5" y="285.6" text-anchor="middle" fill="#FFFFFF" font-family="'Segoe UI', -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif" font-size="11" font-weight="700">215</text>
+  <text x="904.5" y="285.6" text-anchor="middle" fill="#FFFFFF" font-family="'Segoe UI', -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif" font-size="11" font-weight="700">237</text>
 
   <!-- Band 3: Peak Feature Cards -->
   <!-- Card 0: v1.2.0 -->
