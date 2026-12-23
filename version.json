@@ -36,13 +36,13 @@
     "notes":  [
                   "Smooth Home carousel: zero-recomposition GPU drag, spring fling, continuous pill dots, and paused auto-advance on scroll.",
                   "Exact-location Back stack: single unified history returning to the exact tab, Settings page, and scroll offset with directional transitions.",
-                  "Decluttered Settings \u0026 Home: concise single-line rows with live status dots/pills and preserved search keywords.",
-                  "Player HUD TWINS Chat \u0026 PiP fix: Chat moved to bottom hybrid bar, extra controls hidden while chatting, side-by-side fullscreen panel, and PiP exit scale fixed."
+                  "Decluttered Settings & Home: concise single-line rows with live status dots/pills and preserved search keywords.",
+                  "Player HUD TWINS Chat & PiP fix: Chat moved to bottom hybrid bar, extra controls hidden while chatting, side-by-side fullscreen panel, and PiP exit scale fixed."
               ],
     "changelog":  [
                       "Smooth Home carousel: zero-recomposition GPU drag, spring fling, continuous pill dots, and paused auto-advance on scroll.",
                       "Exact-location Back stack: single unified history returning to the exact tab, Settings page, and scroll offset with directional transitions.",
-                      "Decluttered Settings \u0026 Home: concise single-line rows with live status dots/pills and preserved search keywords.",
-                      "Player HUD TWINS Chat \u0026 PiP fix: Chat moved to bottom hybrid bar, extra controls hidden while chatting, side-by-side fullscreen panel, and PiP exit scale fixed."
+                      "Decluttered Settings & Home: concise single-line rows with live status dots/pills and preserved search keywords.",
+                      "Player HUD TWINS Chat & PiP fix: Chat moved to bottom hybrid bar, extra controls hidden while chatting, side-by-side fullscreen panel, and PiP exit scale fixed."
                   ]
 }

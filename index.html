@@ -26,6 +26,13 @@
     "softwareVersion": "1.7.2-Stable",
     "url": "https://yuan-desu-ultea.github.io/Y-Play/",
     "downloadUrl": "https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.7.2-Stable/yplay-v1.7.2-Stable-arm64-v8a-release-signed.apk",
+    "screenshot": [
+      "https://raw.githubusercontent.com/yuan-desu-ultea/Y-Play/main/docs/screenshots/v172_home_light.jpg",
+      "https://raw.githubusercontent.com/yuan-desu-ultea/Y-Play/main/docs/screenshots/v172_settings_light.jpg",
+      "https://raw.githubusercontent.com/yuan-desu-ultea/Y-Play/main/docs/screenshots/v172_twins_hub_light.jpg",
+      "https://raw.githubusercontent.com/yuan-desu-ultea/Y-Play/main/docs/screenshots/v172_twins_create_light.jpg",
+      "https://raw.githubusercontent.com/yuan-desu-ultea/Y-Play/main/docs/screenshots/v172_update_picker_light.jpg"
+    ],
     "author": { "@type": "Person", "name": "Yuan Xieng", "url": "https://github.com/yuan-desu-ultea" },
     "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
     "description": "Native Android video & audio player, offline MP4/MP3/Opus/M4A muxed downloader, on-device For You YouTube feed, 10-band float equalizer, Custom DoH DNS & AdBlocker, and TWINS AES-256-GCM watch party."
@@ -35,7 +42,7 @@
     :root { --bg:#000000; --card:#0e0e13; --border:rgba(255,255,255,.10); --accent:#c61826; --accent-soft:rgba(198,24,38,.18); --text:#f5f6fa; --muted:#9ba2b0; }
     * { box-sizing:border-box; margin:0; padding:0; }
     body { background:var(--bg); color:var(--text); font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; line-height:1.5; padding:42px 18px 64px; }
-    .wrap { max-width:940px; margin:0 auto; }
+    .wrap { max-width:980px; margin:0 auto; }
     .hero { text-align:center; padding:18px 0 36px; }
     .badge { display:inline-block; padding:5px 12px; border-radius:999px; background:var(--accent-soft); color:#ff7a84; font-size:12px; font-weight:700; border:1px solid rgba(198,24,38,.32); margin-bottom:14px; }
     h1 { font-size:clamp(30px,6vw,48px); font-weight:900; letter-spacing:-.04em; margin-bottom:12px; }
@@ -48,7 +55,15 @@
     .card { background:var(--card); border:1px solid var(--border); border-radius:20px; padding:18px; }
     .card h2 { font-size:15px; font-weight:800; margin-bottom:6px; }
     .card p { font-size:13.5px; color:var(--muted); }
-    footer { text-align:center; color:var(--muted); font-size:12.5px; margin-top:38px; padding-top:20px; border-top:1px solid var(--border); }
+    .shots-wrap { margin-top:44px; }
+    .section-title { text-align:center; font-size:22px; font-weight:850; letter-spacing:-.02em; margin-bottom:6px; }
+    .section-sub { text-align:center; font-size:13.5px; color:var(--muted); margin-bottom:20px; }
+    .shots { display:grid; grid-template-columns:repeat(auto-fit,minmax(175px,1fr)); gap:14px; }
+    .shot { background:var(--card); border:1px solid var(--border); border-radius:20px; padding:10px; text-align:center; }
+    .shot img { width:100%; height:auto; display:block; border-radius:13px; border:1px solid rgba(255,255,255,.08); }
+    .shot figcaption { margin-top:10px; font-size:12px; color:var(--muted); line-height:1.35; }
+    .shot figcaption strong { display:block; color:var(--text); font-size:12.5px; margin-bottom:2px; }
+    footer { text-align:center; color:var(--muted); font-size:12.5px; margin-top:42px; padding-top:20px; border-top:1px solid var(--border); }
     footer a { color:#ff7a84; text-decoration:none; }
   </style>
 </head>
@@ -90,6 +105,33 @@
         <h2>On-Device For You &amp; XiTrue</h2>
         <p>Personalized YouTube feed, 8-rank XiTrue watch stats (Wood &rarr; Crimson), 34&times;7 heatmap &amp; QR cards kept strictly on your phone.</p>
       </article>
+    </section>
+
+    <section class="shots-wrap" aria-labelledby="shots-heading">
+      <h2 id="shots-heading" class="section-title">v1.7.2-Stable Screenshots</h2>
+      <p class="section-sub">Captured on real hardware running Ice Frost Light theme.</p>
+      <div class="shots">
+        <figure class="shot">
+          <img src="https://raw.githubusercontent.com/yuan-desu-ultea/Y-Play/main/docs/screenshots/v172_home_light.jpg" alt="Y Play v1.7.2-Stable Home Carousel and quick entries" loading="lazy" />
+          <figcaption><strong>Home Carousel</strong>GPU-smooth slider &amp; pill dots</figcaption>
+        </figure>
+        <figure class="shot">
+          <img src="https://raw.githubusercontent.com/yuan-desu-ultea/Y-Play/main/docs/screenshots/v172_settings_light.jpg" alt="Y Play v1.7.2-Stable decluttered Settings with live status pills" loading="lazy" />
+          <figcaption><strong>Settings</strong>Single-line rows &amp; AdGuard pill</figcaption>
+        </figure>
+        <figure class="shot">
+          <img src="https://raw.githubusercontent.com/yuan-desu-ultea/Y-Play/main/docs/screenshots/v172_twins_hub_light.jpg" alt="TWINS by Y Play full-screen hub" loading="lazy" />
+          <figcaption><strong>TWINS Hub</strong>Private ID, Friends &amp; Sessions</figcaption>
+        </figure>
+        <figure class="shot">
+          <img src="https://raw.githubusercontent.com/yuan-desu-ultea/Y-Play/main/docs/screenshots/v172_twins_create_light.jpg" alt="TWINS Create Room with Online E2EE and AES-256 QR" loading="lazy" />
+          <figcaption><strong>Create Room</strong>Online E2EE &amp; AES-256 QR</figcaption>
+        </figure>
+        <figure class="shot">
+          <img src="https://raw.githubusercontent.com/yuan-desu-ultea/Y-Play/main/docs/screenshots/v172_update_picker_light.jpg" alt="In-app Small vs Universal update installer for v1.7.2-Stable" loading="lazy" />
+          <figcaption><strong>Update Picker</strong>Small (62.4 MB) vs Universal</figcaption>
+        </figure>
+      </div>
     </section>
 
     <footer>
