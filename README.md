@@ -93,6 +93,39 @@
 
 ## Screenshots
 
+### Fresh `v1.7.2-Stable` Screenshots (Real Device)
+
+<table>
+  <tr>
+    <td align="center" width="33%">
+      <img src="docs/screenshots/v172_home_light.jpg" alt="Y Play v1.7.2-Stable Home Carousel and quick entries" width="220" /><br />
+      <sub><strong>Home Carousel (<code>v1.7.2-Stable</code>)</strong><br />GPU-smooth slider, Canvas dots &amp; TWINS pill</sub>
+    </td>
+    <td align="center" width="33%">
+      <img src="docs/screenshots/v172_settings_light.jpg" alt="Y Play v1.7.2-Stable decluttered Settings with live status pills" width="220" /><br />
+      <sub><strong>Decluttered Settings</strong><br />Single-line rows &amp; live <code>AdGuard DNS</code> pill</sub>
+    </td>
+    <td align="center" width="33%">
+      <img src="docs/screenshots/v172_twins_hub_light.jpg" alt="TWINS by Y Play full-screen hub" width="220" /><br />
+      <sub><strong>TWINS — by Y Play Hub</strong><br />Private ID, Friends by code &amp; Sessions</sub>
+    </td>
+  </tr>
+</table>
+<table>
+  <tr>
+    <td align="center" width="50%">
+      <img src="docs/screenshots/v172_twins_create_light.jpg" alt="TWINS Create Room with Online E2EE and AES-256 QR" width="220" /><br />
+      <sub><strong>Create Room (Online E2EE)</strong><br />AES-256 password lock, auto-burn &amp; QR</sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="docs/screenshots/v172_update_picker_light.jpg" alt="In-app Small vs Universal update installer for v1.7.2-Stable" width="220" /><br />
+      <sub><strong>In-App Update Picker (<code>v1.7.2-Stable</code>)</strong><br />Small (62.4 MB) vs Universal (201.1 MB)</sub>
+    </td>
+  </tr>
+</table>
+
+### Dark Theme &amp; Player Stage
+
 <table>
   <tr>
     <td align="center" width="33%">
@@ -100,12 +133,12 @@
       <sub><strong>Home Carousel (Crimson Dark)</strong><br />Pre-rendered badge deck, spring indicators &amp; Discover</sub>
     </td>
     <td align="center" width="33%">
-      <img src="docs/screenshots/qa_home_light.png" alt="Home light theme" width="220" /><br />
-      <sub><strong>Home &amp; Continue (Ice Frost Light)</strong><br />Progress cards, frosted glass surface &amp; floating pill nav</sub>
-    </td>
-    <td align="center" width="33%">
       <img src="docs/screenshots/qa_stream_dark.png" alt="Stream tab dark theme" width="220" /><br />
       <sub><strong>Quick Stream</strong><br />Paste banner, flat chip strip &amp; top-right server selector</sub>
+    </td>
+    <td align="center" width="33%">
+      <img src="docs/screenshots/qa_player_dark.png" alt="Hybrid player HUD dark theme" width="220" /><br />
+      <sub><strong>Hybrid Media3 Player</strong><br />SurfaceView scanout, Lock, Speed, EQ, A-B &amp; Fit cycle</sub>
     </td>
   </tr>
   <tr>
@@ -118,22 +151,8 @@
       <sub><strong>10-Band Float Preamp EQ</strong><br />RBJ response curve, Auto headroom &amp; 8 presets</sub>
     </td>
     <td align="center" width="33%">
-      <img src="docs/screenshots/qa_player_dark.png" alt="Hybrid player HUD dark theme" width="220" /><br />
-      <sub><strong>Hybrid Media3 Player</strong><br />SurfaceView scanout, Lock, Speed, EQ, A-B &amp; Fit cycle</sub>
-    </td>
-  </tr>
-  <tr>
-    <td align="center" width="33%">
       <img src="docs/screenshots/qa_xitrue_dark.png" alt="XiTrue XT Card sheet" width="220" /><br />
       <sub><strong>XiTrue XT Card (8-Rank Offline)</strong><br />Pre-rendered badge, 34&times;7 heatmap &amp; QR app footer</sub>
-    </td>
-    <td align="center" width="33%">
-      <img src="docs/screenshots/qa_update_pkg_dark.png" alt="In-app Small vs Universal update package selector" width="220" /><br />
-      <sub><strong>In-App Package Selector</strong><br />Pick Small (Device ABI) or Universal before installing</sub>
-    </td>
-    <td align="center" width="33%">
-      <img src="docs/screenshots/qa_dev_holo_back_dark.png" alt="Hologram developer card back" width="220" /><br />
-      <sub><strong>Hologram Card (Flipped)</strong><br />Release highlights, GitHub profile &amp; IG Bug Code</sub>
     </td>
   </tr>
 </table>

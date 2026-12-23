@@ -254,4 +254,26 @@ class UpdatePolicyTest {
         assertEquals("1.7.2-Stable", parsed?.versionName)
         assertEquals(2, parsed?.notes?.size)
     }
+
+    @Test
+    fun parseVersionJson_decodesUnicodeEscapesWithoutCorruptingLiteralBackslashes() {
+        val raw = """
+            {
+              "versionCode": 17,
+              "versionName": "1.7.2-Stable",
+              "channel": "stable",
+              "apkUrl": "https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.7.2-Stable/app.apk",
+              "sha256": "${"b".repeat(64)}",
+              "sizeBytes": 1000,
+              "notes": [
+                "Decluttered Settings \u0026 Home",
+                "HTML \u003cstrong\u003eok\u003c/strong\u003e and literal \\u0026"
+              ]
+            }
+        """.trimIndent()
+        val parsed = UpdatePolicy.parseVersionJson(raw)
+        assertNotNull(parsed)
+        assertEquals("Decluttered Settings & Home", parsed?.notes?.get(0))
+        assertEquals("HTML <strong>ok</strong> and literal \\u0026", parsed?.notes?.get(1))
+    }
 }

@@ -257,9 +257,18 @@ object UpdatePolicy {
             .toList()
     }
 
-    private fun unescapeJson(raw: String): String = raw
-        .replace("\\\"", "\"")
-        .replace("\\\\", "\\")
-        .replace("\\/", "/")
-        .replace("\\n", "\n")
+    private fun unescapeJson(raw: String): String =
+        Regex("""\\(u[0-9a-fA-F]{4}|["\\/bfnrt])""").replace(raw) { m ->
+            when (val esc = m.groupValues[1]) {
+                "\"" -> "\""
+                "\\" -> "\\"
+                "/" -> "/"
+                "b" -> "\b"
+                "f" -> "\u000C"
+                "n" -> "\n"
+                "r" -> "\r"
+                "t" -> "\t"
+                else -> esc.substring(1).toInt(16).toChar().toString()
+            }
+        }
 }
