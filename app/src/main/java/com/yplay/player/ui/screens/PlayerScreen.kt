@@ -112,6 +112,7 @@ import com.yplay.player.playback.NativePlaybackStatus
 import com.yplay.player.twins.TwinsChatDrawer
 import com.yplay.player.twins.TwinsHeartsIcon
 import com.yplay.player.twins.TwinsLinkPreview
+import com.yplay.player.twins.TwinsLockIcon
 import com.yplay.player.twins.TwinsScreenStep
 import com.yplay.player.ui.components.YPlayWordmarkText
 import com.yplay.player.ui.state.SubScreen
@@ -283,7 +284,8 @@ fun PlayerScreen(
     val isAudioNowPlayingScreen = ui.audioOnly && !ui.isPipMode && !ui.isFullscreen
     val twinsState by controller.twinsController.roomState.collectAsState()
     val twinsChatSuggestions by controller.twinsController.chatSuggestions.collectAsState()
-    var showTwinsChat by remember { mutableStateOf(false) }
+    val showTwinsChat by controller.twinsController.chatDrawerOpen.collectAsState()
+    val isTwinsChatOpen = showTwinsChat && twinsState.active
 
     val fallbackTwinsSuggestions = remember(ui.ytFeedItems) {
         ui.ytFeedItems.take(4).map {
@@ -312,7 +314,7 @@ fun PlayerScreen(
                 if (ui.isFullscreen || ui.isPipMode) it else it.statusBarsPadding().navigationBarsPadding()
             }
     ) {
-        // Portrait top bar above video stage (compact circular back + unclipped Y PLAY + Audio + Chat + PiP)
+        // Portrait top bar above video stage (clean: Back + Y PLAY + Audio + PiP; Chat lives on hybrid controls)
         if (!ui.isFullscreen && !ui.isPipMode && !isAudioNowPlayingScreen) {
             Row(
                 modifier = Modifier
@@ -381,40 +383,6 @@ fun PlayerScreen(
                     }
                     Box(
                         modifier = Modifier
-                            .height(34.dp)
-                            .clip(CircleShape)
-                            .background(if (showTwinsChat || twinsState.active) p.accentSoft else p.pill)
-                            .border(
-                                1.dp,
-                                if (showTwinsChat || twinsState.active) p.accent.copy(alpha = 0.42f) else p.border,
-                                CircleShape
-                            )
-                            .clickable(enabled = ui.isPlayerOpen) {
-                                if (twinsState.active) showTwinsChat = !showTwinsChat
-                                else openTwinsHub()
-                            }
-                            .padding(horizontal = 10.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(5.dp)
-                        ) {
-                            TwinsHeartsIcon(
-                                tint = if (showTwinsChat || twinsState.active) p.accentText else p.textPrimary,
-                                size = 15.dp
-                            )
-                            Text(
-                                text = if (twinsState.active) "Chat · ${twinsState.peerCount}" else "Chat",
-                                color = if (showTwinsChat || twinsState.active) p.accentText else p.textPrimary,
-                                fontSize = 12.sp,
-                                fontWeight = if (showTwinsChat || twinsState.active) FontWeight.Bold else FontWeight.Medium,
-                                maxLines = 1
-                            )
-                        }
-                    }
-                    Box(
-                        modifier = Modifier
                             .size(34.dp)
                             .clip(CircleShape)
                             .background(p.pill)
@@ -448,8 +416,14 @@ fun PlayerScreen(
                 modifier = Modifier.weight(1f)
             )
         } else {
-            val stageModifier = when {
+            val stageOuterModifier = when {
                 ui.isFullscreen || ui.isPipMode -> Modifier.fillMaxSize()
+                else -> Modifier.fillMaxWidth()
+            }
+            val stageModifier = when {
+                ui.isFullscreen || ui.isPipMode -> Modifier
+                    .fillMaxSize()
+                    .padding(end = if (ui.isFullscreen && !ui.isPipMode && isTwinsChatOpen) 260.dp else 0.dp)
                 isLandscapeConfig -> Modifier
                     .fillMaxWidth()
                     .height((configuration.screenHeightDp * 0.54f).coerceIn(180f, 320f).dp)
@@ -458,6 +432,7 @@ fun PlayerScreen(
                     .aspectRatio(16f / 9f)
             }.clipToBounds()
 
+            Box(modifier = stageOuterModifier.background(Color.Black)) {
             BoxWithConstraints(
                 modifier = stageModifier.background(Color.Black)
             ) {
@@ -1097,7 +1072,7 @@ fun PlayerScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(if (ui.isFullscreen) 4.dp else 0.dp)
                         ) {
-                            if (ui.isFullscreen) {
+                            if (ui.isFullscreen && !isTwinsChatOpen) {
                                 HudIconButtonContainer {
                                     Box(
                                         modifier = Modifier
@@ -1115,34 +1090,6 @@ fun PlayerScreen(
                                     }
                                 }
                                 HudIconButtonContainer {
-                                    Row(
-                                        modifier = Modifier
-                                            .height(34.dp)
-                                            .clip(CircleShape)
-                                            .background(if (showTwinsChat) p.accent else Color.Transparent)
-                                            .clickable(enabled = ui.isPlayerOpen) {
-                                                if (twinsState.active) showTwinsChat = !showTwinsChat
-                                                else openTwinsHub()
-                                            }
-                                            .padding(horizontal = 10.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(5.dp)
-                                    ) {
-                                        val chatTint = if (showTwinsChat && p.accent == Color.White) Color.Black else if (twinsState.active && !showTwinsChat) hudSkinAccent else Color.White
-                                        TwinsHeartsIcon(
-                                            tint = chatTint,
-                                            size = 16.dp
-                                        )
-                                        Text(
-                                            text = if (twinsState.active) "Chat · ${twinsState.peerCount} live" else "Chat",
-                                            color = chatTint,
-                                            fontSize = 11.5.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            maxLines = 1
-                                        )
-                                    }
-                                }
-                                HudIconButtonContainer {
                                     PipIcon(
                                         expanded = ui.isPipMode,
                                         tint = Color.White,
@@ -1150,7 +1097,7 @@ fun PlayerScreen(
                                     )
                                 }
                             }
-                            if (settings.hudShowCc) {
+                            if (!isTwinsChatOpen && settings.hudShowCc) {
                                 HudIconButtonContainer {
                                     CaptionsIcon(
                                         enabled = settings.subtitlesEnabled,
@@ -1181,6 +1128,7 @@ fun PlayerScreen(
                                     )
                                 }
                             }
+                            if (!isTwinsChatOpen) {
                             HudIconButtonContainer {
                                 EqualizerIcon(
                                     bandLevelsNormalized = YPlaySettings.toSixStemNormalized(settings.eqBandsDb),
@@ -1235,6 +1183,7 @@ fun PlayerScreen(
                                         }
                                     )
                                 }
+                            }
                             }
                         }
                     }
@@ -1356,6 +1305,18 @@ fun PlayerScreen(
                         volStep = volStep,
                         isMuted = isMuted,
                         volumePercent = liveVolumePct,
+                        twinsActive = twinsState.active,
+                        twinsPeerCount = twinsState.peerCount,
+                        twinsRoomCode = twinsState.roomCode,
+                        twinsChatOpen = isTwinsChatOpen,
+                        onToggleTwinsChat = {
+                            if (ui.isPlayerOpen) {
+                                touchBump()
+                                haptics.click()
+                                if (twinsState.active) controller.twinsController.setChatDrawerOpen(!showTwinsChat)
+                                else openTwinsHub()
+                            }
+                        },
                         onTouchBump = touchBump,
                         onScrubTick = { haptics.tick() },
                         onCommitSeek = { targetMs ->
@@ -1402,79 +1363,78 @@ fun PlayerScreen(
                     )
                 }
             }
+            } // end BoxWithConstraints (stage)
 
-            // Fullscreen Landscape right-side TWINS Chat panel (Board 5, zero surface detach!)
+            // Fullscreen Landscape right-side TWINS Chat panel (Board 5: sits beside video, zero overlap/detach!)
             if (ui.isFullscreen && !ui.isPipMode) {
                 androidx.compose.animation.AnimatedVisibility(
-                    visible = showTwinsChat && twinsState.active,
+                    visible = isTwinsChatOpen,
                     enter = fadeIn(tween(160)) + expandHorizontally(spring(stiffness = Spring.StiffnessMediumLow)),
                     exit = fadeOut(tween(120)) + shrinkHorizontally(spring(stiffness = Spring.StiffnessMediumLow)),
                     modifier = Modifier.align(Alignment.CenterEnd).displayCutoutPadding().navigationBarsPadding()
                 ) {
-                    TwinsChatDrawer(
-                        roomState = twinsState,
-                        suggestions = twinsChatSuggestions.ifEmpty { fallbackTwinsSuggestions },
-                        selfAvatarPath = settings.profileAvatarPath,
-                        isSidePanel = true,
-                        onSearchQueryChange = { q -> controller.twinsController.updateChatSearch(q, fallbackTwinsSuggestions) },
-                        onSendMessage = { text, preview ->
-                            controller.twinsController.sendChat(
-                                text = text,
-                                linkPreview = preview,
-                                senderName = settings.xitrueDisplayName.ifBlank { "You" },
-                                senderAvatar = settings.profileAvatarPath
-                            )
-                        },
-                        onPlayPreview = { lp ->
-                            controller.playStreamUrl(lp.url, lp.title)
-                            controller.twinsController.sendLocalSync("play", 0L, lp.url, lp.title)
-                        },
-                        onRemoveQueueItem = { url -> controller.twinsController.removeFromQueue(url) },
-                        onRejectSuggestion = { lp -> controller.twinsController.rejectSuggestion(lp.url) },
-                        onOpenLobby = openTwinsHub,
-                        onClose = { showTwinsChat = false },
-                        modifier = Modifier.width(264.dp).fillMaxHeight()
-                    )
+                    Row(modifier = Modifier.width(260.dp).fillMaxHeight()) {
+                        Box(modifier = Modifier.width(1.dp).fillMaxHeight().background(p.border))
+                        TwinsChatDrawer(
+                            roomState = twinsState,
+                            suggestions = twinsChatSuggestions.ifEmpty { fallbackTwinsSuggestions },
+                            selfAvatarPath = settings.profileAvatarPath,
+                            isSidePanel = true,
+                            onSearchQueryChange = { q -> controller.twinsController.updateChatSearch(q, fallbackTwinsSuggestions) },
+                            onSendMessage = { text, preview ->
+                                controller.twinsController.sendChat(
+                                    text = text,
+                                    linkPreview = preview,
+                                    senderName = settings.xitrueDisplayName.ifBlank { "You" },
+                                    senderAvatar = settings.profileAvatarPath
+                                )
+                            },
+                            onPlayPreview = { lp ->
+                                controller.playStreamUrl(lp.url, lp.title)
+                                controller.twinsController.sendLocalSync("play", 0L, lp.url, lp.title)
+                            },
+                            onRemoveQueueItem = { url -> controller.twinsController.removeFromQueue(url) },
+                            onRejectSuggestion = { lp -> controller.twinsController.rejectSuggestion(lp.url) },
+                            onOpenLobby = openTwinsHub,
+                            onClose = { controller.twinsController.setChatDrawerOpen(false) },
+                            modifier = Modifier.weight(1f).fillMaxHeight()
+                        )
+                    }
                 }
             }
-            }
+            } // end stageOuter Box
         }
 
-        // Portrait TWINS Chat Drawer placed cleanly BELOW the video stage (matches mockup Board 4)
-        if (!ui.isFullscreen && !ui.isPipMode && !isAudioNowPlayingScreen) {
-            AnimatedVisibility(
-                visible = showTwinsChat && twinsState.active,
-                enter = fadeIn(tween(180)) + expandVertically(spring(stiffness = Spring.StiffnessMediumLow)),
-                exit = fadeOut(tween(140)) + shrinkVertically(spring(stiffness = Spring.StiffnessMediumLow))
-            ) {
-                TwinsChatDrawer(
-                    roomState = twinsState,
-                    suggestions = twinsChatSuggestions.ifEmpty { fallbackTwinsSuggestions },
-                    selfAvatarPath = settings.profileAvatarPath,
-                    isSidePanel = false,
-                    onSearchQueryChange = { q -> controller.twinsController.updateChatSearch(q, fallbackTwinsSuggestions) },
-                    onSendMessage = { text, preview ->
-                        controller.twinsController.sendChat(
-                            text = text,
-                            linkPreview = preview,
-                            senderName = settings.xitrueDisplayName.ifBlank { "You" },
-                            senderAvatar = settings.profileAvatarPath
-                        )
-                    },
-                    onPlayPreview = { lp ->
-                        controller.playStreamUrl(lp.url, lp.title)
-                        controller.twinsController.sendLocalSync("play", 0L, lp.url, lp.title)
-                    },
-                    onRemoveQueueItem = { url -> controller.twinsController.removeFromQueue(url) },
-                    onRejectSuggestion = { lp -> controller.twinsController.rejectSuggestion(lp.url) },
-                    onOpenLobby = openTwinsHub,
-                    onClose = { showTwinsChat = false }
-                )
-            }
+        // Portrait TWINS Chat Drawer fills full area below video stage (Board 4; hides hybrid controls underneath)
+        if (!ui.isFullscreen && !ui.isPipMode && !isAudioNowPlayingScreen && isTwinsChatOpen) {
+            TwinsChatDrawer(
+                roomState = twinsState,
+                suggestions = twinsChatSuggestions.ifEmpty { fallbackTwinsSuggestions },
+                selfAvatarPath = settings.profileAvatarPath,
+                isSidePanel = false,
+                onSearchQueryChange = { q -> controller.twinsController.updateChatSearch(q, fallbackTwinsSuggestions) },
+                onSendMessage = { text, preview ->
+                    controller.twinsController.sendChat(
+                        text = text,
+                        linkPreview = preview,
+                        senderName = settings.xitrueDisplayName.ifBlank { "You" },
+                        senderAvatar = settings.profileAvatarPath
+                    )
+                },
+                onPlayPreview = { lp ->
+                    controller.playStreamUrl(lp.url, lp.title)
+                    controller.twinsController.sendLocalSync("play", 0L, lp.url, lp.title)
+                },
+                onRemoveQueueItem = { url -> controller.twinsController.removeFromQueue(url) },
+                onRejectSuggestion = { lp -> controller.twinsController.rejectSuggestion(lp.url) },
+                onOpenLobby = openTwinsHub,
+                onClose = { controller.twinsController.setChatDrawerOpen(false) },
+                modifier = Modifier.weight(1f).fillMaxWidth()
+            )
         }
 
-        // Portrait Info, Controls & Up-Next Section below Video Stage (hidden when dedicated Audio Now Playing owns screen)
-        if (!ui.isFullscreen && !ui.isPipMode && !isAudioNowPlayingScreen) {
+        // Portrait Info, Controls & Up-Next Section below Video Stage (hidden while TWINS Chat or dedicated Audio owns screen)
+        if (!ui.isFullscreen && !ui.isPipMode && !isAudioNowPlayingScreen && !isTwinsChatOpen) {
             Column(
                 modifier = Modifier
                     .weight(1f)
@@ -2069,6 +2029,11 @@ private fun PlayerTimeAndScrubberBar(
     volStep: Int,
     isMuted: Boolean,
     volumePercent: Int,
+    twinsActive: Boolean,
+    twinsPeerCount: Int,
+    twinsRoomCode: String,
+    twinsChatOpen: Boolean,
+    onToggleTwinsChat: () -> Unit,
     onTouchBump: () -> Unit,
     onScrubTick: () -> Unit,
     onCommitSeek: (Long) -> Unit,
@@ -2262,8 +2227,64 @@ private fun PlayerTimeAndScrubberBar(
             Row(
                 modifier = Modifier.horizontalScroll(rememberScrollState()),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(2.dp)
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
+                if (twinsChatOpen && twinsRoomCode.isNotBlank()) {
+                    Row(
+                        modifier = Modifier
+                            .height(30.dp)
+                            .clip(CircleShape)
+                            .background(Color.Black.copy(alpha = 0.56f))
+                            .border(0.75.dp, Color.White.copy(alpha = 0.18f), CircleShape)
+                            .padding(horizontal = 9.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        TwinsLockIcon(tint = Color.White.copy(alpha = 0.9f), size = 12.dp)
+                        Text(
+                            text = twinsRoomCode,
+                            color = Color.White,
+                            fontSize = 10.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1
+                        )
+                    }
+                }
+                // Chat button sits on the hybrid bottom controls row (never beside Audio in top bar)
+                val chatOnAccent = if (accentColor == Color.White) Color.Black else Color.White
+                Row(
+                    modifier = Modifier
+                        .height(32.dp)
+                        .clip(CircleShape)
+                        .background(if (twinsChatOpen) accentColor else Color.Black.copy(alpha = 0.52f))
+                        .border(
+                            0.75.dp,
+                            if (twinsChatOpen) Color.Transparent else if (twinsActive) accentColor.copy(alpha = 0.55f) else Color.White.copy(alpha = 0.18f),
+                            CircleShape
+                        )
+                        .clickable {
+                            onTouchBump()
+                            onToggleTwinsChat()
+                        }
+                        .padding(horizontal = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    TwinsHeartsIcon(
+                        tint = if (twinsChatOpen) chatOnAccent else if (twinsActive) accentColor else Color.White,
+                        size = 14.dp
+                    )
+                    Text(
+                        text = if (twinsActive) "Chat · $twinsPeerCount" else "Chat",
+                        color = if (twinsChatOpen) chatOnAccent else Color.White,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                }
+                // Hide extra hybrid control buttons while TWINS Chat is open
+                if (!twinsChatOpen) {
                 HudIconButtonContainer(scrimAlpha = 0.44f) {
                     VolumeIcon(
                         levelStep = volStep,
@@ -2352,6 +2373,7 @@ private fun PlayerTimeAndScrubberBar(
                             fontWeight = FontWeight.SemiBold
                         )
                     }
+                }
                 }
                 HudIconButtonContainer(scrimAlpha = 0.44f) {
                     FullscreenIcon(

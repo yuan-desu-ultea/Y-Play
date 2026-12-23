@@ -657,6 +657,7 @@ fun YSettingsNavRow(
     modifier: Modifier = Modifier,
     subtitle: String? = null,
     valueBadge: String? = null,
+    statusDotColor: Color? = null,
     leadingDotColor: Color? = null,
     destructive: Boolean = false,
     onClick: () -> Unit
@@ -666,48 +667,72 @@ fun YSettingsNavRow(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .defaultMinSize(minHeight = 52.dp)
-            .clickable {
+            .defaultMinSize(minHeight = 48.dp)
+            .yPressScaleClickable {
                 haptics.click()
                 onClick()
             }
-            .padding(horizontal = 4.dp, vertical = 10.dp),
+            .padding(horizontal = 4.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         if (leadingDotColor != null) {
             Box(
                 modifier = Modifier
-                    .size(10.dp)
+                    .size(8.dp)
                     .clip(CircleShape)
                     .background(leadingDotColor)
             )
-            Spacer(Modifier.width(12.dp))
+            Spacer(Modifier.width(10.dp))
         }
-        Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+        Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
             Text(
                 text = title,
                 color = if (destructive) p.destructiveText else p.textPrimary,
                 style = MaterialTheme.typography.bodyLarge,
-                fontWeight = FontWeight.Medium
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
             if (!subtitle.isNullOrBlank()) {
                 Text(
                     text = subtitle,
                     color = p.textSecondary,
                     style = MaterialTheme.typography.bodyMedium,
-                    maxLines = 2,
+                    maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
             }
         }
-        if (!valueBadge.isNullOrBlank()) {
-            Text(
-                text = valueBadge,
-                color = p.textSecondary,
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.Medium,
-                modifier = Modifier.padding(end = 8.dp)
-            )
+        if (!valueBadge.isNullOrBlank() || statusDotColor != null) {
+            Row(
+                modifier = Modifier
+                    .padding(end = 6.dp)
+                    .clip(CircleShape)
+                    .background(p.input)
+                    .border(1.dp, p.divider, CircleShape)
+                    .padding(horizontal = 8.dp, vertical = 3.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
+                if (statusDotColor != null) {
+                    Box(
+                        modifier = Modifier
+                            .size(6.dp)
+                            .clip(CircleShape)
+                            .background(statusDotColor)
+                    )
+                }
+                if (!valueBadge.isNullOrBlank()) {
+                    Text(
+                        text = valueBadge,
+                        color = p.textSecondary,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                }
+            }
         }
         ChevronIcon(tint = p.textMuted)
     }

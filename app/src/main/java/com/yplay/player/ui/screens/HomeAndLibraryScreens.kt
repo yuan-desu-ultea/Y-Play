@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -106,7 +107,10 @@ fun HomeScreen(
     val videos = ui.deviceVideos
     val searchingDiscover = ui.discoverQuery.isNotBlank()
 
+    val homeListState = rememberLazyListState()
+
     LazyColumn(
+        state = homeListState,
         modifier = modifier.fillMaxSize().testTag("homeLazyList"),
         contentPadding = PaddingValues(
             top = YTokens.Space4,
@@ -286,6 +290,7 @@ fun HomeScreen(
                     deviceVideosCount = videos.size,
                     playlistsCount = playlists.size,
                     isAppForeground = isCarouselActive,
+                    isParentScrolling = homeListState.isScrollInProgress,
                     heatmapGrid = carouselHeatmap,
                     onOpenFullXiTrue = { controller.setShowXiTrueCard(true) },
                     onShareXiTrue = { controller.shareXiTrueCardHtml(xitrueSummary, XiTrueExpiryMode.HOURS_24) },
@@ -299,11 +304,11 @@ fun HomeScreen(
                 val twinsState by controller.twinsController.roomState.collectAsState()
                 Box(modifier = Modifier.padding(horizontal = YTokens.Space16)) {
                     YFlatListRow(
-                        title = if (twinsState.active) "TWINS · ${twinsState.roomCode}" else "TWINS — by Y Play",
+                        title = if (twinsState.active) "TWINS · ${twinsState.roomCode}" else "TWINS",
                         subtitle = if (twinsState.active) {
                             "${twinsState.peerCount} live · ${twinsState.transportMode.label}"
                         } else {
-                            "Private watch room & chat"
+                            null
                         },
                         leading = {
                             Box(

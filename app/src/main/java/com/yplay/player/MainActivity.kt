@@ -262,8 +262,12 @@ class MainActivity : AppCompatActivity() {
         composeController.setHasCameraPermission(hasCameraAccess())
         composeController.setHasRecordAudioPermission(hasRecordAudioAccess())
 
-        // Phone host chrome stays strictly portrait unless player fullscreen explicitly requests landscape
-        if (resources.configuration.smallestScreenWidthDp < 600 &&
+        // Phone host chrome stays strictly portrait unless player fullscreen explicitly requests landscape (or exiting fullscreen PiP)
+        val curUi = composeController.ui.value
+        val allowLandscape = isInPictureInPictureMode ||
+            (curUi.isPlayerOpen && curUi.isFullscreen && curUi.activeItem != null)
+        if (!allowLandscape &&
+            resources.configuration.smallestScreenWidthDp < 600 &&
             requestedOrientation != ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
         ) {
             requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
@@ -311,8 +315,12 @@ class MainActivity : AppCompatActivity() {
         composeController.setHasCameraPermission(hasCameraAccess())
         composeController.setHasRecordAudioPermission(hasRecordAudioAccess())
 
-        // Phone host chrome stays strictly portrait unless player fullscreen explicitly requests landscape
-        if (resources.configuration.smallestScreenWidthDp < 600 &&
+        // Phone host chrome stays strictly portrait unless player fullscreen explicitly requests landscape (or exiting fullscreen PiP)
+        val curUi = composeController.ui.value
+        val allowLandscape = isInPictureInPictureMode ||
+            (curUi.isPlayerOpen && curUi.isFullscreen && curUi.activeItem != null)
+        if (!allowLandscape &&
+            resources.configuration.smallestScreenWidthDp < 600 &&
             requestedOrientation != ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
         ) {
             requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
@@ -370,6 +378,13 @@ class MainActivity : AppCompatActivity() {
         composeController.onPipModeChanged(isInPictureInPictureMode)
         if (!isInPictureInPictureMode) {
             updatePipParams(inPlayerContext, playerIsPlaying, lastVideoWidth, lastVideoHeight)
+            val curUi = composeController.ui.value
+            if (curUi.isPlayerOpen && curUi.isFullscreen && curUi.activeItem != null) {
+                applyFullscreenState(true, curUi.orientationMode)
+            } else {
+                WindowInsetsControllerCompat(window, window.decorView).show(WindowInsetsCompat.Type.systemBars())
+                applySystemBarTheme(lastIsDarkTheme)
+            }
         }
     }
 

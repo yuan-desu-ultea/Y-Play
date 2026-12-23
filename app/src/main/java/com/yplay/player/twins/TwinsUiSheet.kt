@@ -383,14 +383,17 @@ fun TwinsChatDrawer(
     val panelModifier = modifier
         .then(if (isSidePanel) Modifier.fillMaxSize() else Modifier.fillMaxWidth())
         .background(p.surfaceSolid)
-        .border(0.75.dp, p.border)
 
     Column(modifier = panelModifier) {
-        // Clean header row: code, live count, Lobby shortcut, Close
+        // Single crisp edge hairline matching Board 4 (top) & Board 5 (left)
+        if (!isSidePanel) {
+            Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(p.border))
+        }
+        // Clean header row: live count / title, Lobby shortcut, Close
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 9.dp),
+                .padding(horizontal = if (isSidePanel) 11.dp else 14.dp, vertical = if (isSidePanel) 9.dp else 10.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -399,11 +402,11 @@ fun TwinsChatDrawer(
                 horizontalArrangement = Arrangement.spacedBy(7.dp),
                 modifier = Modifier.clickable(onClick = onOpenLobby)
             ) {
-                TwinsHeartsIcon(tint = p.accentText, size = 18.dp)
+                TwinsHeartsIcon(tint = p.accentText, size = if (isSidePanel) 16.dp else 18.dp)
                 Text(
                     text = if (isSidePanel) "TWINS Chat" else "Room Chat · ${roomState.peerCount} live",
                     color = p.textPrimary,
-                    fontSize = 12.sp,
+                    fontSize = if (isSidePanel) 11.5.sp else 12.5.sp,
                     fontWeight = FontWeight.Bold,
                     maxLines = 1
                 )
@@ -415,7 +418,7 @@ fun TwinsChatDrawer(
                 Text(
                     text = "Lobby",
                     color = p.accentText,
-                    fontSize = 11.5.sp,
+                    fontSize = 11.sp,
                     fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.clickable(onClick = onOpenLobby)
                 )
@@ -430,13 +433,13 @@ fun TwinsChatDrawer(
                 }
             }
         }
+        Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(p.divider))
 
-        // Message list
-        val listModifier = if (isSidePanel) {
-            Modifier.weight(1f).fillMaxWidth().padding(horizontal = 10.dp)
-        } else {
-            Modifier.fillMaxWidth().heightIn(min = 96.dp, max = 230.dp).padding(horizontal = 12.dp)
-        }
+        // Message list fills all remaining space (Board 4 flex:1 & Board 5 flex:1)
+        val listModifier = Modifier
+            .weight(1f)
+            .fillMaxWidth()
+            .padding(horizontal = if (isSidePanel) 10.dp else 14.dp, vertical = if (isSidePanel) 8.dp else 10.dp)
 
         if (roomState.messages.isEmpty()) {
             Box(
@@ -446,21 +449,17 @@ fun TwinsChatDrawer(
                 Text(
                     text = "Say hi or search a video below",
                     color = p.textMuted,
-                    fontSize = 12.sp
+                    fontSize = if (isSidePanel) 11.sp else 12.sp
                 )
             }
         } else {
             LazyColumn(
                 state = listState,
                 modifier = listModifier,
-                verticalArrangement = Arrangement.spacedBy(9.dp)
+                verticalArrangement = Arrangement.spacedBy(if (isSidePanel) 6.dp else 9.dp)
             ) {
                 items(roomState.messages, key = { it.id }) { msg ->
-                    val bubbleShape = if (msg.isSelf) {
-                        RoundedCornerShape(topStart = 15.dp, topEnd = 15.dp, bottomStart = 15.dp, bottomEnd = 5.dp)
-                    } else {
-                        RoundedCornerShape(topStart = 15.dp, topEnd = 15.dp, bottomStart = 5.dp, bottomEnd = 15.dp)
-                    }
+                    val bubbleShape = RoundedCornerShape(if (isSidePanel) 13.dp else 15.dp)
                     Row(
                         modifier = Modifier.fillMaxWidth().animateItem(),
                         horizontalArrangement = if (msg.isSelf) Arrangement.End else Arrangement.Start,
@@ -470,14 +469,14 @@ fun TwinsChatDrawer(
                             TwinsAvatarPfp(
                                 initials = msg.senderInitials,
                                 localAvatarPath = msg.senderAvatar,
-                                size = if (isSidePanel) 22.dp else 26.dp,
+                                size = if (isSidePanel) 20.dp else 24.dp,
                                 isSelf = false
                             )
                             Spacer(Modifier.width(6.dp))
                         }
                         Column(
                             horizontalAlignment = if (msg.isSelf) Alignment.End else Alignment.Start,
-                            verticalArrangement = Arrangement.spacedBy(3.dp),
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
                             modifier = Modifier.weight(1f, fill = false)
                         ) {
                             val hhmm = timeFmt.format(Date(msg.timestampMs))
@@ -488,7 +487,8 @@ fun TwinsChatDrawer(
                                     else -> "${msg.senderName} · $hhmm"
                                 },
                                 color = p.textMuted,
-                                fontSize = 9.5.sp
+                                fontSize = if (isSidePanel) 9.sp else 10.sp,
+                                fontWeight = FontWeight.SemiBold
                             )
                             if (msg.text.isNotBlank()) {
                                 val onAccentColor = if (p.accent == Color.White) Color.Black else Color.White
@@ -501,33 +501,55 @@ fun TwinsChatDrawer(
                                             color = if (msg.isSelf) Color.Transparent else p.border,
                                             shape = bubbleShape
                                         )
-                                        .padding(horizontal = 11.dp, vertical = 7.dp)
+                                        .padding(
+                                            horizontal = if (isSidePanel) 9.dp else 11.dp,
+                                            vertical = if (isSidePanel) 6.dp else 8.dp
+                                        )
                                 ) {
                                     Text(
                                         text = msg.text,
                                         color = if (msg.isSelf) onAccentColor else p.textPrimary,
-                                        fontSize = if (isSidePanel) 11.5.sp else 12.5.sp,
-                                        lineHeight = 16.sp
+                                        fontSize = if (isSidePanel) 11.sp else 12.5.sp,
+                                        lineHeight = if (isSidePanel) 14.5.sp else 16.5.sp
                                     )
                                 }
                             }
                             msg.linkPreview?.let { lp ->
                                 Row(
                                     modifier = Modifier
-                                        .clip(RoundedCornerShape(12.dp))
+                                        .clip(RoundedCornerShape(13.dp))
                                         .background(p.pill)
-                                        .border(1.dp, p.border, RoundedCornerShape(12.dp))
+                                        .border(1.dp, p.border, RoundedCornerShape(13.dp))
                                         .clickable { onPlayPreview(lp) }
                                         .padding(6.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-                                    YProgressThumbnail(
-                                        sourceUrl = lp.url,
-                                        thumbUrl = lp.thumbUrl,
-                                        cornerRadius = 8.dp,
-                                        modifier = Modifier.width(if (isSidePanel) 54.dp else 68.dp)
-                                    )
+                                    Box(modifier = Modifier.width(if (isSidePanel) 54.dp else 68.dp).height(if (isSidePanel) 32.dp else 40.dp)) {
+                                        YProgressThumbnail(
+                                            sourceUrl = lp.url,
+                                            thumbUrl = lp.thumbUrl,
+                                            cornerRadius = 8.dp,
+                                            modifier = Modifier.fillMaxSize()
+                                        )
+                                        if (lp.durationSec > 0L) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .align(Alignment.BottomEnd)
+                                                    .padding(3.dp)
+                                                    .clip(RoundedCornerShape(4.dp))
+                                                    .background(Color.Black.copy(alpha = 0.78f))
+                                                    .padding(horizontal = 4.dp, vertical = 1.dp)
+                                            ) {
+                                                Text(
+                                                    text = formatDurationSec(lp.durationSec),
+                                                    color = Color.White,
+                                                    fontSize = 8.5.sp,
+                                                    fontWeight = FontWeight.Bold
+                                                )
+                                            }
+                                        }
+                                    }
                                     Column(modifier = Modifier.weight(1f, fill = false)) {
                                         Text(
                                             text = lp.title,
@@ -552,7 +574,7 @@ fun TwinsChatDrawer(
                             TwinsAvatarPfp(
                                 initials = msg.senderInitials,
                                 localAvatarPath = selfAvatarPath,
-                                size = if (isSidePanel) 22.dp else 26.dp,
+                                size = if (isSidePanel) 20.dp else 24.dp,
                                 isSelf = true
                             )
                         }
@@ -593,8 +615,9 @@ fun TwinsChatDrawer(
             }
         }
 
-        // Inline search suggestions with slide-left-to-reject
+        // Inline search suggestions with slide-left-to-reject (Board 4)
         if (draft.isNotBlank() && suggestions.isNotEmpty()) {
+            Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(p.divider))
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -650,51 +673,60 @@ fun TwinsChatDrawer(
                                 sourceUrl = sug.url,
                                 thumbUrl = sug.thumbUrl,
                                 cornerRadius = 6.dp,
-                                modifier = Modifier.width(44.dp)
+                                modifier = Modifier.width(44.dp).height(26.dp)
                             )
                             Column(modifier = Modifier.weight(1f)) {
-                                Text(sug.title, color = p.textPrimary, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(sug.title, color = p.textPrimary, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 val sub = buildString {
                                     append(sug.source)
                                     if (sug.durationSec > 0L) append(" · ${formatDurationSec(sug.durationSec)}")
+                                    append(" · slide left to reject")
                                 }
-                                Text(sub, color = p.textMuted, fontSize = 9.5.sp, maxLines = 1)
+                                Text(sub, color = p.textSecondary, fontSize = 9.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
-                            TwinsPlusIcon(tint = p.accentText, size = 15.dp)
+                            TwinsPlusIcon(tint = p.textSecondary, size = 15.dp)
                         }
                     }
                 }
             }
         }
 
-        // Message input + crisp Canvas send button
+        // Message input + crisp Canvas send button (Board 4: 40dp, Board 5: 34dp)
+        Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(p.divider))
+        val barHeight = if (isSidePanel) 34.dp else 40.dp
+        val barRadius = if (isSidePanel) 11.dp else 14.dp
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 10.dp, vertical = 8.dp),
+                .padding(
+                    start = if (isSidePanel) 8.dp else 12.dp,
+                    end = if (isSidePanel) 8.dp else 12.dp,
+                    top = if (isSidePanel) 6.dp else 8.dp,
+                    bottom = if (isSidePanel) 8.dp else 12.dp
+                ),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Row(
                 modifier = Modifier
                     .weight(1f)
-                    .height(38.dp)
-                    .clip(RoundedCornerShape(13.dp))
+                    .height(barHeight)
+                    .clip(RoundedCornerShape(barRadius))
                     .background(p.input)
-                    .border(1.dp, p.border, RoundedCornerShape(13.dp))
-                    .padding(horizontal = 11.dp),
+                    .border(1.dp, p.border, RoundedCornerShape(barRadius))
+                    .padding(horizontal = if (isSidePanel) 9.dp else 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(7.dp)
             ) {
                 if (!isSidePanel) {
-                    TwinsSearchIcon(tint = p.textMuted, size = 14.dp)
+                    TwinsSearchIcon(tint = p.textMuted, size = 15.dp)
                 }
                 Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
                     if (draft.isEmpty()) {
                         Text(
                             text = if (isSidePanel) "Message" else "Message or search video",
                             color = p.textMuted,
-                            fontSize = 12.sp,
+                            fontSize = if (isSidePanel) 11.5.sp else 12.5.sp,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -703,7 +735,7 @@ fun TwinsChatDrawer(
                         value = draft,
                         onValueChange = { draft = it },
                         singleLine = true,
-                        textStyle = TextStyle(color = p.textPrimary, fontSize = 12.5.sp),
+                        textStyle = TextStyle(color = p.textPrimary, fontSize = if (isSidePanel) 11.5.sp else 12.5.sp),
                         cursorBrush = SolidColor(p.accent),
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -712,8 +744,8 @@ fun TwinsChatDrawer(
             val sendIconColor = if (p.accent == Color.White) Color.Black else Color.White
             Box(
                 modifier = Modifier
-                    .size(38.dp)
-                    .clip(RoundedCornerShape(13.dp))
+                    .size(barHeight)
+                    .clip(RoundedCornerShape(barRadius))
                     .background(p.accent)
                     .clickable {
                         val t = draft.trim()
@@ -733,7 +765,7 @@ fun TwinsChatDrawer(
                     },
                 contentAlignment = Alignment.Center
             ) {
-                TwinsSendIcon(tint = sendIconColor, size = 18.dp)
+                TwinsSendIcon(tint = sendIconColor, size = if (isSidePanel) 16.dp else 18.dp)
             }
         }
     }

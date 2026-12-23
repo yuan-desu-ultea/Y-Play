@@ -39,7 +39,7 @@ object UpdatePolicy {
     }
 
     fun parseVersionJson(rawJson: String, supportedAbis: List<String> = emptyList()): UpdateManifest? {
-        val text = rawJson.trim()
+        val text = rawJson.trimStart('\uFEFF').trim()
         if (!text.startsWith("{")) return null
         val versionCode = readJsonLong(text, "versionCode") ?: return null
         val versionName = readJsonString(text, "versionName").orEmpty()

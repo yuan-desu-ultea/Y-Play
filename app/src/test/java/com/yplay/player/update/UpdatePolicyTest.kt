@@ -234,4 +234,24 @@ class UpdatePolicyTest {
             )
         )
     }
+
+    @Test
+    fun parseVersionJson_stripsLeadingUtf8Bom() {
+        val raw = "\uFEFF" + """
+            {
+              "versionCode": 17,
+              "versionName": "1.7.2-Stable",
+              "channel": "stable",
+              "apkUrl": "https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.7.2-Stable/app.apk",
+              "sha256": "${"b".repeat(64)}",
+              "sizeBytes": 1000,
+              "notes": ["Silky carousel", "Exact back stack"]
+            }
+        """.trimIndent()
+        val parsed = UpdatePolicy.parseVersionJson(raw)
+        assertNotNull(parsed)
+        assertEquals(17L, parsed?.versionCode)
+        assertEquals("1.7.2-Stable", parsed?.versionName)
+        assertEquals(2, parsed?.notes?.size)
+    }
 }

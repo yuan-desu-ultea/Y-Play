@@ -271,7 +271,7 @@ fun MainComposeRoot(
         controller.handleBackPressed()
     }
 
-    FixedScale(uiScalePreset = settings.uiScalePreset) {
+    FixedScale(uiScalePreset = settings.uiScalePreset, isPipMode = ui.isPipMode) {
         CompositionLocalProvider(
             LocalForceReducedMotion provides forceReduced,
             LocalYPlayMotionMode provides settings.motionMode,
@@ -359,8 +359,16 @@ fun MainComposeRoot(
 
                                 val saveableStateHolder = rememberSaveableStateHolder()
                                 val targetScreen = RootNavTarget(ui.navTab, ui.subScreen, ui.settingsSubPage)
-                                val slideSpec = YSpring.adaptiveSpec<IntOffset>(YSpringFeel.Smooth, settings.motionMode, forceReduced)
-                                val fadeSpec = YSpring.adaptiveSpec<Float>(YSpringFeel.Smooth, settings.motionMode, forceReduced)
+                                val navSlideSpec = if (forceReduced || effectivePerf == "lite") {
+                                    snap<IntOffset>()
+                                } else {
+                                    androidx.compose.animation.core.spring(dampingRatio = 0.88f, stiffness = 460f)
+                                }
+                                val navFadeSpec = if (forceReduced || effectivePerf == "lite") {
+                                    snap<Float>()
+                                } else {
+                                    androidx.compose.animation.core.tween(durationMillis = 155)
+                                }
 
                                 Box(modifier = Modifier.weight(1f)) {
                                     AnimatedContent(
@@ -368,14 +376,20 @@ fun MainComposeRoot(
                                         transitionSpec = {
                                             if (forceReduced || effectivePerf == "lite") {
                                                 fadeIn(snap()) togetherWith fadeOut(snap())
+                                            } else if (ui.navDirection > 0) {
+                                                (slideInHorizontally(navSlideSpec) { it / 5 } + fadeIn(navFadeSpec)) togetherWith
+                                                    (slideOutHorizontally(navSlideSpec) { -it / 7 } + fadeOut(navFadeSpec))
+                                            } else if (ui.navDirection < 0) {
+                                                (slideInHorizontally(navSlideSpec) { -it / 5 } + fadeIn(navFadeSpec)) togetherWith
+                                                    (slideOutHorizontally(navSlideSpec) { it / 5 } + fadeOut(navFadeSpec))
                                             } else if (targetState.tab != initialState.tab) {
-                                                fadeIn(fadeSpec) togetherWith fadeOut(fadeSpec)
+                                                fadeIn(navFadeSpec) togetherWith fadeOut(navFadeSpec)
                                             } else if (targetState.depth >= initialState.depth) {
-                                                (slideInHorizontally(slideSpec) { it / 5 } + fadeIn(fadeSpec)) togetherWith
-                                                    (slideOutHorizontally(slideSpec) { -it / 6 } + fadeOut(fadeSpec))
+                                                (slideInHorizontally(navSlideSpec) { it / 5 } + fadeIn(navFadeSpec)) togetherWith
+                                                    (slideOutHorizontally(navSlideSpec) { -it / 7 } + fadeOut(navFadeSpec))
                                             } else {
-                                                (slideInHorizontally(slideSpec) { -it / 5 } + fadeIn(fadeSpec)) togetherWith
-                                                    (slideOutHorizontally(slideSpec) { it / 5 } + fadeOut(fadeSpec))
+                                                (slideInHorizontally(navSlideSpec) { -it / 5 } + fadeIn(navFadeSpec)) togetherWith
+                                                    (slideOutHorizontally(navSlideSpec) { it / 5 } + fadeOut(navFadeSpec))
                                             }
                                         },
                                         contentKey = { it.routeKey },
@@ -430,6 +444,7 @@ fun MainComposeRoot(
                                                         activeMediaTitle = ui.activeItem?.title.orEmpty(),
                                                         onOpenQrScanner = { controller.setShowXiTrueScanner(true) },
                                                         onOpenPlayerWithChat = {
+                                                            controller.twinsController.setChatDrawerOpen(true)
                                                             if (ui.activeItem != null) {
                                                                 controller.reopenMinimizedPlayer()
                                                             } else {
@@ -504,6 +519,7 @@ fun MainComposeRoot(
                                                         activeMediaTitle = ui.activeItem?.title.orEmpty(),
                                                         onOpenQrScanner = { controller.setShowXiTrueScanner(true) },
                                                         onOpenPlayerWithChat = {
+                                                            controller.twinsController.setChatDrawerOpen(true)
                                                             if (ui.activeItem != null) {
                                                                 controller.reopenMinimizedPlayer()
                                                             } else {

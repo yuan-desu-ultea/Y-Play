@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -139,39 +140,59 @@ fun SettingsScreen(
     val activeDnsName = YPlayDnsCatalog.infoFor(settings.dnsMode, settings.customDnsHost).displayName
 
     val playbackRows = listOf(
-        Triple(SettingsSubPage.STREAMING, "Streaming and quality", if (settings.defaultQuality == "auto") "Auto" else "${settings.defaultQuality}p"),
-        Triple(SettingsSubPage.GESTURES, "Gestures and safe margins", "${settings.safeGestureMarginDp} dp"),
-        Triple(SettingsSubPage.SPEED, "Speed and cache", "${ui.nativeCacheBytes / (1024 * 1024)} MB"),
+        Triple(SettingsSubPage.STREAMING, "Streaming", if (settings.defaultQuality == "auto") "Auto" else "${settings.defaultQuality}p"),
+        Triple(SettingsSubPage.GESTURES, "Gestures", "${settings.safeGestureMarginDp} dp"),
+        Triple(SettingsSubPage.SPEED, "Speed & cache", "${ui.nativeCacheBytes / (1024 * 1024)} MB"),
         Triple(SettingsSubPage.SUBTITLES, "Subtitles", if (settings.subtitlesEnabled) "On" else "Off"),
-        Triple(SettingsSubPage.AUDIO, "Audio and equalizer", settings.eqPreset.replaceFirstChar { it.uppercase() }),
-        Triple(SettingsSubPage.SOURCES, "Sources and extractors", "${settings.enabledSitesCount()} on"),
-        Triple(SettingsSubPage.LOGIN, "Login and cookies", cookieStatuses.count { it.isSignedIn }.let { if (it == 0) "None" else "$it active" }),
+        Triple(SettingsSubPage.AUDIO, "Audio & EQ", settings.eqPreset.replaceFirstChar { it.uppercase() }),
+        Triple(SettingsSubPage.SOURCES, "Sources", "${settings.enabledSitesCount()} on"),
+        Triple(SettingsSubPage.LOGIN, "Cookies & login", cookieStatuses.count { it.isSignedIn }.let { if (it == 0) "None" else "$it on" }),
         Triple(SettingsSubPage.DOWNLOADS, "Downloads", settings.downloadFormat.uppercase())
     )
 
     val appRows = listOf(
         Triple(SettingsSubPage.APPEARANCE, "Appearance", settings.themeMode.replaceFirstChar { it.uppercase() }),
         Triple(SettingsSubPage.NOTIFICATIONS, "Notifications", if (settings.notifPlaybackControls) "On" else "Off"),
-        Triple(SettingsSubPage.LANGUAGE, "Language and region", settings.effectiveCountryCode()),
+        Triple(SettingsSubPage.LANGUAGE, "Language & region", settings.effectiveCountryCode()),
         Triple(SettingsSubPage.PRIVACY, "Privacy", if (settings.incognitoMode) "Incognito" else "Private"),
-        Triple(SettingsSubPage.BACKUP, "Backup and restore", if (lastBackupMs > 0L) "Saved" else "Never"),
-        Triple(SettingsSubPage.DOCS, "Help & Bug Report", "Search & IG Code"),
-        Triple(SettingsSubPage.DEVELOPER, "Developer", "Card & Diag")
+        Triple(SettingsSubPage.BACKUP, "Backup", if (lastBackupMs > 0L) "Saved" else "Never"),
+        Triple(SettingsSubPage.DOCS, "Help & Reports", if (diagnostics.isNotEmpty()) "${diagnostics.size} log" else "Guide"),
+        Triple(SettingsSubPage.DEVELOPER, "Developer", "Diag")
     )
 
+    // Hidden search keywords so trimming visible filler prose never breaks Settings search
+    val rowKeywords = mapOf(
+        SettingsSubPage.STREAMING to "streaming quality resolution codec server backend",
+        SettingsSubPage.GESTURES to "gestures safe margins swipe brightness volume",
+        SettingsSubPage.SPEED to "speed cache buffer ram preload",
+        SettingsSubPage.SUBTITLES to "subtitles captions cc lrc lyrics",
+        SettingsSubPage.AUDIO to "audio equalizer eq bass preamp crossfade",
+        SettingsSubPage.SOURCES to "sources extractors sites extensions repo",
+        SettingsSubPage.LOGIN to "login cookies sign in auth",
+        SettingsSubPage.DOWNLOADS to "downloads mp4 mp3 opus m4a folder",
+        SettingsSubPage.APPEARANCE to "appearance theme dark light mono display size scale",
+        SettingsSubPage.NOTIFICATIONS to "notifications media controls",
+        SettingsSubPage.LANGUAGE to "language region country feed",
+        SettingsSubPage.PRIVACY to "privacy incognito history",
+        SettingsSubPage.BACKUP to "backup restore export import",
+        SettingsSubPage.DOCS to "help bug report guide ig code crash docs",
+        SettingsSubPage.DEVELOPER to "developer diagnostics timings card"
+    )
     val networkKeywords = listOf("network", "dns", "adguard", "cloudflare", "quad9", "google", "nextdns", "private dns", "mobile", "data saver", "wifi")
     val filteredPlayback = playbackRows.filter {
-        q.isEmpty() || it.second.lowercase().contains(q)
+        q.isEmpty() || it.second.lowercase().contains(q) || rowKeywords[it.first].orEmpty().contains(q)
     }
     val showNetworkCategory = q.isEmpty() ||
         "network".contains(q) ||
         activeDnsName.lowercase().contains(q) ||
         networkKeywords.any { kw -> kw.contains(q) || q.contains(kw) }
     val filteredApp = appRows.filter {
-        q.isEmpty() || it.second.lowercase().contains(q)
+        q.isEmpty() || it.second.lowercase().contains(q) || rowKeywords[it.first].orEmpty().contains(q)
     }
+    val rootListState = rememberLazyListState()
 
     LazyColumn(
+        state = rootListState,
         modifier = modifier
             .fillMaxSize()
             .testTag("settingsLazyList"),
@@ -240,7 +261,7 @@ fun SettingsScreen(
                                 maxLines = 1
                             )
                             Text(
-                                text = "My Profile · Tier #${xithruSummary.rank.ordinal + 1} · $activeDnsName",
+                                text = "Tier #${xithruSummary.rank.ordinal + 1} · ${xithruSummary.rank.displayName}",
                                 color = p.textSecondary,
                                 fontSize = 12.sp,
                                 maxLines = 1
@@ -298,11 +319,24 @@ fun SettingsScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Column {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
                             Text("Playback", color = p.textPrimary, style = MaterialTheme.typography.titleMedium)
-                            Text("Quality, gestures, cache, EQ, cookies, downloads", color = p.textSecondary, style = MaterialTheme.typography.bodyMedium)
                         }
-                        ChevronIcon(down = playbackOpen || forceExpand, tint = p.textMuted)
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = if (settings.defaultQuality == "auto") "Auto · EQ" else "${settings.defaultQuality}p · EQ",
+                                color = p.textSecondary,
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            ChevronIcon(down = playbackOpen || forceExpand, tint = p.textMuted)
+                        }
                     }
                     AnimatedVisibility(visible = playbackOpen || forceExpand) {
                         Column(modifier = Modifier.padding(top = 6.dp)) {
@@ -332,25 +366,28 @@ fun SettingsScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
-                            Text("Network", color = p.textPrimary, style = MaterialTheme.typography.titleMedium)
-                            Text("Private DNS · $activeDnsName, mobile data", color = p.textSecondary, style = MaterialTheme.typography.bodyMedium)
+                        Text("Network", color = p.textPrimary, style = MaterialTheme.typography.titleMedium)
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(modifier = Modifier.size(6.dp).clip(CircleShape).background(p.success))
+                            Text(activeDnsName, color = p.textSecondary, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
+                            ChevronIcon(down = networkOpen || forceExpand, tint = p.textMuted)
                         }
-                        ChevronIcon(down = networkOpen || forceExpand, tint = p.textMuted)
                     }
                     AnimatedVisibility(visible = networkOpen || forceExpand) {
                         Column(modifier = Modifier.padding(top = 6.dp)) {
                             YSettingsNavRow(
                                 title = "Private DNS",
-                                subtitle = "Encrypted DNS resolution shown by name only",
                                 valueBadge = activeDnsName,
+                                statusDotColor = p.success,
                                 onClick = { controller.openSettingsSubPage(SettingsSubPage.NETWORK) }
                             )
                             YDivider()
                             YSettingsNavRow(
-                                title = "Mobile data & routing",
-                                subtitle = if (settings.dataSaverMax480p) "480p cap on mobile" else "Standard mobile quality",
-                                valueBadge = if (settings.audioOnlyOnMobileData) "Audio mobile" else if (settings.dataSaverMax480p) "Saver" else "Auto",
+                                title = "Mobile data",
+                                valueBadge = if (settings.audioOnlyOnMobileData) "Audio only" else if (settings.dataSaverMax480p) "480p" else "Auto",
                                 onClick = { controller.openSettingsSubPage(SettingsSubPage.NETWORK) }
                             )
                         }
@@ -371,11 +408,19 @@ fun SettingsScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Column {
-                            Text("App", color = p.textPrimary, style = MaterialTheme.typography.titleMedium)
-                            Text("Theme, region, privacy, backup, docs, dev", color = p.textSecondary, style = MaterialTheme.typography.bodyMedium)
+                        Text("App", color = p.textPrimary, style = MaterialTheme.typography.titleMedium)
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = settings.themeMode.replaceFirstChar { it.uppercase() },
+                                color = p.textSecondary,
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            ChevronIcon(down = appOpen || forceExpand, tint = p.textMuted)
                         }
-                        ChevronIcon(down = appOpen || forceExpand, tint = p.textMuted)
                     }
                     AnimatedVisibility(visible = appOpen || forceExpand) {
                         Column(modifier = Modifier.padding(top = 6.dp)) {
@@ -397,8 +442,7 @@ fun SettingsScreen(
         item("grp_updates_about") {
             YMatteCard(contentPadding = PaddingValues(14.dp)) {
                 YToggleRow(
-                    title = "Join Open Beta",
-                    subtitle = "Receive early beta releases before general builds",
+                    title = "Open Beta",
                     checked = betaOpen,
                     onCheckedChange = { next ->
                         betaOpen = next
@@ -407,12 +451,7 @@ fun SettingsScreen(
                 )
                 YDivider()
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Default update package", color = p.textPrimary, style = MaterialTheme.typography.titleMedium)
-                    Text(
-                        text = "Choose Small (faster device-only ABI) or Universal (all ABIs)",
-                        color = p.textSecondary,
-                        fontSize = 12.sp
-                    )
+                    Text("Update package", color = p.textPrimary, style = MaterialTheme.typography.titleMedium)
                     YSegmentedPills(
                         options = listOf(
                             UpdatePackageChoice.ASK.prefValue to "Ask",
@@ -429,39 +468,44 @@ fun SettingsScreen(
                 YDivider()
                 val updateStatus = when (updateState) {
                     is UpdateState.Checking -> "Checking..."
-                    is UpdateState.Available -> "v${updateState.manifest.versionName} ready"
-                    is UpdateState.Downloading -> "Downloading ${(updateState.progressFraction * 100).roundToInt().coerceAtLeast(0)}%"
-                    is UpdateState.Verifying -> "Verifying..."
-                    is UpdateState.Installing -> "Installing..."
-                    is UpdateState.NeedsUnknownAppsPermission -> "Permission needed"
+                    is UpdateState.Available -> "v${updateState.manifest.versionName}"
+                    is UpdateState.Downloading -> "${(updateState.progressFraction * 100).roundToInt().coerceAtLeast(0)}%"
+                    is UpdateState.Verifying -> "Verifying"
+                    is UpdateState.Installing -> "Installing"
+                    is UpdateState.NeedsUnknownAppsPermission -> "Allow"
                     is UpdateState.UpToDate -> "Up to date"
-                    is UpdateState.Failed -> "Check failed"
+                    is UpdateState.Failed -> "Failed"
                     else -> "v${BuildConfig.VERSION_NAME}"
+                }
+                val updateDot = when (updateState) {
+                    is UpdateState.Available -> p.accent
+                    is UpdateState.UpToDate -> p.success
+                    is UpdateState.Failed -> p.destructiveText
+                    else -> null
                 }
                 YSettingsNavRow(
                     title = "Check for updates",
-                    subtitle = "Verify SHA-256 signature and install inside Y Play",
                     valueBadge = updateStatus,
+                    statusDotColor = updateDot,
                     onClick = { controller.updateManager.checkManually() }
                 )
                 YDivider()
                 YSettingsNavRow(
                     title = "Switch APK package",
-                    subtitle = "Install Small or Universal build directly inside Y Play",
                     valueBadge = Build.SUPPORTED_ABIS.firstOrNull() ?: "APK",
                     onClick = { controller.updateManager.openPackageSwitcher() }
                 )
                 YDivider()
                 YSettingsNavRow(
-                    title = "How to Use, Search & Report Bugs",
-                    subtitle = "Search answers, view captured issues, or message IG Direct with your Bug Code",
+                    title = "Help & Reports",
                     valueBadge = if (diagnostics.isNotEmpty()) "${diagnostics.size} log" else "Guide",
+                    statusDotColor = if (diagnostics.isNotEmpty()) p.accent else null,
                     onClick = { controller.openSettingsSubPage(SettingsSubPage.DOCS) }
                 )
                 YDivider()
                 YSettingsNavRow(
-                    title = "About Y Play & Links",
-                    subtitle = "Developer YUAN XIENG • v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
+                    title = "About Y Play",
+                    valueBadge = "v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
                     onClick = { controller.setShowAboutDialog(true) }
                 )
             }
@@ -495,7 +539,10 @@ private fun SettingsSubPageHost(
     @Suppress("DEPRECATION")
     val clipboard = LocalClipboardManager.current
 
+    val subListState = rememberLazyListState()
+
     LazyColumn(
+        state = subListState,
         modifier = modifier
             .fillMaxSize()
             .testTag("settingsLazyList"),

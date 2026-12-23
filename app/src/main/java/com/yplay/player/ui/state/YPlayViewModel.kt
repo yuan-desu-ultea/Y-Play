@@ -243,6 +243,7 @@ data class NativeUiState(
     val ytdlpStatusMessage: String = "",
     val toastMessage: String? = null,
     val hasTabBackStack: Boolean = false,
+    val navDirection: Int = 0,
     val userIdTag: String = "",
     val userIdHardwareSealed: Boolean = false,
     val userIdSurvivesReinstall: Boolean = false
@@ -351,12 +352,14 @@ class YPlayController(
     private val audioManager by lazy {
         appContext.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
     }
-    private val tabSubStacks = mutableMapOf(
-        MainNavTab.HOME to ArrayDeque<SubScreen>(),
-        MainNavTab.STREAM to ArrayDeque<SubScreen>()
+    private val navHistory = NavHistoryStack(maxEntries = 32)
+
+    private fun currentNavEntry(st: NativeUiState = _ui.value): NavEntry = NavEntry(
+        tab = st.navTab,
+        subScreen = st.subScreen,
+        settingsSubPage = if (st.navTab == MainNavTab.SETTINGS) st.settingsSubPage else SettingsSubPage.ROOT,
+        playlistId = if (st.subScreen == SubScreen.PLAYLIST_DETAIL) st.activePlaylistId else null
     )
-    private val settingsPageStack = ArrayDeque<SettingsSubPage>()
-    private val tabBackStack = ArrayDeque<MainNavTab>()
 
     init {
         refreshResolverAndCacheStats()
@@ -393,64 +396,59 @@ class YPlayController(
     }
 
     fun selectMainTab(tab: MainNavTab) {
-        val currentTab = _ui.value.navTab
-        if (tab == currentTab) {
-            tabSubStacks[tab]?.clear()
-            if (tab == MainNavTab.SETTINGS) settingsPageStack.clear()
+        val st = _ui.value
+        val current = currentNavEntry(st)
+        if (tab == st.navTab) {
+            navHistory.resetTabToRoot(tab)
             _ui.update {
                 it.copy(
                     navTab = tab,
                     subScreen = SubScreen.NONE,
-                    settingsSubPage = if (tab == MainNavTab.SETTINGS) SettingsSubPage.ROOT else it.settingsSubPage
+                    settingsSubPage = if (tab == MainNavTab.SETTINGS) SettingsSubPage.ROOT else it.settingsSubPage,
+                    hasTabBackStack = navHistory.isNotEmpty,
+                    navDirection = -1
                 )
             }
             diagnosticsManager.recordTrace("Nav", "reset_tab_root", "tab=${tab.name}")
             return
         }
-        val restoredSub = if (tab == MainNavTab.SETTINGS) {
-            SubScreen.NONE
-        } else {
-            tabSubStacks[tab]?.lastOrNull() ?: SubScreen.NONE
-        }
-        val restoredSettings = if (tab == MainNavTab.SETTINGS) {
-            settingsPageStack.lastOrNull() ?: SettingsSubPage.ROOT
-        } else {
-            _ui.value.settingsSubPage
-        }
-        tabBackStack.remove(tab)
-        tabBackStack.remove(currentTab)
-        tabBackStack.addLast(currentTab)
+        val restored = navHistory.snapshotForTab(tab) ?: NavEntry(tab = tab)
+        navHistory.recordTransition(current, restored)
         _ui.update {
             it.copy(
-                navTab = tab,
-                subScreen = restoredSub,
-                settingsSubPage = restoredSettings,
-                hasTabBackStack = tabBackStack.isNotEmpty()
+                navTab = restored.tab,
+                subScreen = if (restored.tab == MainNavTab.SETTINGS) SubScreen.NONE else restored.subScreen,
+                settingsSubPage = if (restored.tab == MainNavTab.SETTINGS) restored.settingsSubPage else it.settingsSubPage,
+                activePlaylistId = restored.playlistId ?: it.activePlaylistId,
+                hasTabBackStack = navHistory.isNotEmpty,
+                navDirection = 0
             )
         }
-        diagnosticsManager.recordTrace("Nav", "switch_tab", "to=${tab.name} restored=$restoredSub")
+        diagnosticsManager.recordTrace("Nav", "switch_tab", "to=${tab.name} restored=${restored.subScreen}/${restored.settingsSubPage}")
     }
 
     fun openSubScreen(screen: SubScreen, playlistId: String? = null) {
-        val currentTab = _ui.value.navTab
-        val tab = if (currentTab == MainNavTab.SETTINGS) MainNavTab.HOME else currentTab
-        if (currentTab == MainNavTab.SETTINGS) {
-            tabBackStack.remove(MainNavTab.HOME)
-            tabBackStack.remove(MainNavTab.SETTINGS)
-            tabBackStack.addLast(MainNavTab.SETTINGS)
-        }
-        val stack = tabSubStacks.getOrPut(tab) { ArrayDeque() }
+        val st = _ui.value
+        val current = currentNavEntry(st)
+        val tab = if (st.navTab == MainNavTab.SETTINGS) MainNavTab.HOME else st.navTab
+        val target = NavEntry(
+            tab = tab,
+            subScreen = screen,
+            settingsSubPage = SettingsSubPage.ROOT,
+            playlistId = if (screen == SubScreen.PLAYLIST_DETAIL) (playlistId ?: st.activePlaylistId) else null
+        )
         if (screen == SubScreen.NONE) {
-            stack.clear()
-        } else if (stack.lastOrNull() != screen) {
-            stack.addLast(screen)
+            navHistory.resetTabToRoot(tab)
+        } else {
+            navHistory.recordTransition(current, target)
         }
         _ui.update {
             it.copy(
                 navTab = tab,
                 subScreen = screen,
                 activePlaylistId = playlistId ?: it.activePlaylistId,
-                hasTabBackStack = tabBackStack.isNotEmpty()
+                hasTabBackStack = navHistory.isNotEmpty,
+                navDirection = if (screen == SubScreen.NONE) -1 else 1
             )
         }
         if (screen == SubScreen.LIBRARY && _ui.value.deviceVideos.isEmpty()) {
@@ -464,23 +462,25 @@ class YPlayController(
     }
 
     fun openSettingsSubPage(sub: SettingsSubPage) {
-        val currentTab = _ui.value.navTab
-        if (currentTab != MainNavTab.SETTINGS) {
-            tabBackStack.remove(MainNavTab.SETTINGS)
-            tabBackStack.remove(currentTab)
-            tabBackStack.addLast(currentTab)
-        }
+        val st = _ui.value
+        val current = currentNavEntry(st)
+        val target = NavEntry(
+            tab = MainNavTab.SETTINGS,
+            subScreen = SubScreen.NONE,
+            settingsSubPage = sub
+        )
         if (sub == SettingsSubPage.ROOT) {
-            settingsPageStack.clear()
-        } else if (settingsPageStack.lastOrNull() != sub) {
-            settingsPageStack.addLast(sub)
+            navHistory.resetTabToRoot(MainNavTab.SETTINGS)
+        } else {
+            navHistory.recordTransition(current, target)
         }
         _ui.update {
             it.copy(
                 navTab = MainNavTab.SETTINGS,
                 subScreen = SubScreen.NONE,
                 settingsSubPage = sub,
-                hasTabBackStack = tabBackStack.isNotEmpty()
+                hasTabBackStack = navHistory.isNotEmpty,
+                navDirection = if (sub == SettingsSubPage.ROOT) -1 else 1
             )
         }
         if (sub == SettingsSubPage.DEVELOPER || sub == SettingsSubPage.SPEED) {
@@ -542,77 +542,35 @@ class YPlayController(
                 return true
             }
         }
-        if (st.navTab != MainNavTab.SETTINGS) {
-            val stack = tabSubStacks[st.navTab]
-            if (stack != null && stack.isNotEmpty()) {
-                var poppedSame = false
-                while (stack.isNotEmpty() && stack.lastOrNull() == st.subScreen) {
-                    stack.removeLast()
-                    poppedSame = true
-                }
-                if (!poppedSame && stack.isNotEmpty()) {
-                    stack.removeLast()
-                }
-                val prev = stack.lastOrNull()?.takeIf { it != st.subScreen } ?: SubScreen.NONE
-                _ui.update { it.copy(subScreen = prev) }
-                return true
-            }
-            if (st.subScreen == SubScreen.PLAYLIST_DETAIL) {
-                _ui.update { it.copy(subScreen = SubScreen.PLAYLISTS) }
-                return true
-            }
-            if (st.subScreen != SubScreen.NONE) {
-                _ui.update { it.copy(subScreen = SubScreen.NONE) }
-                return true
-            }
-            if (st.navTab == MainNavTab.HOME && st.discoverQuery.isNotBlank()) {
-                clearDiscoverSearch()
-                return true
-            }
-        } else {
-            if (settingsPageStack.isNotEmpty()) {
-                var poppedSame = false
-                while (settingsPageStack.isNotEmpty() && settingsPageStack.lastOrNull() == st.settingsSubPage) {
-                    settingsPageStack.removeLast()
-                    poppedSame = true
-                }
-                if (!poppedSame && settingsPageStack.isNotEmpty()) {
-                    settingsPageStack.removeLast()
-                }
-                val prevSettings = settingsPageStack.lastOrNull()?.takeIf { it != st.settingsSubPage } ?: SettingsSubPage.ROOT
-                _ui.update { it.copy(settingsSubPage = prevSettings) }
-                return true
-            } else if (st.settingsSubPage != SettingsSubPage.ROOT) {
-                _ui.update { it.copy(settingsSubPage = SettingsSubPage.ROOT) }
-                return true
-            }
+        if (st.navTab == MainNavTab.HOME && st.subScreen == SubScreen.NONE && st.discoverQuery.isNotBlank()) {
+            clearDiscoverSearch()
+            return true
         }
-        if (tabBackStack.isNotEmpty()) {
-            var prevTab = tabBackStack.removeLast()
-            while (prevTab == st.navTab && tabBackStack.isNotEmpty()) {
-                prevTab = tabBackStack.removeLast()
+        val prev = navHistory.popPrevious(currentNavEntry(st))
+        if (prev != null) {
+            _ui.update {
+                it.copy(
+                    navTab = prev.tab,
+                    subScreen = if (prev.tab == MainNavTab.SETTINGS) SubScreen.NONE else prev.subScreen,
+                    settingsSubPage = if (prev.tab == MainNavTab.SETTINGS) prev.settingsSubPage else it.settingsSubPage,
+                    activePlaylistId = prev.playlistId ?: it.activePlaylistId,
+                    hasTabBackStack = navHistory.isNotEmpty,
+                    navDirection = -1
+                )
             }
-            if (prevTab != st.navTab) {
-                val restoredSub = if (prevTab == MainNavTab.SETTINGS) {
-                    SubScreen.NONE
-                } else {
-                    tabSubStacks[prevTab]?.lastOrNull() ?: SubScreen.NONE
-                }
-                val restoredSettings = if (prevTab == MainNavTab.SETTINGS) {
-                    settingsPageStack.lastOrNull() ?: SettingsSubPage.ROOT
-                } else {
-                    st.settingsSubPage
-                }
-                _ui.update {
-                    it.copy(
-                        navTab = prevTab,
-                        subScreen = restoredSub,
-                        settingsSubPage = restoredSettings,
-                        hasTabBackStack = tabBackStack.isNotEmpty()
-                    )
-                }
-                return true
-            }
+            return true
+        }
+        if (st.subScreen == SubScreen.PLAYLIST_DETAIL) {
+            _ui.update { it.copy(subScreen = SubScreen.PLAYLISTS, navDirection = -1) }
+            return true
+        }
+        if (st.subScreen != SubScreen.NONE) {
+            _ui.update { it.copy(subScreen = SubScreen.NONE, navDirection = -1) }
+            return true
+        }
+        if (st.navTab == MainNavTab.SETTINGS && st.settingsSubPage != SettingsSubPage.ROOT) {
+            _ui.update { it.copy(settingsSubPage = SettingsSubPage.ROOT, navDirection = -1) }
+            return true
         }
         return false
     }

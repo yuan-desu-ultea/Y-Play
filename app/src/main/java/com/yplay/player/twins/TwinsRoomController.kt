@@ -77,6 +77,13 @@ class TwinsRoomController(
     private val _chatSuggestions = MutableStateFlow<List<TwinsLinkPreview>>(emptyList())
     val chatSuggestions: StateFlow<List<TwinsLinkPreview>> = _chatSuggestions.asStateFlow()
 
+    private val _chatDrawerOpen = MutableStateFlow(false)
+    val chatDrawerOpen: StateFlow<Boolean> = _chatDrawerOpen.asStateFlow()
+
+    fun setChatDrawerOpen(open: Boolean) {
+        _chatDrawerOpen.value = open
+    }
+
     @Volatile private var onlineTransport: TwinsSupabaseTransport? = null
     @Volatile private var onlineCountdownJob: Job? = null
     @Volatile private var searchJob: Job? = null
@@ -479,6 +486,7 @@ class TwinsRoomController(
         onlineTransport?.leave()
         onlineTransport = null
         lanEngine.leave()
+        _chatDrawerOpen.value = false
         _roomState.value = TwinsRoomState()
     }
 

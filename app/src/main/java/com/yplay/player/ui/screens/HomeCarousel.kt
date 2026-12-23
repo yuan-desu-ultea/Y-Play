@@ -30,6 +30,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.PagerDefaults
+import androidx.compose.foundation.pager.PagerSnapDistance
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
@@ -39,7 +41,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
@@ -50,9 +51,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.boundsInWindow
@@ -116,6 +120,7 @@ fun HomeCarousel(
     deviceVideosCount: Int,
     playlistsCount: Int,
     isAppForeground: Boolean,
+    isParentScrolling: Boolean = false,
     heatmapGrid: XiTrueEngine.XtHeatmapGrid = remember { XiTrueEngine.buildHeatmapGrid(emptyList(), weeks = 34) },
     onOpenFullXiTrue: () -> Unit,
     onShareXiTrue: () -> Unit,
@@ -165,38 +170,33 @@ fun HomeCarousel(
     }
 
     val allowAutoAdvance = isAppForeground &&
+        !isParentScrolling &&
         isLifecycleStarted &&
         isVisibleOnScreen &&
         !talkBackEnabled &&
         !reducedMotion
 
+    val carouselSnapSpec = remember { spring<Float>(dampingRatio = 0.86f, stiffness = 380f) }
+
     LaunchedEffect(allowAutoAdvance, pagerState.currentPage, isDragged, isPressed) {
         if (!allowAutoAdvance || isDragged || isPressed) return@LaunchedEffect
         val sinceTouch = System.currentTimeMillis() - lastManualTouchElapsed
-        val waitMs = if (sinceTouch < 4000L) (4000L - sinceTouch).coerceAtLeast(3500L) else 3500L
+        val waitMs = if (sinceTouch < 5000L) (5000L - sinceTouch).coerceAtLeast(4500L) else 5000L
         delay(waitMs)
         if (allowAutoAdvance && !pagerState.isScrollInProgress) {
             val next = (pagerState.currentPage + 1) % 3
-            pagerState.animateScrollToPage(next, animationSpec = YSpring.spec(YSpringFeel.Smooth))
+            pagerState.animateScrollToPage(next, animationSpec = carouselSnapSpec)
         }
     }
 
     val rankPalette = XiTrueRankThemes.rememberAnimatedPalette(summary.rank, p.isDark)
     val isSwiping = pagerState.isScrollInProgress
 
-    // Smooth rank tint blend across pages (Page 0 & 2 carry rank tint, Page 1 leans carmine)
-    val continuousPos by remember {
-        derivedStateOf {
-            (pagerState.currentPage + pagerState.currentPageOffsetFraction).coerceIn(0f, 2f)
-        }
-    }
-    val cardAccentTarget = remember(continuousPos, rankPalette, p.accent) {
-        val midWeight = 1f - abs(continuousPos - 1f).coerceIn(0f, 1f)
-        lerp(rankPalette.main, p.accent, midWeight)
-    }
+    // Update accent only on settled page changes — never recompose all 3 cards per drag pixel
+    val settledAccentTarget = if (pagerState.currentPage == 1) p.accent else rankPalette.main
     val animatedCardAccent by animateColorAsState(
-        targetValue = cardAccentTarget,
-        animationSpec = if (reducedMotion) snap() else YSpring.spec(YSpringFeel.Smooth),
+        targetValue = settledAccentTarget,
+        animationSpec = if (reducedMotion) snap() else tween(220),
         label = "carouselAccentBlend"
     )
 
@@ -214,32 +214,47 @@ fun HomeCarousel(
             BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
                 val canvasWidth = maxWidth
                 val cardWidth = canvasWidth * 0.83f
+                val cardWidthPx = with(density) { cardWidth.toPx() }
                 val endPadding = (canvasWidth - cardWidth - 16.dp).coerceAtLeast(16.dp)
+                val flingBehavior = PagerDefaults.flingBehavior(
+                    state = pagerState,
+                    pagerSnapDistance = PagerSnapDistance.atMost(1),
+                    snapPositionalThreshold = 0.26f,
+                    snapAnimationSpec = carouselSnapSpec
+                )
 
                 HorizontalPager(
                     state = pagerState,
                     contentPadding = PaddingValues(start = 16.dp, end = endPadding),
                     pageSpacing = 12.dp,
                     beyondViewportPageCount = 2,
+                    flingBehavior = flingBehavior,
                     modifier = Modifier.fillMaxWidth()
                 ) { page ->
-                    val cardOffsetFraction = (pagerState.currentPage - page) + pagerState.currentPageOffsetFraction
-                    val pageActive = pagerState.currentPage == page && !pagerState.isScrollInProgress && isAppForeground && isVisibleOnScreen
-
-                    // Shared element badge continuity weight across Page 0 <-> Page 2 (pure graphicsLayer scale/alpha)
-                    val cardElevationScale = if (reducedMotion) {
-                        1f
-                    } else {
-                        1f - 0.025f * abs(cardOffsetFraction).coerceIn(0f, 1f)
+                    // Read offset strictly inside graphicsLayer / draw lambdas so dragging does zero recomposition
+                    val offsetProvider: () -> Float = {
+                        (pagerState.currentPage - page) + pagerState.currentPageOffsetFraction
                     }
+                    val pageActive = pagerState.currentPage == page && !pagerState.isScrollInProgress && isAppForeground && isVisibleOnScreen
 
                     Box(
                         modifier = Modifier
                             .width(cardWidth)
-                            .height(234.dp)
+                            .height(216.dp)
                             .graphicsLayer {
-                                scaleX = cardElevationScale
-                                scaleY = cardElevationScale
+                                if (reducedMotion) {
+                                    scaleX = 1f
+                                    scaleY = 1f
+                                    alpha = 1f
+                                    translationY = 0f
+                                } else {
+                                    val dist = abs(offsetProvider()).coerceIn(0f, 1f)
+                                    val s = 1f - 0.055f * dist
+                                    scaleX = s
+                                    scaleY = s
+                                    alpha = 1f - 0.24f * dist
+                                    translationY = dist * 4.dp.toPx()
+                                }
                             }
                     ) {
                         when (page) {
@@ -252,21 +267,21 @@ fun HomeCarousel(
                                 onSeeFullCard = {
                                     haptics.tick()
                                     if (pagerState.currentPage != 0) {
-                                        scope.launch { pagerState.animateScrollToPage(0, animationSpec = YSpring.spec(YSpringFeel.Smooth)) }
+                                        scope.launch { pagerState.animateScrollToPage(0, animationSpec = carouselSnapSpec) }
                                     } else {
                                         onOpenFullXiTrue()
                                     }
                                 }
                             )
                             1 -> CapabilitiesCarouselCard(
-                                cardOffsetFraction = cardOffsetFraction,
-                                cardWidthPx = with(density) { cardWidth.toPx() },
+                                offsetProvider = offsetProvider,
+                                cardWidthPx = cardWidthPx,
                                 isActive = pageActive,
                                 isLowEnd = isLowEnd,
                                 onExploreStream = {
                                     haptics.tick()
                                     if (pagerState.currentPage != 1) {
-                                        scope.launch { pagerState.animateScrollToPage(1, animationSpec = YSpring.spec(YSpringFeel.Smooth)) }
+                                        scope.launch { pagerState.animateScrollToPage(1, animationSpec = carouselSnapSpec) }
                                     } else {
                                         onOpenStream()
                                     }
@@ -288,14 +303,14 @@ fun HomeCarousel(
                                 onOpenFullXiTrue = {
                                     haptics.tick()
                                     if (pagerState.currentPage != 2) {
-                                        scope.launch { pagerState.animateScrollToPage(2, animationSpec = YSpring.spec(YSpringFeel.Smooth)) }
+                                        scope.launch { pagerState.animateScrollToPage(2, animationSpec = carouselSnapSpec) }
                                     } else {
                                         onOpenFullXiTrue()
                                     }
                                 },
                                 onCardSurfaceClick = {
                                     if (pagerState.currentPage != 2 || abs(pagerState.currentPageOffsetFraction) > 0.03f) {
-                                        scope.launch { pagerState.animateScrollToPage(2, animationSpec = YSpring.spec(YSpringFeel.Smooth)) }
+                                        scope.launch { pagerState.animateScrollToPage(2, animationSpec = carouselSnapSpec) }
                                     }
                                 },
                                 onShareXiTrue = {
@@ -387,43 +402,44 @@ private fun XtTeaserCard(
     val reducedMotion = rememberReducedMotion()
     val intFmt = remember { NumberFormat.getIntegerInstance(Locale.US) }
 
-    var revealCycle by remember { mutableIntStateOf(0) }
-    LaunchedEffect(isActive) {
-        if (isActive) revealCycle++
+    // Play reveal animation once per mount so flicking back to Page 0 stays crisp and instant
+    var hasRevealed by remember { mutableStateOf(reducedMotion) }
+    LaunchedEffect(isActive, reducedMotion) {
+        if (isActive && !hasRevealed) hasRevealed = true
     }
 
     val rolledHrs by animateFloatAsState(
-        targetValue = if (revealCycle > 0 || reducedMotion) (summary.totalWatchSeconds / 3600.0).toFloat() else 0f,
-        animationSpec = if (reducedMotion) snap() else YSpring.spec(YSpringFeel.Smooth),
+        targetValue = if (hasRevealed || reducedMotion) (summary.totalWatchSeconds / 3600.0).toFloat() else 0f,
+        animationSpec = if (reducedMotion) snap() else spring(dampingRatio = 0.88f, stiffness = 360f),
         label = "xtWrapHrs"
     )
     val rolledPts by animateFloatAsState(
-        targetValue = if (revealCycle > 0 || reducedMotion) summary.points.toFloat() else 0f,
-        animationSpec = if (reducedMotion) snap() else YSpring.spec(YSpringFeel.Smooth),
+        targetValue = if (hasRevealed || reducedMotion) summary.points.toFloat() else 0f,
+        animationSpec = if (reducedMotion) snap() else spring(dampingRatio = 0.88f, stiffness = 360f),
         label = "xtWrapPts"
     )
 
-    // 40ms staggered stat chips + bar fill fraction
     val statAnims = remember { Array(3) { Animatable(if (reducedMotion) 1f else 0f) } }
-    LaunchedEffect(revealCycle, reducedMotion) {
+    LaunchedEffect(hasRevealed, reducedMotion) {
         if (reducedMotion) {
             statAnims.forEach { it.snapTo(1f) }
-        } else {
+        } else if (hasRevealed) {
             statAnims.forEachIndexed { idx, a ->
-                a.snapTo(0f)
-                launch {
-                    delay(idx * 40L)
-                    a.animateTo(1f, spring(dampingRatio = 0.78f, stiffness = 360f))
+                if (a.value < 0.99f) {
+                    launch {
+                        delay(idx * 35L)
+                        a.animateTo(1f, spring(dampingRatio = 0.82f, stiffness = 420f))
+                    }
                 }
             }
         }
     }
 
-    val barFill by animateFloatAsState(
-        targetValue = if (revealCycle > 0 || reducedMotion) 1f else 0f,
-        animationSpec = if (reducedMotion) snap() else YSpring.spec(YSpringFeel.Smooth),
-        label = "xtBarsFill"
-    )
+    val barFill = remember { Animatable(if (reducedMotion) 1f else 0f) }
+    LaunchedEffect(hasRevealed, reducedMotion) {
+        if (reducedMotion) barFill.snapTo(1f)
+        else if (hasRevealed && barFill.value < 0.99f) barFill.animateTo(1f, spring(dampingRatio = 0.86f, stiffness = 340f))
+    }
 
     Column(
         modifier = Modifier
@@ -561,7 +577,11 @@ private fun XtTeaserCard(
                         Box(
                             modifier = Modifier
                                 .fillMaxHeight()
-                                .fillMaxWidth(((src.percent / 100f) * barFill).coerceIn(0.03f, 1f))
+                                .fillMaxWidth((src.percent / 100f).coerceIn(0.03f, 1f))
+                                .graphicsLayer {
+                                    transformOrigin = TransformOrigin(0f, 0.5f)
+                                    scaleX = barFill.value
+                                }
                                 .clip(CircleShape)
                                 .background(rankPalette.progressFill)
                         )
@@ -585,7 +605,7 @@ private fun XtTeaserCard(
  */
 @Composable
 private fun CapabilitiesCarouselCard(
-    cardOffsetFraction: Float,
+    offsetProvider: () -> Float,
     cardWidthPx: Float,
     isActive: Boolean,
     isLowEnd: Boolean,
@@ -594,34 +614,32 @@ private fun CapabilitiesCarouselCard(
     val p = LocalYPlayPalette.current
     val reducedMotion = rememberReducedMotion()
 
-    var revealNonce by remember { mutableIntStateOf(0) }
-    LaunchedEffect(isActive) {
-        if (isActive) revealNonce++
+    var hasRevealed by remember { mutableStateOf(reducedMotion) }
+    LaunchedEffect(isActive, reducedMotion) {
+        if (isActive && !hasRevealed) hasRevealed = true
     }
 
-    val iconScales = remember { Array(4) { Animatable(if (reducedMotion) 1f else 0.72f) } }
-    val iconAlphas = remember { Array(4) { Animatable(if (reducedMotion) 1f else 0.4f) } }
-    LaunchedEffect(revealNonce, reducedMotion) {
+    val iconScales = remember { Array(4) { Animatable(if (reducedMotion) 1f else 0.78f) } }
+    val iconAlphas = remember { Array(4) { Animatable(if (reducedMotion) 1f else 0.45f) } }
+    LaunchedEffect(hasRevealed, reducedMotion) {
         if (reducedMotion) {
             iconScales.forEach { it.snapTo(1f) }
             iconAlphas.forEach { it.snapTo(1f) }
-        } else {
+        } else if (hasRevealed) {
             for (i in 0 until 4) {
-                iconScales[i].snapTo(0.65f)
-                iconAlphas[i].snapTo(0.35f)
-                launch {
-                    delay(i * 55L)
-                    iconScales[i].animateTo(1f, spring(dampingRatio = 0.58f, stiffness = 300f))
-                }
-                launch {
-                    delay(i * 55L)
-                    iconAlphas[i].animateTo(1f, tween(180))
+                if (iconScales[i].value < 0.99f) {
+                    launch {
+                        delay(i * 40L)
+                        iconScales[i].animateTo(1f, spring(dampingRatio = 0.68f, stiffness = 380f))
+                    }
+                    launch {
+                        delay(i * 40L)
+                        iconAlphas[i].animateTo(1f, tween(150))
+                    }
                 }
             }
         }
     }
-
-    val driftPx = if (!reducedMotion && !isLowEnd) cardOffsetFraction * cardWidthPx * 0.30f else 0f
 
     Box(
         modifier = Modifier
@@ -631,7 +649,7 @@ private fun CapabilitiesCarouselCard(
             .border(1.dp, p.border, RoundedCornerShape(YTokens.RadiusOuter))
             .clickable(onClick = onExploreStream)
     ) {
-        // 0.3x parallax subtle carmine glow backdrop (GPU translation only)
+        // 0.3x parallax subtle glow backdrop strictly inside GPU graphicsLayer
         if (!reducedMotion && !isLowEnd) {
             val orbBrush = remember(p.accent) {
                 Brush.radialGradient(listOf(p.accent.copy(alpha = 0.16f), Color.Transparent))
@@ -639,7 +657,7 @@ private fun CapabilitiesCarouselCard(
             Canvas(
                 modifier = Modifier
                     .fillMaxSize()
-                    .graphicsLayer { translationX = driftPx }
+                    .graphicsLayer { translationX = offsetProvider() * cardWidthPx * 0.30f }
             ) {
                 drawCircle(
                     brush = orbBrush,
@@ -686,15 +704,15 @@ private fun CapabilitiesCarouselCard(
                 CapabilityLineRow(
                     title = "Instant playback",
                     desc = "Streams launch under 300 ms",
-                    scaleAnim = iconScales[0].value,
-                    alphaAnim = iconAlphas[0].value
+                    scaleProvider = { iconScales[0].value },
+                    alphaProvider = { iconAlphas[0].value }
                 ) { PlayTriangleIcon(size = 15.dp, tint = p.accentText) }
 
                 CapabilityLineRow(
-                    title = "6-band EQ + bass",
+                    title = "10-band EQ + bass",
                     desc = "Zero-jank audio engine",
-                    scaleAnim = iconScales[1].value,
-                    alphaAnim = iconAlphas[1].value
+                    scaleProvider = { iconScales[1].value },
+                    alphaProvider = { iconAlphas[1].value }
                 ) {
                     EqualizerIcon(
                         bandLevelsNormalized = eqBands,
@@ -708,8 +726,8 @@ private fun CapabilitiesCarouselCard(
                 CapabilityLineRow(
                     title = "PiP + gestures",
                     desc = "Swipe brightness, volume & seek",
-                    scaleAnim = iconScales[2].value,
-                    alphaAnim = iconAlphas[2].value
+                    scaleProvider = { iconScales[2].value },
+                    alphaProvider = { iconAlphas[2].value }
                 ) {
                     PipIcon(
                         expanded = isActive,
@@ -719,10 +737,10 @@ private fun CapabilitiesCarouselCard(
                 }
 
                 CapabilityLineRow(
-                    title = "A-B loop & offline DNS",
+                    title = "A-B loop & DoH DNS",
                     desc = "Private sniffing + loop clips",
-                    scaleAnim = iconScales[3].value,
-                    alphaAnim = iconAlphas[3].value
+                    scaleProvider = { iconScales[3].value },
+                    alphaProvider = { iconAlphas[3].value }
                 ) {
                     AbLoopIcon(
                         phase = if (isActive) AbLoopPhase.LOOP_ACTIVE else AbLoopPhase.A_SET,
@@ -740,8 +758,8 @@ private fun CapabilitiesCarouselCard(
 private fun CapabilityLineRow(
     title: String,
     desc: String,
-    scaleAnim: Float,
-    alphaAnim: Float,
+    scaleProvider: () -> Float,
+    alphaProvider: () -> Float,
     icon: @Composable () -> Unit
 ) {
     val p = LocalYPlayPalette.current
@@ -754,9 +772,10 @@ private fun CapabilityLineRow(
             modifier = Modifier
                 .size(28.dp)
                 .graphicsLayer {
-                    scaleX = scaleAnim
-                    scaleY = scaleAnim
-                    alpha = alphaAnim
+                    val s = scaleProvider()
+                    scaleX = s
+                    scaleY = s
+                    alpha = alphaProvider()
                 }
                 .clip(RoundedCornerShape(8.dp))
                 .background(p.accentSoft),
@@ -914,32 +933,42 @@ private fun XtCarouselDotIndicator(
     onDotClick: (Int) -> Unit
 ) {
     val p = LocalYPlayPalette.current
-    val reducedMotion = rememberReducedMotion()
-    Row(
-        horizontalArrangement = Arrangement.spacedBy(2.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        repeat(pageCount) { idx ->
-            val selected = pagerState.currentPage == idx
-            val width by animateDpAsState(
-                targetValue = if (selected) 20.dp else 6.dp,
-                animationSpec = if (reducedMotion) snap() else YSpring.spec(YSpringFeel.Snappy),
-                label = "pillDotW"
-            )
-            Box(
-                modifier = Modifier
-                    .height(24.dp)
-                    .padding(horizontal = 4.dp)
-                    .clickable { onDotClick(idx) }
-                    .semantics { contentDescription = "Card ${idx + 1} of $pageCount" },
-                contentAlignment = Alignment.Center
-            ) {
+    val inactiveColor = p.textMuted.copy(alpha = 0.30f)
+    Box(contentAlignment = Alignment.Center) {
+        // Draw-phase-only continuous pill-dot morph (zero layout passes during drag)
+        Canvas(modifier = Modifier.width(64.dp).height(16.dp)) {
+            val pos = (pagerState.currentPage + pagerState.currentPageOffsetFraction).coerceIn(0f, (pageCount - 1).toFloat())
+            val dotH = 5.dp.toPx()
+            val minW = 5.dp.toPx()
+            val maxW = 20.dp.toPx()
+            val gap = 6.dp.toPx()
+            val widths = FloatArray(pageCount) { idx ->
+                val weight = (1f - abs(pos - idx)).coerceIn(0f, 1f)
+                floatLerp(minW, maxW, weight)
+            }
+            val totalW = widths.sum() + gap * (pageCount - 1)
+            var x = (size.width - totalW) * 0.5f
+            val y = (size.height - dotH) * 0.5f
+            val corner = CornerRadius(dotH * 0.5f, dotH * 0.5f)
+            for (idx in 0 until pageCount) {
+                val weight = (1f - abs(pos - idx)).coerceIn(0f, 1f)
+                drawRoundRect(
+                    color = lerp(inactiveColor, activeColor, weight),
+                    topLeft = Offset(x, y),
+                    size = Size(widths[idx], dotH),
+                    cornerRadius = corner
+                )
+                x += widths[idx] + gap
+            }
+        }
+        // Invisible touch targets for tap-to-jump
+        Row {
+            repeat(pageCount) { idx ->
                 Box(
                     modifier = Modifier
-                        .width(width)
-                        .height(6.dp)
-                        .clip(CircleShape)
-                        .background(if (selected) activeColor else p.textMuted.copy(alpha = 0.32f))
+                        .size(width = 22.dp, height = 24.dp)
+                        .clickable { onDotClick(idx) }
+                        .semantics { contentDescription = "Card ${idx + 1} of $pageCount" }
                 )
             }
         }
