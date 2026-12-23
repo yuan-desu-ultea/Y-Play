@@ -1,48 +1,48 @@
 {
-    "versionCode":  16,
-    "versionName":  "1.7.1-Stable",
+    "versionCode":  17,
+    "versionName":  "1.7.2-Stable",
     "channel":  "stable",
     "prerelease":  false,
     "minSdk":  29,
     "minSupportedVersionCode":  1,
     "mandatory":  false,
-    "publishedAt":  "2026-12-22T18:56:00+05:30",
-    "releasePageUrl":  "https://github.com/yuan-desu-ultea/Y-Play/releases/tag/v1.7.1-Stable",
-    "apkUrl":  "https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.7.1-Stable/yplay-v1.7.1-Stable-universal-release-signed.apk",
-    "sha256":  "3e83b102df9a6db606f4c3ca898de9fde5e029dca8933451b41f8dff0100d7cf",
-    "sizeBytes":  210850290,
+    "publishedAt":  "2026-12-23T15:17:38+05:30",
+    "releasePageUrl":  "https://github.com/yuan-desu-ultea/Y-Play/releases/tag/v1.7.2-Stable",
+    "apkUrl":  "https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.7.2-Stable/yplay-v1.7.2-Stable-universal-release-signed.apk",
+    "sha256":  "a2fe663a8096d75facf4b485e36e88129f6599a09b1b3de89da3c02724c3763f",
+    "sizeBytes":  210858482,
     "abiUrls":  {
                     "arm64-v8a":  {
-                                      "url":  "https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.7.1-Stable/yplay-v1.7.1-Stable-arm64-v8a-release-signed.apk",
-                                      "sha256":  "81a17ba10daf61c71b63907a5e4029ee926672ef215ff953e5c15b52c179f239",
-                                      "sizeBytes":  65403392
+                                      "url":  "https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.7.2-Stable/yplay-v1.7.2-Stable-arm64-v8a-release-signed.apk",
+                                      "sha256":  "5a771a9e252135bb98f9390e4c19265907cd38be423af70890e2df0fdb62b021",
+                                      "sizeBytes":  65411584
                                   },
                     "armeabi-v7a":  {
-                                        "url":  "https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.7.1-Stable/yplay-v1.7.1-Stable-armeabi-v7a-release-signed.apk",
-                                        "sha256":  "96014f4cae8ac130f791266a0d66cea262bcd558cae40a6fbd0564c7219fd541",
-                                        "sizeBytes":  58747410
+                                        "url":  "https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.7.2-Stable/yplay-v1.7.2-Stable-armeabi-v7a-release-signed.apk",
+                                        "sha256":  "abc2cb8d3d9548114ef5793d9b745eacb0c300a79aeb18defdfffd7b26c38f1e",
+                                        "sizeBytes":  58755602
                                     },
                     "x86_64":  {
-                                   "url":  "https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.7.1-Stable/yplay-v1.7.1-Stable-x86_64-release-signed.apk",
-                                   "sha256":  "37287f0fc3cbebed563b1f56cfcb5a9badd8f94c2e14d2630a14aa01211dcfcf",
-                                   "sizeBytes":  68405733
+                                   "url":  "https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.7.2-Stable/yplay-v1.7.2-Stable-x86_64-release-signed.apk",
+                                   "sha256":  "0ed4ad26f8157e30eebbd88c3cb0e66be093ce8057ef2cf4c38048e6fc565042",
+                                   "sizeBytes":  68413925
                                },
                     "x86":  {
-                                "url":  "https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.7.1-Stable/yplay-v1.7.1-Stable-x86-release-signed.apk",
-                                "sha256":  "5e9353b1e06824159e8a67455fb116dbb106c815a7e4513f106c76cc8b1aea2a",
-                                "sizeBytes":  63994314
+                                "url":  "https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.7.2-Stable/yplay-v1.7.2-Stable-x86-release-signed.apk",
+                                "sha256":  "14b1042a162cc5c609f2fa769d79656b8012982ad5aaf25a80994454c0f9e568",
+                                "sizeBytes":  64002506
                             }
                 },
     "notes":  [
-                  "TWINS Online E2EE: added 12s presence heartbeat, instant reply to new peers, leave frames, 45s stale pruning, and 401 JWT refresh.",
-                  "Wrong-password detection: Lobby now shows a clear error instead of silently dropping unreadable frames.",
-                  "Wi-Fi LAN roster sync: welcome frame now includes all members immediately + synchronized socket writes.",
-                  "Friends by code: added YP-XXXX Add Friend card, incoming vs outgoing pending status, and stable server friend_code on sign-in."
+                  "Smooth Home carousel: zero-recomposition GPU drag, spring fling, continuous pill dots, and paused auto-advance on scroll.",
+                  "Exact-location Back stack: single unified history returning to the exact tab, Settings page, and scroll offset with directional transitions.",
+                  "Decluttered Settings \u0026 Home: concise single-line rows with live status dots/pills and preserved search keywords.",
+                  "Player HUD TWINS Chat \u0026 PiP fix: Chat moved to bottom hybrid bar, extra controls hidden while chatting, side-by-side fullscreen panel, and PiP exit scale fixed."
               ],
     "changelog":  [
-                      "TWINS Online E2EE: added 12s presence heartbeat, instant reply to new peers, leave frames, 45s stale pruning, and 401 JWT refresh.",
-                      "Wrong-password detection: Lobby now shows a clear error instead of silently dropping unreadable frames.",
-                      "Wi-Fi LAN roster sync: welcome frame now includes all members immediately + synchronized socket writes.",
-                      "Friends by code: added YP-XXXX Add Friend card, incoming vs outgoing pending status, and stable server friend_code on sign-in."
+                      "Smooth Home carousel: zero-recomposition GPU drag, spring fling, continuous pill dots, and paused auto-advance on scroll.",
+                      "Exact-location Back stack: single unified history returning to the exact tab, Settings page, and scroll offset with directional transitions.",
+                      "Decluttered Settings \u0026 Home: concise single-line rows with live status dots/pills and preserved search keywords.",
+                      "Player HUD TWINS Chat \u0026 PiP fix: Chat moved to bottom hybrid bar, extra controls hidden while chatting, side-by-side fullscreen panel, and PiP exit scale fixed."
                   ]
 }
