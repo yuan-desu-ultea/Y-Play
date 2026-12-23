@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://yuan-desu-ultea.github.io/Y-Play/sitemap.xml
