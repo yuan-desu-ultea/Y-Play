@@ -1,48 +1,48 @@
 {
-    "versionCode":  17,
-    "versionName":  "1.7.2-Stable",
+    "versionCode":  18,
+    "versionName":  "1.7.3-Stable",
     "channel":  "stable",
     "prerelease":  false,
     "minSdk":  29,
     "minSupportedVersionCode":  1,
     "mandatory":  false,
-    "publishedAt":  "2026-12-23T15:17:38+05:30",
-    "releasePageUrl":  "https://github.com/yuan-desu-ultea/Y-Play/releases/tag/v1.7.2-Stable",
-    "apkUrl":  "https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.7.2-Stable/yplay-v1.7.2-Stable-universal-release-signed.apk",
-    "sha256":  "a2fe663a8096d75facf4b485e36e88129f6599a09b1b3de89da3c02724c3763f",
-    "sizeBytes":  210858482,
+    "publishedAt":  "2026-12-24T16:59:06+05:30",
+    "releasePageUrl":  "https://github.com/yuan-desu-ultea/Y-Play/releases/tag/v1.7.3-Stable",
+    "apkUrl":  "https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.7.3-Stable/yplay-v1.7.3-Stable-universal-release-signed.apk",
+    "sha256":  "065998ed0cff84443ed03a0bb37f5f0c6e6ba6187fc9549395b770165a37e0bf",
+    "sizeBytes":  211018226,
     "abiUrls":  {
                     "arm64-v8a":  {
-                                      "url":  "https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.7.2-Stable/yplay-v1.7.2-Stable-arm64-v8a-release-signed.apk",
-                                      "sha256":  "5a771a9e252135bb98f9390e4c19265907cd38be423af70890e2df0fdb62b021",
-                                      "sizeBytes":  65411584
+                                      "url":  "https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.7.3-Stable/yplay-v1.7.3-Stable-arm64-v8a-release-signed.apk",
+                                      "sha256":  "d4a1a312f2f2a73981498209b2197f9cb82d65c9c8d5000e22e3eacc7104ff18",
+                                      "sizeBytes":  65571328
                                   },
                     "armeabi-v7a":  {
-                                        "url":  "https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.7.2-Stable/yplay-v1.7.2-Stable-armeabi-v7a-release-signed.apk",
-                                        "sha256":  "abc2cb8d3d9548114ef5793d9b745eacb0c300a79aeb18defdfffd7b26c38f1e",
-                                        "sizeBytes":  58755602
+                                        "url":  "https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.7.3-Stable/yplay-v1.7.3-Stable-armeabi-v7a-release-signed.apk",
+                                        "sha256":  "9203361c0700e393b339e0f18780b75ae7c4bd7e18529d02144123cf1d120027",
+                                        "sizeBytes":  58915346
                                     },
                     "x86_64":  {
-                                   "url":  "https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.7.2-Stable/yplay-v1.7.2-Stable-x86_64-release-signed.apk",
-                                   "sha256":  "0ed4ad26f8157e30eebbd88c3cb0e66be093ce8057ef2cf4c38048e6fc565042",
-                                   "sizeBytes":  68413925
+                                   "url":  "https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.7.3-Stable/yplay-v1.7.3-Stable-x86_64-release-signed.apk",
+                                   "sha256":  "b1b255b6f28fafe165994083b5fe1ba7cb7e2b4aa00e47f30370d4c0b1805da0",
+                                   "sizeBytes":  68569573
                                },
                     "x86":  {
-                                "url":  "https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.7.2-Stable/yplay-v1.7.2-Stable-x86-release-signed.apk",
-                                "sha256":  "14b1042a162cc5c609f2fa769d79656b8012982ad5aaf25a80994454c0f9e568",
-                                "sizeBytes":  64002506
+                                "url":  "https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.7.3-Stable/yplay-v1.7.3-Stable-x86-release-signed.apk",
+                                "sha256":  "25b404f2d591c3adadd1c5ab2578f3a964793d017577a203ddb7f5c746554e75",
+                                "sizeBytes":  64162250
                             }
                 },
     "notes":  [
-                  "Smooth Home carousel: zero-recomposition GPU drag, spring fling, continuous pill dots, and paused auto-advance on scroll.",
-                  "Exact-location Back stack: single unified history returning to the exact tab, Settings page, and scroll offset with directional transitions.",
-                  "Decluttered Settings & Home: concise single-line rows with live status dots/pills and preserved search keywords.",
-                  "Player HUD TWINS Chat & PiP fix: Chat moved to bottom hybrid bar, extra controls hidden while chatting, side-by-side fullscreen panel, and PiP exit scale fixed."
+                  "TWINS Accounts & Sync: 6-digit email OTP sign-in/reset, @username with 7-day cooldown, tap-to-copy User ID, and Account Deletion confirmation.",
+                  "In-App Avatar Cropper: pinch zoom, drag pan, 90 deg rotate, 256x256 WebP upload, View/Change/Remove photo sheet, and live PFPs.",
+                  "Watch Party Chat & Queue: 3-way swipe suggestion cards, floating Queue popover, Seen status with mini PFP stack, Playing next popup, and Friends streaks.",
+                  "Fixes: TWINS Chat & Hub keyboard overlap (WindowInsets.ime), Monochrome contrast (+ Add videos, checkmarks, LIVE/Best badges), and Settings back nav."
               ],
     "changelog":  [
-                      "Smooth Home carousel: zero-recomposition GPU drag, spring fling, continuous pill dots, and paused auto-advance on scroll.",
-                      "Exact-location Back stack: single unified history returning to the exact tab, Settings page, and scroll offset with directional transitions.",
-                      "Decluttered Settings & Home: concise single-line rows with live status dots/pills and preserved search keywords.",
-                      "Player HUD TWINS Chat & PiP fix: Chat moved to bottom hybrid bar, extra controls hidden while chatting, side-by-side fullscreen panel, and PiP exit scale fixed."
+                      "TWINS Accounts & Sync: 6-digit email OTP sign-in/reset, @username with 7-day cooldown, tap-to-copy User ID, and Account Deletion confirmation.",
+                      "In-App Avatar Cropper: pinch zoom, drag pan, 90 deg rotate, 256x256 WebP upload, View/Change/Remove photo sheet, and live PFPs.",
+                      "Watch Party Chat & Queue: 3-way swipe suggestion cards, floating Queue popover, Seen status with mini PFP stack, Playing next popup, and Friends streaks.",
+                      "Fixes: TWINS Chat & Hub keyboard overlap (WindowInsets.ime), Monochrome contrast (+ Add videos, checkmarks, LIVE/Best badges), and Settings back nav."
                   ]
 }
