@@ -57,6 +57,10 @@ class TwinsSupabaseTransport(
     private val onQueueAdd: (TwinsLinkPreview) -> Unit = {},
     private val onQueueRemove: (String) -> Unit = {},
     private val onCountdown: (Int, String, String) -> Unit = { _, _, _ -> },
+    private val onCountdownTarget: (Long, String, String) -> Unit = { _, _, _ -> },
+    private val onReadyChanged: (String, Boolean) -> Unit = { _, _ -> },
+    private val onSeenReceived: (String, String, String) -> Unit = { _, _, _ -> },
+    private val onKicked: (String, Boolean) -> Unit = { _, _ -> },
     private val onMemberSeen: (TwinsMember) -> Unit = {},
     private val onMemberLeft: (String) -> Unit = {},
     private val onAuthExpired: () -> String? = { null },
@@ -120,8 +124,29 @@ class TwinsSupabaseTransport(
         enqueueEncryptedFrame(plain)
     }
 
-    fun sendCountdown(seconds: Int, mediaUrl: String, mediaTitle: String) {
-        val plain = """{"type":"countdown","sec":$seconds,"url":${jsonStr(mediaUrl)},"title":${jsonStr(mediaTitle)}}"""
+    fun sendCountdown(
+        seconds: Int,
+        mediaUrl: String,
+        mediaTitle: String,
+        targetStartAtMs: Long = System.currentTimeMillis() + seconds.coerceIn(1, 30) * 1_000L
+    ) {
+        val plain = """{"type":"countdown","sec":$seconds,"targetMs":$targetStartAtMs,"url":${jsonStr(mediaUrl)},"title":${jsonStr(mediaTitle)}}"""
+        enqueueEncryptedFrame(plain)
+    }
+
+    fun sendReady(memberId: String, ready: Boolean) {
+        val plain = """{"type":"ready","id":${jsonStr(memberId)},"ready":$ready}"""
+        enqueueEncryptedFrame(plain)
+    }
+
+    fun sendSeen(messageId: String, readerName: String, readerAvatar: String) {
+        val safeAv = sanitizeRemoteAvatar(readerAvatar)
+        val plain = """{"type":"seen","msgId":${jsonStr(messageId)},"name":${jsonStr(readerName)},"avatar":${jsonStr(safeAv)}}"""
+        enqueueEncryptedFrame(plain)
+    }
+
+    fun sendKick(targetId: String, ban: Boolean) {
+        val plain = """{"type":"kicked","targetId":${jsonStr(targetId)},"ban":$ban}"""
         enqueueEncryptedFrame(plain)
     }
 
@@ -131,7 +156,7 @@ class TwinsSupabaseTransport(
         lastPresenceSentMs = System.currentTimeMillis()
         val frameId = "p_${sanitized.id}_${lastPresenceSentMs}"
         sentFrameIds.add(frameId)
-        val plain = """{"type":"presence","fid":${jsonStr(frameId)},"id":${jsonStr(sanitized.id)},"name":${jsonStr(sanitized.displayName)},"initials":${jsonStr(sanitized.initials)},"avatar":${jsonStr(sanitized.avatarUrl)},"status":${jsonStr(sanitized.status.name)}}"""
+        val plain = """{"type":"presence","fid":${jsonStr(frameId)},"id":${jsonStr(sanitized.id)},"name":${jsonStr(sanitized.displayName)},"username":${jsonStr(sanitized.username)},"tier":${sanitized.tierLevel},"initials":${jsonStr(sanitized.initials)},"avatar":${jsonStr(sanitized.avatarUrl)},"status":${jsonStr(sanitized.status.name)},"ready":${sanitized.isReady}}"""
         enqueueEncryptedFrame(plain)
     }
 
@@ -139,7 +164,7 @@ class TwinsSupabaseTransport(
         lastPresenceSentMs = System.currentTimeMillis()
         val frameId = "p_${member.id}_${lastPresenceSentMs}"
         sentFrameIds.add(frameId)
-        val plain = """{"type":"presence","fid":${jsonStr(frameId)},"id":${jsonStr(member.id)},"name":${jsonStr(member.displayName)},"initials":${jsonStr(member.initials)},"avatar":${jsonStr(member.avatarUrl)},"status":${jsonStr(member.status.name)}}"""
+        val plain = """{"type":"presence","fid":${jsonStr(frameId)},"id":${jsonStr(member.id)},"name":${jsonStr(member.displayName)},"username":${jsonStr(member.username)},"tier":${member.tierLevel},"initials":${jsonStr(member.initials)},"avatar":${jsonStr(member.avatarUrl)},"status":${jsonStr(member.status.name)},"ready":${member.isReady}}"""
         postEncryptedFrameSync(plain, allowAuthRefresh = true)
     }
 
@@ -287,9 +312,12 @@ class TwinsSupabaseTransport(
                 onChat(
                     TwinsChatMessage(
                         id = msgId,
+                        senderId = obj.optString("senderId"),
                         senderName = obj.optString("sender", "Guest"),
+                        senderUsername = obj.optString("username"),
                         senderInitials = obj.optString("initials", "G"),
-                        senderAvatar = obj.optString("avatar"),
+                        senderAvatar = sanitizeRemoteAvatar(obj.optString("avatar")),
+                        senderTierLevel = obj.optInt("tier", 1).coerceAtLeast(1),
                         isHost = obj.optBoolean("isHost", false),
                         isSelf = false,
                         text = obj.optString("text"),
@@ -314,7 +342,27 @@ class TwinsSupabaseTransport(
                 if (url.isNotBlank()) onQueueRemove(url)
             }
             "countdown" -> {
-                onCountdown(obj.optInt("sec", 10).coerceIn(1, 30), obj.optString("url"), obj.optString("title"))
+                val sec = obj.optInt("sec", TwinsSyncMath.DEFAULT_COUNTDOWN_SECONDS).coerceIn(1, 30)
+                val targetMs = obj.optLong("targetMs", 0L)
+                val url = obj.optString("url")
+                val title = obj.optString("title")
+                if (targetMs > 0L) onCountdownTarget(targetMs, url, title)
+                else onCountdown(sec, url, title)
+            }
+            "ready" -> {
+                val id = obj.optString("id").trim()
+                if (id.isNotBlank()) onReadyChanged(id, obj.optBoolean("ready", true))
+            }
+            "seen" -> {
+                val msgId = obj.optString("msgId").trim()
+                val name = obj.optString("name").trim()
+                if (msgId.isNotBlank() && name.isNotBlank()) {
+                    onSeenReceived(msgId, name, sanitizeRemoteAvatar(obj.optString("avatar")))
+                }
+            }
+            "kicked" -> {
+                val targetId = obj.optString("targetId").trim()
+                if (targetId.isNotBlank()) onKicked(targetId, obj.optBoolean("ban", false))
             }
             "presence" -> {
                 val fid = obj.optString("fid")
@@ -334,8 +382,11 @@ class TwinsSupabaseTransport(
                         id = memberId,
                         displayName = name,
                         initials = obj.optString("initials").ifBlank { name.firstOrNull()?.uppercaseChar()?.toString() ?: "G" },
+                        username = obj.optString("username"),
                         avatarUrl = sanitizeRemoteAvatar(obj.optString("avatar")),
-                        status = st
+                        status = st,
+                        isReady = obj.optBoolean("ready", true),
+                        tierLevel = obj.optInt("tier", 1).coerceAtLeast(1)
                     )
                 )
                 // Immediately reply with our presence so a newly joined peer sees us right away
@@ -477,7 +528,7 @@ class TwinsSupabaseTransport(
             val linkPart = message.linkPreview?.let { lp ->
                 ""","link":{"url":${jsonStr(lp.url)},"title":${jsonStr(lp.title)},"source":${jsonStr(lp.source)},"dur":${lp.durationSec},"thumb":${jsonStr(lp.thumbUrl)},"quality":${jsonStr(lp.qualityLabel)}}"""
             }.orEmpty()
-            return """{"type":"chat","id":${jsonStr(message.id)},"sender":${jsonStr(message.senderName)},"initials":${jsonStr(message.senderInitials)},"avatar":${jsonStr(message.senderAvatar)},"isHost":${message.isHost},"text":${jsonStr(message.text)},"ts":${message.timestampMs}$linkPart}"""
+            return """{"type":"chat","id":${jsonStr(message.id)},"senderId":${jsonStr(message.senderId)},"sender":${jsonStr(message.senderName)},"username":${jsonStr(message.senderUsername)},"tier":${message.senderTierLevel},"initials":${jsonStr(message.senderInitials)},"avatar":${jsonStr(sanitizeRemoteAvatar(message.senderAvatar))},"isHost":${message.isHost},"text":${jsonStr(message.text)},"ts":${message.timestampMs}$linkPart}"""
         }
 
         fun encodeSyncPayload(event: TwinsSyncEvent): String {

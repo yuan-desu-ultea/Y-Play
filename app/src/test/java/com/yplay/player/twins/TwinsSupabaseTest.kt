@@ -17,8 +17,8 @@ class TwinsSupabaseTest {
 
         val msg = TwinsChatMessage(
             id = "m1",
-            senderName = "Nitin",
-            senderInitials = "N",
+            senderName = "Alex",
+            senderInitials = "A",
             isHost = true,
             text = "Private meetup link",
             linkPreview = TwinsLinkPreview(
@@ -37,7 +37,7 @@ class TwinsSupabaseTest {
         // Strictly verify NO plaintext leaks on the wire
         assertFalse(wireBody.contains(roomCode))
         assertFalse(wireBody.contains(password))
-        assertFalse(wireBody.contains("Nitin"))
+        assertFalse(wireBody.contains("Alex"))
         assertFalse(wireBody.contains("Private meetup link"))
         assertFalse(wireBody.contains("Secret Trailer 4K"))
         assertFalse(wireBody.contains("dQw4w9WgXcQ"))

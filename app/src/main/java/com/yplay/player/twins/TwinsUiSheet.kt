@@ -19,6 +19,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -45,6 +47,10 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import com.yplay.player.BuildConfig
+import com.yplay.player.extractor.SharedHttpClient
+import okhttp3.Request
+import java.util.concurrent.ConcurrentHashMap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
@@ -53,6 +59,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -75,32 +82,58 @@ import kotlin.math.roundToInt
 // Crisp Y Play 1.8dp Canvas Icons (zero emojis, zero Unicode arrows/symbols)
 // ---------------------------------------------------------------------------
 
+/** Neutral geometric Y-Play Sync Mark (replaces hearts across the app). */
 @Composable
-fun TwinsHeartsIcon(tint: Color, size: Dp = 26.dp, modifier: Modifier = Modifier) {
+fun TwinsBrandIcon(tint: Color, size: Dp = 26.dp, modifier: Modifier = Modifier) {
     Canvas(modifier = modifier.size(size)) {
         val w = this.size.width
         val h = this.size.height
-        val sw = (w / 14.5f).coerceAtLeast(1.3.dp.toPx())
-        val stroke = Stroke(width = sw, cap = StrokeCap.Round, join = StrokeJoin.Round)
-
-        fun buildHeart(cx: Float, cy: Float, sc: Float): Path = Path().apply {
-            moveTo(cx, cy + 5.6f * sc)
-            cubicTo(cx - 7.8f * sc, cy + 0.6f * sc, cx - 7.6f * sc, cy - 5.8f * sc, cx - 3.6f * sc, cy - 5.8f * sc)
-            cubicTo(cx - 1.5f * sc, cy - 5.8f * sc, cx - 0.4f * sc, cy - 4.4f * sc, cx, cy - 3.2f * sc)
-            cubicTo(cx + 0.4f * sc, cy - 4.4f * sc, cx + 1.5f * sc, cy - 5.8f * sc, cx + 3.6f * sc, cy - 5.8f * sc)
-            cubicTo(cx + 7.6f * sc, cy - 5.8f * sc, cx + 7.8f * sc, cy + 0.6f * sc, cx, cy + 5.6f * sc)
+        val sw = (w / 13f).coerceAtLeast(1.5.dp.toPx())
+        val r = w * 0.24f
+        drawCircle(
+            color = tint,
+            radius = r,
+            center = Offset(w * 0.38f, h * 0.50f),
+            style = Stroke(width = sw)
+        )
+        drawCircle(
+            color = tint.copy(alpha = 0.72f),
+            radius = r,
+            center = Offset(w * 0.62f, h * 0.50f),
+            style = Stroke(width = sw)
+        )
+        val play = Path().apply {
+            moveTo(w * 0.45f, h * 0.40f)
+            lineTo(w * 0.59f, h * 0.50f)
+            lineTo(w * 0.45f, h * 0.60f)
             close()
         }
-
-        val sc = w / 19f
-        val back = buildHeart(w * 0.37f, h * 0.46f, sc)
-        val front = buildHeart(w * 0.63f, h * 0.56f, sc)
-        drawPath(back, color = tint.copy(alpha = 0.24f))
-        drawPath(back, color = tint.copy(alpha = 0.78f), style = stroke)
-        drawPath(front, color = tint.copy(alpha = 0.38f))
-        drawPath(front, color = tint, style = stroke)
+        drawPath(play, color = tint)
     }
 }
+
+@Composable
+fun TwinsQueueNavIcon(tint: Color, size: Dp = 15.dp, modifier: Modifier = Modifier) {
+    Canvas(modifier = modifier.size(size)) {
+        val w = this.size.width
+        val h = this.size.height
+        val sw = 1.7.dp.toPx()
+        drawLine(tint, Offset(w * 0.14f, h * 0.26f), Offset(w * 0.66f, h * 0.26f), sw, StrokeCap.Round)
+        drawLine(tint, Offset(w * 0.14f, h * 0.52f), Offset(w * 0.66f, h * 0.52f), sw, StrokeCap.Round)
+        drawLine(tint, Offset(w * 0.14f, h * 0.78f), Offset(w * 0.48f, h * 0.78f), sw, StrokeCap.Round)
+        val tri = Path().apply {
+            moveTo(w * 0.66f, h * 0.58f)
+            lineTo(w * 0.90f, h * 0.72f)
+            lineTo(w * 0.66f, h * 0.86f)
+            close()
+        }
+        drawPath(tri, color = tint)
+    }
+}
+
+@Composable
+fun TwinsHeartsIcon(tint: Color, size: Dp = 26.dp, modifier: Modifier = Modifier) =
+    TwinsBrandIcon(tint = tint, size = size, modifier = modifier)
 
 @Composable
 fun TwinsEyeIcon(visible: Boolean, tint: Color, size: Dp = 18.dp, modifier: Modifier = Modifier) {
@@ -293,30 +326,58 @@ fun TwinsCloseIcon(tint: Color, size: Dp = 15.dp, modifier: Modifier = Modifier)
     }
 }
 
+private object TwinsRemoteAvatarCache {
+    val bitmaps = ConcurrentHashMap<String, androidx.compose.ui.graphics.ImageBitmap>()
+}
+
 @Composable
 fun TwinsAvatarPfp(
     initials: String,
     localAvatarPath: String = "",
     size: Dp = 30.dp,
     isSelf: Boolean = false,
+    cacheBustKey: Long = 0L,
     modifier: Modifier = Modifier
 ) {
     val p = LocalYPlayPalette.current
-    var bmp by remember(localAvatarPath) { mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null) }
-    LaunchedEffect(localAvatarPath) {
-        if (localAvatarPath.isNotBlank()) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val cacheKey = "${localAvatarPath}_$cacheBustKey"
+    var bmp by remember(cacheKey) { mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(TwinsRemoteAvatarCache.bitmaps[cacheKey]) }
+    LaunchedEffect(cacheKey) {
+        if (localAvatarPath.isNotBlank() && bmp == null) {
             bmp = withContext(Dispatchers.IO) {
                 runCatching {
                     val f = File(localAvatarPath)
-                    if (f.isFile) BitmapFactory.decodeFile(f.absolutePath)?.asImageBitmap() else null
-                }.getOrNull()
+                    if (f.isFile) {
+                        BitmapFactory.decodeFile(f.absolutePath)?.asImageBitmap()
+                    } else if (BuildConfig.SUPABASE_URL.startsWith("https://") && localAvatarPath.contains("/")) {
+                        val session = TwinsAuthStore(context.applicationContext).loadSession()
+                        if (!session.isSignedIn) return@runCatching null
+                        val base = BuildConfig.SUPABASE_URL.trim().trimEnd('/')
+                        val url = if (localAvatarPath.startsWith("http")) localAvatarPath
+                        else "$base/storage/v1/object/authenticated/avatars/${localAvatarPath.trimStart('/')}${if (cacheBustKey > 0L) "?v=$cacheBustKey" else ""}"
+                        val req = Request.Builder()
+                            .url(url)
+                            .addHeader("apikey", BuildConfig.SUPABASE_ANON_KEY)
+                            .addHeader("Authorization", "Bearer ${session.accessToken}")
+                            .get()
+                            .build()
+                        SharedHttpClient.instance.client.newCall(req).execute().use { resp ->
+                            if (!resp.isSuccessful) return@use null
+                            val bytes = resp.body?.bytes() ?: return@use null
+                            BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
+                        }
+                    } else null
+                }.getOrNull()?.also { loaded ->
+                    TwinsRemoteAvatarCache.bitmaps[cacheKey] = loaded
+                }
             }
-        } else {
+        } else if (localAvatarPath.isBlank()) {
             bmp = null
         }
     }
     val gradient = when {
-        p.accent == Color.White -> Brush.linearGradient(listOf(Color(0xFF27272A), Color(0xFF27272A)))
+        p.accent == Color.White -> Brush.linearGradient(listOf(Color(0xFF333333), Color(0xFF1F1F1F)))
         isSelf -> Brush.linearGradient(listOf(p.accent, p.heroStart))
         else -> Brush.linearGradient(listOf(Color(0xFF334155), Color(0xFF0F172A)))
     }
@@ -360,18 +421,38 @@ fun TwinsChatDrawer(
     onSearchQueryChange: (String) -> Unit = {},
     onSendMessage: (text: String, linkPreview: TwinsLinkPreview?) -> Unit,
     onPlayPreview: (TwinsLinkPreview) -> Unit,
+    onEnqueueSuggestion: (TwinsLinkPreview) -> Unit = onPlayPreview,
     onRemoveQueueItem: (String) -> Unit = {},
     onRejectSuggestion: (TwinsLinkPreview) -> Unit,
+    onUndoRejectSuggestion: (TwinsLinkPreview) -> Unit = {},
+    onAddFriendByUsername: (String) -> Unit = {},
+    onKickMember: (String, Boolean) -> Unit = { _, _ -> },
+    onMuteMember: (String) -> Unit = {},
+    onBlockUser: (String) -> Unit = {},
     onOpenLobby: () -> Unit = {},
     onClose: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val p = LocalYPlayPalette.current
     var draft by remember { mutableStateOf("") }
+    var showQueuePop by remember { mutableStateOf(false) }
+    var suggestionsCollapsed by remember { mutableStateOf(false) }
+    var selectedUser by remember { mutableStateOf<TwinsChatMessage?>(null) }
+    var undoBanner by remember { mutableStateOf<TwinsLinkPreview?>(null) }
     val listState = rememberLazyListState()
     val timeFmt = remember { SimpleDateFormat("HH:mm", Locale.getDefault()) }
 
-    LaunchedEffect(roomState.messages.size) {
+    LaunchedEffect(undoBanner) {
+        if (undoBanner != null) {
+            kotlinx.coroutines.delay(4_000L)
+            undoBanner = null
+        }
+    }
+
+    val imeBottomPx = WindowInsets.ime.getBottom(LocalDensity.current)
+    val isImeVisible = imeBottomPx > 0
+
+    LaunchedEffect(roomState.messages.size, isImeVisible) {
         if (roomState.messages.isNotEmpty()) {
             listState.animateScrollToItem(roomState.messages.lastIndex)
         }
@@ -415,6 +496,29 @@ fun TwinsChatDrawer(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                Box {
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(p.pill)
+                            .border(1.dp, p.border, RoundedCornerShape(999.dp))
+                            .clickable { showQueuePop = true }
+                            .padding(horizontal = 8.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        TwinsQueueNavIcon(tint = p.textPrimary, size = 12.dp)
+                        Text("Queue · ${roomState.queue.size}", color = p.textPrimary, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                    }
+                    if (showQueuePop) {
+                        TwinsQueuePopover(
+                            queue = roomState.queue,
+                            onPlayNow = onPlayPreview,
+                            onRemove = onRemoveQueueItem,
+                            onDismiss = { showQueuePop = false }
+                        )
+                    }
+                }
                 Text(
                     text = "Lobby",
                     color = p.accentText,
@@ -470,7 +574,8 @@ fun TwinsChatDrawer(
                                 initials = msg.senderInitials,
                                 localAvatarPath = msg.senderAvatar,
                                 size = if (isSidePanel) 20.dp else 24.dp,
-                                isSelf = false
+                                isSelf = false,
+                                modifier = Modifier.clickable { selectedUser = msg }
                             )
                             Spacer(Modifier.width(6.dp))
                         }
@@ -579,6 +684,31 @@ fun TwinsChatDrawer(
                             )
                         }
                     }
+                    // Compact "Seen" text ONLY (no ticks) + overlapping mini PFP stack
+                    if (msg.isSelf && msg.seenByNames.isNotEmpty() && msg.id == roomState.messages.lastOrNull { it.isSelf }?.id) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
+                            horizontalArrangement = Arrangement.End,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "Seen",
+                                color = p.textMuted,
+                                fontSize = 9.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.padding(end = 4.dp)
+                            )
+                            msg.seenByNames.take(3).forEachIndexed { idx, name ->
+                                TwinsAvatarPfp(
+                                    initials = name.firstOrNull()?.uppercaseChar()?.toString() ?: "Y",
+                                    localAvatarPath = msg.seenByAvatars.getOrNull(idx).orEmpty(),
+                                    size = 13.dp,
+                                    isSelf = false,
+                                    modifier = Modifier.offset(x = (-4 * idx).dp)
+                                )
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -615,80 +745,77 @@ fun TwinsChatDrawer(
             }
         }
 
-        // Inline search suggestions with slide-left-to-reject (Board 4)
-        if (draft.isNotBlank() && suggestions.isNotEmpty()) {
-            Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(p.divider))
-            Column(
+        // 3-Way Swipe suggestions strip (Left=Remove w/ lid tilt, Right=Queue w/ dedupe, Up=Collapse handle)
+        val queuedNorms = remember(roomState.queue) {
+            roomState.queue.map { TwinsSyncMath.normalizeMediaUrl(it.url) }.toSet()
+        }
+        if (!(isSidePanel && isImeVisible)) {
+            TwinsSuggestionStrip(
+                suggestions = suggestions,
+                queuedUrlsNorm = queuedNorms,
+                collapsed = suggestionsCollapsed,
+                onCollapsedChange = { suggestionsCollapsed = it },
+                onSendSuggestion = { sug ->
+                    onSendMessage("", sug)
+                    draft = ""
+                },
+                onDismissSuggestion = { sug ->
+                    onRejectSuggestion(sug)
+                    undoBanner = sug
+                },
+                onEnqueueSuggestion = onEnqueueSuggestion
+            )
+        }
+
+        undoBanner?.let { removed ->
+            Row(
                 modifier = Modifier
+                    .padding(horizontal = 12.dp, vertical = 4.dp)
                     .fillMaxWidth()
-                    .background(p.bg)
-                    .padding(horizontal = 10.dp, vertical = 6.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(p.pill)
+                    .border(1.dp, p.border, RoundedCornerShape(12.dp))
+                    .padding(horizontal = 12.dp, vertical = 7.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                suggestions.take(2).forEach { sug ->
-                    var offsetX by remember(sug.url) { mutableFloatStateOf(0f) }
-                    val animatedX by animateFloatAsState(
-                        targetValue = offsetX,
-                        animationSpec = spring(stiffness = Spring.StiffnessMedium),
-                        label = "twins_chat_sug_swipe"
-                    )
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(p.accent)
-                    ) {
-                        Text(
-                            text = "Reject",
-                            color = if (p.accent == Color.White) Color.Black else Color.White,
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier.align(Alignment.CenterEnd).padding(end = 12.dp)
-                        )
-                        Row(
-                            modifier = Modifier
-                                .offset { IntOffset(animatedX.roundToInt(), 0) }
-                                .fillMaxWidth()
-                                .background(p.surface)
-                                .pointerInput(sug.url) {
-                                    detectHorizontalDragGestures(
-                                        onDragEnd = {
-                                            if (offsetX < -110f) onRejectSuggestion(sug)
-                                            else offsetX = 0f
-                                        },
-                                        onHorizontalDrag = { _, drag ->
-                                            offsetX = (offsetX + drag).coerceAtMost(0f)
-                                        }
-                                    )
-                                }
-                                .clickable {
-                                    onSendMessage("", sug)
-                                    draft = ""
-                                }
-                                .padding(horizontal = 6.dp, vertical = 5.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            YProgressThumbnail(
-                                sourceUrl = sug.url,
-                                thumbUrl = sug.thumbUrl,
-                                cornerRadius = 6.dp,
-                                modifier = Modifier.width(44.dp).height(26.dp)
-                            )
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(sug.title, color = p.textPrimary, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                val sub = buildString {
-                                    append(sug.source)
-                                    if (sug.durationSec > 0L) append(" · ${formatDurationSec(sug.durationSec)}")
-                                    append(" · slide left to reject")
-                                }
-                                Text(sub, color = p.textSecondary, fontSize = 9.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            }
-                            TwinsPlusIcon(tint = p.textSecondary, size = 15.dp)
-                        }
+                Text("Dismissed", color = p.textSecondary, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                Text(
+                    text = "UNDO",
+                    color = p.accentText,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    modifier = Modifier.clickable {
+                        onUndoRejectSuggestion(removed)
+                        undoBanner = null
                     }
-                }
+                )
             }
+        }
+
+        selectedUser?.let { msg ->
+            TwinsUserProfileDialog(
+                displayName = msg.senderName,
+                username = msg.senderUsername,
+                avatarUrl = msg.senderAvatar,
+                statusLabel = "In room",
+                isOnline = true,
+                tierLevel = msg.senderTierLevel,
+                streakDays = 0,
+                relationship = "none",
+                inRoom = true,
+                isHostViewer = roomState.isHost,
+                onDismiss = { selectedUser = null },
+                onAddOrRemoveFriend = {
+                    val target = msg.senderUsername.ifBlank { msg.senderId }
+                    if (target.isNotBlank()) onAddFriendByUsername(target)
+                },
+                onInvite = onOpenLobby,
+                onMute = { if (msg.senderId.isNotBlank()) onMuteMember(msg.senderId) },
+                onKick = { if (msg.senderId.isNotBlank()) onKickMember(msg.senderId, false) },
+                onBan = { if (msg.senderId.isNotBlank()) onKickMember(msg.senderId, true) },
+                onBlock = { if (msg.senderId.isNotBlank()) onBlockUser(msg.senderId) }
+            )
         }
 
         // Message input + crisp Canvas send button (Board 4: 40dp, Board 5: 34dp)

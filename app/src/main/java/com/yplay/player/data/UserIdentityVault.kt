@@ -118,12 +118,12 @@ object UserIdentityVault {
         }.getOrDefault("unsigned")
     }
 
-    private fun getOrCreateAesKey(): SecretKey? = runCatching {
+    private fun getOrCreateAesKey(alias: String = KEY_ALIAS): SecretKey? = runCatching {
         val ks = KeyStore.getInstance(KEYSTORE_PROVIDER).apply { load(null) }
-        (ks.getKey(KEY_ALIAS, null) as? SecretKey) ?: run {
+        (ks.getKey(alias, null) as? SecretKey) ?: run {
             val gen = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, KEYSTORE_PROVIDER)
             val spec = KeyGenParameterSpec.Builder(
-                KEY_ALIAS,
+                alias,
                 KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT
             )
                 .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
@@ -135,24 +135,30 @@ object UserIdentityVault {
         }
     }.getOrNull()
 
-    private fun sealIdentityJson(jsonText: String): String? = runCatching {
-        val key = getOrCreateAesKey() ?: return null
+    /** Reusable Keystore AES-256-GCM string encryption helper for sensitive tokens. */
+    fun sealString(alias: String, plainText: String): String? = runCatching {
+        val key = getOrCreateAesKey(alias) ?: return null
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.ENCRYPT_MODE, key)
         val iv = cipher.iv
-        val ciphertext = cipher.doFinal(jsonText.toByteArray(StandardCharsets.UTF_8))
+        val ciphertext = cipher.doFinal(plainText.toByteArray(StandardCharsets.UTF_8))
         Base64.encodeToString(iv, Base64.NO_WRAP) + "." + Base64.encodeToString(ciphertext, Base64.NO_WRAP)
     }.getOrNull()
 
-    private fun unsealIdentityJson(blob: String): JSONObject? = runCatching {
+    /** Decrypts a string previously sealed with [sealString]; returns `null` if tampered or unreadable. */
+    fun unsealString(alias: String, blob: String): String? = runCatching {
         val parts = blob.split('.', limit = 2)
         if (parts.size != 2) return null
-        val key = getOrCreateAesKey() ?: return null
+        val key = getOrCreateAesKey(alias) ?: return null
         val iv = Base64.decode(parts[0], Base64.NO_WRAP)
         val ciphertext = Base64.decode(parts[1], Base64.NO_WRAP)
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(128, iv))
-        val plain = String(cipher.doFinal(ciphertext), StandardCharsets.UTF_8)
-        JSONObject(plain)
+        String(cipher.doFinal(ciphertext), StandardCharsets.UTF_8)
     }.getOrNull()
+
+    private fun sealIdentityJson(jsonText: String): String? = sealString(KEY_ALIAS, jsonText)
+
+    private fun unsealIdentityJson(blob: String): JSONObject? =
+        unsealString(KEY_ALIAS, blob)?.let { runCatching { JSONObject(it) }.getOrNull() }
 }

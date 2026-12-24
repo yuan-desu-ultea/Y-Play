@@ -1135,6 +1135,7 @@ private fun SettingsSubPageHost(
                         YToggleRow("Download complete notifications", settings.notifDownloads, { v -> controller.settingsStore.update { it.copy(notifDownloads = v) } })
                         YToggleRow("In-app update availability alerts", settings.notifUpdates, { v -> controller.settingsStore.update { it.copy(notifUpdates = v) } })
                         YToggleRow("Show controls on lock screen", settings.notifLockScreen, { v -> controller.settingsStore.update { it.copy(notifLockScreen = v) } })
+                YToggleRow("Live Watch Party notification", settings.notifWatchPartyLive, { v -> controller.settingsStore.update { it.copy(notifWatchPartyLive = v) } })
                     }
                 }
 

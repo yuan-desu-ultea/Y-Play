@@ -35,8 +35,8 @@ android {
         applicationId = "com.yplay.player"
         minSdk = 29
         targetSdk = 36
-        versionCode = 17
-        versionName = "1.7.2-Stable"
+        versionCode = 18
+        versionName = "1.7.3-Stable"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("String", "SUPABASE_URL", "\"${supabaseUrl.replace("\"", "\\\"")}\"")
         buildConfigField("String", "SUPABASE_ANON_KEY", "\"${supabaseAnonKey.replace("\"", "\\\"")}\"")

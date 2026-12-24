@@ -306,6 +306,7 @@ fun YAccentButton(
 ) {
     val p = LocalYPlayPalette.current
     val shape = RoundedCornerShape(YTokens.RadiusInner)
+    val onAccentColor = if (p.accent == Color.White) Color.Black else Color.White
     Box(
         modifier = modifier
             .defaultMinSize(minHeight = YTokens.TouchTargetMin)
@@ -317,7 +318,7 @@ fun YAccentButton(
     ) {
         Text(
             text = text,
-            color = Color.White,
+            color = onAccentColor,
             style = MaterialTheme.typography.labelLarge,
             fontWeight = FontWeight.SemiBold,
             maxLines = 1

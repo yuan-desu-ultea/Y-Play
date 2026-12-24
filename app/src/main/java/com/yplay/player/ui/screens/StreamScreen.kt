@@ -612,7 +612,7 @@ fun StreamScreen(
                                 contentAlignment = Alignment.Center
                             ) {
                                 if (isChecked) {
-                                    Text("✓", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                    Text("✓", color = if (p.accent == Color.White) Color.Black else Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                                 }
                             }
                         } else {

@@ -767,7 +767,7 @@ private fun UpdatePackageOptionCard(
                 ) {
                     Text(
                         text = "Best",
-                        color = androidx.compose.ui.graphics.Color.White,
+                        color = if (p.accent == androidx.compose.ui.graphics.Color.White) androidx.compose.ui.graphics.Color.Black else androidx.compose.ui.graphics.Color.White,
                         fontSize = 10.sp,
                         fontWeight = FontWeight.Bold
                     )

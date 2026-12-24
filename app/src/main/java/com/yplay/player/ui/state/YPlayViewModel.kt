@@ -291,7 +291,8 @@ class YPlayController(
     val twinsController = TwinsRoomController(
         context = appContext,
         regionProvider = { settingsStore.current.effectiveCountryCode() },
-        languageProvider = { settingsStore.current.contentLanguage }
+        languageProvider = { settingsStore.current.contentLanguage },
+        liveNotifEnabledProvider = { settingsStore.current.notifWatchPartyLive }
     )
 
     val settings: StateFlow<YPlaySettings> = settingsStore.settings
@@ -367,17 +368,47 @@ class YPlayController(
         twinsController.bindCallbacks(
             onRemoteSync = { ev ->
                 scope.launch(Dispatchers.Main.immediate) {
+                    val nowMs = System.currentTimeMillis()
+                    val localMs = playbackSnapshot.value.positionMs.coerceAtLeast(0L)
                     when (ev.action) {
                         "play" -> {
+                            val expectedMs = com.yplay.player.twins.TwinsSyncMath.expectedPositionMs(
+                                eventPositionMs = ev.positionMs,
+                                eventSentAtMs = ev.timestampMs,
+                                nowAdjustedMs = nowMs,
+                                isPlaying = true
+                            )
                             if (ev.mediaUrl.isNotBlank() && ev.mediaUrl != _ui.value.activeItem?.sourceUrl) {
                                 playStreamUrl(ev.mediaUrl, ev.mediaTitle.ifBlank { "TWINS Stream" })
+                                if (expectedMs > 0L) {
+                                    delay(900L)
+                                    mediaEngine.control("seek_ms", expectedMs.toString())
+                                }
                             } else {
                                 mediaEngine.control("play")
+                                when (val corr = com.yplay.player.twins.TwinsSyncMath.decideCorrection(localMs, expectedMs)) {
+                                    is com.yplay.player.twins.TwinsSyncMath.Correction.HardSeek -> {
+                                        mediaEngine.control("seek_ms", corr.targetMs.toString())
+                                        mediaEngine.control("set_rate", "1.0")
+                                    }
+                                    is com.yplay.player.twins.TwinsSyncMath.Correction.NudgeRate -> {
+                                        mediaEngine.control("set_rate", corr.speed.toString())
+                                    }
+                                    com.yplay.player.twins.TwinsSyncMath.Correction.None -> {
+                                        mediaEngine.control("set_rate", "1.0")
+                                    }
+                                }
                             }
-                            if (ev.positionMs > 0L) mediaEngine.control("seek", (ev.positionMs / 1000.0).toString())
                         }
-                        "pause" -> mediaEngine.control("pause")
-                        "seek" -> mediaEngine.control("seek", (ev.positionMs / 1000.0).toString())
+                        "pause" -> {
+                            mediaEngine.control("pause")
+                            mediaEngine.control("set_rate", "1.0")
+                        }
+                        "seek" -> {
+                            val targetMs = ev.positionMs.coerceAtLeast(0L)
+                            mediaEngine.control("seek_ms", targetMs.toString())
+                            mediaEngine.control("set_rate", "1.0")
+                        }
                     }
                 }
             },
@@ -544,6 +575,11 @@ class YPlayController(
         }
         if (st.navTab == MainNavTab.HOME && st.subScreen == SubScreen.NONE && st.discoverQuery.isNotBlank()) {
             clearDiscoverSearch()
+            return true
+        }
+        // Never feel trapped inside nested Settings pages: step back to Settings ROOT first
+        if (st.navTab == MainNavTab.SETTINGS && st.subScreen == SubScreen.NONE && st.settingsSubPage != SettingsSubPage.ROOT) {
+            _ui.update { it.copy(settingsSubPage = SettingsSubPage.ROOT, navDirection = -1) }
             return true
         }
         val prev = navHistory.popPrevious(currentNavEntry(st))

@@ -21,19 +21,29 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -127,11 +137,16 @@ fun TwinsHubScreen(
             .fillMaxSize()
             .padding(horizontal = YTokens.Space16)
     ) { target ->
+        val isImeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
         Column(
             modifier = Modifier
                 .fillMaxSize()
+                .windowInsetsPadding(WindowInsets.ime.union(WindowInsets.navigationBars))
                 .verticalScroll(rememberScrollState())
-                .padding(top = YTokens.Space8, bottom = bottomPadding.calculateBottomPadding() + YTokens.Space24),
+                .padding(
+                    top = YTokens.Space8,
+                    bottom = if (isImeVisible) YTokens.Space24 else bottomPadding.calculateBottomPadding() + YTokens.Space24
+                ),
             verticalArrangement = Arrangement.spacedBy(YTokens.Space12)
         ) {
             when (target) {
@@ -154,7 +169,14 @@ fun TwinsHubScreen(
                     error = authError,
                     onSignIn = { email, pw -> twins.signIn(email, pw) },
                     onSignUp = { email, pw, name -> twins.signUp(email, pw, name) },
-                    onForgot = { email -> twins.sendPasswordReset(email) },
+                    onSignInWithCode = { email ->
+                        twins.sendLoginOtp(email) { ok ->
+                            if (ok) twins.navigateTo(TwinsScreenStep.OTP)
+                        }
+                    },
+                    onSendResetCode = { email, cb -> twins.sendPasswordResetCode(email, cb) },
+                    onVerifyRecoveryCode = { email, code, cb -> twins.verifyRecoveryOtp(email, code, cb) },
+                    onUpdatePassword = { tok, pw, cb -> twins.updatePassword(tok, pw, cb) },
                     onBack = { twins.navigateTo(TwinsScreenStep.MENU) }
                 )
 
@@ -171,7 +193,8 @@ fun TwinsHubScreen(
                 TwinsScreenStep.PROFILE -> TwinsProfileView(
                     session = authSession,
                     avatarPath = avatarPath,
-                    onCopyCode = { onCopyText("TWINS Friend Code", authSession.friendCode) },
+                    twins = twins,
+                    onCopyCode = { onCopyText("User ID", authSession.friendCode) },
                     onFriends = { twins.navigateTo(TwinsScreenStep.FRIENDS) },
                     onCreate = { twins.navigateTo(TwinsScreenStep.CREATE) },
                     onSignOut = { twins.signOut() },
@@ -189,7 +212,8 @@ fun TwinsHubScreen(
                     onSendRequestByCode = { twins.sendFriendRequestByCode(it) },
                     onAccept = { twins.acceptFriend(it) },
                     onReject = { twins.rejectOrRemoveFriend(it) },
-                    onCopyMyCode = { onCopyText("TWINS Friend Code", authSession.friendCode) },
+                    onBlock = { twins.blockFriend(it.internalUidForBackend()) },
+                    onCopyMyCode = { onCopyText("User ID", authSession.friendCode) },
                     onBack = { twins.navigateTo(TwinsScreenStep.MENU) }
                 )
 
@@ -200,7 +224,7 @@ fun TwinsHubScreen(
                         onCopyText("TWINS Room", "Code: ${roomState.roomCode}")
                     },
                     onStart = {
-                        twins.startWithCountdown(10, activeMediaUrl, activeMediaTitle)
+                        twins.startWithCountdown(TwinsSyncMath.DEFAULT_COUNTDOWN_SECONDS, activeMediaUrl, activeMediaTitle)
                         twins.navigateTo(TwinsScreenStep.LOBBY)
                     },
                     onBack = { twins.navigateTo(TwinsScreenStep.LOBBY) }
@@ -246,12 +270,15 @@ fun TwinsHubScreen(
                     selfUserId = authSession.userId,
                     selfDisplayName = displayName,
                     selfAvatarPath = avatarPath,
+                    onToggleReady = { twins.toggleSelfReady() },
                     onCopyCode = { onCopyText("TWINS Room Code", roomState.roomCode) },
+                    onCopyPassword = { onCopyText("Room Password", roomState.hostPasswordLocal) },
                     onInviteFriends = { twins.navigateTo(TwinsScreenStep.INVITE) },
                     onAdmitRequest = { twins.lanEngine.admitJoinRequest(it) },
                     onRejectRequest = { twins.lanEngine.rejectJoinRequest(it) },
+                    onKickMember = { id, ban -> twins.kickOrBanMember(id, ban) },
                     onStartCountdown = {
-                        twins.startWithCountdown(10, activeMediaUrl, activeMediaTitle)
+                        twins.startWithCountdown(TwinsSyncMath.DEFAULT_COUNTDOWN_SECONDS, activeMediaUrl, activeMediaTitle)
                     },
                     onOpenChat = onOpenPlayerWithChat,
                     onLeave = {
@@ -297,15 +324,9 @@ private fun TwinsMenuView(
                     .border(1.dp, p.accent.copy(alpha = 0.28f), RoundedCornerShape(20.dp)),
                 contentAlignment = Alignment.Center
             ) {
-                TwinsHeartsIcon(tint = p.accentText, size = 34.dp)
+                TwinsBrandIcon(tint = p.accentText, size = 34.dp)
             }
             Text("TWINS — by Y Play", color = p.textPrimary, fontSize = 21.sp, fontWeight = FontWeight.ExtraBold)
-            Text(
-                text = "Private watch rooms locked by password. Auto room code, encrypted chat, synced playback.",
-                color = p.textSecondary,
-                fontSize = 12.5.sp,
-                textAlign = TextAlign.Center
-            )
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 YAccentButton(text = "Create Room", onClick = onCreate, modifier = Modifier.weight(1f))
                 YSecondaryPill(text = "Join Room", onClick = onJoin, modifier = Modifier.weight(1f))
@@ -323,25 +344,20 @@ private fun TwinsMenuView(
 
     YMatteCard(contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)) {
         YFlatListRow(
-            title = if (authSession.isSignedIn) "${authSession.displayName} · Private ID" else "Sign In / Create Account",
-            subtitle = if (authSession.isSignedIn) "Friend code: ${authSession.friendCode}" else "Email, password & 6-digit OTP for online rooms",
+            title = if (authSession.isSignedIn) authSession.displayName else "Sign In / Create Account",
+            subtitle = if (authSession.isSignedIn) {
+                if (authSession.username.isNotBlank()) "@${authSession.username} · ${authSession.friendCode}" else authSession.friendCode
+            } else "Account & rooms",
             leading = { TwinsShieldIcon(tint = p.accentText, size = 18.dp) },
             trailing = { ChevronIcon(tint = p.textMuted) },
             onClick = onAccount
         )
         YFlatListRow(
             title = "Friends",
-            subtitle = "Add by code · IDs hidden until accepted",
-            leading = { TwinsHeartsIcon(tint = p.textSecondary, size = 20.dp) },
+            subtitle = "@username or code",
+            leading = { TwinsBrandIcon(tint = p.textSecondary, size = 20.dp) },
             trailing = { ChevronIcon(tint = p.textMuted) },
             onClick = onFriends
-        )
-        YFlatListRow(
-            title = "Sessions",
-            subtitle = "On-device history · no chat saved",
-            leading = { TwinsLockIcon(tint = p.textSecondary, size = 17.dp) },
-            trailing = { ChevronIcon(tint = p.textMuted) },
-            onClick = onHistory
         )
     }
 }
@@ -353,7 +369,10 @@ private fun TwinsAuthView(
     error: String,
     onSignIn: (String, String) -> Unit,
     onSignUp: (String, String, String) -> Unit,
-    onForgot: (String) -> Unit,
+    onSignInWithCode: (String) -> Unit,
+    onSendResetCode: (String, (Boolean, String?) -> Unit) -> Unit,
+    onVerifyRecoveryCode: (String, String, (String?, String?) -> Unit) -> Unit,
+    onUpdatePassword: (String, String, (Boolean, String?) -> Unit) -> Unit,
     onBack: () -> Unit
 ) {
     val p = LocalYPlayPalette.current
@@ -362,35 +381,29 @@ private fun TwinsAuthView(
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var showPw by remember { mutableStateOf(false) }
+    var showResetDialog by remember { mutableStateOf(false) }
 
     TwinsStepHeader(
         title = if (isSignUp) "Create Account" else "Sign In",
-        badge = "Private DB",
-        badgeIcon = { TwinsLockIcon(tint = p.accentText, size = 12.dp) }
+        badge = ""
     )
 
     Column(
-        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+        modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         Box(
             modifier = Modifier
-                .size(64.dp)
-                .clip(RoundedCornerShape(20.dp))
+                .size(58.dp)
+                .clip(RoundedCornerShape(18.dp))
                 .background(p.accentSoft)
-                .border(1.dp, p.accent.copy(alpha = 0.28f), RoundedCornerShape(20.dp)),
+                .border(1.dp, p.accent.copy(alpha = 0.42f), RoundedCornerShape(18.dp)),
             contentAlignment = Alignment.Center
         ) {
-            TwinsHeartsIcon(tint = p.accentText, size = 34.dp)
+            TwinsBrandIcon(tint = p.accentText, size = 28.dp)
         }
-        Text("TWINS — by Y Play", color = p.textPrimary, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold)
-        Text(
-            "Sign in to save your profile & friends securely.",
-            color = p.textSecondary,
-            fontSize = 12.sp,
-            textAlign = TextAlign.Center
-        )
+        Text("Y Play", color = p.textPrimary, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold)
     }
 
     Row(
@@ -425,12 +438,12 @@ private fun TwinsAuthView(
 
     YMatteCard {
         if (isSignUp) {
-            TwinsInputField(label = "Display name", value = name, placeholder = "Nitin", onValueChange = { name = it })
+            TwinsInputField(label = "Name", value = name, placeholder = "Alex", onValueChange = { name = it })
         }
         TwinsInputField(
-            label = "Email",
+            label = if (isSignUp) "Email" else "Email or @username",
             value = email,
-            placeholder = "you@email.com",
+            placeholder = if (isSignUp) "alex@email.com" else "alex@email.com or @alex.play",
             leading = { TwinsMailIcon(tint = p.textSecondary, size = 16.dp) },
             keyboardType = KeyboardType.Email,
             onValueChange = { email = it }
@@ -442,19 +455,18 @@ private fun TwinsAuthView(
             onToggleVisible = { showPw = !showPw },
             onValueChange = { password = it }
         )
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text("ID hidden until friend accepted", color = p.textMuted, fontSize = 11.sp)
-            if (!isSignUp) {
+        if (!isSignUp) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 Text(
-                    text = "Forgot?",
+                    text = "Forgot password?",
                     color = p.accentText,
                     fontSize = 11.5.sp,
                     fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.clickable { onForgot(email) }
+                    modifier = Modifier.clickable { showResetDialog = true }
                 )
             }
         }
@@ -464,7 +476,7 @@ private fun TwinsAuthView(
     }
 
     YAccentButton(
-        text = if (loading) "Please wait..." else if (isSignUp) "Create TWINS Account" else "Sign In to TWINS",
+        text = if (loading) "Please wait..." else if (isSignUp) "Create Account" else "Sign In",
         enabled = !loading,
         onClick = {
             if (isSignUp) onSignUp(email, password, name.ifBlank { "You" })
@@ -472,6 +484,22 @@ private fun TwinsAuthView(
         },
         modifier = Modifier.fillMaxWidth()
     )
+    if (!isSignUp) {
+        YSecondaryPill(
+            text = "Sign in with code",
+            onClick = { onSignInWithCode(email) },
+            modifier = Modifier.fillMaxWidth()
+        )
+    }
+    if (showResetDialog) {
+        TwinsResetPasswordDialog(
+            initialEmail = if ('@' in email && !email.trim().startsWith("@")) email.trim() else "",
+            onSendCode = onSendResetCode,
+            onVerifyCode = onVerifyRecoveryCode,
+            onUpdatePassword = onUpdatePassword,
+            onDismiss = { showResetDialog = false }
+        )
+    }
 }
 
 @Composable
@@ -556,6 +584,7 @@ private fun TwinsOtpView(
 private fun TwinsProfileView(
     session: TwinsAuthSession,
     avatarPath: String,
+    twins: TwinsRoomController,
     onCopyCode: () -> Unit,
     onFriends: () -> Unit,
     onCreate: () -> Unit,
@@ -563,67 +592,227 @@ private fun TwinsProfileView(
     onBack: () -> Unit
 ) {
     val p = LocalYPlayPalette.current
-    var showUid by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+    var nameDraft by remember(session.displayName) { mutableStateOf(session.displayName) }
+    var usernameDraft by remember(session.username) { mutableStateOf(session.username) }
+    var unameStatus by remember { mutableStateOf<UsernameCheckResult?>(null) }
+    var unameChecking by remember { mutableStateOf(false) }
+    var unameErr by remember { mutableStateOf("") }
+    var cropBitmap by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
+    var showReset by remember { mutableStateOf(false) }
+    var showSignOutConfirm by remember { mutableStateOf(false) }
+    var showDelete by remember { mutableStateOf(false) }
+    var showPfpOptions by remember { mutableStateOf(false) }
+    var showFullPfp by remember { mutableStateOf(false) }
+    var showRemovePfpConfirm by remember { mutableStateOf(false) }
+    val effectiveAvatar = session.avatarUrl.ifBlank { avatarPath }
+    val hasAvatar = effectiveAvatar.isNotBlank()
 
-    TwinsStepHeader(title = "Private ID", badge = "Signed In")
-    Column(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(6.dp)
-    ) {
-        TwinsAvatarPfp(initials = session.displayName, localAvatarPath = avatarPath, size = 72.dp, isSelf = true)
-        Text(session.displayName, color = p.textPrimary, fontSize = 19.sp, fontWeight = FontWeight.Bold)
-        Text("Visible only to accepted friends", color = p.textSecondary, fontSize = 12.sp)
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) {
+            cropBitmap = AvatarCropEngine.decodeWithExifOrientation(context, uri)
+        }
+    }
+
+    LaunchedEffect(usernameDraft) {
+        val clean = usernameDraft.trim().removePrefix("@").lowercase()
+        unameErr = ""
+        if (clean.isBlank() || clean == session.username.lowercase()) {
+            unameStatus = null
+            unameChecking = false
+            return@LaunchedEffect
+        }
+        unameChecking = true
+        delay(380L)
+        val res = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            twins.authStore.checkUsernameAvailable(twins.supabaseConfig, clean)
+        }
+        unameChecking = false
+        unameStatus = res.getOrNull()
+    }
+
+    TwinsStepHeader(title = "Account", badge = "")
+    YMatteCard {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(13.dp)
+        ) {
+            Box(
+                modifier = Modifier.clickable {
+                    showPfpOptions = true
+                }
+            ) {
+                TwinsAvatarPfp(
+                    initials = session.displayName,
+                    localAvatarPath = effectiveAvatar,
+                    size = 62.dp,
+                    isSelf = true,
+                    cacheBustKey = session.updatedAtMs
+                )
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .size(22.dp)
+                        .clip(CircleShape)
+                        .background(p.accent)
+                        .border(2.dp, p.surfaceSolid, CircleShape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    val strokeCol = if (p.accent == Color.White) Color.Black else Color.White
+                    androidx.compose.foundation.Canvas(modifier = Modifier.size(10.dp)) {
+                        val w = size.width
+                        val h = size.height
+                        val sw = 1.5.dp.toPx()
+                        drawLine(
+                            color = strokeCol,
+                            start = androidx.compose.ui.geometry.Offset(w * 0.18f, h * 0.82f),
+                            end = androidx.compose.ui.geometry.Offset(w * 0.82f, h * 0.18f),
+                            strokeWidth = sw,
+                            cap = androidx.compose.ui.graphics.StrokeCap.Round
+                        )
+                    }
+                }
+            }
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(p.pill)
+                        .border(1.dp, p.border, RoundedCornerShape(999.dp))
+                        .clickable(onClick = onCopyCode)
+                        .padding(horizontal = 9.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    Text(session.friendCode.ifBlank { "YP-0000" }, color = p.textPrimary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    TwinsCopyIcon(tint = p.textSecondary, size = 12.dp)
+                }
+                Text(session.displayName, color = p.textPrimary, fontSize = 16.5.sp, fontWeight = FontWeight.ExtraBold)
+                if (session.username.isNotBlank()) {
+                    Text("@${session.username}", color = p.textSecondary, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
+                }
+            }
+        }
     }
 
     YMatteCard {
-        Text("Shareable friend code", color = p.textSecondary, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(44.dp)
-                .clip(RoundedCornerShape(14.dp))
-                .background(p.input)
-                .border(1.dp, p.border, RoundedCornerShape(14.dp))
-                .clickable(onClick = onCopyCode)
-                .padding(horizontal = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Text(session.friendCode.ifBlank { "YP-0000" }, color = p.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-            TwinsCopyIcon(tint = p.textSecondary)
+        TwinsInputField(label = "Name", value = nameDraft, placeholder = "Your name", onValueChange = { nameDraft = it.take(24) })
+        if (nameDraft.trim() != session.displayName && nameDraft.isNotBlank()) {
+            YSecondaryPill(text = "Save Name", selected = true, onClick = { twins.updateDisplayName(nameDraft) })
         }
-        Text("Internal private ID (never shared)", color = p.textSecondary, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(44.dp)
-                .clip(RoundedCornerShape(14.dp))
-                .background(p.input)
-                .border(1.dp, p.border, RoundedCornerShape(14.dp))
-                .padding(horizontal = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Text(
-                text = if (showUid) session.userId.take(18) + "..." else "••••-••••-••••-••••",
-                color = p.textPrimary,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Medium
-            )
-            TwinsEyeIcon(
-                visible = showUid,
-                tint = p.textSecondary,
-                modifier = Modifier.clickable { showUid = !showUid }
-            )
+
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Text("Username", color = p.textSecondary, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
+            if (session.usernameUpdatedAtIso.isNotBlank()) {
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(Color(0xFFFFD60A).copy(alpha = 0.14f))
+                        .border(1.dp, Color(0xFFFFD60A).copy(alpha = 0.30f), RoundedCornerShape(999.dp))
+                        .padding(horizontal = 8.dp, vertical = 2.dp)
+                ) {
+                    Text("7d lock", color = Color(0xFFFFD60A), fontSize = 9.5.sp, fontWeight = FontWeight.Bold)
+                }
+            }
         }
+        TwinsInputField(label = "", value = usernameDraft, placeholder = "username", onValueChange = { usernameDraft = it.take(24) })
+        when {
+            unameChecking -> Text("Checking...", color = p.textSecondary, fontSize = 11.sp)
+            unameErr.isNotBlank() -> Text(unameErr, color = p.destructiveText, fontSize = 11.sp)
+            unameStatus != null -> {
+                val ok = unameStatus!!.available
+                Text(
+                    text = if (ok) "● Available" else "● ${if (unameStatus!!.reason == "invalid") "Invalid" else "Unavailable"}",
+                    color = if (ok) Color(0xFF30D158) else p.destructiveText,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        }
+        YAccentButton(
+            text = "Save",
+            enabled = unameStatus?.available == true && !unameChecking,
+            onClick = {
+                twins.saveUsername(usernameDraft) { ok, msg ->
+                    if (!ok) unameErr = msg
+                }
+            },
+            modifier = Modifier.fillMaxWidth()
+        )
     }
 
     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         YAccentButton(text = "Create Room", onClick = onCreate, modifier = Modifier.weight(1f))
         YSecondaryPill(text = "Friends", onClick = onFriends, modifier = Modifier.weight(1f))
     }
-    YSecondaryPill(text = "Sign Out", destructive = true, onClick = onSignOut, modifier = Modifier.fillMaxWidth())
+
+    Spacer(Modifier.height(2.dp))
+    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        YSecondaryPill(text = "Reset Password", onClick = { showReset = true }, modifier = Modifier.weight(1f))
+        YSecondaryPill(text = "Sign Out", onClick = { showSignOutConfirm = true }, modifier = Modifier.weight(1f))
+    }
+    Spacer(Modifier.height(4.dp))
+    YSecondaryPill(text = "Delete Account", destructive = true, onClick = { showDelete = true }, modifier = Modifier.fillMaxWidth())
+
+    if (showPfpOptions) {
+        TwinsAvatarOptionsDialog(
+            hasAvatar = hasAvatar,
+            onView = { showFullPfp = true },
+            onChange = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+            onRemove = { showRemovePfpConfirm = true },
+            onDismiss = { showPfpOptions = false }
+        )
+    }
+    if (showFullPfp) {
+        TwinsPfpViewerDialog(
+            displayName = session.displayName,
+            username = session.username,
+            avatarUrl = effectiveAvatar,
+            cacheBustKey = session.updatedAtMs,
+            onDismiss = { showFullPfp = false }
+        )
+    }
+    if (showRemovePfpConfirm) {
+        TwinsConfirmDialog(
+            title = "Remove photo?",
+            onDismiss = { showRemovePfpConfirm = false },
+            onConfirm = { twins.removeAvatar() }
+        )
+    }
+
+    cropBitmap?.let { bmp ->
+        AvatarCropperModal(
+            sourceBitmap = bmp,
+            onCancel = { cropBitmap = null },
+            onSaveWebp = { bytes ->
+                cropBitmap = null
+                twins.uploadAvatarWebp(bytes)
+            }
+        )
+    }
+    if (showReset) {
+        TwinsResetPasswordDialog(
+            onSendCode = { email, cb -> twins.sendPasswordResetCode(email, cb) },
+            onVerifyCode = { email, code, cb -> twins.verifyRecoveryOtp(email, code, cb) },
+            onUpdatePassword = { tok, pw, cb -> twins.updatePassword(tok, pw, cb) },
+            onDismiss = { showReset = false }
+        )
+    }
+    if (showSignOutConfirm) {
+        TwinsConfirmDialog(
+            title = "Sign out?",
+            onDismiss = { showSignOutConfirm = false },
+            onConfirm = onSignOut
+        )
+    }
+    if (showDelete) {
+        TwinsDeleteAccountDialog(
+            expectedUsername = session.username.ifBlank { session.friendCode },
+            onDismiss = { showDelete = false },
+            onConfirmDelete = { twins.deleteAccount {} }
+        )
+    }
 }
 
 @Composable
@@ -638,6 +827,7 @@ private fun TwinsFriendsView(
     onSendRequestByCode: (String) -> Unit,
     onAccept: (TwinsFriend) -> Unit,
     onReject: (TwinsFriend) -> Unit,
+    onBlock: (TwinsFriend) -> Unit,
     onCopyMyCode: () -> Unit,
     onBack: () -> Unit
 ) {
@@ -669,14 +859,14 @@ private fun TwinsFriendsView(
 
     YMatteCard {
         TwinsInputField(
-            label = "Add friend by code",
+            label = "Add friend by @username or code",
             value = targetCode,
-            placeholder = "YP-XXXX",
-            onValueChange = { targetCode = it.uppercase().take(16) }
+            placeholder = "@username or YP-XXXX",
+            onValueChange = { targetCode = it.take(25) }
         )
         YAccentButton(
             text = if (friendBusy) "Sending..." else "Send Request",
-            enabled = !friendBusy && targetCode.trim().length >= 6,
+            enabled = !friendBusy && targetCode.trim().removePrefix("@").length >= 3,
             onClick = { onSendRequestByCode(targetCode) },
             modifier = Modifier.fillMaxWidth()
         )
@@ -738,19 +928,66 @@ private fun TwinsFriendsView(
             Text("No accepted friends yet. Share your code above or scan inside a room.", color = p.textMuted, fontSize = 12.sp)
         } else {
             accepted.forEach { fr ->
+                var showFriendProfile by remember { mutableStateOf(false) }
+                var showFriendPfp by remember { mutableStateOf(false) }
                 Row(
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable { showFriendProfile = true }
+                        .padding(vertical = 6.dp, horizontal = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        TwinsAvatarPfp(initials = fr.initials, localAvatarPath = fr.avatarUrl, size = 34.dp)
+                        TwinsAvatarPfp(
+                            initials = fr.initials,
+                            localAvatarPath = fr.avatarUrl,
+                            size = 34.dp,
+                            modifier = Modifier.clickable { showFriendPfp = true }
+                        )
                         Column {
-                            Text(fr.displayName, color = p.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                            Text("Friend", color = p.textMuted, fontSize = 10.5.sp)
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                                Text(fr.displayName, color = p.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                                TwinsTierBadgeIcon(tierLevel = fr.tierLevel, size = 16.dp)
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                if (fr.username.isNotBlank()) {
+                                    Text("@${fr.username}", color = p.textSecondary, fontSize = 10.5.sp)
+                                }
+                                if (fr.streakDays > 0) {
+                                    Text("🔥 ${fr.streakDays}d", color = Color(0xFFFFD60A), fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                }
+                            }
                         }
                     }
                     Text("Remove", color = p.textMuted, fontSize = 11.sp, modifier = Modifier.clickable { onReject(fr) })
+                }
+                if (showFriendProfile) {
+                    TwinsUserProfileDialog(
+                        displayName = fr.displayName,
+                        username = fr.username,
+                        avatarUrl = fr.avatarUrl,
+                        statusLabel = "Friend",
+                        isOnline = false,
+                        tierLevel = fr.tierLevel,
+                        streakDays = fr.streakDays,
+                        relationship = "friends",
+                        inRoom = false, // Never show Mute/Kick/Ban from Friends list
+                        isHostViewer = false,
+                        onDismiss = { showFriendProfile = false },
+                        onAddOrRemoveFriend = { onReject(fr) },
+                        onInvite = {},
+                        onBlock = { onBlock(fr) }
+                    )
+                }
+                if (showFriendPfp) {
+                    TwinsPfpViewerDialog(
+                        displayName = fr.displayName,
+                        username = fr.username,
+                        avatarUrl = fr.avatarUrl,
+                        onDismiss = { showFriendPfp = false }
+                    )
                 }
             }
         }
@@ -1038,7 +1275,7 @@ private fun TwinsJoinRoomView(
             onToggleVisible = { showPw = !showPw },
             onValueChange = { password = it }
         )
-        TwinsInputField(label = "Your name", value = name, placeholder = "Nitin", onValueChange = { name = it })
+        TwinsInputField(label = "Your name", value = name, placeholder = "Your name", onValueChange = { name = it })
     }
 
     if (error.isNotBlank()) Text(error, color = p.destructiveText, fontSize = 12.sp)
@@ -1074,15 +1311,21 @@ private fun TwinsLobbyView(
     selfUserId: String,
     selfDisplayName: String,
     selfAvatarPath: String,
+    onToggleReady: () -> Unit,
     onCopyCode: () -> Unit,
+    onCopyPassword: () -> Unit,
     onInviteFriends: () -> Unit,
     onAdmitRequest: (String) -> Unit,
     onRejectRequest: (String) -> Unit,
+    onKickMember: (String, Boolean) -> Unit,
     onStartCountdown: () -> Unit,
     onOpenChat: () -> Unit,
     onLeave: () -> Unit
 ) {
     val p = LocalYPlayPalette.current
+    var showHostPw by remember { mutableStateOf(false) }
+    var selectedMember by remember { mutableStateOf<TwinsMember?>(null) }
+    var showLeaveConfirm by remember { mutableStateOf(false) }
     val qrBmp = remember(roomState.roomCode, roomState.hostAddress, roomState.port, roomState.saltBase64) {
         if (roomState.roomCode.isNotBlank()) {
             XiTrueQrCodec.buildPublicShareQrBitmap(roomState.toQrPayload(), 240)?.asImageBitmap()
@@ -1140,6 +1383,26 @@ private fun TwinsLobbyView(
             }
             YSecondaryPill(text = "Copy", onClick = onCopyCode)
         }
+        if (roomState.isHost && roomState.hostPasswordLocal.isNotBlank()) {
+            Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(p.divider))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("Password", color = p.textSecondary, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = if (showHostPw) roomState.hostPasswordLocal else "••••••••",
+                        color = p.textPrimary,
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    TwinsEyeIcon(visible = showHostPw, tint = p.textSecondary, modifier = Modifier.clickable { showHostPw = !showHostPw })
+                    TwinsCopyIcon(tint = p.textSecondary, size = 14.dp, modifier = Modifier.clickable(onClick = onCopyPassword))
+                }
+            }
+        }
         if (qrBmp != null) {
             Box(
                 modifier = Modifier
@@ -1158,14 +1421,26 @@ private fun TwinsLobbyView(
     YMatteCard {
         Text("Members (${roomState.peerCount} live)", color = p.textSecondary, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
         val roster = roomState.members.ifEmpty {
-            listOf(TwinsMember("self", "You", "Y", selfAvatarPath, if (roomState.isHost) TwinsMemberStatus.HOST else TwinsMemberStatus.READY))
+            listOf(
+                TwinsMember(
+                    id = "self",
+                    displayName = "You",
+                    initials = "Y",
+                    avatarUrl = selfAvatarPath,
+                    status = if (roomState.isHost) TwinsMemberStatus.HOST else TwinsMemberStatus.READY
+                )
+            )
         }
         roster.forEach { m ->
             val isMe = (selfUserId.isNotBlank() && m.id == selfUserId) ||
                 (roomState.isHost && m.status == TwinsMemberStatus.HOST) ||
                 (!roomState.isHost && m.status != TwinsMemberStatus.HOST && m.displayName.equals(selfDisplayName, ignoreCase = true))
             Row(
-                modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(10.dp))
+                    .clickable(enabled = !isMe) { selectedMember = m }
+                    .padding(vertical = 4.dp, horizontal = 2.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
@@ -1177,17 +1452,58 @@ private fun TwinsLobbyView(
                         isSelf = isMe
                     )
                     Text(m.displayName, color = p.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    TwinsTierBadgeIcon(tierLevel = m.tierLevel, size = 15.dp)
                 }
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(p.input)
-                        .border(1.dp, p.border, RoundedCornerShape(10.dp))
-                        .padding(horizontal = 9.dp, vertical = 4.dp)
-                ) {
-                    Text(m.status.label, color = p.textSecondary, fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(if (m.isReady) Color(0xFF30D158).copy(alpha = 0.14f) else p.input)
+                            .border(1.dp, if (m.isReady) Color(0xFF30D158).copy(alpha = 0.32f) else p.border, RoundedCornerShape(10.dp))
+                            .padding(horizontal = 9.dp, vertical = 4.dp)
+                    ) {
+                        Text(
+                            text = m.status.label,
+                            color = if (m.isReady) Color(0xFF30D158) else p.textSecondary,
+                            fontSize = 10.5.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
                 }
             }
+        }
+        YSecondaryPill(
+            text = if (roomState.selfReady) "Ready ✓" else "Mark Ready",
+            selected = roomState.selfReady,
+            onClick = onToggleReady,
+            modifier = Modifier.fillMaxWidth()
+        )
+        selectedMember?.let { target ->
+            TwinsUserProfileDialog(
+                displayName = target.displayName,
+                username = target.username,
+                avatarUrl = target.avatarUrl,
+                statusLabel = if (target.isReady) "Ready" else "In room",
+                isOnline = true,
+                tierLevel = target.tierLevel,
+                streakDays = target.streakDays,
+                relationship = "none",
+                inRoom = true,
+                isHostViewer = roomState.isHost,
+                onDismiss = { selectedMember = null },
+                onAddOrRemoveFriend = {},
+                onInvite = onInviteFriends,
+                onKick = { onKickMember(target.id, false) },
+                onBan = { onKickMember(target.id, true) },
+                onBlock = { onKickMember(target.id, true) }
+            )
+        }
+        if (showLeaveConfirm) {
+            TwinsConfirmDialog(
+                title = "Leave room?",
+                onDismiss = { showLeaveConfirm = false },
+                onConfirm = onLeave
+            )
         }
         if (roster.size <= 1 && roomState.error.isBlank() && !roomState.connecting) {
             Text(

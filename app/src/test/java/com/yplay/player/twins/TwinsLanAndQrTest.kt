@@ -66,7 +66,7 @@ class TwinsLanAndQrTest {
                 port = port,
                 saltBase64 = "",
                 password = "secret-password",
-                displayName = "Nitin",
+                displayName = "Alex",
                 roomCode = "AB12CD"
             )
             val joinDeadline = System.currentTimeMillis() + 4_000L
@@ -76,8 +76,8 @@ class TwinsLanAndQrTest {
             assertTrue("Guest should join via salt handshake; err=${guest.state.value.error}", guest.state.value.active)
             assertEquals("Test Room", guest.state.value.roomName)
             assertTrue("Host peerCount should increment to 2", host.state.value.peerCount >= 2)
-            assertEquals("Host should list both host and guest", listOf("Yuan", "Nitin"), host.state.value.members.map { it.displayName })
-            assertEquals("Guest should immediately see both host and guest from welcome frame", listOf("Yuan", "Nitin"), guest.state.value.members.map { it.displayName })
+            assertEquals("Host should list both host and guest", listOf("Yuan", "Alex"), host.state.value.members.map { it.displayName })
+            assertEquals("Guest should immediately see both host and guest from welcome frame", listOf("Yuan", "Alex"), guest.state.value.members.map { it.displayName })
             assertEquals(2, guest.state.value.peerCount)
         } finally {
             guest.leave()

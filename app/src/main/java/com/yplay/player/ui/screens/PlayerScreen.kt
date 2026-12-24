@@ -34,6 +34,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.displayCutoutPadding
@@ -42,13 +43,17 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
@@ -311,7 +316,8 @@ fun PlayerScreen(
             .fillMaxSize()
             .background(rootBg)
             .let {
-                if (ui.isFullscreen || ui.isPipMode) it else it.statusBarsPadding().navigationBarsPadding()
+                if (ui.isFullscreen || ui.isPipMode) it
+                else it.statusBarsPadding().windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))
             }
     ) {
         // Portrait top bar above video stage (clean: Back + Y PLAY + Audio + PiP; Chat lives on hybrid controls)
@@ -1056,7 +1062,7 @@ fun PlayerScreen(
                                         .background(p.accent)
                                         .padding(horizontal = 8.dp, vertical = 3.dp)
                                 ) {
-                                    Text("LIVE", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                    Text("LIVE", color = if (p.accent == Color.White) Color.Black else Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                                 }
                             }
                         }
@@ -1363,6 +1369,60 @@ fun PlayerScreen(
                     )
                 }
             }
+            // Floating "Playing next" popup inside final ~10s when TWINS queue has a next video
+            val nextQueued = twinsState.queue.firstOrNull()
+            if (twinsState.active && nextQueued != null && !ui.isPipMode) {
+                val upNextSnap by snapshotFlow.collectAsState()
+                val remainingSec = ((upNextSnap.durationMs - upNextSnap.positionMs) / 1000L).toInt()
+                var dismissedNextUrl by remember(nextQueued.url) { mutableStateOf("") }
+                if (upNextSnap.durationMs > 15_000L && remainingSec in 1..10 && dismissedNextUrl != nextQueued.url) {
+                Column(
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(end = if (ui.isFullscreen && isTwinsChatOpen) 272.dp else 12.dp, bottom = 68.dp)
+                        .width(214.dp)
+                        .clip(RoundedCornerShape(13.dp))
+                        .background(p.surfaceSolid.copy(alpha = 0.94f))
+                        .border(1.dp, p.border, RoundedCornerShape(13.dp))
+                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Text("Playing next", color = p.textSecondary, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        Text("${remainingSec}s", color = p.accentText, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold)
+                    }
+                    Text(nextQueued.title, color = p.textPrimary, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(p.accent)
+                                .clickable {
+                                    controller.twinsController.removeFromQueue(nextQueued.url)
+                                    controller.playStreamUrl(nextQueued.url, nextQueued.title)
+                                    controller.twinsController.sendLocalSync("play", 0L, nextQueued.url, nextQueued.title)
+                                }
+                                .padding(vertical = 4.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text("Play now", color = if (p.accent == Color.White) Color.Black else Color.White, fontSize = 10.5.sp, fontWeight = FontWeight.Bold)
+                        }
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(p.pill)
+                                .border(1.dp, p.border, RoundedCornerShape(8.dp))
+                                .clickable { dismissedNextUrl = nextQueued.url }
+                                .padding(horizontal = 8.dp, vertical = 4.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text("Cancel", color = p.textSecondary, fontSize = 10.5.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+                }
+            }
             } // end BoxWithConstraints (stage)
 
             // Fullscreen Landscape right-side TWINS Chat panel (Board 5: sits beside video, zero overlap/detach!)
@@ -1371,7 +1431,10 @@ fun PlayerScreen(
                     visible = isTwinsChatOpen,
                     enter = fadeIn(tween(160)) + expandHorizontally(spring(stiffness = Spring.StiffnessMediumLow)),
                     exit = fadeOut(tween(120)) + shrinkHorizontally(spring(stiffness = Spring.StiffnessMediumLow)),
-                    modifier = Modifier.align(Alignment.CenterEnd).displayCutoutPadding().navigationBarsPadding()
+                    modifier = Modifier
+                        .align(Alignment.CenterEnd)
+                        .displayCutoutPadding()
+                        .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))
                 ) {
                     Row(modifier = Modifier.width(260.dp).fillMaxHeight()) {
                         Box(modifier = Modifier.width(1.dp).fillMaxHeight().background(p.border))
@@ -1393,8 +1456,14 @@ fun PlayerScreen(
                                 controller.playStreamUrl(lp.url, lp.title)
                                 controller.twinsController.sendLocalSync("play", 0L, lp.url, lp.title)
                             },
+                            onEnqueueSuggestion = { lp -> controller.twinsController.enqueueVideoChecked(lp) },
                             onRemoveQueueItem = { url -> controller.twinsController.removeFromQueue(url) },
                             onRejectSuggestion = { lp -> controller.twinsController.rejectSuggestion(lp.url) },
+                            onUndoRejectSuggestion = { lp -> controller.twinsController.undoRejectSuggestion(lp) },
+                            onAddFriendByUsername = { id -> controller.twinsController.sendFriendRequestByCode(id) },
+                            onKickMember = { id, ban -> controller.twinsController.kickOrBanMember(id, ban) },
+                            onMuteMember = { id -> controller.twinsController.toggleMuteMember(id) },
+                            onBlockUser = { id -> controller.twinsController.blockFriend(id) },
                             onOpenLobby = openTwinsHub,
                             onClose = { controller.twinsController.setChatDrawerOpen(false) },
                             modifier = Modifier.weight(1f).fillMaxHeight()
@@ -1425,8 +1494,14 @@ fun PlayerScreen(
                     controller.playStreamUrl(lp.url, lp.title)
                     controller.twinsController.sendLocalSync("play", 0L, lp.url, lp.title)
                 },
+                onEnqueueSuggestion = { lp -> controller.twinsController.enqueueVideoChecked(lp) },
                 onRemoveQueueItem = { url -> controller.twinsController.removeFromQueue(url) },
                 onRejectSuggestion = { lp -> controller.twinsController.rejectSuggestion(lp.url) },
+                onUndoRejectSuggestion = { lp -> controller.twinsController.undoRejectSuggestion(lp) },
+                onAddFriendByUsername = { id -> controller.twinsController.sendFriendRequestByCode(id) },
+                onKickMember = { id, ban -> controller.twinsController.kickOrBanMember(id, ban) },
+                onMuteMember = { id -> controller.twinsController.toggleMuteMember(id) },
+                onBlockUser = { id -> controller.twinsController.blockFriend(id) },
                 onOpenLobby = openTwinsHub,
                 onClose = { controller.twinsController.setChatDrawerOpen(false) },
                 modifier = Modifier.weight(1f).fillMaxWidth()

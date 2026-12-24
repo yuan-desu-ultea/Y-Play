@@ -25,6 +25,7 @@ enum class TwinsScreenStep {
 enum class TwinsMemberStatus(val label: String) {
     HOST("Host"),
     READY("Ready"),
+    NOT_READY("Not ready"),
     JOINING("Joining")
 }
 
@@ -33,8 +34,12 @@ data class TwinsMember(
     val id: String,
     val displayName: String,
     val initials: String,
+    val username: String = "",
     val avatarUrl: String = "",
-    val status: TwinsMemberStatus = TwinsMemberStatus.READY
+    val status: TwinsMemberStatus = TwinsMemberStatus.READY,
+    val isReady: Boolean = true,
+    val tierLevel: Int = 1,
+    val streakDays: Int = 0
 )
 
 /**
@@ -54,13 +59,18 @@ data class TwinsLinkPreview(
 @Immutable
 data class TwinsChatMessage(
     val id: String,
+    val senderId: String = "",
     val senderName: String,
+    val senderUsername: String = "",
     val senderInitials: String,
     val senderAvatar: String = "",
+    val senderTierLevel: Int = 1,
     val isHost: Boolean = false,
     val isSelf: Boolean = false,
     val text: String = "",
     val linkPreview: TwinsLinkPreview? = null,
+    val seenByNames: List<String> = emptyList(),
+    val seenByAvatars: List<String> = emptyList(),
     val timestampMs: Long = System.currentTimeMillis()
 )
 
@@ -106,7 +116,13 @@ data class TwinsRoomState(
     val countdownSeconds: Int = 0,
     val isLockedInRoom: Boolean = false,
     val autoBurnChat: Boolean = true,
-    val hostControlsOnly: Boolean = true,
+    val hostControlsOnly: Boolean = false,
+    val selfReady: Boolean = true,
+    val hostPasswordLocal: String = "", // Host memory only — NEVER serialized to QR or network
+    val countdownTargetMs: Long = 0L,
+    val driftMs: Long = 0L,
+    val mutedPeerIds: Set<String> = emptySet(),
+    val bannedPeerIds: Set<String> = emptySet(),
     val saltBase64: String = "",
     val members: List<TwinsMember> = emptyList(),
     val messages: List<TwinsChatMessage> = emptyList(),

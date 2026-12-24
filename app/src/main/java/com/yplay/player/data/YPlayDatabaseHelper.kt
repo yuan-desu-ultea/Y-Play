@@ -289,6 +289,14 @@ class YPlayDatabaseHelper(context: Context) : SQLiteOpenHelper(
             )
             """.trimIndent()
         )
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS twins_dismissed_suggestions (
+                url_norm TEXT PRIMARY KEY,
+                dismissed_at_ms INTEGER NOT NULL DEFAULT 0
+            )
+            """.trimIndent()
+        )
         seedDefaultPlaylistsIfEmpty(db)
     }
 
@@ -365,7 +373,7 @@ class YPlayDatabaseHelper(context: Context) : SQLiteOpenHelper(
 
     companion object {
         const val DATABASE_NAME = "yplay.db"
-        const val DATABASE_VERSION = 4
+        const val DATABASE_VERSION = 5
     }
 }
 
@@ -746,6 +754,42 @@ class YPlayDataRepository private constructor(private val appContext: Context) {
     }
 
     @Synchronized
+    fun loadDismissedSuggestions(): Set<String> {
+        return runCatching {
+            val out = mutableSetOf<String>()
+            dbHelper.readableDatabase.rawQuery("SELECT url_norm FROM twins_dismissed_suggestions", null).use { c ->
+                while (c.moveToNext()) {
+                    val u = c.getString(0)
+                    if (!u.isNullOrBlank()) out.add(u)
+                }
+            }
+            out
+        }.getOrDefault(emptySet())
+    }
+
+    fun dismissSuggestion(urlNorm: String) {
+        if (urlNorm.isBlank()) return
+        runCatching {
+            val cv = ContentValues().apply {
+                put("url_norm", urlNorm)
+                put("dismissed_at_ms", System.currentTimeMillis())
+            }
+            dbHelper.writableDatabase.insertWithOnConflict(
+                "twins_dismissed_suggestions",
+                null,
+                cv,
+                SQLiteDatabase.CONFLICT_REPLACE
+            )
+        }
+    }
+
+    fun undoDismissSuggestion(urlNorm: String) {
+        if (urlNorm.isBlank()) return
+        runCatching {
+            dbHelper.writableDatabase.delete("twins_dismissed_suggestions", "url_norm = ?", arrayOf(urlNorm))
+        }
+    }
+
     fun insertDiagnostic(entry: DiagnosticEntry) {
         val cv = ContentValues().apply {
             put("id", entry.id)

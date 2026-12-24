@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.Base64
 import java.util.UUID
 
@@ -25,13 +26,16 @@ import java.util.UUID
 class TwinsRoomController(
     context: Context,
     private val regionProvider: () -> String = { "IN" },
-    private val languageProvider: () -> String = { "en" }
+    private val languageProvider: () -> String = { "en" },
+    private val liveNotifEnabledProvider: () -> Boolean = { true }
 ) {
+    private val appContext = context.applicationContext
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val dataRepo = runCatching { com.yplay.player.data.YPlayDataRepository.get(appContext) }.getOrNull()
 
     val lanEngine = TwinsLanEngine()
-    val authStore = TwinsAuthStore(context.applicationContext)
-    val historyStore = TwinsSessionHistoryStore(context.applicationContext)
+    val authStore = TwinsAuthStore(appContext)
+    val historyStore = TwinsSessionHistoryStore(appContext)
 
     val supabaseConfig = TwinsSupabaseConfig(
         projectUrl = BuildConfig.SUPABASE_URL,
@@ -52,6 +56,7 @@ class TwinsRoomController(
 
     private val _pendingOtpEmail = MutableStateFlow("")
     val pendingOtpEmail: StateFlow<String> = _pendingOtpEmail.asStateFlow()
+    @Volatile private var pendingOtpType: String = "signup"
 
     private val _friends = MutableStateFlow<List<TwinsFriend>>(emptyList())
     val friends: StateFlow<List<TwinsFriend>> = _friends.asStateFlow()
@@ -80,8 +85,19 @@ class TwinsRoomController(
     private val _chatDrawerOpen = MutableStateFlow(false)
     val chatDrawerOpen: StateFlow<Boolean> = _chatDrawerOpen.asStateFlow()
 
+    private val _suggestionsCollapsed = MutableStateFlow(false)
+    val suggestionsCollapsed: StateFlow<Boolean> = _suggestionsCollapsed.asStateFlow()
+
+    private val _notifications = MutableStateFlow<List<TwinsNotificationItem>>(emptyList())
+    val notifications: StateFlow<List<TwinsNotificationItem>> = _notifications.asStateFlow()
+
+    fun setSuggestionsCollapsed(collapsed: Boolean) {
+        _suggestionsCollapsed.value = collapsed
+    }
+
     fun setChatDrawerOpen(open: Boolean) {
         _chatDrawerOpen.value = open
+        if (open) markVisibleMessagesSeen()
     }
 
     @Volatile private var onlineTransport: TwinsSupabaseTransport? = null
@@ -94,10 +110,19 @@ class TwinsRoomController(
     private val rejectedSuggestionUrls = mutableSetOf<String>()
 
     init {
+        rejectedSuggestionUrls.addAll(dataRepo?.loadDismissedSuggestions().orEmpty())
+        TwinsWatchPartyService.actionListener = { action ->
+            when (action) {
+                TwinsWatchPartyService.QuickAction.TOGGLE_READY -> toggleSelfReady()
+                TwinsWatchPartyService.QuickAction.TOGGLE_PAUSE -> onRemoteSyncCallback?.invoke(TwinsSyncEvent(action = "pause", positionMs = 0L))
+                TwinsWatchPartyService.QuickAction.LEAVE -> leaveRoom()
+            }
+        }
         scope.launch {
             lanEngine.state.collect { lan ->
                 if (onlineTransport == null) {
                     _roomState.value = lan
+                    syncLiveNotification(lan)
                 }
             }
         }
@@ -106,6 +131,25 @@ class TwinsRoomController(
             onRemoteSyncCallback?.invoke(ev)
         }
         lanEngine.setStatusListener { msg -> onToastCallback?.invoke(msg) }
+    }
+
+    private fun syncLiveNotification(state: TwinsRoomState) {
+        if (!state.active || !liveNotifEnabledProvider()) {
+            TwinsWatchPartyService.stop(appContext)
+            return
+        }
+        val status = when {
+            state.countdownSeconds > 0 -> "Starting in ${state.countdownSeconds}s"
+            state.queue.isNotEmpty() -> "${state.peerCount} live · ${state.queue.size} queued"
+            else -> "${state.peerCount} live"
+        }
+        TwinsWatchPartyService.update(
+            context = appContext,
+            roomName = state.roomName.ifBlank { "TWINS" },
+            statusText = status,
+            isReady = state.selfReady,
+            force = state.countdownSeconds > 0
+        )
     }
 
     fun bindCallbacks(
@@ -194,8 +238,11 @@ class TwinsRoomController(
                     id = activeSession.userId,
                     displayName = cleanHost,
                     initials = cleanHost.firstOrNull()?.uppercaseChar()?.toString() ?: "H",
+                    username = activeSession.username,
                     avatarUrl = avatarUrl.ifBlank { activeSession.avatarUrl },
-                    status = TwinsMemberStatus.HOST
+                    status = TwinsMemberStatus.HOST,
+                    isReady = true,
+                    tierLevel = activeSession.tierLevel
                 )
                 val transport = createOnlineTransport(cfg, code, key, isHost = true)
                 onlineTransport = transport
@@ -212,9 +259,12 @@ class TwinsRoomController(
                     startedAtMs = System.currentTimeMillis(),
                     autoBurnChat = autoBurnChat,
                     hostControlsOnly = hostControlsOnly,
+                    selfReady = true,
+                    hostPasswordLocal = password,
                     saltBase64 = saltB64,
                     members = listOf(hostMember)
                 )
+                syncLiveNotification(_roomState.value)
                 transport.sendPresence(hostMember)
                 transport.startPolling()
                 _screenStep.value = TwinsScreenStep.LOBBY
@@ -348,7 +398,37 @@ class TwinsRoomController(
         onQueueRemove = { url ->
             _roomState.update { s -> s.copy(queue = s.queue.filterNot { it.url == url }) }
         },
-        onCountdown = { sec, url, title -> runOnlineCountdown(sec, url, title) },
+        onCountdown = { sec, url, title -> runOnlineCountdown(System.currentTimeMillis() + sec * 1_000L, url, title) },
+        onCountdownTarget = { targetMs, url, title -> runOnlineCountdown(targetMs, url, title) },
+        onReadyChanged = { id, rdy ->
+            _roomState.update { s ->
+                s.copy(members = s.members.map { m ->
+                    if (m.id == id) m.copy(
+                        isReady = rdy,
+                        status = if (m.status == TwinsMemberStatus.HOST) TwinsMemberStatus.HOST else if (rdy) TwinsMemberStatus.READY else TwinsMemberStatus.NOT_READY
+                    ) else m
+                })
+            }
+            maybeAutoStartOnAllReady()
+        },
+        onSeenReceived = { msgId, name, avatar ->
+            _roomState.update { s ->
+                s.copy(messages = s.messages.map { msg ->
+                    if (msg.id == msgId && name !in msg.seenByNames) {
+                        msg.copy(
+                            seenByNames = (msg.seenByNames + name).takeLast(5),
+                            seenByAvatars = (msg.seenByAvatars + avatar).takeLast(5)
+                        )
+                    } else msg
+                })
+            }
+        },
+        onKicked = { targetId, ban ->
+            if (targetId == _authSession.value.userId) {
+                onToastCallback?.invoke(if (ban) "Banned from room" else "Removed from room")
+                leaveRoom()
+            }
+        },
         onMemberSeen = { member ->
             _roomState.update { s ->
                 val cleanId = member.id.ifBlank { "name_${member.displayName.lowercase()}" }
@@ -442,26 +522,115 @@ class TwinsRoomController(
         }
     }
 
-    fun startWithCountdown(seconds: Int = 10, mediaUrl: String = "", mediaTitle: String = "") {
+    fun enqueueVideoChecked(preview: TwinsLinkPreview): Boolean {
+        val norm = TwinsSyncMath.normalizeMediaUrl(preview.url)
+        val isDup = _roomState.value.queue.any { TwinsSyncMath.normalizeMediaUrl(it.url) == norm }
+        if (isDup) {
+            onToastCallback?.invoke("Already in queue")
+            return false
+        }
+        enqueueVideo(preview)
+        return true
+    }
+
+    fun toggleSelfReady() {
+        val state = _roomState.value
+        if (!state.active) return
+        val next = !state.selfReady
+        val selfId = _authSession.value.userId.ifBlank { if (state.isHost) "host" else "self" }
         val online = onlineTransport
         if (online != null) {
-            online.sendCountdown(seconds, mediaUrl, mediaTitle)
-            runOnlineCountdown(seconds, mediaUrl, mediaTitle)
+            _roomState.update { s ->
+                s.copy(
+                    selfReady = next,
+                    members = s.members.map { m ->
+                        if (m.id == selfId) m.copy(
+                            isReady = next,
+                            status = if (m.status == TwinsMemberStatus.HOST) TwinsMemberStatus.HOST else if (next) TwinsMemberStatus.READY else TwinsMemberStatus.NOT_READY
+                        ) else m
+                    }
+                )
+            }
+            online.sendReady(selfId, next)
+            syncLiveNotification(_roomState.value)
+            maybeAutoStartOnAllReady()
         } else {
-            lanEngine.startWithCountdown(seconds, mediaUrl, mediaTitle)
+            lanEngine.sendReady(selfId, next)
         }
     }
 
-    private fun runOnlineCountdown(seconds: Int, mediaUrl: String, mediaTitle: String) {
+    private fun maybeAutoStartOnAllReady() {
+        val s = _roomState.value
+        if (s.active && s.isHost && !s.roomStarted && s.countdownSeconds == 0 && s.members.size >= 2 && s.members.all { it.isReady }) {
+            startWithCountdown(TwinsSyncMath.DEFAULT_COUNTDOWN_SECONDS)
+        }
+    }
+
+    fun kickOrBanMember(memberId: String, ban: Boolean) {
+        val s = _roomState.value
+        if (!s.isHost) return
+        val online = onlineTransport
+        if (online != null) {
+            online.sendKick(memberId, ban)
+            _roomState.update { st ->
+                val rem = st.members.filterNot { it.id == memberId }
+                st.copy(
+                    members = rem,
+                    peerCount = rem.size.coerceAtLeast(1),
+                    bannedPeerIds = if (ban) st.bannedPeerIds + memberId else st.bannedPeerIds
+                )
+            }
+        } else {
+            lanEngine.kickPeer(memberId, ban)
+        }
+        onToastCallback?.invoke(if (ban) "Banned" else "Kicked")
+    }
+
+    fun toggleMuteMember(memberId: String) {
+        _roomState.update { s ->
+            val next = if (memberId in s.mutedPeerIds) s.mutedPeerIds - memberId else s.mutedPeerIds + memberId
+            s.copy(mutedPeerIds = next)
+        }
+    }
+
+    fun markVisibleMessagesSeen() {
+        val lastOther = _roomState.value.messages.lastOrNull { !it.isSelf && it.id.isNotBlank() } ?: return
+        val self = _authSession.value
+        val readerName = self.displayName.ifBlank { "You" }
+        val online = onlineTransport
+        if (online != null) online.sendSeen(lastOther.id, readerName, self.avatarUrl)
+        else lanEngine.sendSeen(lastOther.id, readerName, self.avatarUrl)
+    }
+
+    fun startWithCountdown(
+        seconds: Int = TwinsSyncMath.DEFAULT_COUNTDOWN_SECONDS,
+        mediaUrl: String = "",
+        mediaTitle: String = ""
+    ) {
+        val total = seconds.coerceIn(1, 30)
+        val targetMs = System.currentTimeMillis() + total * 1_000L
+        val online = onlineTransport
+        if (online != null) {
+            online.sendCountdown(total, mediaUrl, mediaTitle, targetMs)
+            runOnlineCountdown(targetMs, mediaUrl, mediaTitle)
+        } else {
+            lanEngine.startWithCountdown(total, mediaUrl, mediaTitle, targetMs)
+        }
+    }
+
+    private fun runOnlineCountdown(targetStartAtMs: Long, mediaUrl: String, mediaTitle: String) {
         onlineCountdownJob?.cancel()
         onlineCountdownJob = scope.launch {
-            for (sec in seconds.coerceIn(1, 30) downTo 1) {
-                if (!_roomState.value.active) return@launch
-                _roomState.update { it.copy(countdownSeconds = sec, isLockedInRoom = true) }
-                delay(1000L)
+            while (_roomState.value.active) {
+                val rem = TwinsSyncMath.remainingCountdownSeconds(targetStartAtMs, System.currentTimeMillis())
+                if (rem <= 0) break
+                _roomState.update { it.copy(countdownSeconds = rem, countdownTargetMs = targetStartAtMs, isLockedInRoom = true) }
+                syncLiveNotification(_roomState.value)
+                delay(250L)
             }
             if (!_roomState.value.active) return@launch
-            _roomState.update { it.copy(countdownSeconds = 0, isLockedInRoom = false, roomStarted = true) }
+            _roomState.update { it.copy(countdownSeconds = 0, countdownTargetMs = 0L, isLockedInRoom = false, roomStarted = true) }
+            syncLiveNotification(_roomState.value)
             onRemoteSyncCallback?.invoke(TwinsSyncEvent(action = "play", positionMs = 0L, mediaUrl = mediaUrl, mediaTitle = mediaTitle))
         }
     }
@@ -486,6 +655,7 @@ class TwinsRoomController(
         onlineTransport?.leave()
         onlineTransport = null
         lanEngine.leave()
+        TwinsWatchPartyService.stop(appContext)
         _chatDrawerOpen.value = false
         _roomState.value = TwinsRoomState()
     }
@@ -494,14 +664,14 @@ class TwinsRoomController(
         searchJob?.cancel()
         val trimmed = query.trim()
         if (trimmed.length < 2) {
-            _chatSuggestions.value = fallbackSeed.filter { it.url !in rejectedSuggestionUrls }.take(3)
+            _chatSuggestions.value = fallbackSeed.filter { TwinsSyncMath.normalizeMediaUrl(it.url) !in rejectedSuggestionUrls }.take(3)
             return
         }
         searchJob = scope.launch {
             delay(320L)
             val found = runCatching {
                 YouTubeFeedRepository.searchVideos(trimmed, regionProvider(), languageProvider(), limit = 6)
-                    .filter { it.url !in rejectedSuggestionUrls }
+                    .filter { TwinsSyncMath.normalizeMediaUrl(it.url) !in rejectedSuggestionUrls }
                     .map {
                         TwinsLinkPreview(
                             url = it.url,
@@ -512,13 +682,24 @@ class TwinsRoomController(
                         )
                     }
             }.getOrDefault(emptyList())
-            _chatSuggestions.value = if (found.isNotEmpty()) found else fallbackSeed.filter { it.url !in rejectedSuggestionUrls }.take(3)
+            _chatSuggestions.value = if (found.isNotEmpty()) found else fallbackSeed.filter { TwinsSyncMath.normalizeMediaUrl(it.url) !in rejectedSuggestionUrls }.take(3)
         }
     }
 
     fun rejectSuggestion(url: String) {
-        rejectedSuggestionUrls.add(url)
-        _chatSuggestions.update { list -> list.filterNot { it.url == url } }
+        val norm = TwinsSyncMath.normalizeMediaUrl(url)
+        rejectedSuggestionUrls.add(norm)
+        dataRepo?.dismissSuggestion(norm)
+        _chatSuggestions.update { list -> list.filterNot { TwinsSyncMath.normalizeMediaUrl(it.url) == norm } }
+    }
+
+    fun undoRejectSuggestion(preview: TwinsLinkPreview) {
+        val norm = TwinsSyncMath.normalizeMediaUrl(preview.url)
+        rejectedSuggestionUrls.remove(norm)
+        dataRepo?.undoDismissSuggestion(norm)
+        _chatSuggestions.update { list ->
+            if (list.any { TwinsSyncMath.normalizeMediaUrl(it.url) == norm }) list else listOf(preview) + list
+        }
     }
 
     // ---- Auth, OTP & Friends ----
@@ -527,14 +708,174 @@ class TwinsRoomController(
         _authLoading.value = true
         _authError.value = ""
         scope.launch {
-            val res = authStore.signInWithPassword(supabaseConfig, email, password)
+            val res = authStore.signInWithIdentifier(supabaseConfig, email, password)
             _authLoading.value = false
             res.onSuccess { sess ->
                 _authSession.value = sess
                 _screenStep.value = TwinsScreenStep.PROFILE
                 refreshFriends()
+                refreshNotifications()
             }.onFailure { err -> _authError.value = err.message ?: "Sign in failed" }
         }
+    }
+
+    fun sendLoginOtp(email: String, onSent: (Boolean) -> Unit = {}) {
+        _authLoading.value = true
+        _authError.value = ""
+        scope.launch {
+            val res = authStore.sendLoginOtp(supabaseConfig, email)
+            _authLoading.value = false
+            withContext(Dispatchers.Main.immediate) {
+                res.onSuccess {
+                    _pendingOtpEmail.value = email.trim().lowercase()
+                    pendingOtpType = "email"
+                    onSent(true)
+                }.onFailure {
+                    _authError.value = it.message ?: "Could not send code"
+                    onSent(false)
+                }
+            }
+        }
+    }
+
+    /** Sends an email-only password-recovery OTP via `/auth/v1/recover` (`{{ .Token }}`). */
+    fun sendPasswordResetCode(email: String, onSent: (Boolean, String?) -> Unit) {
+        _authLoading.value = true
+        _authError.value = ""
+        scope.launch {
+            val res = authStore.sendPasswordReset(supabaseConfig, email)
+            _authLoading.value = false
+            withContext(Dispatchers.Main.immediate) {
+                res.onSuccess {
+                    onToastCallback?.invoke("Code sent")
+                    onSent(true, null)
+                }.onFailure {
+                    val msg = it.message ?: "Could not send code"
+                    _authError.value = msg
+                    onSent(false, msg)
+                }
+            }
+        }
+    }
+
+    fun verifyRecoveryOtp(email: String, code: String, onResult: (String?, String?) -> Unit) {
+        scope.launch {
+            val res = authStore.verifyEmailOtp(supabaseConfig, email, code, "You", type = "recovery")
+            withContext(Dispatchers.Main.immediate) {
+                res.onSuccess { sess ->
+                    _authSession.value = sess
+                    onResult(sess.accessToken, null)
+                }.onFailure {
+                    val msg = it.message ?: "Invalid code"
+                    _authError.value = msg
+                    onResult(null, msg)
+                }
+            }
+        }
+    }
+
+    fun updatePassword(accessToken: String, newPassword: String, onDone: (Boolean, String?) -> Unit) {
+        scope.launch {
+            val res = authStore.updatePassword(supabaseConfig, accessToken, newPassword)
+            withContext(Dispatchers.Main.immediate) {
+                res.onSuccess {
+                    onToastCallback?.invoke("Password updated")
+                    onDone(true, null)
+                }.onFailure {
+                    val msg = it.message ?: "Update failed"
+                    _authError.value = msg
+                    onDone(false, msg)
+                }
+            }
+        }
+    }
+
+    fun updateDisplayName(name: String) {
+        scope.launch {
+            authStore.updateDisplayName(supabaseConfig, name)
+                .onSuccess {
+                    _authSession.value = it
+                    onToastCallback?.invoke("Name saved")
+                }
+                .onFailure { onToastCallback?.invoke(it.message ?: "Save failed") }
+        }
+    }
+
+    fun saveUsername(candidate: String, onDone: (Boolean, String) -> Unit) {
+        scope.launch {
+            val res = authStore.saveUsernameAtomic(supabaseConfig, candidate)
+            withContext(Dispatchers.Main.immediate) {
+                res.onSuccess {
+                    _authSession.value = it
+                    onToastCallback?.invoke("Username saved")
+                    onDone(true, "Saved")
+                }.onFailure { err ->
+                    onDone(false, err.message ?: "Save failed")
+                }
+            }
+        }
+    }
+
+    fun uploadAvatarWebp(bytes: ByteArray) {
+        scope.launch {
+            authStore.uploadAvatarWebp(supabaseConfig, bytes)
+                .onSuccess {
+                    _authSession.value = it
+                    onToastCallback?.invoke("Photo updated")
+                }
+                .onFailure { onToastCallback?.invoke(it.message ?: "Upload failed") }
+        }
+    }
+
+    fun removeAvatar() {
+        scope.launch {
+            authStore.removeAvatar(supabaseConfig)
+                .onSuccess {
+                    _authSession.value = it
+                    onToastCallback?.invoke("Photo removed")
+                }
+                .onFailure { onToastCallback?.invoke(it.message ?: "Remove failed") }
+        }
+    }
+
+    fun deleteAccount(onDone: (Boolean) -> Unit) {
+        scope.launch {
+            authStore.deleteAccount(supabaseConfig)
+                .onSuccess {
+                    leaveRoom()
+                    _authSession.value = TwinsAuthSession()
+                    _friends.value = emptyList()
+                    _screenStep.value = TwinsScreenStep.MENU
+                    onToastCallback?.invoke("Account deleted")
+                    onDone(true)
+                }
+                .onFailure {
+                    onToastCallback?.invoke(it.message ?: "Delete failed")
+                    onDone(false)
+                }
+        }
+    }
+
+    fun blockFriend(otherUid: String) {
+        scope.launch {
+            authStore.blockFriend(supabaseConfig, otherUid)
+                .onSuccess {
+                    onToastCallback?.invoke("Blocked")
+                    refreshFriends()
+                }
+        }
+    }
+
+    fun refreshNotifications() {
+        if (!_authSession.value.isSignedIn || !supabaseConfig.isConfigured) return
+        scope.launch {
+            authStore.fetchUnreadNotifications(supabaseConfig).onSuccess { _notifications.value = it }
+        }
+    }
+
+    fun dismissNotification(id: String) {
+        _notifications.update { list -> list.filterNot { it.id == id } }
+        scope.launch { authStore.markNotificationRead(supabaseConfig, id) }
     }
 
     fun signUp(email: String, password: String, displayName: String) {
@@ -546,6 +887,7 @@ class TwinsRoomController(
             res.onSuccess { needsOtp ->
                 if (needsOtp) {
                     _pendingOtpEmail.value = email.trim().lowercase()
+                    pendingOtpType = "signup"
                     _screenStep.value = TwinsScreenStep.OTP
                 } else {
                     _authSession.value = authStore.loadSession()
@@ -556,17 +898,18 @@ class TwinsRoomController(
         }
     }
 
-    fun verifyOtp(otpCode: String, displayName: String) {
+    fun verifyOtp(otpCode: String, displayName: String, type: String = pendingOtpType) {
         _authLoading.value = true
         _authError.value = ""
         scope.launch {
-            val res = authStore.verifyEmailOtp(supabaseConfig, _pendingOtpEmail.value, otpCode, displayName)
+            val res = authStore.verifyEmailOtp(supabaseConfig, _pendingOtpEmail.value, otpCode, displayName, type = type)
             _authLoading.value = false
             res.onSuccess { sess ->
                 _authSession.value = sess
                 _screenStep.value = TwinsScreenStep.PROFILE
                 refreshFriends()
-            }.onFailure { err -> _authError.value = err.message ?: "Invalid OTP code" }
+                refreshNotifications()
+            }.onFailure { err -> _authError.value = err.message ?: "Invalid code" }
         }
     }
 
@@ -611,7 +954,7 @@ class TwinsRoomController(
         _friendStatusMessage.value = ""
         _friendStatusIsError.value = false
         scope.launch {
-            val res = authStore.sendFriendRequestByCode(supabaseConfig, code)
+            val res = authStore.sendFriendRequestByIdentifier(supabaseConfig, code)
             _friendBusy.value = false
             res.onSuccess { msg ->
                 _friendStatusMessage.value = msg

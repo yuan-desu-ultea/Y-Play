@@ -402,38 +402,95 @@ class TwinsLanEngine : TwinsTransport {
     /**
      * Locks every peer in the room and runs a synchronized 10s backward countdown before starting playback.
      */
-    fun startWithCountdown(seconds: Int = 10, mediaUrl: String = "", mediaTitle: String = "") {
-        val total = seconds.coerceIn(3, 30)
+    fun startWithCountdown(
+        seconds: Int = TwinsSyncMath.DEFAULT_COUNTDOWN_SECONDS,
+        mediaUrl: String = "",
+        mediaTitle: String = "",
+        targetStartAtMs: Long = System.currentTimeMillis() + seconds.coerceIn(1, 30) * 1_000L
+    ) {
+        val total = seconds.coerceIn(1, 30)
         val key = roomKey ?: return
-        _state.update { it.copy(countdownSeconds = total, isLockedInRoom = true) }
+        _state.update { it.copy(countdownSeconds = total, countdownTargetMs = targetStartAtMs, isLockedInRoom = true) }
         sendFrame(
             JSONObject()
                 .put("type", "countdown")
                 .put("sec", total)
+                .put("targetMs", targetStartAtMs)
                 .put("url", mediaUrl)
                 .put("title", mediaTitle)
                 .toString(),
             key
         )
-        runCountdownLoop(total, mediaUrl, mediaTitle)
+        runCountdownLoop(targetStartAtMs, mediaUrl, mediaTitle)
     }
 
-    private fun runCountdownLoop(totalSeconds: Int, mediaUrl: String, mediaTitle: String) {
+    private fun runCountdownLoop(targetStartAtMs: Long, mediaUrl: String, mediaTitle: String) {
         countdownJob?.cancel()
         countdownJob = scope.launch {
-            for (sec in totalSeconds downTo 1) {
-                if (!_state.value.active) return@launch
-                _state.update { it.copy(countdownSeconds = sec, isLockedInRoom = true) }
-                delay(1000L)
+            while (_state.value.active) {
+                val rem = TwinsSyncMath.remainingCountdownSeconds(targetStartAtMs, System.currentTimeMillis())
+                if (rem <= 0) break
+                _state.update { it.copy(countdownSeconds = rem, countdownTargetMs = targetStartAtMs, isLockedInRoom = true) }
+                delay(250L)
             }
             if (!_state.value.active) return@launch
-            _state.update { it.copy(countdownSeconds = 0, isLockedInRoom = false, roomStarted = true) }
+            _state.update { it.copy(countdownSeconds = 0, countdownTargetMs = 0L, isLockedInRoom = false, roomStarted = true) }
             val startEvent = TwinsSyncEvent(action = "play", positionMs = 0L, mediaUrl = mediaUrl, mediaTitle = mediaTitle)
             if (_state.value.isHost) {
                 sendSync(startEvent)
             }
             onRemoteSync?.invoke(startEvent)
         }
+    }
+
+    fun sendSeen(messageId: String, readerName: String, readerAvatar: String) {
+        val key = roomKey ?: return
+        sendFrame(
+            JSONObject()
+                .put("type", "seen")
+                .put("msgId", messageId)
+                .put("name", readerName)
+                .put("avatar", readerAvatar)
+                .toString(),
+            key
+        )
+    }
+
+    fun kickPeer(peerId: String, ban: Boolean = false) {
+        if (!_state.value.isHost) return
+        val key = roomKey ?: return
+        val target = peers.firstOrNull { it.id == peerId }
+        if (target != null) {
+            runCatching {
+                target.writer.write(TwinsCrypto.encrypt(JSONObject().put("type", "kicked").put("ban", ban).toString(), key) + "\n")
+                target.writer.flush()
+            }
+            runCatching { target.socket.close() }
+            peers.remove(target)
+        }
+        _state.update { s ->
+            val rem = s.members.filterNot { it.id == peerId }
+            s.copy(
+                members = rem,
+                peerCount = rem.size.coerceAtLeast(1),
+                bannedPeerIds = if (ban) s.bannedPeerIds + peerId else s.bannedPeerIds
+            )
+        }
+    }
+
+    fun sendReady(memberId: String, ready: Boolean) {
+        val key = roomKey ?: return
+        _state.update { s ->
+            s.copy(
+                selfReady = ready,
+                members = s.members.map { m ->
+                    if (m.id == memberId || (s.isHost && m.status == TwinsMemberStatus.HOST)) {
+                        m.copy(isReady = ready, status = if (m.status == TwinsMemberStatus.HOST) TwinsMemberStatus.HOST else if (ready) TwinsMemberStatus.READY else TwinsMemberStatus.NOT_READY)
+                    } else m
+                }
+            )
+        }
+        sendFrame(JSONObject().put("type", "ready").put("id", memberId).put("ready", ready).toString(), key)
     }
 
     override fun sendChat(message: TwinsChatMessage) {
@@ -630,8 +687,38 @@ class TwinsLanEngine : TwinsTransport {
                 }
             }
             "countdown" -> {
-                val sec = obj.optInt("sec", 10).coerceIn(1, 30)
-                runCountdownLoop(sec, obj.optString("url"), obj.optString("title"))
+                val sec = obj.optInt("sec", TwinsSyncMath.DEFAULT_COUNTDOWN_SECONDS).coerceIn(1, 30)
+                val targetMs = obj.optLong("targetMs", System.currentTimeMillis() + sec * 1_000L)
+                runCountdownLoop(targetMs, obj.optString("url"), obj.optString("title"))
+            }
+            "ready" -> {
+                val id = obj.optString("id")
+                val rdy = obj.optBoolean("ready", true)
+                _state.update { s ->
+                    s.copy(members = s.members.map { m ->
+                        if (m.id == id) m.copy(isReady = rdy, status = if (m.status == TwinsMemberStatus.HOST) TwinsMemberStatus.HOST else if (rdy) TwinsMemberStatus.READY else TwinsMemberStatus.NOT_READY) else m
+                    })
+                }
+            }
+            "seen" -> {
+                val msgId = obj.optString("msgId")
+                val name = obj.optString("name")
+                val av = obj.optString("avatar")
+                if (msgId.isNotBlank() && name.isNotBlank()) {
+                    _state.update { s ->
+                        s.copy(messages = s.messages.map { msg ->
+                            if (msg.id == msgId && name !in msg.seenByNames) {
+                                msg.copy(
+                                    seenByNames = (msg.seenByNames + name).takeLast(5),
+                                    seenByAvatars = (msg.seenByAvatars + av).takeLast(5)
+                                )
+                            } else msg
+                        })
+                    }
+                }
+            }
+            "kicked" -> {
+                leave()
             }
             "sync" -> {
                 val ev = TwinsSyncEvent(

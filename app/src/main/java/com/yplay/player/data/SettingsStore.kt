@@ -116,6 +116,7 @@ data class YPlaySettings(
     val notifDownloads: Boolean = true,
     val notifUpdates: Boolean = true,
     val notifLockScreen: Boolean = true,
+    val notifWatchPartyLive: Boolean = true,
 
     // XiTrue & Live Audio Mode
     val xitrueCollectionEnabled: Boolean = true,
@@ -427,6 +428,7 @@ class SettingsStore private constructor(private val appContext: Context) {
                 notifDownloads = o.optBoolean("notifDownloads", d.notifDownloads),
                 notifUpdates = o.optBoolean("notifUpdates", d.notifUpdates),
                 notifLockScreen = o.optBoolean("notifLockScreen", d.notifLockScreen),
+                notifWatchPartyLive = o.optBoolean("notifWatchPartyLive", d.notifWatchPartyLive),
                 xitrueCollectionEnabled = o.optBoolean("xitrueCollectionEnabled", d.xitrueCollectionEnabled),
                 xitrueDisplayName = o.optString("xitrueDisplayName", d.xitrueDisplayName).ifBlank { d.xitrueDisplayName },
                 profileHandle = o.optString("profileHandle", d.profileHandle),
@@ -523,6 +525,7 @@ class SettingsStore private constructor(private val appContext: Context) {
         put("notifDownloads", s.notifDownloads)
         put("notifUpdates", s.notifUpdates)
         put("notifLockScreen", s.notifLockScreen)
+        put("notifWatchPartyLive", s.notifWatchPartyLive)
         put("xitrueCollectionEnabled", s.xitrueCollectionEnabled)
         put("xitrueDisplayName", s.xitrueDisplayName)
         put("profileHandle", s.profileHandle)
