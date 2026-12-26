@@ -560,11 +560,18 @@ class SettingsStore private constructor(private val appContext: Context) {
         AppUpdateManager.get(appContext).setBetaOptIn(enabled)
     }
 
+    fun isOnboardingDone(): Boolean = prefs.getBoolean(KEY_ONBOARDING_DONE, false)
+
+    fun markOnboardingDone() {
+        prefs.edit().putBoolean(KEY_ONBOARDING_DONE, true).apply()
+    }
+
     companion object {
         private const val PREFS_NAME = "yplay_prefs"
         private const val KEY_SETTINGS_JSON = "yplay_amoled_v3"
         private const val KEY_DL_TREE_URI = "dl_tree_uri"
         private const val KEY_DL_TREE_LABEL = "dl_tree_label"
+        private const val KEY_ONBOARDING_DONE = "onboarding_done_v175"
 
         @Volatile
         private var instance: SettingsStore? = null

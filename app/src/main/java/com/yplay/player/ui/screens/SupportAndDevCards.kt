@@ -137,12 +137,12 @@ object HelpQueryKnowledgeBase {
         HelpDocEntry(
             id = "how_to_use",
             category = "Getting Started",
-            title = "How to use Y Play",
+            title = "How to use YPLAY",
             summary = "Stream links in-app, save MP4 or audio files, organize playlists, and track XiTrue stats.",
             steps = listOf(
                 "1. Open Stream, paste any YouTube, X, TikTok, Instagram, Reddit, Pinterest, or direct MP4/HLS link, and tap Play.",
                 "2. Tap Home for Continue Watching, the XiTrue card carousel, YT Feed, Library, Playlists, and Downloads.",
-                "3. Share any video URL or .html XT Card directly to Y Play to open immediately inside the app."
+                "3. Share any video URL or .html XT Card directly to YPLAY to open immediately inside the app."
             ),
             keywords = listOf("how", "use", "start", "guide", "tutorial", "play", "link", "app", "what"),
             targetSetting = null

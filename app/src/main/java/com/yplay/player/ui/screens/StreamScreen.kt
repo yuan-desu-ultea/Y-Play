@@ -165,9 +165,9 @@ fun StreamScreen(
             }
         }
 
-        // Stream input header + single top-right server dropdown (no duplicate chip in bottom strip)
+        // Stream input card (exact mockup: clean blurred card, pill URL + Paste, Native/Web tabs, crimson Play)
         item("stream_input_section") {
-            Column(verticalArrangement = Arrangement.spacedBy(YTokens.Space12)) {
+            com.yplay.player.ui.components.YSimpleCard {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -176,8 +176,8 @@ fun StreamScreen(
                     Text(
                         text = "Paste a link",
                         color = p.textPrimary,
-                        fontSize = YTokens.TextDisplay,
-                        fontWeight = FontWeight.Bold,
+                        fontSize = 19.sp,
+                        fontWeight = FontWeight.ExtraBold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false).padding(end = 8.dp)
@@ -215,73 +215,80 @@ fun StreamScreen(
                     }
                 }
 
-                // URL field + inline Paste + single primary red Play button
+                // Pill URL input + inline Paste chip
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(YTokens.Space8)
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(44.dp)
+                        .clip(androidx.compose.foundation.shape.CircleShape)
+                        .background(p.input)
+                        .border(
+                            width = 1.dp,
+                            color = if (ui.linkPhase == LinkStatusPhase.FAILED) p.destructiveText.copy(alpha = 0.7f) else p.border,
+                            shape = androidx.compose.foundation.shape.CircleShape
+                        )
+                        .padding(start = 14.dp, end = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(
-                        modifier = Modifier
-                            .weight(1f)
-                            .defaultMinSize(minHeight = YTokens.TouchTargetMin)
-                            .clip(RoundedCornerShape(YTokens.RadiusInner))
-                            .background(p.input)
-                            .border(
-                                width = 1.dp,
-                                color = if (ui.linkPhase == LinkStatusPhase.FAILED) p.destructiveText.copy(alpha = 0.7f) else p.border,
-                                shape = RoundedCornerShape(YTokens.RadiusInner)
-                            )
-                            .padding(start = YTokens.Space12, end = YTokens.Space4),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Box(modifier = Modifier.weight(1f)) {
-                            if (ui.linkInput.isEmpty()) {
-                                Text(
-                                    text = "Paste video or playlist link",
-                                    color = p.textMuted,
-                                    fontSize = YTokens.TextBody,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                            BasicTextField(
-                                value = ui.linkInput,
-                                onValueChange = { controller.onLinkTextEdited(it) },
-                                singleLine = true,
-                                textStyle = MaterialTheme.typography.bodyMedium.copy(color = p.textPrimary, fontSize = YTokens.TextBody),
-                                cursorBrush = SolidColor(p.accent),
-                                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
-                                keyboardActions = KeyboardActions(onGo = { controller.analyzeAndOptionallyPlay(autoPlay = true) }),
-                                modifier = Modifier.fillMaxWidth().testTag("streamLinkInput")
+                    Box(modifier = Modifier.weight(1f)) {
+                        if (ui.linkInput.isEmpty()) {
+                            Text(
+                                text = "Paste video or playlist link",
+                                color = p.textMuted,
+                                fontSize = 13.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
-                        Box(
-                            modifier = Modifier
-                                .defaultMinSize(minWidth = YTokens.TouchTargetMin, minHeight = YTokens.TouchTargetMin)
-                                .yPressScaleClickable {
-                                    val txt = clipboard.getText()?.text?.trim().orEmpty()
-                                    if (txt.isNotEmpty()) {
-                                        controller.onLinkTextEdited(txt)
-                                        controller.analyzeAndOptionallyPlay(autoPlay = false)
-                                    } else {
-                                        controller.showToast("Clipboard is empty")
-                                    }
-                                },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text("Paste", color = p.accentText, fontSize = YTokens.TextCaption, fontWeight = FontWeight.SemiBold)
-                        }
+                        BasicTextField(
+                            value = ui.linkInput,
+                            onValueChange = { controller.onLinkTextEdited(it) },
+                            singleLine = true,
+                            textStyle = MaterialTheme.typography.bodyMedium.copy(color = p.textPrimary, fontSize = 13.sp),
+                            cursorBrush = SolidColor(p.accent),
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
+                            keyboardActions = KeyboardActions(onGo = { controller.analyzeAndOptionallyPlay(autoPlay = true) }),
+                            modifier = Modifier.fillMaxWidth().testTag("streamLinkInput")
+                        )
                     }
-
-                    YAccentButton(
-                        text = if (ui.linkPhase == LinkStatusPhase.ANALYZING) "..." else "Play",
-                        enabled = ui.linkPhase != LinkStatusPhase.ANALYZING,
-                        onClick = { controller.analyzeAndOptionallyPlay(autoPlay = true) }
-                    )
+                    Box(
+                        modifier = Modifier
+                            .clip(androidx.compose.foundation.shape.CircleShape)
+                            .background(p.accentSoft)
+                            .yPressScaleClickable {
+                                val txt = clipboard.getText()?.text?.trim().orEmpty()
+                                if (txt.isNotEmpty()) {
+                                    controller.onLinkTextEdited(txt)
+                                    controller.analyzeAndOptionallyPlay(autoPlay = false)
+                                } else {
+                                    controller.showToast("Clipboard is empty")
+                                }
+                            }
+                            .padding(horizontal = 11.dp, vertical = 6.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text("Paste", color = p.accentText, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold)
+                    }
                 }
 
-                // Single horizontal row of flat chips (Playlists, Downloads, Local) — Part C4
+                // Segmented Native / Web quick switch
+                com.yplay.player.ui.components.YSegmentedTabs(
+                    options = listOf("Native", "Web"),
+                    selectedIndex = if (settings.serverMode == "custom") 1 else 0,
+                    onSelect = { idx ->
+                        if (idx == 0) controller.settingsStore.update { it.copy(serverMode = "native") }
+                        else controller.setShowServerPickerSheet(true)
+                    }
+                )
+
+                YAccentButton(
+                    text = if (ui.linkPhase == LinkStatusPhase.ANALYZING) "Analyzing..." else "Play Stream",
+                    enabled = ui.linkPhase != LinkStatusPhase.ANALYZING,
+                    modifier = Modifier.fillMaxWidth(),
+                    onClick = { controller.analyzeAndOptionallyPlay(autoPlay = true) }
+                )
+
+                // Flat quick chips (Playlists, Downloads, Local)
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -564,7 +571,7 @@ fun StreamScreen(
                         fontWeight = FontWeight.SemiBold
                     )
                     Text(
-                        text = "Paste a link above or search YouTube on Home Discover.",
+                        text = "Paste a link above or search inside YouTube.",
                         color = p.textSecondary,
                         fontSize = YTokens.TextCaption
                     )

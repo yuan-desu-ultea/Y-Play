@@ -50,7 +50,7 @@ object ServerBackendCatalog {
             id = "native",
             label = "Native (Recommended)",
             badge = "On-Device",
-            description = "Resolves streams directly on your phone using NewPipeExtractor, yt-dlp, and Y Play's MediaSniffer. Fastest start, zero external proxy tracking.",
+            description = "Resolves streams directly on your phone using NewPipeExtractor, yt-dlp, and YPLAY's MediaSniffer. Fastest start, zero external proxy tracking.",
             needsUrl = false,
             urlHint = ""
         ),

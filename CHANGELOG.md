@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.7.5-Stable] — 2026-12-26 (`versionCode 20` — Full Mockup UI Overhaul, Decluttered Top Bar, Pinned YouTube Search & Vector Settings Icons)
+
+### Added & Changed
+- **Full UI Overhaul (`YDesignKit`, `YPlayTheme`, `YTokens`, `YPlayComponents`):** Rebuilt `Home` (default start tab), `Onboarding` (3-slide Welcome flow), `Stream`, `Settings`, `Downloads` (storage ring card + opaque popover), `Library`, `Playlists`, `Search`, `YouTube`, `XiTrue`, `Profile`, and `TWINS` onto flat simple blurred cards (`YSimpleCard`, `YMenuGroupCard`, `YMenuRow`, `YSegmentedTabs`, `YStatusPill`, `YPulseDot`, `YDownloadRingButton`) with zero glossy rims, aura blobs, or dot-matrix noise.
+- **Decluttered Chrome & Home Fit (`HomeAndLibraryScreens`, `MainComposeRoot`, `YPlayComponents`):** Removed the top `Discover / Search YouTube videos` bar from Home and removed the `TWINS` pill, Home `Search` icon, and `⋮` More menu button from the top bar so `XiTrue · Wood`, Hero Carousel, `YouTube` / `TWINS` Bento, and `Library` / `Playlists` / `Audio` all fit cleanly above the floating `NavPillBar`. Sized the `<` Back circle to `34dp` (keeping `48dp` hit target).
+- **YouTube Top-Bar Search & Cleaner Feed (`YouTubeFeedScreen`, `MainComposeRoot`):** Added the `Search` button strictly on YouTube's top bar, toggling a pinned inline `Search YouTube videos` bar directly below the top bar (live backend search, zero scroll-anchor jump), and removed duplicate duration text from feed metadata.
+- **Settings Vector Icons & Opaque Popover (`SettingsScreens`, `YDesignKit`, `YPlayTheme`):** Replaced all single-letter monogram badges (`A, G, C, S, 6, D, N, L, P, B, ?, R, i`) with crisp `1.6dp` Compose Canvas vector icons, removed duplicate `Help & Reports` / `Replay Onboarding` rows, and raised `YDownloadsPopover` (`97%`) and `navOuter` opacity to prevent text bleed.
+- **TWINS v3 Sync & Backend Hardening:** All 5 TWINS v3 tables, 13 sync RPCs (`twins_server_time`, room/queue/chat/moderation/handoff), private Realtime authorization policies, `avatars` bucket, and both Edge Functions remain active on Supabase; revoked public/anon/authenticated `EXECUTE` on trigger functions (`enforce_username_cooldown`, `handle_new_user`) and pinned `search_path` on `is_reserved_username`.
+
+### Verification
+- `32` unit test suites, `137` tests (`0` failures, `0` errors, `0` skipped); `lintDebug`: `0` errors; R8 `assembleRelease` + `lintVitalRelease` passed; visually verified on Android 14 (`x86_64`) emulator with `0` logcat errors across `Onboarding`, `Home`, `Downloads Popover`, `Stream`, `Settings`, `TWINS`, and `YouTube`.
+
 ## [1.7.4-Stable] — 2026-12-26 (`versionCode 19` — YPLAY Redesign, Low-End Performance Upgrade, Animated Morph Vectors & TWINS Sync Engine)
 
 ### Added

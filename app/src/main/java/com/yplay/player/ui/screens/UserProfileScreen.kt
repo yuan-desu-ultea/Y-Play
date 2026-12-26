@@ -58,8 +58,6 @@ import com.yplay.player.ui.components.YSecondaryPill
 import com.yplay.player.ui.components.YSectionLabel
 import com.yplay.player.ui.components.YSettingsNavRow
 import com.yplay.player.ui.components.YToggleRow
-import com.yplay.player.ui.components.yCardShineSmear
-import com.yplay.player.ui.components.yDotMatrixTexture
 import com.yplay.player.ui.components.yPressScaleClickable
 import com.yplay.player.ui.icons.EditPencilIcon
 import com.yplay.player.ui.icons.SmallLockIcon
@@ -247,20 +245,9 @@ fun UserProfileScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .weight(1f)
-                                .clip(RoundedCornerShape(24.dp))
-                                .background(if (p.isDark) Color(0xFF0E0F14) else p.surfaceSolid)
-                                .border(
-                                    0.85.dp,
-                                    if (p.isDark) p.accent.copy(alpha = 0.24f) else p.border,
-                                    RoundedCornerShape(24.dp)
-                                )
-                                .yDotMatrixTexture(
-                                    dotColor = if (p.isDark) Color.White else p.textSecondary,
-                                    alpha = if (p.isDark) 0.055f else 0.05f,
-                                    animated = false,
-                                    accentColor = if (p.isDark) Color(0xFFFB5468) else p.accent
-                                )
-                                .yCardShineSmear(enabled = true, isDark = p.isDark)
+                                .clip(RoundedCornerShape(YTokens.RadiusCardLg))
+                                .background(p.surface)
+                                .border(1.dp, p.border, RoundedCornerShape(YTokens.RadiusCardLg))
                                 .yPressScaleClickable { controller.setShowXiTrueCard(true) }
                                 .padding(horizontal = 20.dp, vertical = 18.dp),
                             verticalArrangement = Arrangement.SpaceBetween
@@ -529,7 +516,10 @@ fun UserProfileScreen(
         var handleInput by remember { mutableStateOf(settings.profileHandle) }
         AlertDialog(
             onDismissRequest = { showEditDialog = false },
-            title = { Text("Edit profile") },
+            containerColor = p.surfaceSolid,
+            titleContentColor = p.textPrimary,
+            textContentColor = p.textSecondary,
+            title = { Text("Edit profile", fontWeight = FontWeight.ExtraBold) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     OutlinedTextField(

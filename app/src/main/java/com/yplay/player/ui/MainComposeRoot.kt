@@ -293,8 +293,34 @@ fun MainComposeRoot(
                 liteSurface = liteSurface
             ) {
                 val palette = LocalYPlayPalette.current
+                val twinsStep by controller.twinsController.screenStep.collectAsState()
+                var showFirstRunOnboarding by remember { mutableStateOf(!controller.settingsStore.isOnboardingDone()) }
+                var showDownloadsPopover by remember { mutableStateOf(false) }
+                var ytSearchOpen by remember { mutableStateOf(false) }
+                val activeDlJobs = remember(downloadJobs) {
+                    downloadJobs.filter { it.phase != DownloadMorphPhase.DONE }
+                }
+                val avgDlFraction = remember(activeDlJobs) {
+                    val known = activeDlJobs.map { it.progressPct }.filter { it >= 0 }
+                    if (known.isEmpty()) 0f else (known.average().toFloat() / 100f).coerceIn(0f, 1f)
+                }
+                val isFullBleedSub = showFirstRunOnboarding ||
+                    ui.subScreen == SubScreen.ONBOARDING
+                val hideNavPill = isFullBleedSub ||
+                    (ui.subScreen == SubScreen.TWINS && twinsStep == com.yplay.player.twins.TwinsScreenStep.CREATE)
+
                 YPlayAuroraSurface(animated = false, liteBackdrop = liteBackdrop) {
                     Box(modifier = Modifier.fillMaxSize()) {
+                        if (showFirstRunOnboarding) {
+                            com.yplay.player.ui.components.YOnboardingScreen(
+                                versionLabel = "v${BuildConfig.VERSION_NAME}",
+                                dnsStatusLabel = com.yplay.player.extractor.YPlayDnsCatalog.infoFor(settings.dnsMode, settings.customDnsHost).displayName,
+                                onGetStarted = {
+                                    controller.settingsStore.markOnboardingDone()
+                                    showFirstRunOnboarding = false
+                                }
+                            )
+                        } else {
                         // Main tabbed workspace (centered cleanly up to 480dp on tablets & foldables)
                         Box(
                             modifier = Modifier
@@ -322,7 +348,7 @@ fun MainComposeRoot(
                                     ui.subScreen == SubScreen.PLAYLIST_DETAIL -> "Playlist"
                                     ui.subScreen == SubScreen.DOWNLOADS -> "Downloads"
                                     ui.subScreen == SubScreen.SEARCH -> "Search"
-                                    ui.subScreen == SubScreen.YT_FEED -> "YT Feed"
+                                    ui.subScreen == SubScreen.YT_FEED -> "YouTube"
                                     ui.subScreen == SubScreen.PROFILE -> "My Profile"
                                     ui.subScreen == SubScreen.TWINS -> "TWINS"
                                     ui.subScreen == SubScreen.ONBOARDING -> "Welcome"
@@ -332,6 +358,7 @@ fun MainComposeRoot(
                                     else -> "YPLAY"
                                 }
                                 val twinsState by controller.twinsController.roomState.collectAsState()
+                                if (!isFullBleedSub) {
                                 YTopChromeBar(
                                     title = chromeTitle,
                                     isDarkTheme = isDark,
@@ -343,8 +370,15 @@ fun MainComposeRoot(
                                         }
                                         controller.setThemeMode(nextMode)
                                     },
-                                    onOpenSearch = { controller.openSubScreen(SubScreen.SEARCH) },
-                                    onOpenDownloads = { controller.openSubScreen(SubScreen.DOWNLOADS) },
+                                    onOpenSearch = {
+                                        if (ui.subScreen == SubScreen.YT_FEED) {
+                                            ytSearchOpen = !ytSearchOpen
+                                            if (!ytSearchOpen) controller.clearDiscoverSearch()
+                                        } else {
+                                            controller.openSubScreen(SubScreen.SEARCH)
+                                        }
+                                    },
+                                    onOpenDownloads = { showDownloadsPopover = !showDownloadsPopover },
                                     onOpenDocs = { controller.openSettingsSubPage(SettingsSubPage.DOCS) },
                                     onOpenSettingsDeveloper = { controller.openSettingsSubPage(SettingsSubPage.DEVELOPER) },
                                     onOpenInfo = { controller.setShowHoloDevOverlay(true) },
@@ -352,15 +386,27 @@ fun MainComposeRoot(
                                     onOpenProfile = { controller.openSubScreen(SubScreen.PROFILE) },
                                     onOpenTwins = { controller.openSubScreen(SubScreen.TWINS) },
                                     twinsActiveCount = if (twinsState.active) twinsState.peerCount else 0,
-                                    showTwinsButton = ui.navTab == MainNavTab.HOME && ui.subScreen == SubScreen.NONE,
+                                    showTwinsButton = false,
                                     profileDisplayName = settings.xitrueDisplayName,
                                     profileAvatarPath = settings.profileAvatarPath,
                                     showProfileButton = false,
                                     showInfoButton = ui.navTab == MainNavTab.SETTINGS,
+                                    showDownloadsButton = ui.subScreen != SubScreen.YT_FEED,
+                                    downloadProgressFraction = avgDlFraction,
+                                    hasActiveDownloads = activeDlJobs.isNotEmpty(),
                                     showSearch = false,
+                                    showSearchOnSub = ui.subScreen == SubScreen.YT_FEED,
+                                    showMoreButton = false,
                                     showLogoWhenRoot = !isSettingsRoot && ui.subScreen == SubScreen.NONE,
                                     onBack = chromeBack
                                 )
+                                com.yplay.player.ui.components.YDownloadsPopover(
+                                    visible = showDownloadsPopover,
+                                    jobs = downloadJobs,
+                                    onOpenAll = { controller.openSubScreen(SubScreen.DOWNLOADS) },
+                                    onDismiss = { showDownloadsPopover = false }
+                                )
+                                }
 
                                 // Bottom clearance = nav overlay height (108dp) + 16dp gap (+ mini player when docked)
                                 val bottomPad = PaddingValues(
@@ -438,7 +484,12 @@ fun MainComposeRoot(
                                                         ui = ui,
                                                         settings = settings,
                                                         controller = controller,
-                                                        bottomPadding = bottomPad
+                                                        bottomPadding = bottomPad,
+                                                        searchExpanded = ytSearchOpen,
+                                                        onCloseSearch = {
+                                                            ytSearchOpen = false
+                                                            controller.clearDiscoverSearch()
+                                                        }
                                                     )
                                                     SubScreen.PROFILE -> UserProfileScreen(
                                                         ui = ui,
@@ -527,7 +578,12 @@ fun MainComposeRoot(
                                                         ui = ui,
                                                         settings = settings,
                                                         controller = controller,
-                                                        bottomPadding = bottomPad
+                                                        bottomPadding = bottomPad,
+                                                        searchExpanded = ytSearchOpen,
+                                                        onCloseSearch = {
+                                                            ytSearchOpen = false
+                                                            controller.clearDiscoverSearch()
+                                                        }
                                                     )
                                                     SubScreen.PROFILE -> UserProfileScreen(
                                                         ui = ui,
@@ -598,7 +654,7 @@ fun MainComposeRoot(
                         }
 
                         // Docked Mini Player + Floating Nav Pill
-                        if (!ui.isPlayerOpen && !ui.showXiTrueScanner && !ui.showXiTrueViewer) {
+                        if (!ui.isPlayerOpen && !ui.showXiTrueScanner && !ui.showXiTrueViewer && !hideNavPill) {
                             Box(
                                 modifier = Modifier
                                     .align(Alignment.BottomCenter)
@@ -767,6 +823,7 @@ fun MainComposeRoot(
                                 )
                             }
                         }
+                        } // end !showFirstRunOnboarding
                     }
                 }
             }

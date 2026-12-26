@@ -11,7 +11,7 @@
 
 <p align="center">
   <a href="CHANGELOG.md">
-    <img src="https://img.shields.io/badge/Stable%20Release-v1.7.4--Stable-FE2E4B?style=for-the-badge" alt="Stable Release v1.7.4-Stable" />
+    <img src="https://img.shields.io/badge/Stable%20Release-v1.7.5--Stable-FE2E4B?style=for-the-badge" alt="Stable Release v1.7.5-Stable" />
   </a>
   <a href="https://github.com/yuan-desu-ultea/Y-Play/releases">
     <img src="https://img.shields.io/github/downloads/yuan-desu-ultea/Y-Play/total?style=for-the-badge&color=1F2937&labelColor=0F172A&label=Downloads" alt="GitHub total downloads" />
@@ -31,9 +31,9 @@
 </p>
 
 <p align="center">
-  <strong>Latest Release:</strong> <a href="https://github.com/yuan-desu-ultea/Y-Play/releases/tag/v1.7.4-Stable"><code>v1.7.4-Stable</code></a> (Build <code>19</code>) &nbsp;&bull;&nbsp;
-  <a href="https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.7.4-Stable/yplay-v1.7.4-Stable-arm64-v8a-release-signed.apk"><strong>Download APK (Small · ARM64)</strong></a> &nbsp;&bull;&nbsp;
-  <a href="https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.7.4-Stable/yplay-v1.7.4-Stable-universal-release-signed.apk"><strong>Universal APK</strong></a> &nbsp;&bull;&nbsp;
+  <strong>Latest Release:</strong> <a href="https://github.com/yuan-desu-ultea/Y-Play/releases/tag/v1.7.5-Stable"><code>v1.7.5-Stable</code></a> (Build <code>20</code>) &nbsp;&bull;&nbsp;
+  <a href="https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.7.5-Stable/yplay-v1.7.5-Stable-arm64-v8a-release-signed.apk"><strong>Download APK (Small · ARM64)</strong></a> &nbsp;&bull;&nbsp;
+  <a href="https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.7.5-Stable/yplay-v1.7.5-Stable-universal-release-signed.apk"><strong>Universal APK</strong></a> &nbsp;&bull;&nbsp;
   <a href="https://github.com/yuan-desu-ultea/Y-Play/releases/latest">Latest Release</a> &nbsp;&bull;&nbsp;
   <a href="https://yuan-desu-ultea.github.io/Y-Play/">Website</a> &nbsp;&bull;&nbsp;
   <a href="CHANGELOG.md">Changelog</a> &nbsp;&bull;&nbsp;
@@ -43,9 +43,9 @@
 </p>
 
 > [!TIP]
-> **Quick Install (`v1.7.4-Stable` · Build `19` · YPLAY Redesign, Animated Morph Icons, Low-End Optimizations & TWINS Sync Engine):**
-> - **Small — ARM64 Phones (`~62.5 MB`):** [**Direct Download (`yplay-v1.7.4-Stable-arm64-v8a-release-signed.apk`)**](https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.7.4-Stable/yplay-v1.7.4-Stable-arm64-v8a-release-signed.apk)
-> - **Universal — All Android Devices (`~201.2 MB`):** [**Direct Download (`yplay-v1.7.4-Stable-universal-release-signed.apk`)**](https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.7.4-Stable/yplay-v1.7.4-Stable-universal-release-signed.apk)
+> **Quick Install (`v1.7.5-Stable` · Build `20` · Full Mockup UI Overhaul, Decluttered Top Bar, Pinned YouTube Search, Vector Settings Icons & Live TWINS v3 Sync):**
+> - **Small — ARM64 Phones (`~62.6 MB`):** [**Direct Download (`yplay-v1.7.5-Stable-arm64-v8a-release-signed.apk`)**](https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.7.5-Stable/yplay-v1.7.5-Stable-arm64-v8a-release-signed.apk)
+> - **Universal — All Android Devices (`~201.3 MB`):** [**Direct Download (`yplay-v1.7.5-Stable-universal-release-signed.apk`)**](https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.7.5-Stable/yplay-v1.7.5-Stable-universal-release-signed.apk)
 > - **In-App Updates & Package Switch:** Open **Settings -> Check for updates** or **Switch APK package** to pick **Small** vs **Universal** inside **YPLAY** (OTA endpoint: [`version.json`](https://yuan-desu-ultea.github.io/Y-Play/version.json)).
 
 ---

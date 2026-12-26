@@ -238,36 +238,68 @@ fun SettingsScreen(
         }
 
         if (q.isEmpty() || listOf("profile", "avatar", "account", "handle", settings.xitrueDisplayName.lowercase()).any { it.contains(q) }) {
-            item("settings_profile_row") {
-                YMatteCard(
-                    contentPadding = PaddingValues(14.dp),
-                    onClick = { controller.openSubScreen(SubScreen.PROFILE) }
+            item("settings_accounts_group") {
+                val ytCount = cookieStatuses.count { it.isSignedIn }
+                val handle = settings.profileHandle.trim().removePrefix("@")
+                com.yplay.player.ui.components.YMenuGroupCard {
+                    com.yplay.player.ui.components.YMenuRow(
+                        title = "YPLAY Account",
+                        subtitle = buildString {
+                            if (handle.isNotBlank()) append("@$handle · ")
+                            append("Tier #${xithruSummary.rank.ordinal + 1} ${xithruSummary.rank.displayName}")
+                        },
+                        badgeBg = p.goldSoft,
+                        badgeContent = {
+                            YProfileAvatarBadge(
+                                displayName = settings.xitrueDisplayName,
+                                avatarPath = settings.profileAvatarPath,
+                                size = 32.dp
+                            )
+                        },
+                        trailing = {
+                            com.yplay.player.ui.components.YStatusPill(
+                                text = "Active",
+                                tone = com.yplay.player.ui.components.YPillTone.LIVE
+                            )
+                        },
+                        onClick = { controller.openSubScreen(SubScreen.PROFILE) }
+                    )
+                    com.yplay.player.ui.components.YMenuRow(
+                        title = "YouTube Account",
+                        subtitle = "Subs & History sync",
+                        badgeBg = p.accentSoft,
+                        badgeContent = { PlayTriangleIcon(size = 14.dp, tint = p.accentText) },
+                        trailing = {
+                            com.yplay.player.ui.components.YStatusPill(
+                                text = if (ytCount > 0) "Synced" else "Connect",
+                                tone = if (ytCount > 0) com.yplay.player.ui.components.YPillTone.LIVE else com.yplay.player.ui.components.YPillTone.MUTED
+                            )
+                        },
+                        showTopDivider = true,
+                        onClick = { controller.openSettingsSubPage(SettingsSubPage.LOGIN) }
+                    )
+                }
+            }
+        }
+
+        if (q.isEmpty() || "light dark mono theme appearance".contains(q)) {
+            item("settings_quick_theme") {
+                com.yplay.player.ui.components.YSimpleCard(
+                    cornerRadius = YTokens.RadiusCardSm,
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        YProfileAvatarBadge(
-                            displayName = settings.xitrueDisplayName,
-                            avatarPath = settings.profileAvatarPath,
-                            size = 44.dp
+                        Text("Light Mode", color = p.textPrimary, fontSize = 13.5.sp, fontWeight = FontWeight.Bold)
+                        com.yplay.player.ui.components.YBouncySwitch(
+                            checked = settings.themeMode == "light",
+                            onCheckedChange = { light ->
+                                controller.setThemeMode(if (light) "light" else "dark")
+                            }
                         )
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = settings.xitrueDisplayName,
-                                color = p.textPrimary,
-                                style = MaterialTheme.typography.titleMedium,
-                                maxLines = 1
-                            )
-                            Text(
-                                text = "Tier #${xithruSummary.rank.ordinal + 1} · ${xithruSummary.rank.displayName}",
-                                color = p.textSecondary,
-                                fontSize = 12.sp,
-                                maxLines = 1
-                            )
-                        }
-                        ChevronIcon(down = false, tint = p.textMuted)
                     }
                 }
             }
@@ -276,9 +308,11 @@ fun SettingsScreen(
         if (diagnostics.isNotEmpty()) {
             item("diag_alert_banner") {
                 val latest = diagnostics.first()
-                YMatteCard(
-                    contentPadding = PaddingValues(14.dp),
-                    onClick = { controller.openSettingsSubPage(SettingsSubPage.DOCS) }
+                com.yplay.player.ui.components.YSimpleCard(
+                    cornerRadius = YTokens.RadiusCardSm,
+                    borderColor = p.accent.copy(alpha = 0.34f),
+                    containerColor = p.accentSoft,
+                    onClick = { controller.openSubScreen(SubScreen.HELP_REPORTS) }
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -287,152 +321,140 @@ fun SettingsScreen(
                     ) {
                         Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
                             Text(
-                                text = if (latest.category == "CRASH") "Crash captured automatically" else "${diagnostics.size} diagnostic issue(s) logged",
+                                text = if (latest.category == "CRASH") "Crash captured" else "${diagnostics.size} issue(s) logged",
                                 color = p.destructiveText,
-                                style = MaterialTheme.typography.titleMedium
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.ExtraBold
                             )
                             Text(
                                 text = "${latest.featureArea}: ${latest.summary}",
                                 color = p.textSecondary,
-                                fontSize = 12.sp
+                                fontSize = 11.sp,
+                                maxLines = 1
                             )
                         }
-                        YSecondaryPill(
+                        com.yplay.player.ui.components.YStatusPill(
                             text = "Report",
-                            selected = true,
-                            onClick = { controller.openSettingsSubPage(SettingsSubPage.DOCS) }
+                            tone = com.yplay.player.ui.components.YPillTone.SOLID_ACCENT
                         )
                     }
                 }
             }
         }
 
-        // Group 1: Playback (collapsed by default)
-        if (filteredPlayback.isNotEmpty()) {
-            item("grp_playback") {
-                YMatteCard(contentPadding = PaddingValues(14.dp)) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .defaultMinSize(minHeight = 44.dp)
-                            .clickable { playbackOpen = !playbackOpen },
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text("Playback", color = p.textPrimary, style = MaterialTheme.typography.titleMedium)
-                        }
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = if (settings.defaultQuality == "auto") "Auto · EQ" else "${settings.defaultQuality}p · EQ",
-                                color = p.textSecondary,
-                                fontSize = 11.5.sp,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                            ChevronIcon(down = playbackOpen || forceExpand, tint = p.textMuted)
-                        }
+        // Core Settings Group (exact mockup: expanded cleanly, no hidden accordions!)
+        if (q.isEmpty() || showNetworkCategory || filteredPlayback.isNotEmpty()) {
+            item("grp_core_mockup") {
+                com.yplay.player.ui.components.YMenuGroupCard {
+                    var any = false
+                    if (q.isEmpty() || "streaming quality codec server".contains(q)) {
+                        com.yplay.player.ui.components.YMenuRow(
+                            title = "Streaming & Quality",
+                            subtitle = if (settings.defaultQuality == "auto") "Auto · Hardware decode" else "${settings.defaultQuality}p · Hardware decode",
+                            badgeBg = p.accentSoft,
+                            badgeContent = { PlayTriangleIcon(size = 13.dp, tint = p.accentText) },
+                            onClick = { controller.openSettingsSubPage(SettingsSubPage.STREAMING) }
+                        )
+                        any = true
                     }
-                    AnimatedVisibility(visible = playbackOpen || forceExpand) {
-                        Column(modifier = Modifier.padding(top = 6.dp)) {
-                            filteredPlayback.forEachIndexed { idx, (page, label, valTxt) ->
-                                if (idx > 0) YDivider()
-                                YSettingsNavRow(
-                                    title = label,
-                                    valueBadge = valTxt,
-                                    onClick = { controller.openSettingsSubPage(page) }
-                                )
-                            }
-                        }
+                    if (showNetworkCategory) {
+                        com.yplay.player.ui.components.YMenuRow(
+                            title = "Network & DNS",
+                            subtitle = "$activeDnsName · ${if (settings.audioOnlyOnMobileData) "Audio only on mobile" else "Private DoH"}",
+                            badgeBg = p.success.copy(alpha = 0.16f),
+                            badgeContent = { com.yplay.player.ui.components.YPulseDot(color = p.success, size = 8.dp) },
+                            trailing = {
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    com.yplay.player.ui.components.YStatusPill(text = activeDnsName, tone = com.yplay.player.ui.components.YPillTone.LIVE)
+                                    ChevronIcon(tint = p.textMuted, size = 14.dp)
+                                }
+                            },
+                            showTopDivider = any,
+                            onClick = { controller.openSettingsSubPage(SettingsSubPage.NETWORK) }
+                        )
+                        any = true
                     }
-                }
-            }
-        }
-
-        // Group 1b: Network & Private DNS category
-        if (showNetworkCategory) {
-            item("grp_network") {
-                YMatteCard(contentPadding = PaddingValues(14.dp)) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .defaultMinSize(minHeight = 44.dp)
-                            .clickable { networkOpen = !networkOpen },
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text("Network", color = p.textPrimary, style = MaterialTheme.typography.titleMedium)
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Box(modifier = Modifier.size(6.dp).clip(CircleShape).background(p.success))
-                            Text(activeDnsName, color = p.textSecondary, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
-                            ChevronIcon(down = networkOpen || forceExpand, tint = p.textMuted)
-                        }
+                    if (q.isEmpty() || "audio eq equalizer bass".contains(q)) {
+                        com.yplay.player.ui.components.YMenuRow(
+                            title = "Audio & EQ",
+                            subtitle = "${settings.eqPreset.replaceFirstChar { it.uppercase() }} · 10-band float",
+                            badgeBg = p.infoSoft,
+                            badgeContent = { com.yplay.player.ui.icons.YAnimatedEqBars(active = false, tint = p.info, size = 15.dp) },
+                            showTopDivider = any,
+                            onClick = { controller.openSettingsSubPage(SettingsSubPage.AUDIO) }
+                        )
+                        any = true
                     }
-                    AnimatedVisibility(visible = networkOpen || forceExpand) {
-                        Column(modifier = Modifier.padding(top = 6.dp)) {
-                            YSettingsNavRow(
-                                title = "Private DNS",
-                                valueBadge = activeDnsName,
-                                statusDotColor = p.success,
-                                onClick = { controller.openSettingsSubPage(SettingsSubPage.NETWORK) }
-                            )
-                            YDivider()
-                            YSettingsNavRow(
-                                title = "Mobile data",
-                                valueBadge = if (settings.audioOnlyOnMobileData) "Audio only" else if (settings.dataSaverMax480p) "480p" else "Auto",
-                                onClick = { controller.openSettingsSubPage(SettingsSubPage.NETWORK) }
-                            )
-                        }
+                    if (q.isEmpty() || "appearance theme accent scale mono".contains(q)) {
+                        com.yplay.player.ui.components.YMenuRow(
+                            title = "Appearance & Scale",
+                            subtitle = "${settings.themeMode.replaceFirstChar { it.uppercase() }} · ${YTokens.presetDisplayLabel(settings.uiScalePreset)}",
+                            badgeBg = p.goldSoft,
+                            badgeContent = { SettingsVectorGlyph(kind = "APPEARANCE", tint = p.gold) },
+                            showTopDivider = any,
+                            onClick = { controller.openSettingsSubPage(SettingsSubPage.APPEARANCE) }
+                        )
                     }
                 }
             }
         }
 
-        // Group 2: App (collapsed by default)
-        if (filteredApp.isNotEmpty()) {
-            item("grp_app") {
-                YMatteCard(contentPadding = PaddingValues(14.dp)) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .defaultMinSize(minHeight = 44.dp)
-                            .clickable { appOpen = !appOpen },
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text("App", color = p.textPrimary, style = MaterialTheme.typography.titleMedium)
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = settings.themeMode.replaceFirstChar { it.uppercase() },
-                                color = p.textSecondary,
-                                fontSize = 11.5.sp,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                            ChevronIcon(down = appOpen || forceExpand, tint = p.textMuted)
-                        }
+        // All Remaining Sub-Pages Group Card (zero buried settings — crisp 1.8dp vector icons)
+        val morePages = listOf(
+            Triple(SettingsSubPage.GESTURES, "Gestures & Margins", "${settings.safeGestureMarginDp}dp deadzone"),
+            Triple(SettingsSubPage.SPEED, "Speed & Cache", "${ui.nativeCacheBytes / (1024 * 1024)} MB"),
+            Triple(SettingsSubPage.SUBTITLES, "Subtitles & Lyrics", if (settings.subtitlesEnabled) "CC On" else "CC Off"),
+            Triple(SettingsSubPage.SOURCES, "Sources & Extractors", "${settings.enabledSitesCount()} enabled"),
+            Triple(SettingsSubPage.DOWNLOADS, "Downloads Settings", settings.downloadFormat.uppercase()),
+            Triple(SettingsSubPage.NOTIFICATIONS, "Notifications", if (settings.notifPlaybackControls) "On" else "Off"),
+            Triple(SettingsSubPage.LANGUAGE, "Language & Region", settings.effectiveCountryCode()),
+            Triple(SettingsSubPage.PRIVACY, "Privacy", if (settings.incognitoMode) "Incognito" else "Private"),
+            Triple(SettingsSubPage.BACKUP, "Backup & Restore", if (lastBackupMs > 0L) "Saved" else "Never")
+        ).filter { (page, label, _) ->
+            q.isEmpty() || label.lowercase().contains(q) || rowKeywords[page].orEmpty().contains(q)
+        }
+        if (morePages.isNotEmpty() || q.isEmpty()) {
+            item("grp_more_mockup") {
+                com.yplay.player.ui.components.YMenuGroupCard {
+                    morePages.forEachIndexed { idx, (page, label, valTxt) ->
+                        com.yplay.player.ui.components.YMenuRow(
+                            title = label,
+                            subtitle = valTxt,
+                            badgeBg = p.pill,
+                            badgeContent = { SettingsVectorGlyph(kind = page.name, tint = p.textSecondary) },
+                            showTopDivider = idx > 0,
+                            onClick = { controller.openSettingsSubPage(page) }
+                        )
                     }
-                    AnimatedVisibility(visible = appOpen || forceExpand) {
-                        Column(modifier = Modifier.padding(top = 6.dp)) {
-                            filteredApp.forEachIndexed { idx, (page, label, valTxt) ->
-                                if (idx > 0) YDivider()
-                                YSettingsNavRow(
-                                    title = label,
-                                    valueBadge = valTxt,
-                                    onClick = { controller.openSettingsSubPage(page) }
-                                )
-                            }
-                        }
+                    if (q.isEmpty() || "help report docs bug crash".contains(q)) {
+                        com.yplay.player.ui.components.YMenuRow(
+                            title = "Help & Reports",
+                            subtitle = if (diagnostics.isNotEmpty()) "${diagnostics.size} log" else "FAQ & diagnostics",
+                            badgeBg = p.pill,
+                            badgeContent = { SettingsVectorGlyph(kind = "HELP", tint = p.textSecondary) },
+                            showTopDivider = morePages.isNotEmpty(),
+                            onClick = { controller.openSubScreen(SubScreen.HELP_REPORTS) }
+                        )
+                    }
+                    if (q.isEmpty() || "onboarding welcome replay".contains(q)) {
+                        com.yplay.player.ui.components.YMenuRow(
+                            title = "Replay Onboarding",
+                            subtitle = "3-slide welcome",
+                            badgeBg = p.accentSoft,
+                            badgeContent = { SettingsVectorGlyph(kind = "REPLAY", tint = p.accentText) },
+                            showTopDivider = true,
+                            onClick = { controller.openSubScreen(SubScreen.ONBOARDING) }
+                        )
+                    }
+                    if (q.isEmpty() || "developer diag timings".contains(q)) {
+                        com.yplay.player.ui.components.YMenuRow(
+                            title = "Developer / Diag",
+                            subtitle = "v${BuildConfig.VERSION_NAME} · Build ${BuildConfig.VERSION_CODE}",
+                            badgeBg = p.pill,
+                            badgeContent = { SettingsVectorGlyph(kind = "INFO", tint = p.textSecondary) },
+                            showTopDivider = true,
+                            onClick = { controller.openSettingsSubPage(SettingsSubPage.DEVELOPER) }
+                        )
                     }
                 }
             }
@@ -494,19 +516,6 @@ fun SettingsScreen(
                     title = "Switch APK package",
                     valueBadge = Build.SUPPORTED_ABIS.firstOrNull() ?: "APK",
                     onClick = { controller.updateManager.openPackageSwitcher() }
-                )
-                YDivider()
-                YSettingsNavRow(
-                    title = "Help & Reports",
-                    valueBadge = if (diagnostics.isNotEmpty()) "${diagnostics.size} log" else "Guide",
-                    statusDotColor = if (diagnostics.isNotEmpty()) p.accent else null,
-                    onClick = { controller.openSubScreen(SubScreen.HELP_REPORTS) }
-                )
-                YDivider()
-                YSettingsNavRow(
-                    title = "Replay Onboarding",
-                    valueBadge = "Welcome",
-                    onClick = { controller.openSubScreen(SubScreen.ONBOARDING) }
                 )
                 YDivider()
                 YSettingsNavRow(
@@ -1461,4 +1470,106 @@ private fun AboutAndHelpDialog(
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text("Close") } }
     )
+}
+
+@Composable
+private fun SettingsVectorGlyph(kind: String, tint: Color) {
+    Canvas(modifier = Modifier.size(16.dp)) {
+        val w = size.width
+        val h = size.height
+        val sw = 1.6.dp.toPx()
+        val stroke = androidx.compose.ui.graphics.drawscope.Stroke(
+            width = sw,
+            cap = androidx.compose.ui.graphics.StrokeCap.Round,
+            join = androidx.compose.ui.graphics.StrokeJoin.Round
+        )
+        when (kind) {
+            "GESTURES" -> {
+                drawLine(tint, Offset(w * 0.16f, h * 0.5f), Offset(w * 0.84f, h * 0.5f), sw, androidx.compose.ui.graphics.StrokeCap.Round)
+                drawLine(tint, Offset(w * 0.30f, h * 0.34f), Offset(w * 0.14f, h * 0.5f), sw, androidx.compose.ui.graphics.StrokeCap.Round)
+                drawLine(tint, Offset(w * 0.30f, h * 0.66f), Offset(w * 0.14f, h * 0.5f), sw, androidx.compose.ui.graphics.StrokeCap.Round)
+                drawLine(tint, Offset(w * 0.70f, h * 0.34f), Offset(w * 0.86f, h * 0.5f), sw, androidx.compose.ui.graphics.StrokeCap.Round)
+                drawLine(tint, Offset(w * 0.70f, h * 0.66f), Offset(w * 0.86f, h * 0.5f), sw, androidx.compose.ui.graphics.StrokeCap.Round)
+            }
+            "SPEED" -> {
+                drawArc(tint, startAngle = 150f, sweepAngle = 240f, useCenter = false, topLeft = Offset(w * 0.12f, h * 0.18f), size = Size(w * 0.76f, h * 0.76f), style = stroke)
+                drawLine(tint, Offset(w * 0.5f, h * 0.56f), Offset(w * 0.70f, h * 0.34f), sw, androidx.compose.ui.graphics.StrokeCap.Round)
+            }
+            "SUBTITLES" -> {
+                drawRoundRect(tint, Offset(w * 0.10f, h * 0.22f), Size(w * 0.80f, h * 0.56f), androidx.compose.ui.geometry.CornerRadius(3.dp.toPx()), style = stroke)
+                drawLine(tint, Offset(w * 0.26f, h * 0.44f), Offset(w * 0.58f, h * 0.44f), sw, androidx.compose.ui.graphics.StrokeCap.Round)
+                drawLine(tint, Offset(w * 0.26f, h * 0.62f), Offset(w * 0.74f, h * 0.62f), sw, androidx.compose.ui.graphics.StrokeCap.Round)
+            }
+            "SOURCES" -> {
+                drawCircle(tint, w * 0.11f, Offset(w * 0.26f, h * 0.28f), style = stroke)
+                drawCircle(tint, w * 0.11f, Offset(w * 0.74f, h * 0.50f), style = stroke)
+                drawCircle(tint, w * 0.11f, Offset(w * 0.26f, h * 0.72f), style = stroke)
+                drawLine(tint, Offset(w * 0.36f, h * 0.33f), Offset(w * 0.64f, h * 0.46f), sw)
+                drawLine(tint, Offset(w * 0.36f, h * 0.67f), Offset(w * 0.64f, h * 0.54f), sw)
+            }
+            "DOWNLOADS" -> {
+                drawLine(tint, Offset(w * 0.5f, h * 0.16f), Offset(w * 0.5f, h * 0.62f), sw, androidx.compose.ui.graphics.StrokeCap.Round)
+                drawLine(tint, Offset(w * 0.30f, h * 0.44f), Offset(w * 0.5f, h * 0.64f), sw, androidx.compose.ui.graphics.StrokeCap.Round)
+                drawLine(tint, Offset(w * 0.70f, h * 0.44f), Offset(w * 0.5f, h * 0.64f), sw, androidx.compose.ui.graphics.StrokeCap.Round)
+                drawLine(tint, Offset(w * 0.20f, h * 0.80f), Offset(w * 0.80f, h * 0.80f), sw, androidx.compose.ui.graphics.StrokeCap.Round)
+            }
+            "NOTIFICATIONS" -> {
+                drawArc(tint, 180f, 180f, false, Offset(w * 0.22f, h * 0.16f), Size(w * 0.56f, h * 0.56f), style = stroke)
+                drawLine(tint, Offset(w * 0.22f, h * 0.44f), Offset(w * 0.18f, h * 0.68f), sw, androidx.compose.ui.graphics.StrokeCap.Round)
+                drawLine(tint, Offset(w * 0.78f, h * 0.44f), Offset(w * 0.82f, h * 0.68f), sw, androidx.compose.ui.graphics.StrokeCap.Round)
+                drawLine(tint, Offset(w * 0.16f, h * 0.68f), Offset(w * 0.84f, h * 0.68f), sw, androidx.compose.ui.graphics.StrokeCap.Round)
+                drawCircle(tint, w * 0.08f, Offset(w * 0.5f, h * 0.80f))
+            }
+            "LANGUAGE" -> {
+                drawCircle(tint, w * 0.38f, Offset(w * 0.5f, h * 0.5f), style = stroke)
+                drawOval(tint, Offset(w * 0.32f, h * 0.12f), Size(w * 0.36f, h * 0.76f), style = stroke)
+                drawLine(tint, Offset(w * 0.12f, h * 0.5f), Offset(w * 0.88f, h * 0.5f), sw)
+            }
+            "PRIVACY" -> {
+                val path = androidx.compose.ui.graphics.Path().apply {
+                    moveTo(w * 0.5f, h * 0.12f)
+                    lineTo(w * 0.82f, h * 0.24f)
+                    lineTo(w * 0.82f, h * 0.52f)
+                    cubicTo(w * 0.82f, h * 0.72f, w * 0.66f, h * 0.84f, w * 0.5f, h * 0.90f)
+                    cubicTo(w * 0.34f, h * 0.84f, w * 0.18f, h * 0.72f, w * 0.18f, h * 0.52f)
+                    lineTo(w * 0.18f, h * 0.24f)
+                    close()
+                }
+                drawPath(path, tint, style = stroke)
+            }
+            "BACKUP" -> {
+                drawRoundRect(tint, Offset(w * 0.16f, h * 0.18f), Size(w * 0.68f, h * 0.64f), androidx.compose.ui.geometry.CornerRadius(3.dp.toPx()), style = stroke)
+                drawLine(tint, Offset(w * 0.5f, h * 0.34f), Offset(w * 0.5f, h * 0.66f), sw, androidx.compose.ui.graphics.StrokeCap.Round)
+                drawLine(tint, Offset(w * 0.36f, h * 0.48f), Offset(w * 0.5f, h * 0.34f), sw, androidx.compose.ui.graphics.StrokeCap.Round)
+                drawLine(tint, Offset(w * 0.64f, h * 0.48f), Offset(w * 0.5f, h * 0.34f), sw, androidx.compose.ui.graphics.StrokeCap.Round)
+            }
+            "REPLAY" -> {
+                drawArc(tint, 40f, 280f, false, Offset(w * 0.16f, h * 0.16f), Size(w * 0.68f, h * 0.68f), style = stroke)
+                drawLine(tint, Offset(w * 0.66f, h * 0.18f), Offset(w * 0.84f, h * 0.30f), sw, androidx.compose.ui.graphics.StrokeCap.Round)
+                drawLine(tint, Offset(w * 0.84f, h * 0.14f), Offset(w * 0.84f, h * 0.30f), sw, androidx.compose.ui.graphics.StrokeCap.Round)
+            }
+            "APPEARANCE" -> {
+                drawCircle(tint, w * 0.38f, Offset(w * 0.5f, h * 0.5f), style = stroke)
+                drawArc(
+                    color = tint,
+                    startAngle = -90f,
+                    sweepAngle = 180f,
+                    useCenter = true,
+                    topLeft = Offset(w * 0.18f, h * 0.18f),
+                    size = Size(w * 0.64f, h * 0.64f)
+                )
+            }
+            "HELP" -> {
+                drawCircle(tint, w * 0.38f, Offset(w * 0.5f, h * 0.5f), style = stroke)
+                drawArc(tint, 190f, 210f, false, Offset(w * 0.37f, h * 0.28f), Size(w * 0.26f, h * 0.24f), style = stroke)
+                drawLine(tint, Offset(w * 0.5f, h * 0.52f), Offset(w * 0.5f, h * 0.60f), sw, androidx.compose.ui.graphics.StrokeCap.Round)
+                drawCircle(tint, w * 0.055f, Offset(w * 0.5f, h * 0.72f))
+            }
+            else -> {
+                drawCircle(tint, w * 0.38f, Offset(w * 0.5f, h * 0.5f), style = stroke)
+                drawCircle(tint, w * 0.055f, Offset(w * 0.5f, h * 0.30f))
+                drawLine(tint, Offset(w * 0.5f, h * 0.44f), Offset(w * 0.5f, h * 0.72f), sw, androidx.compose.ui.graphics.StrokeCap.Round)
+            }
+        }
+    }
 }

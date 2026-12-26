@@ -165,47 +165,18 @@ internal fun XtSwipeableMorphDeck(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        // Spring segmented tab header
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(CircleShape)
-                .background(p.surfaceSolid)
-                .border(1.dp, p.border, CircleShape)
-                .padding(4.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-            tabLabels.forEachIndexed { idx, label ->
-                val active = pagerState.currentPage == idx
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(CircleShape)
-                        .background(if (active) rankPalette.pillBg else Color.Transparent)
-                        .then(
-                            if (active) Modifier.border(1.dp, rankPalette.pillBorder, CircleShape) else Modifier
-                        )
-                        .clickable {
-                            haptics.tick()
-                            scope.launch {
-                                if (reducedMotion) pagerState.scrollToPage(idx)
-                                else pagerState.animateScrollToPage(idx, animationSpec = YSpring.spec(YSpringFeel.Smooth))
-                            }
-                        }
-                        .padding(vertical = 8.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = label,
-                        color = if (active) rankPalette.pillText else p.textMuted,
-                        fontSize = 12.sp,
-                        fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+        // Mockup segmented pill tab header
+        com.yplay.player.ui.components.YSegmentedTabs(
+            options = tabLabels,
+            selectedIndex = pagerState.currentPage.coerceIn(0, (tabLabels.size - 1).coerceAtLeast(0)),
+            onSelect = { idx ->
+                haptics.tick()
+                scope.launch {
+                    if (reducedMotion) pagerState.scrollToPage(idx)
+                    else pagerState.animateScrollToPage(idx, animationSpec = YSpring.spec(YSpringFeel.Smooth))
                 }
             }
-        }
+        )
 
         val hasOverride = firstPageOverride != null
         val pagerModifier = if (hasOverride) {

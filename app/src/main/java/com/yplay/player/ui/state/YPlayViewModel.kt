@@ -149,7 +149,7 @@ data class PlayerQueueItem(
 
 @Immutable
 data class NativeUiState(
-    val navTab: MainNavTab = MainNavTab.STREAM,
+    val navTab: MainNavTab = MainNavTab.HOME,
     val subScreen: SubScreen = SubScreen.NONE,
     val activePlaylistId: String? = null,
     val settingsSubPage: SettingsSubPage = SettingsSubPage.ROOT,

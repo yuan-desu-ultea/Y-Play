@@ -346,7 +346,7 @@ private fun TwinsMenuView(
             ) {
                 TwinsBrandIcon(tint = p.accentText, size = 34.dp)
             }
-            Text("TWINS — by Y Play", color = p.textPrimary, fontSize = 21.sp, fontWeight = FontWeight.ExtraBold)
+            Text("TWINS · by YPLAY", color = p.textPrimary, fontSize = 21.sp, fontWeight = FontWeight.ExtraBold)
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 YAccentButton(text = "Create Room", onClick = onCreate, modifier = Modifier.weight(1f))
                 YSecondaryPill(text = "Join Room", onClick = onJoin, modifier = Modifier.weight(1f))
@@ -362,22 +362,31 @@ private fun TwinsMenuView(
         }
     }
 
-    YMatteCard(contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)) {
-        YFlatListRow(
+    com.yplay.player.ui.components.YMenuGroupCard {
+        com.yplay.player.ui.components.YMenuRow(
             title = if (authSession.isSignedIn) authSession.displayName else "Sign In / Create Account",
             subtitle = if (authSession.isSignedIn) {
                 if (authSession.username.isNotBlank()) "@${authSession.username} · ${authSession.friendCode}" else authSession.friendCode
             } else "Account & rooms",
-            leading = { TwinsShieldIcon(tint = p.accentText, size = 18.dp) },
-            trailing = { ChevronIcon(tint = p.textMuted) },
+            badgeBg = p.accentSoft,
+            badgeContent = { TwinsShieldIcon(tint = p.accentText, size = 16.dp) },
             onClick = onAccount
         )
-        YFlatListRow(
+        com.yplay.player.ui.components.YMenuRow(
             title = "Friends",
             subtitle = "@username or code",
-            leading = { TwinsBrandIcon(tint = p.textSecondary, size = 20.dp) },
-            trailing = { ChevronIcon(tint = p.textMuted) },
+            badgeBg = p.infoSoft,
+            badgeContent = { TwinsBrandIcon(tint = p.info, size = 18.dp) },
+            showTopDivider = true,
             onClick = onFriends
+        )
+        com.yplay.player.ui.components.YMenuRow(
+            title = "Session History",
+            subtitle = "Past rooms & logs",
+            badgeBg = p.goldSoft,
+            badgeContent = { TwinsLockIcon(tint = p.gold, size = 15.dp) },
+            showTopDivider = true,
+            onClick = onHistory
         )
     }
 }
@@ -423,38 +432,18 @@ private fun TwinsAuthView(
         ) {
             TwinsBrandIcon(tint = p.accentText, size = 28.dp)
         }
-        Text("Y Play", color = p.textPrimary, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold)
+        com.yplay.player.ui.icons.YPlayBrandWordmark(
+            playColor = p.textPrimary,
+            accentColor = p.accent,
+            fontSize = 21.sp
+        )
     }
 
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .background(p.surfaceSolid)
-            .border(1.dp, p.border, RoundedCornerShape(14.dp))
-            .padding(4.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp)
-    ) {
-        listOf(false to "Sign In", true to "Create Account").forEach { (up, lbl) ->
-            val sel = isSignUp == up
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .height(36.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(if (sel) p.accent else Color.Transparent)
-                    .clickable { isSignUp = up },
-                contentAlignment = Alignment.Center
-            ) {
-                val txtColor = when {
-                    sel && p.accent == Color.White -> Color.Black
-                    sel -> Color.White
-                    else -> p.textSecondary
-                }
-                Text(lbl, color = txtColor, fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
-            }
-        }
-    }
+    com.yplay.player.ui.components.YSegmentedTabs(
+        options = listOf("Sign In", "Create Account"),
+        selectedIndex = if (isSignUp) 1 else 0,
+        onSelect = { isSignUp = it == 1 }
+    )
 
     YMatteCard {
         if (isSignUp) {

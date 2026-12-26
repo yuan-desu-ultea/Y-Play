@@ -25,6 +25,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -83,37 +84,71 @@ fun DownloadsScreen(
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         item("dl_hero") {
-            YHeroCard {
-                Text(
-                    text = "Offline Media & Audio",
-                    color = p.textPrimary,
-                    style = MaterialTheme.typography.headlineSmall
-                )
-                Spacer(Modifier.height(4.dp))
-                val folderLabel = when (settings.downloadSaveTarget) {
-                    "custom" -> settings.customDownloadLabel.ifBlank { "Custom Folder" }
-                    "downloads" -> "Downloads/YPlay"
-                    "movies" -> "Movies/YPlay"
-                    else -> "Music & Movies / YPlay"
-                }
-                Text(
-                    text = "$activeCount active • $doneCount saved • Default ${settings.downloadFormat.uppercase()} (${settings.downloadAudioBitrateKbps} kbps) -> $folderLabel",
-                    color = p.textSecondary,
-                    style = MaterialTheme.typography.bodyMedium
-                )
-                Spacer(Modifier.height(12.dp))
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+            val totalDoneBytes = remember(downloadJobs) {
+                downloadJobs.sumOf { it.fileSizeBytes.coerceAtLeast(0L) }
+            }
+            val pct = if (downloadJobs.isEmpty()) 0f
+            else (doneCount.toFloat() / downloadJobs.size.toFloat()).coerceIn(0f, 1f)
+            com.yplay.player.ui.components.YSimpleCard {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
+                    Box(modifier = Modifier.size(72.dp), contentAlignment = Alignment.Center) {
+                        androidx.compose.foundation.Canvas(modifier = Modifier.size(72.dp)) {
+                            val sw = 8.dp.toPx()
+                            drawArc(
+                                color = p.pill,
+                                startAngle = -90f,
+                                sweepAngle = 360f,
+                                useCenter = false,
+                                style = androidx.compose.ui.graphics.drawscope.Stroke(width = sw)
+                            )
+                            drawArc(
+                                color = p.accent,
+                                startAngle = -90f,
+                                sweepAngle = (pct * 360f).coerceAtLeast(if (activeCount > 0) 28f else 0f),
+                                useCenter = false,
+                                style = androidx.compose.ui.graphics.drawscope.Stroke(
+                                    width = sw,
+                                    cap = androidx.compose.ui.graphics.StrokeCap.Round
+                                )
+                            )
+                        }
+                        Text(
+                            text = "${(pct * 100).toInt()}%",
+                            color = p.textPrimary,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.ExtraBold
+                        )
+                    }
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text("Offline Storage", color = p.textSecondary, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            text = if (totalDoneBytes > 0L) formatSizeMb(totalDoneBytes) else "$doneCount saved",
+                            color = p.textPrimary,
+                            fontSize = 19.sp,
+                            fontWeight = FontWeight.ExtraBold
+                        )
+                        Text(
+                            text = "$activeCount active · ${settings.downloadFormat.uppercase()}",
+                            color = p.textSecondary,
+                            fontSize = 11.sp
+                        )
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     YSecondaryPill(
                         text = "Download Rules",
-                        onClick = { controller.openSettingsSubPage(SettingsSubPage.DOWNLOADS) }
+                        onClick = { controller.openSettingsSubPage(SettingsSubPage.DOWNLOADS) },
+                        modifier = Modifier.weight(1f)
                     )
                     if (doneCount > 0 || downloadJobs.any { it.phase == DownloadMorphPhase.READY }) {
                         YSecondaryPill(
-                            text = "Clear Completed",
-                            onClick = { controller.downloadRepo.clearCompleted() }
+                            text = "Clear Done",
+                            onClick = { controller.downloadRepo.clearCompleted() },
+                            modifier = Modifier.weight(1f)
                         )
                     }
                 }
@@ -121,15 +156,11 @@ fun DownloadsScreen(
         }
 
         item("dl_filters") {
-            YSegmentedPills(
-                options = listOf(
-                    "all" to "All (${downloadJobs.size})",
-                    "active" to "Active ($activeCount)",
-                    "done" to "Saved ($doneCount)"
-                ),
-                selectedKey = filterTab,
-                onSelect = { filterTab = it },
-                modifier = Modifier.fillMaxWidth()
+            val opts = listOf("all", "active", "done")
+            com.yplay.player.ui.components.YSegmentedTabs(
+                options = listOf("All (${downloadJobs.size})", "Active ($activeCount)", "Saved ($doneCount)"),
+                selectedIndex = opts.indexOf(filterTab).coerceAtLeast(0),
+                onSelect = { filterTab = opts[it] }
             )
         }
 

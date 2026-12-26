@@ -149,69 +149,18 @@ fun Modifier.yPressScaleClickable(
 fun YMatteCard(
     modifier: Modifier = Modifier,
     cornerRadius: Dp = 22.dp,
-    contentPadding: PaddingValues = PaddingValues(16.dp),
+    contentPadding: PaddingValues = PaddingValues(14.dp),
     onClick: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val p = LocalYPlayPalette.current
     val shape = RoundedCornerShape(cornerRadius)
-    val rimBrush = Brush.verticalGradient(
-        colors = listOf(
-            Color.White.copy(alpha = if (p.isDark) 0.20f else 0.92f),
-            p.border,
-            if (p.isDark) p.accent.copy(alpha = 0.16f) else p.heroEnd.copy(alpha = 0.22f)
-        )
-    )
     val mod = modifier
         .fillMaxWidth()
         .widthIn(max = 520.dp)
-        .shadow(
-            elevation = if (p.isDark) 8.dp else 10.dp,
-            shape = shape,
-            clip = false
-        )
         .clip(shape)
-        .drawWithCache {
-            val aura = Brush.radialGradient(
-                colors = listOf(
-                    if (p.isDark) p.accent.copy(alpha = 0.11f) else p.heroEnd.copy(alpha = 0.16f),
-                    Color.Transparent
-                ),
-                center = Offset(size.width * 0.92f, size.height * 0.12f),
-                radius = size.maxDimension * 0.65f
-            )
-            val glassFill = Brush.verticalGradient(
-                colors = if (p.isDark) {
-                    listOf(Color(0xD2181820), Color(0xCC0F0F14))
-                } else {
-                    listOf(Color(0xF6FFFFFF), Color(0xE8EFF7FC))
-                }
-            )
-            val step = 11.dp.toPx().coerceAtLeast(10f)
-            val rad = 0.85.dp.toPx().coerceAtLeast(1f)
-            val dotTint = (if (p.isDark) Color.White else Color(0xFF0F233A)).copy(
-                alpha = if (p.isDark) 0.036f else 0.042f
-            )
-            val cornerDots = ArrayList<Offset>(28)
-            val startX = (size.width - step * 6.5f).coerceAtLeast(0f)
-            var yy = step
-            while (yy < step * 4.5f && yy < size.height) {
-                var xx = startX
-                while (xx < size.width - step * 0.6f) {
-                    cornerDots += Offset(xx, yy)
-                    xx += step
-                }
-                yy += step
-            }
-            onDrawBehind {
-                drawRect(glassFill)
-                drawRect(aura)
-                for (pt in cornerDots) {
-                    drawCircle(color = dotTint, radius = rad, center = pt)
-                }
-            }
-        }
-        .border(1.dp, rimBrush, shape)
+        .background(p.surface)
+        .border(1.dp, p.border, shape)
         .let { if (onClick != null) it.yPressScaleClickable(onClick = onClick) else it }
         .padding(contentPadding)
 
@@ -219,79 +168,23 @@ fun YMatteCard(
 }
 
 /**
- * Hero card styled after the Obsidian-Crimson / Ice-Frost Dot Matrix SaaS card:
- * 28dp frosted glass + specular border + static cached Dot-Matrix lattice + corner ribbons (0% idle CPU).
+ * Simple blurred hero container (zero glossy white rim sheen, zero radial neon aura blob).
  */
 @Composable
 fun YHeroCard(
     modifier: Modifier = Modifier,
-    contentPadding: PaddingValues = PaddingValues(18.dp),
+    contentPadding: PaddingValues = PaddingValues(16.dp),
     content: @Composable ColumnScope.() -> Unit
 ) {
     val p = LocalYPlayPalette.current
-    val shape = RoundedCornerShape(28.dp)
-    val rimBrush = Brush.verticalGradient(
-        colors = listOf(
-            Color.White.copy(alpha = if (p.isDark) 0.24f else 0.96f),
-            p.border,
-            if (p.isDark) p.accent.copy(alpha = 0.28f) else p.heroEnd.copy(alpha = 0.35f)
-        )
-    )
+    val shape = RoundedCornerShape(YTokens.RadiusCardLg)
     Box(
         modifier = modifier
             .fillMaxWidth()
             .widthIn(max = 520.dp)
-            .shadow(elevation = if (p.isDark) 14.dp else 12.dp, shape = shape, clip = false)
             .clip(shape)
-            .border(1.dp, rimBrush, shape)
-            .drawWithCache {
-                val baseFill = Brush.linearGradient(
-                    colors = if (p.isDark) {
-                        listOf(Color(0xFF15151C), Color(0xFF0E0E13))
-                    } else {
-                        listOf(Color(0xFAFFFFFF), Color(0xF0E6F3FB))
-                    }
-                )
-                val primaryGlow = Brush.radialGradient(
-                    colors = listOf(
-                        p.accent.copy(alpha = if (p.isDark) 0.28f else 0.14f),
-                        Color.Transparent
-                    ),
-                    center = Offset(size.width * 0.88f, size.height * 0.16f),
-                    radius = size.maxDimension * 0.78f
-                )
-                val bottomAura = Brush.radialGradient(
-                    colors = listOf(
-                        if (p.isDark) p.heroEnd.copy(alpha = 0.18f) else p.heroEnd.copy(alpha = 0.28f),
-                        Color.Transparent
-                    ),
-                    center = Offset(size.width * 0.72f, size.height * 0.98f),
-                    radius = size.maxDimension * 0.65f
-                )
-                val step = 10.dp.toPx().coerceAtLeast(10f)
-                val dotRad = 0.85.dp.toPx().coerceAtLeast(1f)
-                val dotColor = (if (p.isDark) Color.White else Color(0xFF0F233A)).copy(
-                    alpha = if (p.isDark) 0.055f else 0.06f
-                )
-                val dots = ArrayList<Offset>(220)
-                var dy = step * 0.9f
-                while (dy < size.height - step * 0.6f) {
-                    var dx = size.width * 0.38f
-                    while (dx < size.width - step * 0.6f) {
-                        dots += Offset(dx, dy)
-                        dx += step
-                    }
-                    dy += step
-                }
-                onDrawBehind {
-                    drawRect(baseFill)
-                    drawRect(bottomAura)
-                    drawRect(primaryGlow)
-                    for (pt in dots) {
-                        drawCircle(color = dotColor, radius = dotRad, center = pt)
-                    }
-                }
-            }
+            .background(p.surface)
+            .border(1.dp, p.border, shape)
     ) {
         Column(modifier = Modifier.fillMaxWidth().padding(contentPadding), content = content)
     }
@@ -875,33 +768,50 @@ fun YTopChromeBar(
     profileAvatarPath: String = "",
     showProfileButton: Boolean = true,
     showInfoButton: Boolean = false,
+    showDownloadsButton: Boolean = true,
+    downloadProgressFraction: Float = 0f,
+    hasActiveDownloads: Boolean = false,
     showSearch: Boolean = true,
+    showSearchOnSub: Boolean = false,
+    showMoreButton: Boolean = false,
     showLogoWhenRoot: Boolean = true,
     onBack: (() -> Unit)? = null
 ) {
     val p = LocalYPlayPalette.current
     var menuOpen by remember { mutableStateOf(false) }
 
-    Row(
+    Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 10.dp),
+            .background(p.navOuter)
+    ) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(54.dp)
+            .padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         if (onBack != null) {
             Box(
                 modifier = Modifier
-                    .size(YIconDefaults.TouchTarget)
-                    .clip(CircleShape)
-                    .background(p.pill)
-                    .border(1.dp, p.border, CircleShape)
+                    .defaultMinSize(minWidth = YIconDefaults.TouchTarget, minHeight = YIconDefaults.TouchTarget)
                     .yPressScaleClickable(onClick = onBack)
                     .semantics { contentDescription = "Back" },
-                contentAlignment = Alignment.Center
+                contentAlignment = Alignment.CenterStart
             ) {
-                BackArrowIcon(size = 18.dp, tint = p.textPrimary, contentDescription = null)
+                Box(
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(CircleShape)
+                        .background(p.pill)
+                        .border(1.dp, p.border, CircleShape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    BackArrowIcon(size = 16.dp, tint = p.textPrimary, contentDescription = null)
+                }
             }
-            Spacer(Modifier.width(10.dp))
+            Spacer(Modifier.width(4.dp))
             Text(
                 text = title,
                 color = p.textPrimary,
@@ -962,7 +872,7 @@ fun YTopChromeBar(
             }
         }
 
-        if (showSearch && onBack == null) {
+        if ((showSearch && onBack == null) || (showSearchOnSub && onBack != null)) {
             SearchCloseIcon(
                 isCloseMode = false,
                 tint = p.textPrimary,
@@ -970,35 +880,32 @@ fun YTopChromeBar(
             )
         }
 
-        if (onBack == null) {
+        if (showDownloadsButton) {
+            YDownloadRingButton(
+                progressFraction = downloadProgressFraction,
+                hasActive = hasActiveDownloads,
+                onClick = onOpenDownloads,
+                modifier = if (showMoreButton || showProfileButton) Modifier.padding(end = 6.dp) else Modifier
+            )
+        }
+        if (onBack == null && showProfileButton) {
             Box(
                 modifier = Modifier
-                    .defaultMinSize(minWidth = YIconDefaults.TouchTarget, minHeight = YIconDefaults.TouchTarget)
+                    .defaultMinSize(minWidth = 40.dp, minHeight = 40.dp)
                     .clip(CircleShape)
-                    .yPressScaleClickable(onClick = onOpenDownloads)
-                    .semantics { contentDescription = "Open downloads" },
+                    .yPressScaleClickable(onClick = onOpenProfile)
+                    .semantics { contentDescription = "My Profile" },
                 contentAlignment = Alignment.Center
             ) {
-                DownloadBadgeIcon(tint = p.textPrimary, contentDescription = null)
-            }
-            if (showProfileButton) {
-                Box(
-                    modifier = Modifier
-                        .defaultMinSize(minWidth = YIconDefaults.TouchTarget, minHeight = YIconDefaults.TouchTarget)
-                        .clip(CircleShape)
-                        .yPressScaleClickable(onClick = onOpenProfile)
-                        .semantics { contentDescription = "My Profile" },
-                    contentAlignment = Alignment.Center
-                ) {
-                    YProfileAvatarBadge(
-                        displayName = profileDisplayName,
-                        avatarPath = profileAvatarPath,
-                        size = 28.dp
-                    )
-                }
+                YProfileAvatarBadge(
+                    displayName = profileDisplayName,
+                    avatarPath = profileAvatarPath,
+                    size = 28.dp
+                )
             }
         }
 
+        if (showMoreButton) {
         Box {
             Box(
                 modifier = Modifier
@@ -1060,6 +967,9 @@ fun YTopChromeBar(
                 )
             }
         }
+        }
+    }
+    YDivider()
     }
 }
 

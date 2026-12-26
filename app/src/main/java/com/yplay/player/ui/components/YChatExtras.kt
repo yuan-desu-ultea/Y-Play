@@ -25,6 +25,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -194,7 +196,7 @@ fun YXiTrueDailyTasksCard(
     }
 }
 
-/** New Welcome / Replay Onboarding screen using the approved `YPLAY` wordmark & simple blur. */
+/** 3-slide full-bleed Welcome / Replay Onboarding screen matching the approved YPLAY 49-page mockup. */
 @Composable
 fun YOnboardingScreen(
     versionLabel: String,
@@ -202,43 +204,95 @@ fun YOnboardingScreen(
     onGetStarted: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    var slideIndex by androidx.compose.runtime.remember { androidx.compose.runtime.mutableIntStateOf(0) }
+    val slides = listOf(
+        Triple(
+            "Welcome to YPLAY",
+            "Stream, download, and watch together in sync.",
+            listOf(Color(0xFF1D0D13), Color(0xFF5A1120), Color(0xFFFE2E4B))
+        ),
+        Triple(
+            "Offline & 10-Band EQ",
+            "Stream, download MP4/MP3/Opus/M4A, and tune a 32-bit float equalizer locally.",
+            listOf(Color(0xFF111827), Color(0xFF1E3A8A), Color(0xFF3B82F6))
+        ),
+        Triple(
+            "TWINS Frame Sync",
+            "Host-authoritative watch rooms with 5s countdown, NTP clock offset, and live chat.",
+            listOf(Color(0xFF0B2418), Color(0xFF14532D), Color(0xFF22C55E))
+        )
+    )
+    val (heading, desc, colors) = slides[slideIndex]
+
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(
-                Brush.linearGradient(
-                    listOf(Color(0xFF1D0D13), Color(0xFF5A1120), Color(0xFFFE2E4B))
-                )
-            )
-            .padding(24.dp)
+            .background(Brush.linearGradient(colors))
+            .padding(horizontal = 24.dp, vertical = 32.dp)
     ) {
-        Text(
-            text = "Skip",
-            color = Color.White,
-            fontSize = 12.sp,
-            fontWeight = FontWeight.Bold,
-            modifier = Modifier
-                .align(Alignment.TopEnd)
-                .clip(CircleShape)
-                .background(Color.Black.copy(alpha = 0.28f))
-                .clickable(onClick = onGetStarted)
-                .padding(horizontal = 14.dp, vertical = 7.dp)
-        )
+        Row(
+            modifier = Modifier.align(Alignment.TopCenter).fillMaxWidth().padding(top = 12.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = versionLabel,
+                color = Color.White,
+                fontFamily = FontFamily.Monospace,
+                fontSize = 11.sp,
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .background(Color.Black.copy(alpha = 0.28f))
+                    .border(1.dp, Color.White.copy(alpha = 0.20f), CircleShape)
+                    .padding(horizontal = 11.dp, vertical = 5.dp)
+            )
+            Text(
+                text = "Skip",
+                color = Color.White,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .background(Color.Black.copy(alpha = 0.28f))
+                    .border(1.dp, Color.White.copy(alpha = 0.20f), CircleShape)
+                    .clickable(onClick = onGetStarted)
+                    .padding(horizontal = 14.dp, vertical = 6.dp)
+            )
+        }
         Column(
             modifier = Modifier.align(Alignment.CenterStart),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             YAnimatedEqBars(active = true, tint = Color.White, size = 34.dp)
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("Welcome to", color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.ExtraBold)
-                YPlayBrandWordmark(playColor = Color.White, accentColor = Color(0xFFFF8898), fontSize = 26.sp)
+            if (slideIndex == 0) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("Welcome to", color = Color.White, fontSize = 27.sp, fontWeight = FontWeight.ExtraBold)
+                    YPlayBrandWordmark(playColor = Color.White, accentColor = Color(0xFFFF98A6), fontSize = 27.sp)
+                }
+            } else {
+                Text(heading, color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.ExtraBold, lineHeight = 32.sp)
             }
             Text(
-                text = "Simple blurred cards, crisp vector icons, offline playback, and frame-accurate TWINS sync.",
-                color = Color.White.copy(alpha = 0.90f),
+                text = desc,
+                color = Color.White.copy(alpha = 0.92f),
                 fontSize = 14.sp,
                 lineHeight = 20.sp
             )
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier.padding(top = 6.dp)
+            ) {
+                slides.indices.forEach { i ->
+                    Box(
+                        modifier = Modifier
+                            .height(6.dp)
+                            .size(width = if (i == slideIndex) 22.dp else 6.dp, height = 6.dp)
+                            .clip(CircleShape)
+                            .background(if (i == slideIndex) Color.White else Color.White.copy(alpha = 0.35f))
+                            .clickable { slideIndex = i }
+                    )
+                }
+            }
         }
         Column(
             modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth(),
@@ -253,8 +307,8 @@ fun YOnboardingScreen(
                     .padding(horizontal = 14.dp, vertical = 10.dp),
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Text(versionLabel, color = Color.White, fontFamily = FontFamily.Monospace, fontSize = 11.5.sp)
-                Text(dnsStatusLabel, color = Color(0xFF22C55E), fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                Text("YPLAY", color = Color.White, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, fontSize = 11.5.sp)
+                Text(dnsStatusLabel, color = Color(0xFF4ADE80), fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
             }
             Box(
                 modifier = Modifier
@@ -262,10 +316,17 @@ fun YOnboardingScreen(
                     .height(48.dp)
                     .clip(CircleShape)
                     .background(Color.White)
-                    .clickable(onClick = onGetStarted),
+                    .clickable {
+                        if (slideIndex < slides.lastIndex) slideIndex++ else onGetStarted()
+                    },
                 contentAlignment = Alignment.Center
             ) {
-                Text("Get Started", color = Color(0xFF111013), fontSize = 14.sp, fontWeight = FontWeight.ExtraBold)
+                Text(
+                    text = if (slideIndex < slides.lastIndex) "Next" else "Get Started",
+                    color = Color(0xFF111013),
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.ExtraBold
+                )
             }
         }
     }

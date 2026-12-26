@@ -25,12 +25,18 @@ import androidx.compose.ui.unit.sp
 object YTokens {
     val Space4: Dp = 4.dp
     val Space8: Dp = 8.dp
+    val Space11: Dp = 11.dp
     val Space12: Dp = 12.dp
+    val Space14: Dp = 14.dp
     val Space16: Dp = 16.dp
     val Space24: Dp = 24.dp
 
+    val RadiusIconBadge: Dp = 11.dp
     val RadiusChip: Dp = 12.dp
     val RadiusInner: Dp = 16.dp
+    val RadiusCardSm: Dp = 18.dp
+    val RadiusCard: Dp = 22.dp
+    val RadiusCardLg: Dp = 26.dp
     val RadiusOuter: Dp = 28.dp
 
     val IconSm: Dp = 20.dp

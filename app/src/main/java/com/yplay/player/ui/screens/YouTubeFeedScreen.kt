@@ -1,6 +1,7 @@
 package com.yplay.player.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,6 +28,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.yplay.player.data.YPlaySettings
 import com.yplay.player.extract.YtFeedCategory
 import com.yplay.player.ui.components.YAccentButton
@@ -55,26 +57,143 @@ fun YouTubeFeedScreen(
     settings: YPlaySettings,
     controller: YPlayController,
     bottomPadding: PaddingValues,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    searchExpanded: Boolean = false,
+    onCloseSearch: () -> Unit = {}
 ) {
     val p = LocalYPlayPalette.current
     val region = settings.effectiveCountryCode()
+    val searchingYt = ui.discoverQuery.isNotBlank()
 
-    PullToRefreshBox(
-        isRefreshing = ui.ytFeedLoading && ui.ytFeedItems.isNotEmpty(),
-        onRefresh = { controller.loadYouTubeFeed(ui.ytFeedCategory, forceRefresh = true) },
-        modifier = modifier.fillMaxSize()
-    ) {
-        LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(
-                start = YTokens.Space16,
-                end = YTokens.Space16,
-                top = YTokens.Space8,
-                bottom = bottomPadding.calculateBottomPadding() + YTokens.Space16
-            ),
-            verticalArrangement = Arrangement.spacedBy(YTokens.Space8)
+    Column(modifier = modifier.fillMaxSize()) {
+        if (searchExpanded || searchingYt) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = YTokens.Space16, vertical = 8.dp)
+                    .defaultMinSize(minHeight = 44.dp)
+                    .clip(androidx.compose.foundation.shape.CircleShape)
+                    .background(p.input)
+                    .border(1.dp, p.border, androidx.compose.foundation.shape.CircleShape)
+                    .padding(start = 16.dp, end = 6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(modifier = Modifier.weight(1f)) {
+                    if (ui.discoverQuery.isEmpty()) {
+                        Text(
+                            text = "Search YouTube videos",
+                            color = p.textMuted,
+                            fontSize = 13.5.sp,
+                            maxLines = 1
+                        )
+                    }
+                    androidx.compose.foundation.text.BasicTextField(
+                        value = ui.discoverQuery,
+                        onValueChange = { controller.updateDiscoverQuery(it, immediate = false) },
+                        singleLine = true,
+                        textStyle = androidx.compose.material3.MaterialTheme.typography.bodyMedium.copy(
+                            color = p.textPrimary,
+                            fontSize = 13.5.sp
+                        ),
+                        cursorBrush = androidx.compose.ui.graphics.SolidColor(p.accent),
+                        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                            imeAction = androidx.compose.ui.text.input.ImeAction.Search
+                        ),
+                        keyboardActions = androidx.compose.foundation.text.KeyboardActions(
+                            onSearch = { controller.updateDiscoverQuery(ui.discoverQuery, immediate = true) }
+                        ),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+                com.yplay.player.ui.icons.SearchCloseIcon(
+                    isCloseMode = true,
+                    tint = p.textSecondary,
+                    onClick = onCloseSearch
+                )
+            }
+        }
+
+        PullToRefreshBox(
+            isRefreshing = ui.ytFeedLoading && ui.ytFeedItems.isNotEmpty(),
+            onRefresh = { controller.loadYouTubeFeed(ui.ytFeedCategory, forceRefresh = true) },
+            modifier = Modifier.fillMaxWidth().weight(1f)
         ) {
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(
+                    start = YTokens.Space16,
+                    end = YTokens.Space16,
+                    top = YTokens.Space8,
+                    bottom = bottomPadding.calculateBottomPadding() + YTokens.Space16
+                ),
+                verticalArrangement = Arrangement.spacedBy(YTokens.Space8)
+            ) {
+                if (searchingYt) {
+                if (ui.discoverLoading) {
+                    item("yt_search_loading") {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 24.dp),
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            androidx.compose.material3.CircularProgressIndicator(
+                                color = p.accent,
+                                modifier = Modifier.width(24.dp).height(24.dp),
+                                strokeWidth = 2.dp
+                            )
+                            Spacer(Modifier.width(10.dp))
+                            Text("Searching YouTube...", color = p.textSecondary, fontSize = 13.sp)
+                        }
+                    }
+                } else if (ui.discoverResults.isEmpty()) {
+                    item("yt_search_empty") {
+                        Text(
+                            text = ui.discoverError.ifBlank { "No videos found for \"${ui.discoverQuery.trim()}\"." },
+                            color = if (ui.discoverError.isNotBlank()) p.destructiveText else p.textSecondary,
+                            fontSize = 13.sp,
+                            modifier = Modifier.padding(vertical = 16.dp)
+                        )
+                    }
+                } else {
+                    items(ui.discoverResults, key = { "yts_${it.url}" }) { entry ->
+                        val meta = buildList {
+                            if (entry.isLive) add("LIVE")
+                            if (entry.channel.isNotBlank()) add(entry.channel)
+                            val v = formatCompactViews(entry.viewCount)
+                            if (v.isNotEmpty() && !entry.isLive) add(v)
+                        }.joinToString(" · ").ifBlank { "YouTube" }
+                        val qItem = controller.queueItemForFeedEntry(entry)
+                        com.yplay.player.ui.components.YSimpleCard(
+                            cornerRadius = com.yplay.player.ui.theme.YTokens.RadiusCardSm,
+                            contentPadding = PaddingValues(10.dp),
+                            onClick = { controller.playYouTubeFeedEntry(entry, ui.discoverResults) }
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                YProgressThumbnail(
+                                    sourceUrl = entry.url,
+                                    thumbUrl = entry.thumbUrl,
+                                    isLive = entry.isLive,
+                                    cornerRadius = com.yplay.player.ui.theme.YTokens.RadiusChip,
+                                    modifier = Modifier.width(108.dp)
+                                )
+                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Text(entry.title, color = p.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 2)
+                                    Text(meta, color = p.textSecondary, fontSize = 11.sp, maxLines = 1)
+                                }
+                                YGhostChip(
+                                    label = "+",
+                                    onClick = { controller.setPlaylistPickerFor(qItem) },
+                                    modifier = Modifier.defaultMinSize(minWidth = YTokens.TouchTargetMin)
+                                )
+                            }
+                        }
+                    }
+                }
+            } else {
             item("feed_controls") {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -180,37 +299,73 @@ fun YouTubeFeedScreen(
                         if (entry.channel.isNotBlank()) add(entry.channel)
                         val v = formatCompactViews(entry.viewCount)
                         if (v.isNotEmpty() && !entry.isLive) add(v)
-                        if (!entry.isLive && entry.durationSec > 0L) add(formatDurationSec(entry.durationSec))
                     }.joinToString(" · ").ifBlank { "YouTube" }
 
                     val queueItem = controller.queueItemForFeedEntry(entry)
 
-                    YFlatListRow(
-                        title = entry.title,
-                        subtitle = metaParts,
-                        leading = {
+                    com.yplay.player.ui.components.YSimpleCard(
+                        cornerRadius = com.yplay.player.ui.theme.YTokens.RadiusCardSm,
+                        contentPadding = PaddingValues(10.dp),
+                        onClick = { controller.playYouTubeFeedEntry(entry, ui.ytFeedItems) }
+                    ) {
+                        Box(modifier = Modifier.fillMaxWidth()) {
                             YProgressThumbnail(
                                 sourceUrl = entry.url,
                                 thumbUrl = entry.thumbUrl,
                                 isLive = entry.isLive,
-                                cornerRadius = YTokens.RadiusChip,
-                                modifier = Modifier.width(112.dp)
+                                cornerRadius = com.yplay.player.ui.theme.YTokens.RadiusInner,
+                                modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f)
                             )
-                        },
-                        trailing = {
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.BottomEnd)
+                                    .padding(8.dp)
+                                    .clip(androidx.compose.foundation.shape.CircleShape)
+                                    .background(if (entry.isLive) p.accent else androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.70f))
+                                    .padding(horizontal = 8.dp, vertical = 3.dp)
+                            ) {
+                                Text(
+                                    text = if (entry.isLive) "LIVE" else formatDurationSec(entry.durationSec),
+                                    color = androidx.compose.ui.graphics.Color.White,
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.ExtraBold
+                                )
+                            }
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(
+                                    text = entry.title,
+                                    color = p.textPrimary,
+                                    fontSize = 13.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 2
+                                )
+                                Text(
+                                    text = metaParts,
+                                    color = p.textSecondary,
+                                    fontSize = 11.sp,
+                                    maxLines = 1
+                                )
+                            }
                             YGhostChip(
                                 label = "+",
                                 onClick = { controller.setPlaylistPickerFor(queueItem) },
                                 modifier = Modifier.defaultMinSize(minWidth = YTokens.TouchTargetMin)
                             )
-                        },
-                        onClick = { controller.playYouTubeFeedEntry(entry, ui.ytFeedItems) }
-                    )
+                        }
+                    }
                 }
                 item("feed_bottom_space") {
                     Spacer(Modifier.height(YTokens.Space8))
                 }
             }
+            }
         }
+    }
     }
 }
