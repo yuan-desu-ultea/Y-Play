@@ -1,48 +1,48 @@
 {
-    "versionCode":  18,
-    "versionName":  "1.7.3-Stable",
+    "versionCode":  19,
+    "versionName":  "1.7.4-Stable",
     "channel":  "stable",
     "prerelease":  false,
     "minSdk":  29,
     "minSupportedVersionCode":  1,
     "mandatory":  false,
-    "publishedAt":  "2026-12-24T16:59:06+05:30",
-    "releasePageUrl":  "https://github.com/yuan-desu-ultea/Y-Play/releases/tag/v1.7.3-Stable",
-    "apkUrl":  "https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.7.3-Stable/yplay-v1.7.3-Stable-universal-release-signed.apk",
-    "sha256":  "065998ed0cff84443ed03a0bb37f5f0c6e6ba6187fc9549395b770165a37e0bf",
-    "sizeBytes":  211018226,
+    "publishedAt":  "2026-12-26T15:21:40+05:30",
+    "releasePageUrl":  "https://github.com/yuan-desu-ultea/Y-Play/releases/tag/v1.7.4-Stable",
+    "apkUrl":  "https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.7.4-Stable/yplay-v1.7.4-Stable-universal-release-signed.apk",
+    "sha256":  "6adf8f743c826fd8278a1b4475ff1792ada759cf8ff7af292bed78b970c69d42",
+    "sizeBytes":  211026418,
     "abiUrls":  {
                     "arm64-v8a":  {
-                                      "url":  "https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.7.3-Stable/yplay-v1.7.3-Stable-arm64-v8a-release-signed.apk",
-                                      "sha256":  "d4a1a312f2f2a73981498209b2197f9cb82d65c9c8d5000e22e3eacc7104ff18",
-                                      "sizeBytes":  65571328
+                                      "url":  "https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.7.4-Stable/yplay-v1.7.4-Stable-arm64-v8a-release-signed.apk",
+                                      "sha256":  "01145fc3eb8b2dc465875273c72a79cb3dc015140e7cd0eeeddb7e5bd331ccdd",
+                                      "sizeBytes":  65579520
                                   },
                     "armeabi-v7a":  {
-                                        "url":  "https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.7.3-Stable/yplay-v1.7.3-Stable-armeabi-v7a-release-signed.apk",
-                                        "sha256":  "9203361c0700e393b339e0f18780b75ae7c4bd7e18529d02144123cf1d120027",
-                                        "sizeBytes":  58915346
+                                        "url":  "https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.7.4-Stable/yplay-v1.7.4-Stable-armeabi-v7a-release-signed.apk",
+                                        "sha256":  "c25401b2c7d85dc59a211e2d9776e0f1d5e811423b4a49febe6e1e520a95fe4f",
+                                        "sizeBytes":  58927634
                                     },
                     "x86_64":  {
-                                   "url":  "https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.7.3-Stable/yplay-v1.7.3-Stable-x86_64-release-signed.apk",
-                                   "sha256":  "b1b255b6f28fafe165994083b5fe1ba7cb7e2b4aa00e47f30370d4c0b1805da0",
-                                   "sizeBytes":  68569573
+                                   "url":  "https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.7.4-Stable/yplay-v1.7.4-Stable-x86_64-release-signed.apk",
+                                   "sha256":  "984d7117dcb127181700f6abbcb47f8a42446c6985b7c3debe640d706de913e8",
+                                   "sizeBytes":  68581861
                                },
                     "x86":  {
-                                "url":  "https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.7.3-Stable/yplay-v1.7.3-Stable-x86-release-signed.apk",
-                                "sha256":  "25b404f2d591c3adadd1c5ab2578f3a964793d017577a203ddb7f5c746554e75",
-                                "sizeBytes":  64162250
+                                "url":  "https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.7.4-Stable/yplay-v1.7.4-Stable-x86-release-signed.apk",
+                                "sha256":  "f68d98e64d2a4837ae7f6f77941fc1a337f2c4b9f6af0d2b3fe35cb5f2815eac",
+                                "sizeBytes":  64174538
                             }
                 },
     "notes":  [
-                  "TWINS Accounts & Sync: 6-digit email OTP sign-in/reset, @username with 7-day cooldown, tap-to-copy User ID, and Account Deletion confirmation.",
-                  "In-App Avatar Cropper: pinch zoom, drag pan, 90 deg rotate, 256x256 WebP upload, View/Change/Remove photo sheet, and live PFPs.",
-                  "Watch Party Chat & Queue: 3-way swipe suggestion cards, floating Queue popover, Seen status with mini PFP stack, Playing next popup, and Friends streaks.",
-                  "Fixes: TWINS Chat & Hub keyboard overlap (WindowInsets.ime), Monochrome contrast (+ Add videos, checkmarks, LIVE/Best badges), and Settings back nav."
+                  "YPLAY redesign: simple blurred cards, #FE2E4B crimson obsidian & neutral Light mode, elastic sliding nav pill, solid bouncy switches, and YPLAY wordmark.",
+                  "Pure Compose morph SVG icons (zero emojis), Onboarding & Help/Reports pages, pinned chat jump banner, reactions strip, and clickable @ mm:ss timestamps.",
+                  "Low-end & performance upgrades: auto opaque liteSurface on low-RAM devices, cached Path() allocations, zero-recomposition switch travel, and chat recycling.",
+                  "TWINS host-authoritative sync building blocks (TwinsSyncEngine, Phoenix socket, RPC client, SQL migration) included; v1.7.3 design backed up."
               ],
     "changelog":  [
-                      "TWINS Accounts & Sync: 6-digit email OTP sign-in/reset, @username with 7-day cooldown, tap-to-copy User ID, and Account Deletion confirmation.",
-                      "In-App Avatar Cropper: pinch zoom, drag pan, 90 deg rotate, 256x256 WebP upload, View/Change/Remove photo sheet, and live PFPs.",
-                      "Watch Party Chat & Queue: 3-way swipe suggestion cards, floating Queue popover, Seen status with mini PFP stack, Playing next popup, and Friends streaks.",
-                      "Fixes: TWINS Chat & Hub keyboard overlap (WindowInsets.ime), Monochrome contrast (+ Add videos, checkmarks, LIVE/Best badges), and Settings back nav."
+                      "YPLAY redesign: simple blurred cards, #FE2E4B crimson obsidian & neutral Light mode, elastic sliding nav pill, solid bouncy switches, and YPLAY wordmark.",
+                      "Pure Compose morph SVG icons (zero emojis), Onboarding & Help/Reports pages, pinned chat jump banner, reactions strip, and clickable @ mm:ss timestamps.",
+                      "Low-end & performance upgrades: auto opaque liteSurface on low-RAM devices, cached Path() allocations, zero-recomposition switch travel, and chat recycling.",
+                      "TWINS host-authoritative sync building blocks (TwinsSyncEngine, Phoenix socket, RPC client, SQL migration) included; v1.7.3 design backed up."
                   ]
 }
