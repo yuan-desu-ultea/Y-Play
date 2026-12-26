@@ -14,13 +14,17 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Text
@@ -44,6 +48,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -149,79 +154,83 @@ fun NavPillBar(
         }
     }
 
-    val p0 = rememberSpringFloat(if (selectedTab == MainNavTab.HOME) 1f else 0f, YSpringFeel.Smooth)
-    val p1 = rememberSpringFloat(if (selectedTab == MainNavTab.STREAM) 1f else 0f, YSpringFeel.Smooth)
-    val p2 = rememberSpringFloat(if (selectedTab == MainNavTab.SETTINGS) 1f else 0f, YSpringFeel.Smooth)
+    val p0 = rememberSpringFloat(if (selectedTab == MainNavTab.HOME) 1f else 0f, YSpringFeel.Playful)
+    val p1 = rememberSpringFloat(if (selectedTab == MainNavTab.STREAM) 1f else 0f, YSpringFeel.Playful)
+    val p2 = rememberSpringFloat(if (selectedTab == MainNavTab.SETTINGS) 1f else 0f, YSpringFeel.Playful)
     val weights = listOf(p0, p1, p2)
 
-    val outerShape = RoundedCornerShape(32.dp)
-    val rimBrush = Brush.verticalGradient(
-        colors = listOf(
-            palette.navBorder,
-            palette.navBorder.copy(alpha = if (palette.isDark) 0.45f else 0.55f),
-            palette.accent.copy(alpha = if (palette.isDark) 0.24f else 0.14f)
-        )
-    )
-    Box(
+    val outerShape = RoundedCornerShape(30.dp)
+    val leadOffset = rememberSpringFloat(selectedTab.ordinal.toFloat(), YSpringFeel.Elastic)
+    val trailOffset = rememberSpringFloat(selectedTab.ordinal.toFloat(), YSpringFeel.Smooth)
+    val leftSlot = minOf(leadOffset, trailOffset).coerceIn(0f, 2f)
+    val rightSlot = maxOf(leadOffset, trailOffset).coerceIn(0f, 2f)
+
+    BoxWithConstraints(
         modifier = modifier
-            .fillMaxWidth()
-            .widthIn(max = 460.dp)
-            .padding(horizontal = 16.dp)
-            .height(64.dp)
+            .width(268.dp)
+            .height(60.dp)
             .let {
-                if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.TIRAMISU) it
-                else it.shadow(elevation = if (palette.isDark) 18.dp else 12.dp, shape = outerShape)
+                if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.TIRAMISU || palette.surface.alpha >= 0.99f) it
+                else it.shadow(elevation = if (palette.isDark) 14.dp else 10.dp, shape = outerShape)
             }
             .clip(outerShape)
             .background(palette.navOuter)
-            .border(1.dp, rimBrush, outerShape)
-            .padding(8.dp)
+            .border(1.dp, palette.navBorder, outerShape)
+            .padding(5.dp)
     ) {
+        val innerW = maxWidth
+        val slotW = innerW / 3f
+        val indStart = slotW * leftSlot
+        val indW = slotW * ((rightSlot - leftSlot) + 1f)
+        // Elastic sliding pill indicator behind all 3 tabs
+        Box(
+            modifier = Modifier
+                .width(indW)
+                .height(50.dp)
+                .graphicsLayer { translationX = indStart.toPx() }
+                .clip(CircleShape)
+                .background(palette.accentSoft)
+                .border(1.dp, palette.accent.copy(alpha = 0.34f), CircleShape)
+        )
         Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
+            modifier = Modifier.fillMaxWidth().height(50.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             MainNavTab.entries.forEachIndexed { idx, tab ->
                 val isSelected = tab == selectedTab
-                val prog = weights[idx]
-                val pillShape = RoundedCornerShape(24.dp)
-                val pillBg = palette.accentSoft.copy(alpha = palette.accentSoft.alpha * prog)
+                val prog = weights[idx].coerceIn(0f, 1.18f)
                 val fgColor = if (isSelected) palette.accentText else palette.textSecondary
-
-                Row(
+                val iconScale = 1f + (prog.coerceIn(0f, 1.15f) * 0.14f)
+                Column(
                     modifier = Modifier
-                        .height(48.dp)
-                        .defaultMinSize(minWidth = YIconDefaults.TouchTarget)
-                        .clip(pillShape)
-                        .background(pillBg)
+                        .weight(1f)
+                        .height(50.dp)
+                        .clip(CircleShape)
                         .semantics { selected = isSelected }
-                        .yIconSemantics(if (isSelected) "${tab.label}, selected" else tab.label, prog)
+                        .yIconSemantics(if (isSelected) "${tab.label}, selected" else tab.label, prog.coerceIn(0f, 1f))
                         .clickable(
                             interactionSource = remember { MutableInteractionSource() },
                             indication = null
-                        ) { onSelect(tab) }
-                        .padding(horizontal = lerp(10f, 14f, prog).dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.Center
+                        ) { onSelect(tab) },
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
                 ) {
-                    AnimatedVisibility(
-                        visible = isSelected,
-                        enter = expandHorizontally(YSpring.adaptiveSpec(YSpringFeel.Smooth, motionMode, reduced)) +
-                            fadeIn(YSpring.adaptiveSpec(YSpringFeel.Smooth, motionMode, reduced)),
-                        exit = shrinkHorizontally(YSpring.adaptiveSpec(YSpringFeel.Smooth, motionMode, reduced)) +
-                            fadeOut(YSpring.adaptiveSpec(YSpringFeel.Smooth, motionMode, reduced))
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            NavTabCanvasIcon(tab = tab, tint = fgColor, modifier = Modifier.size(18.dp))
-                            Box(modifier = Modifier.size(5.dp))
-                        }
-                    }
+                    NavTabCanvasIcon(
+                        tab = tab,
+                        tint = fgColor,
+                        modifier = Modifier
+                            .size(19.dp)
+                            .graphicsLayer {
+                                scaleX = iconScale
+                                scaleY = iconScale
+                                translationY = -1.5f * prog.coerceIn(0f, 1f)
+                            }
+                    )
                     Text(
                         text = tab.label,
                         color = fgColor,
-                        fontSize = 13.5.sp,
-                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
+                        fontSize = 10.sp,
+                        fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.SemiBold,
                         maxLines = 1,
                         softWrap = false
                     )

@@ -550,7 +550,7 @@ fun YPlayWordmarkText(
                 append("Y")
             }
             withStyle(SpanStyle(color = p.textPrimary, fontWeight = FontWeight.ExtraBold)) {
-                append(" PLAY")
+                append("PLAY")
             }
         },
         fontSize = fontSize,
@@ -775,19 +775,77 @@ fun YToggleRow(
                 )
             }
         }
-        Switch(
+        YBouncySwitch(
             checked = checked,
             onCheckedChange = { next ->
                 haptics.tick()
                 onCheckedChange(next)
-            },
-            colors = SwitchDefaults.colors(
-                checkedThumbColor = Color.White,
-                checkedTrackColor = p.accent,
-                uncheckedThumbColor = p.textSecondary,
-                uncheckedTrackColor = p.pill,
-                uncheckedBorderColor = p.border
+            }
+        )
+    }
+}
+
+/**
+ * High-contrast `40×24dp` playful toggle switch with solid crimson/emerald ON track,
+ * crisp white thumb, and elastic travel feel (`YSpringFeel.Elastic`).
+ */
+@Composable
+fun YBouncySwitch(
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+    useLiveEmerald: Boolean = false
+) {
+    val p = LocalYPlayPalette.current
+    val reduced = rememberReducedMotion()
+    val progressState = animateFloatAsState(
+        targetValue = if (checked) 1f else 0f,
+        animationSpec = if (reduced) snap() else YSpring.spec(YSpringFeel.Elastic),
+        label = "switchProgress"
+    )
+    val onTrackColor = if (useLiveEmerald) p.success else p.accent
+    val offTrackColor = if (p.isDark) Color.White.copy(alpha = 0.14f) else Color(0xFF121014).copy(alpha = 0.14f)
+    val trackColor by animateColorAsState(
+        targetValue = if (checked) onTrackColor else offTrackColor,
+        animationSpec = if (reduced) snap() else tween(180),
+        label = "switchTrack"
+    )
+    val thumbColor = if (checked && p.accent == Color.White && !useLiveEmerald) Color.Black else Color.White
+
+    Box(
+        modifier = modifier
+            .size(width = 42.dp, height = 25.dp)
+            .clip(CircleShape)
+            .background(trackColor)
+            .border(
+                width = 1.dp,
+                color = if (checked) Color.Transparent else p.border,
+                shape = CircleShape
             )
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null
+            ) { onCheckedChange(!checked) }
+            .padding(2.5.dp),
+        contentAlignment = Alignment.CenterStart
+    ) {
+        Box(
+            modifier = Modifier
+                .size(20.dp)
+                .graphicsLayer {
+                    val progress = progressState.value
+                    val squashFactor = (1f - kotlin.math.abs(progress.coerceIn(0f, 1f) - 0.5f) * 2f).coerceIn(0f, 1f)
+                    translationX = progress * 17.dp.toPx()
+                    scaleX = 1f + squashFactor * 0.18f
+                    scaleY = 1f - squashFactor * 0.08f
+                }
+                .let {
+                    if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.R) it
+                    else it.shadow(elevation = 2.dp, shape = CircleShape)
+                }
+                .clip(CircleShape)
+                .background(thumbColor)
+                .border(0.5.dp, if (!checked && !p.isDark) Color(0xFF121014).copy(alpha = 0.14f) else Color.Transparent, CircleShape)
         )
     }
 }
@@ -813,7 +871,7 @@ fun YTopChromeBar(
     onOpenTwins: () -> Unit = {},
     twinsActiveCount: Int = 0,
     showTwinsButton: Boolean = false,
-    profileDisplayName: String = "Y Play User",
+    profileDisplayName: String = "YPLAY User",
     profileAvatarPath: String = "",
     showProfileButton: Boolean = true,
     showInfoButton: Boolean = false,
@@ -980,7 +1038,7 @@ fun YTopChromeBar(
                     }
                 )
                 DropdownMenuItem(
-                    text = { Text("How to use Y Play (Docs)") },
+                    text = { Text("How to use YPLAY (Docs)") },
                     onClick = {
                         menuOpen = false
                         onOpenDocs()

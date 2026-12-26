@@ -1,17 +1,17 @@
 <p align="center">
-  <img src="docs/yplay-logo.svg" alt="Y Play logo" width="88" height="88" />
+  <img src="docs/yplay-logo.svg" alt="YPLAY logo" width="88" height="88" />
 </p>
 
-<h1 align="center">Y Play &mdash; Android Media Player &amp; Downloader</h1>
+<h1 align="center">YPLAY &mdash; Android Media Player &amp; Downloader</h1>
 
 <p align="center">
   <strong>Native Android 10&ndash;16 Video &amp; Audio Player, Downloader &amp; Private Watch Party</strong> built with Kotlin, Jetpack Compose, Media3 (ExoPlayer), NewPipeExtractor, <code>yt-dlp</code>, and FFmpeg.<br />
-  TWINS E2EE Watch Rooms &bull; On-Device For You YouTube Feed &bull; 10-Band Float EQ &bull; Custom DoH DNS &amp; AdBlock &bull; Mono B&amp;W Theme &bull; Zero-Jank GPU Carousel &bull; 8-Rank XiTrue
+  Simple Blurred Cards &bull; Elastic Morph Nav &amp; SVG Icons &bull; TWINS Host-Sync &amp; Chat &bull; Low-RAM Fast Mode &bull; 10-Band EQ &bull; Custom DoH DNS &amp; AdBlock
 </p>
 
 <p align="center">
   <a href="CHANGELOG.md">
-    <img src="https://img.shields.io/badge/Stable%20Release-v1.7.2--Stable-C61826?style=for-the-badge" alt="Stable Release v1.7.2-Stable" />
+    <img src="https://img.shields.io/badge/Stable%20Release-v1.7.4--Stable-FE2E4B?style=for-the-badge" alt="Stable Release v1.7.4-Stable" />
   </a>
   <a href="https://github.com/yuan-desu-ultea/Y-Play/releases">
     <img src="https://img.shields.io/github/downloads/yuan-desu-ultea/Y-Play/total?style=for-the-badge&color=1F2937&labelColor=0F172A&label=Downloads" alt="GitHub total downloads" />
@@ -31,9 +31,9 @@
 </p>
 
 <p align="center">
-  <strong>Latest Release:</strong> <a href="https://github.com/yuan-desu-ultea/Y-Play/releases/tag/v1.7.2-Stable"><code>v1.7.2-Stable</code></a> (Build <code>17</code>) &nbsp;&bull;&nbsp;
-  <a href="https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.7.2-Stable/yplay-v1.7.2-Stable-arm64-v8a-release-signed.apk"><strong>Download APK (Small · ARM64)</strong></a> &nbsp;&bull;&nbsp;
-  <a href="https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.7.2-Stable/yplay-v1.7.2-Stable-universal-release-signed.apk"><strong>Universal APK</strong></a> &nbsp;&bull;&nbsp;
+  <strong>Latest Release:</strong> <a href="https://github.com/yuan-desu-ultea/Y-Play/releases/tag/v1.7.4-Stable"><code>v1.7.4-Stable</code></a> (Build <code>19</code>) &nbsp;&bull;&nbsp;
+  <a href="https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.7.4-Stable/yplay-v1.7.4-Stable-arm64-v8a-release-signed.apk"><strong>Download APK (Small · ARM64)</strong></a> &nbsp;&bull;&nbsp;
+  <a href="https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.7.4-Stable/yplay-v1.7.4-Stable-universal-release-signed.apk"><strong>Universal APK</strong></a> &nbsp;&bull;&nbsp;
   <a href="https://github.com/yuan-desu-ultea/Y-Play/releases/latest">Latest Release</a> &nbsp;&bull;&nbsp;
   <a href="https://yuan-desu-ultea.github.io/Y-Play/">Website</a> &nbsp;&bull;&nbsp;
   <a href="CHANGELOG.md">Changelog</a> &nbsp;&bull;&nbsp;
@@ -43,10 +43,10 @@
 </p>
 
 > [!TIP]
-> **Quick Install (`v1.7.2-Stable` · Build `17` · Smooth Carousel, Exact Back, Clean Settings, HUD Chat & PiP Fix):**
-> - **Small — ARM64 Phones (`62.4 MB`):** [**Direct Download (`yplay-v1.7.2-Stable-arm64-v8a-release-signed.apk`)**](https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.7.2-Stable/yplay-v1.7.2-Stable-arm64-v8a-release-signed.apk)
-> - **Universal — All Android Devices (`201.1 MB`):** [**Direct Download (`yplay-v1.7.2-Stable-universal-release-signed.apk`)**](https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.7.2-Stable/yplay-v1.7.2-Stable-universal-release-signed.apk)
-> - **In-App Updates & Package Switch:** Open **Settings -> Check for updates** or **Switch APK package** to pick **Small** vs **Universal** inside Y Play (OTA endpoint: [`version.json`](https://yuan-desu-ultea.github.io/Y-Play/version.json)).
+> **Quick Install (`v1.7.4-Stable` · Build `19` · YPLAY Redesign, Animated Morph Icons, Low-End Optimizations & TWINS Sync Engine):**
+> - **Small — ARM64 Phones (`~62.5 MB`):** [**Direct Download (`yplay-v1.7.4-Stable-arm64-v8a-release-signed.apk`)**](https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.7.4-Stable/yplay-v1.7.4-Stable-arm64-v8a-release-signed.apk)
+> - **Universal — All Android Devices (`~201.2 MB`):** [**Direct Download (`yplay-v1.7.4-Stable-universal-release-signed.apk`)**](https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.7.4-Stable/yplay-v1.7.4-Stable-universal-release-signed.apk)
+> - **In-App Updates & Package Switch:** Open **Settings -> Check for updates** or **Switch APK package** to pick **Small** vs **Universal** inside **YPLAY** (OTA endpoint: [`version.json`](https://yuan-desu-ultea.github.io/Y-Play/version.json)).
 
 ---
 
@@ -59,6 +59,8 @@
 
 | Release | Build & Date | Downloads (Live / Synced) | Peak Feature |
 | --- | --- | --- | --- |
+| [`v1.7.4-Stable`](https://github.com/yuan-desu-ultea/Y-Play/releases/tag/v1.7.4-Stable) | Build `19` · Dec 26 | ![v1.7.4-Stable downloads](https://img.shields.io/github/downloads/yuan-desu-ultea/Y-Play/v1.7.4-Stable/total?style=flat-square&color=FE2E4B&labelColor=09090C&label=Live) | YPLAY simple-blur redesign, elastic morph nav & SVG icons, low-RAM fast mode, Onboarding/Help pages & TWINS Sync Engine |
+| [`v1.7.3-Stable`](https://github.com/yuan-desu-ultea/Y-Play/releases/tag/v1.7.3-Stable) | Build `18` · Dec 24 | ![v1.7.3-Stable downloads](https://img.shields.io/github/downloads/yuan-desu-ultea/Y-Play/v1.7.3-Stable/total?style=flat-square&color=1F2937&labelColor=09090C&label=Live) | TWINS accounts, 6-digit OTP, avatar cropper, 3-way swipe chat, IME keyboard fix & Monochrome contrast fix |
 | [`v1.7.2-Stable`](https://github.com/yuan-desu-ultea/Y-Play/releases/tag/v1.7.2-Stable) | Build `17` · Dec 23 | ![v1.7.2-Stable downloads](https://img.shields.io/github/downloads/yuan-desu-ultea/Y-Play/v1.7.2-Stable/total?style=flat-square&color=C61826&labelColor=09090C&label=Live) (`16` synced) | GPU-only Home carousel, unified exact-location Back stack, decluttered Settings pills, Player HUD chat & PiP exit scale fix |
 | [`v1.7.1-Stable`](https://github.com/yuan-desu-ultea/Y-Play/releases/tag/v1.7.1-Stable) | Build `16` · Dec 22 | ![v1.7.1-Stable downloads](https://img.shields.io/github/downloads/yuan-desu-ultea/Y-Play/v1.7.1-Stable/total?style=flat-square&color=1F2937&labelColor=09090C&label=Live) (`17` synced) | TWINS Online E2EE presence heartbeat, wrong-password detection, LAN roster-in-welcome & Add Friend by `YP-XXXX` code |
 | [`v1.7.0-Stable`](https://github.com/yuan-desu-ultea/Y-Play/releases/tag/v1.7.0-Stable) | Build `15` · Dec 22 | ![v1.7.0-Stable downloads](https://img.shields.io/github/downloads/yuan-desu-ultea/Y-Play/v1.7.0-Stable/total?style=flat-square&color=1F2937&labelColor=09090C&label=Live) (`10` synced) | TWINS E2EE watch rooms, on-device For You YT feed, Mono B&W theme, HEVC 4K seek, BG video data saver, CC/LRC & Stream multi-delete |

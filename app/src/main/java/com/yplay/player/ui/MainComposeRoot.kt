@@ -1,5 +1,6 @@
 package com.yplay.player.ui
 
+import com.yplay.player.BuildConfig
 import android.database.ContentObserver
 import android.os.Build
 import android.os.Handler
@@ -155,9 +156,16 @@ fun MainComposeRoot(
     val effectivePerf = remember(settings.perfMode) {
         DeviceTierProfile.resolvePerfMode(settings.perfMode, context)
     }
+    val isLowRamOrHeap = remember(context) {
+        val am = context.getSystemService(android.content.Context.ACTIVITY_SERVICE) as? android.app.ActivityManager
+        val lowRam = am?.isLowRamDevice == true
+        val lowHeap = Runtime.getRuntime().maxMemory() <= 256L * 1024L * 1024L
+        lowRam || lowHeap
+    }
     val liteSurface = effectivePerf == "lite" ||
+        isLowRamOrHeap ||
         (Build.VERSION.SDK_INT <= Build.VERSION_CODES.TIRAMISU && effectivePerf != "balanced_high")
-    val liteBackdrop = effectivePerf == "lite" || Build.VERSION.SDK_INT <= Build.VERSION_CODES.R
+    val liteBackdrop = effectivePerf == "lite" || isLowRamOrHeap || Build.VERSION.SDK_INT <= Build.VERSION_CODES.R
 
     var systemAnimatorReduced by remember {
         mutableStateOf(readSystemAnimatorScale(context) <= 0f)
@@ -317,9 +325,11 @@ fun MainComposeRoot(
                                     ui.subScreen == SubScreen.YT_FEED -> "YT Feed"
                                     ui.subScreen == SubScreen.PROFILE -> "My Profile"
                                     ui.subScreen == SubScreen.TWINS -> "TWINS"
+                                    ui.subScreen == SubScreen.ONBOARDING -> "Welcome"
+                                    ui.subScreen == SubScreen.HELP_REPORTS -> "Help & Reports"
                                     ui.navTab == MainNavTab.SETTINGS && ui.settingsSubPage != SettingsSubPage.ROOT -> ui.settingsSubPage.title
                                     isSettingsRoot -> "Settings"
-                                    else -> "Y PLAY"
+                                    else -> "YPLAY"
                                 }
                                 val twinsState by controller.twinsController.roomState.collectAsState()
                                 YTopChromeBar(
@@ -454,6 +464,20 @@ fun MainComposeRoot(
                                                         onCopyText = { label, text -> controller.copyText(label, text) },
                                                         bottomPadding = bottomPad
                                                     )
+                                                    SubScreen.ONBOARDING -> com.yplay.player.ui.components.YOnboardingScreen(
+                                                        versionLabel = "v${BuildConfig.VERSION_NAME}",
+                                                        dnsStatusLabel = if (settings.dnsMode != "off") "DNS Active" else "System DNS",
+                                                        onGetStarted = { controller.openSubScreen(SubScreen.NONE) }
+                                                    )
+                                                    SubScreen.HELP_REPORTS -> com.yplay.player.ui.components.YHelpReportsScreen(
+                                                        versionLabel = "v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
+                                                        dnsActive = settings.dnsMode != "off",
+                                                        diagnosticsSummary = diagnostics.take(6).joinToString("\n") { it.summary },
+                                                        onSubmitReport = {
+                                                            controller.copyText("Diagnostics", diagnostics.take(12).joinToString("\n") { it.summary }.ifBlank { "No issues recorded" })
+                                                        },
+                                                        bottomPadding = bottomPad
+                                                    )
                                                     SubScreen.NONE -> HomeScreen(
                                                         ui = ui,
                                                         settings = settings,
@@ -527,6 +551,20 @@ fun MainComposeRoot(
                                                             }
                                                         },
                                                         onCopyText = { label, text -> controller.copyText(label, text) },
+                                                        bottomPadding = bottomPad
+                                                    )
+                                                    SubScreen.ONBOARDING -> com.yplay.player.ui.components.YOnboardingScreen(
+                                                        versionLabel = "v${BuildConfig.VERSION_NAME}",
+                                                        dnsStatusLabel = if (settings.dnsMode != "off") "DNS Active" else "System DNS",
+                                                        onGetStarted = { controller.openSubScreen(SubScreen.NONE) }
+                                                    )
+                                                    SubScreen.HELP_REPORTS -> com.yplay.player.ui.components.YHelpReportsScreen(
+                                                        versionLabel = "v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
+                                                        dnsActive = settings.dnsMode != "off",
+                                                        diagnosticsSummary = diagnostics.take(6).joinToString("\n") { it.summary },
+                                                        onSubmitReport = {
+                                                            controller.copyText("Diagnostics", diagnostics.take(12).joinToString("\n") { it.summary }.ifBlank { "No issues recorded" })
+                                                        },
                                                         bottomPadding = bottomPad
                                                     )
                                                     SubScreen.NONE -> StreamScreen(
