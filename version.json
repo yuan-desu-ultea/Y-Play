@@ -1,48 +1,48 @@
 {
-    "versionCode":  19,
-    "versionName":  "1.7.4-Stable",
+    "versionCode":  20,
+    "versionName":  "1.7.5-Stable",
     "channel":  "stable",
     "prerelease":  false,
     "minSdk":  29,
     "minSupportedVersionCode":  1,
     "mandatory":  false,
-    "publishedAt":  "2026-12-26T15:56:55+05:30",
-    "releasePageUrl":  "https://github.com/yuan-desu-ultea/Y-Play/releases/tag/v1.7.4-Stable",
-    "apkUrl":  "https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.7.4-Stable/yplay-v1.7.4-Stable-universal-release-signed.apk",
-    "sha256":  "bf49fa9118329f5812cb4be459d1ceb576ee366c01a32920dd460c9be4bffeec",
-    "sizeBytes":  211100146,
+    "publishedAt":  "2026-12-26T18:08:53+05:30",
+    "releasePageUrl":  "https://github.com/yuan-desu-ultea/Y-Play/releases/tag/v1.7.5-Stable",
+    "apkUrl":  "https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.7.5-Stable/yplay-v1.7.5-Stable-universal-release-signed.apk",
+    "sha256":  "14b19629554a3d2d0c9c2a9b5949a3691a69726544ad7ec0c53de55de45bb704",
+    "sizeBytes":  211087858,
     "abiUrls":  {
                     "arm64-v8a":  {
-                                      "url":  "https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.7.4-Stable/yplay-v1.7.4-Stable-arm64-v8a-release-signed.apk",
-                                      "sha256":  "d277974fa97a430a6f64657a1279de35fbb12d79248a635af048b042c3dc85d7",
-                                      "sizeBytes":  65653248
+                                      "url":  "https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.7.5-Stable/yplay-v1.7.5-Stable-arm64-v8a-release-signed.apk",
+                                      "sha256":  "b96002017fb68ff421623369f6dcc7ba2a8e092a75d5ef208a5c27f96fb6f3c7",
+                                      "sizeBytes":  65640960
                                   },
                     "armeabi-v7a":  {
-                                        "url":  "https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.7.4-Stable/yplay-v1.7.4-Stable-armeabi-v7a-release-signed.apk",
-                                        "sha256":  "1a4274a9e8fe520b3496ccd97afa990698295abd33c8129db5999edb0c292c93",
-                                        "sizeBytes":  58997266
+                                        "url":  "https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.7.5-Stable/yplay-v1.7.5-Stable-armeabi-v7a-release-signed.apk",
+                                        "sha256":  "2719c5a2ea6217472adfb188ad970cc10c8fec1582aaebc1a632b7f286771223",
+                                        "sizeBytes":  58984978
                                     },
                     "x86_64":  {
-                                   "url":  "https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.7.4-Stable/yplay-v1.7.4-Stable-x86_64-release-signed.apk",
-                                   "sha256":  "a9188a73aba6f2fce0395dd0ca46099df1f8dfe81c210781edfeee247cdd7b5c",
-                                   "sizeBytes":  68655589
+                                   "url":  "https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.7.5-Stable/yplay-v1.7.5-Stable-x86_64-release-signed.apk",
+                                   "sha256":  "0b89445de8ac9d33a362ec21ebf112642b587fab64201a56e97887acad7c9b97",
+                                   "sizeBytes":  68643301
                                },
                     "x86":  {
-                                "url":  "https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.7.4-Stable/yplay-v1.7.4-Stable-x86-release-signed.apk",
-                                "sha256":  "e18180dfa6c1c4ec544e39c25d5716d081ffdeac63b81a8b6af4df09de183cb5",
-                                "sizeBytes":  64244170
+                                "url":  "https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.7.5-Stable/yplay-v1.7.5-Stable-x86-release-signed.apk",
+                                "sha256":  "15a6b9b007b1fac854392626107de882ba7b652328c8891d0841704614245964",
+                                "sizeBytes":  64231882
                             }
                 },
     "notes":  [
-                  "YPLAY redesign: simple blurred cards, #FE2E4B crimson obsidian & neutral Light mode, elastic sliding nav pill, solid bouncy switches, and YPLAY wordmark.",
-                  "Pure Compose morph SVG icons (zero emojis), Onboarding & Help/Reports pages, pinned chat jump banner, reactions strip, and clickable @ mm:ss timestamps.",
-                  "Low-end & performance upgrades: auto opaque liteSurface on low-RAM devices, cached Path() allocations, zero-recomposition switch travel, and chat recycling.",
-                  "TWINS v3 Host-Authoritative Sync LIVE: NTP clock sync, private Realtime channels, 5s countdown, Postgres chat & queue, Resync pill, host Delete, handoff & conflict dialogs."
+                  "Full mockup UI overhaul: clean flat blurred cards across Home, Onboarding, Stream, Settings, Downloads, Library, Playlists, Search, YouTube, XiTrue, Profile & TWINS.",
+                  "Decluttered Home & top bar: removed duplicate search, TWINS pill, and overflow menu so every Home card fits above the nav pill; 34dp symmetric Back circle.",
+                  "YouTube top-bar Search now toggles a pinned inline search bar directly below the header, with cleaner metadata and crisp HD thumbnails.",
+                  "Crisp 1.6dp vector icons across Settings (incl. gold contrast icon on Appearance), opaque Downloads popover (no text bleed), and active TWINS v3 sync backend."
               ],
     "changelog":  [
-                      "YPLAY redesign: simple blurred cards, #FE2E4B crimson obsidian & neutral Light mode, elastic sliding nav pill, solid bouncy switches, and YPLAY wordmark.",
-                      "Pure Compose morph SVG icons (zero emojis), Onboarding & Help/Reports pages, pinned chat jump banner, reactions strip, and clickable @ mm:ss timestamps.",
-                      "Low-end & performance upgrades: auto opaque liteSurface on low-RAM devices, cached Path() allocations, zero-recomposition switch travel, and chat recycling.",
-                      "TWINS v3 Host-Authoritative Sync LIVE: NTP clock sync, private Realtime channels, 5s countdown, Postgres chat & queue, Resync pill, host Delete, handoff & conflict dialogs."
+                      "Full mockup UI overhaul: clean flat blurred cards across Home, Onboarding, Stream, Settings, Downloads, Library, Playlists, Search, YouTube, XiTrue, Profile & TWINS.",
+                      "Decluttered Home & top bar: removed duplicate search, TWINS pill, and overflow menu so every Home card fits above the nav pill; 34dp symmetric Back circle.",
+                      "YouTube top-bar Search now toggles a pinned inline search bar directly below the header, with cleaner metadata and crisp HD thumbnails.",
+                      "Crisp 1.6dp vector icons across Settings (incl. gold contrast icon on Appearance), opaque Downloads popover (no text bleed), and active TWINS v3 sync backend."
                   ]
 }
