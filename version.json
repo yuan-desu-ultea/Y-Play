@@ -6,43 +6,43 @@
     "minSdk":  29,
     "minSupportedVersionCode":  1,
     "mandatory":  false,
-    "publishedAt":  "2026-12-26T15:21:40+05:30",
+    "publishedAt":  "2026-12-26T15:56:55+05:30",
     "releasePageUrl":  "https://github.com/yuan-desu-ultea/Y-Play/releases/tag/v1.7.4-Stable",
     "apkUrl":  "https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.7.4-Stable/yplay-v1.7.4-Stable-universal-release-signed.apk",
-    "sha256":  "6adf8f743c826fd8278a1b4475ff1792ada759cf8ff7af292bed78b970c69d42",
-    "sizeBytes":  211026418,
+    "sha256":  "bf49fa9118329f5812cb4be459d1ceb576ee366c01a32920dd460c9be4bffeec",
+    "sizeBytes":  211100146,
     "abiUrls":  {
                     "arm64-v8a":  {
                                       "url":  "https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.7.4-Stable/yplay-v1.7.4-Stable-arm64-v8a-release-signed.apk",
-                                      "sha256":  "01145fc3eb8b2dc465875273c72a79cb3dc015140e7cd0eeeddb7e5bd331ccdd",
-                                      "sizeBytes":  65579520
+                                      "sha256":  "d277974fa97a430a6f64657a1279de35fbb12d79248a635af048b042c3dc85d7",
+                                      "sizeBytes":  65653248
                                   },
                     "armeabi-v7a":  {
                                         "url":  "https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.7.4-Stable/yplay-v1.7.4-Stable-armeabi-v7a-release-signed.apk",
-                                        "sha256":  "c25401b2c7d85dc59a211e2d9776e0f1d5e811423b4a49febe6e1e520a95fe4f",
-                                        "sizeBytes":  58927634
+                                        "sha256":  "1a4274a9e8fe520b3496ccd97afa990698295abd33c8129db5999edb0c292c93",
+                                        "sizeBytes":  58997266
                                     },
                     "x86_64":  {
                                    "url":  "https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.7.4-Stable/yplay-v1.7.4-Stable-x86_64-release-signed.apk",
-                                   "sha256":  "984d7117dcb127181700f6abbcb47f8a42446c6985b7c3debe640d706de913e8",
-                                   "sizeBytes":  68581861
+                                   "sha256":  "a9188a73aba6f2fce0395dd0ca46099df1f8dfe81c210781edfeee247cdd7b5c",
+                                   "sizeBytes":  68655589
                                },
                     "x86":  {
                                 "url":  "https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.7.4-Stable/yplay-v1.7.4-Stable-x86-release-signed.apk",
-                                "sha256":  "f68d98e64d2a4837ae7f6f77941fc1a337f2c4b9f6af0d2b3fe35cb5f2815eac",
-                                "sizeBytes":  64174538
+                                "sha256":  "e18180dfa6c1c4ec544e39c25d5716d081ffdeac63b81a8b6af4df09de183cb5",
+                                "sizeBytes":  64244170
                             }
                 },
     "notes":  [
                   "YPLAY redesign: simple blurred cards, #FE2E4B crimson obsidian & neutral Light mode, elastic sliding nav pill, solid bouncy switches, and YPLAY wordmark.",
                   "Pure Compose morph SVG icons (zero emojis), Onboarding & Help/Reports pages, pinned chat jump banner, reactions strip, and clickable @ mm:ss timestamps.",
                   "Low-end & performance upgrades: auto opaque liteSurface on low-RAM devices, cached Path() allocations, zero-recomposition switch travel, and chat recycling.",
-                  "TWINS host-authoritative sync building blocks (TwinsSyncEngine, Phoenix socket, RPC client, SQL migration) included; v1.7.3 design backed up."
+                  "TWINS v3 Host-Authoritative Sync LIVE: NTP clock sync, private Realtime channels, 5s countdown, Postgres chat & queue, Resync pill, host Delete, handoff & conflict dialogs."
               ],
     "changelog":  [
                       "YPLAY redesign: simple blurred cards, #FE2E4B crimson obsidian & neutral Light mode, elastic sliding nav pill, solid bouncy switches, and YPLAY wordmark.",
                       "Pure Compose morph SVG icons (zero emojis), Onboarding & Help/Reports pages, pinned chat jump banner, reactions strip, and clickable @ mm:ss timestamps.",
                       "Low-end & performance upgrades: auto opaque liteSurface on low-RAM devices, cached Path() allocations, zero-recomposition switch travel, and chat recycling.",
-                      "TWINS host-authoritative sync building blocks (TwinsSyncEngine, Phoenix socket, RPC client, SQL migration) included; v1.7.3 design backed up."
+                      "TWINS v3 Host-Authoritative Sync LIVE: NTP clock sync, private Realtime channels, 5s countdown, Postgres chat & queue, Resync pill, host Delete, handoff & conflict dialogs."
                   ]
 }
