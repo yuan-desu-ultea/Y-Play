@@ -40,7 +40,13 @@ enum class YSpringFeel(
     Smooth(stiffness = 170f, damping = 18f, dampingRatio = 0.69f),
 
     /** Success moments only (Found, Done). */
-    Bouncy(stiffness = 180f, damping = 9f, dampingRatio = 0.34f)
+    Bouncy(stiffness = 180f, damping = 9f, dampingRatio = 0.34f),
+
+    /** Elastic nav-pill indicator stretch/settle & bouncing switches. */
+    Elastic(stiffness = 320f, damping = 20.0f, dampingRatio = 0.56f),
+
+    /** Expressive chips, cards, chat bubbles, pin banner, and morph icons. */
+    Playful(stiffness = 240f, damping = 16.1f, dampingRatio = 0.52f)
 }
 
 /**
@@ -122,6 +128,61 @@ class YSpringSolver(
             velocity = 0f
         }
         return value
+    }
+}
+
+/**
+ * Pure-Kotlin dual-spring solver for the elastic sliding Nav Pill indicator.
+ * Moving forward drives the leading (end) edge with [YSpringFeel.Elastic] and
+ * the trailing (start) edge with [YSpringFeel.Smooth], creating a natural liquid stretch.
+ */
+class YStretchPillState(initialIndex: Float = 0f) {
+    val startSolver = YSpringSolver(value = initialIndex, target = initialIndex, feel = YSpringFeel.Smooth)
+    val endSolver = YSpringSolver(value = initialIndex, target = initialIndex, feel = YSpringFeel.Elastic)
+    private var lastTarget = initialIndex
+
+    val startEdge: Float get() = minOf(startSolver.value, endSolver.value)
+    val endEdge: Float get() = maxOf(startSolver.value, endSolver.value)
+    val stretchAmount: Float get() = (endEdge - startEdge).coerceAtLeast(0f)
+    val isSettled: Boolean get() = startSolver.isSettled && endSolver.isSettled
+
+    fun setTargetIndex(index: Float, immediateSnap: Boolean = false) {
+        lastTarget = index
+        startSolver.setTarget(index, immediateSnap)
+        endSolver.setTarget(index, immediateSnap)
+    }
+
+    fun step(dtSeconds: Float, immediateSnap: Boolean = false): Pair<Float, Float> {
+        if (immediateSnap) {
+            startSolver.setTarget(lastTarget, true)
+            endSolver.setTarget(lastTarget, true)
+            return startEdge to endEdge
+        }
+        val movingRight = lastTarget >= startSolver.value
+        val lead = if (movingRight) endSolver else startSolver
+        val trail = if (movingRight) startSolver else endSolver
+        // Give leading edge 1.15x step responsiveness so stretch appears immediately
+        lead.step(dtSeconds * 1.15f)
+        trail.step(dtSeconds * 0.85f)
+        return startEdge to endEdge
+    }
+}
+
+/**
+ * Pure-Kotlin squash-and-stretch geometry helper for bouncy toggle switches (`40x24dp`).
+ * Returns normalized thumb position (`0f..1f`) plus clamped GPU `scaleX` / `scaleY`.
+ */
+object YSwitchSquashMath {
+    data class ThumbTransform(val progress: Float, val scaleX: Float, val scaleY: Float)
+
+    fun compute(progress: Float, velocity: Float): ThumbTransform {
+        val clamped = progress.coerceIn(-0.08f, 1.08f)
+        val speedFactor = (abs(velocity) * 0.045f).coerceIn(0f, 0.20f)
+        return ThumbTransform(
+            progress = clamped,
+            scaleX = 1.0f + speedFactor,
+            scaleY = 1.0f - speedFactor * 0.6f
+        )
     }
 }
 

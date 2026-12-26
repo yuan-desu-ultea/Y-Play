@@ -67,8 +67,12 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.yplay.player.ui.components.YChatPinBanner
+import com.yplay.player.ui.components.YChatReactionsStrip
 import com.yplay.player.ui.components.YProgressThumbnail
 import com.yplay.player.ui.components.formatDurationSec
+import com.yplay.player.ui.components.parseChatTimestamps
+import com.yplay.player.ui.icons.YReactionKind
 import com.yplay.player.ui.theme.LocalYPlayPalette
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -439,6 +443,11 @@ fun TwinsChatDrawer(
     var suggestionsCollapsed by remember { mutableStateOf(false) }
     var selectedUser by remember { mutableStateOf<TwinsChatMessage?>(null) }
     var undoBanner by remember { mutableStateOf<TwinsLinkPreview?>(null) }
+    var pinnedText by remember { mutableStateOf<String?>(null) }
+    var pinnedMessageId by remember { mutableStateOf<String?>(null) }
+    var jumpToPinTrigger by remember { mutableStateOf(0) }
+    var selectedReactions by remember { mutableStateOf<Map<String, YReactionKind>>(emptyMap()) }
+    var reactionMenuForId by remember { mutableStateOf<String?>(null) }
     val listState = rememberLazyListState()
     val timeFmt = remember { SimpleDateFormat("HH:mm", Locale.getDefault()) }
 
@@ -457,6 +466,12 @@ fun TwinsChatDrawer(
             listState.animateScrollToItem(roomState.messages.lastIndex)
         }
     }
+    LaunchedEffect(jumpToPinTrigger) {
+        val targetId = pinnedMessageId ?: return@LaunchedEffect
+        val idx = roomState.messages.indexOfFirst { it.id == targetId }
+        if (idx >= 0) listState.animateScrollToItem(idx)
+    }
+
     LaunchedEffect(draft) {
         onSearchQueryChange(draft)
     }
@@ -539,6 +554,15 @@ fun TwinsChatDrawer(
         }
         Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(p.divider))
 
+        YChatPinBanner(
+            text = pinnedText,
+            onJump = { jumpToPinTrigger++ },
+            onDismiss = {
+                pinnedText = null
+                pinnedMessageId = null
+            }
+        )
+
         // Message list fills all remaining space (Board 4 flex:1 & Board 5 flex:1)
         val listModifier = Modifier
             .weight(1f)
@@ -562,7 +586,7 @@ fun TwinsChatDrawer(
                 modifier = listModifier,
                 verticalArrangement = Arrangement.spacedBy(if (isSidePanel) 6.dp else 9.dp)
             ) {
-                items(roomState.messages, key = { it.id }) { msg ->
+                items(roomState.messages, key = { it.id }, contentType = { "chat_msg" }) { msg ->
                     val bubbleShape = RoundedCornerShape(if (isSidePanel) 13.dp else 15.dp)
                     Row(
                         modifier = Modifier.fillMaxWidth().animateItem(),
@@ -588,6 +612,8 @@ fun TwinsChatDrawer(
                             Text(
                                 text = when {
                                     msg.isSelf -> "You · $hhmm"
+                                    msg.isHost && msg.senderUsername.isNotBlank() -> "@${msg.senderUsername} · Host · $hhmm"
+                                    msg.senderUsername.isNotBlank() -> "@${msg.senderUsername} · $hhmm"
                                     msg.isHost -> "${msg.senderName} · Host · $hhmm"
                                     else -> "${msg.senderName} · $hhmm"
                                 },
@@ -597,6 +623,7 @@ fun TwinsChatDrawer(
                             )
                             if (msg.text.isNotBlank()) {
                                 val onAccentColor = if (p.accent == Color.White) Color.Black else Color.White
+                                val segments = remember(msg.text) { parseChatTimestamps(msg.text) }
                                 Box(
                                     modifier = Modifier
                                         .clip(bubbleShape)
@@ -606,17 +633,69 @@ fun TwinsChatDrawer(
                                             color = if (msg.isSelf) Color.Transparent else p.border,
                                             shape = bubbleShape
                                         )
+                                        .clickable {
+                                            reactionMenuForId = if (reactionMenuForId == msg.id) null else msg.id
+                                        }
                                         .padding(
                                             horizontal = if (isSidePanel) 9.dp else 11.dp,
                                             vertical = if (isSidePanel) 6.dp else 8.dp
                                         )
                                 ) {
-                                    Text(
-                                        text = msg.text,
-                                        color = if (msg.isSelf) onAccentColor else p.textPrimary,
-                                        fontSize = if (isSidePanel) 11.sp else 12.5.sp,
-                                        lineHeight = if (isSidePanel) 14.5.sp else 16.5.sp
-                                    )
+                                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        Text(
+                                            text = msg.text,
+                                            color = if (msg.isSelf) onAccentColor else p.textPrimary,
+                                            fontSize = if (isSidePanel) 11.sp else 12.5.sp,
+                                            lineHeight = if (isSidePanel) 14.5.sp else 16.5.sp
+                                        )
+                                        val firstTs = segments.firstOrNull { it.timestampSec != null }
+                                        if (firstTs != null) {
+                                            Text(
+                                                text = "@ ${firstTs.text}",
+                                                color = if (msg.isSelf) onAccentColor else Color(0xFFD89A6A),
+                                                fontSize = 10.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                modifier = Modifier
+                                                    .clip(RoundedCornerShape(6.dp))
+                                                    .background(Color.Black.copy(alpha = if (msg.isSelf) 0.22f else 0.14f))
+                                                    .padding(horizontal = 6.dp, vertical = 2.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                                if (reactionMenuForId == msg.id || selectedReactions[msg.id] != null) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        modifier = Modifier.padding(top = 2.dp)
+                                    ) {
+                                        YChatReactionsStrip(
+                                            activeKind = selectedReactions[msg.id],
+                                            onPick = { kind ->
+                                                selectedReactions = if (selectedReactions[msg.id] == kind) {
+                                                    selectedReactions - msg.id
+                                                } else {
+                                                    selectedReactions + (msg.id to kind)
+                                                }
+                                                reactionMenuForId = null
+                                            }
+                                        )
+                                        if (reactionMenuForId == msg.id) {
+                                            Text(
+                                                text = "Pin",
+                                                color = Color(0xFFD89A6A),
+                                                fontSize = 10.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                modifier = Modifier
+                                                    .clickable {
+                                                        pinnedText = msg.text.take(48)
+                                                        pinnedMessageId = msg.id
+                                                        reactionMenuForId = null
+                                                    }
+                                                    .padding(horizontal = 4.dp)
+                                            )
+                                        }
+                                    }
                                 }
                             }
                             msg.linkPreview?.let { lp ->

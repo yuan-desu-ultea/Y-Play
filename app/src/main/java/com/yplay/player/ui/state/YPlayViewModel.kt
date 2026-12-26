@@ -124,7 +124,9 @@ enum class SubScreen {
     SEARCH,
     YT_FEED,
     PROFILE,
-    TWINS
+    TWINS,
+    ONBOARDING,
+    HELP_REPORTS
 }
 
 enum class LibraryFilterTab { ALL, RECENT, FOLDERS }

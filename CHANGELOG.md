@@ -1,5 +1,29 @@
 # Changelog
 
+## [1.7.4-Stable] — 2026-12-26 (`versionCode 19` — YPLAY Redesign, Low-End Performance Upgrade, Animated Morph Vectors & TWINS Sync Engine)
+
+### Added
+- **YPLAY Redesign (`YPlayTheme`, `YPlayComponents`, `NavChromeMorphIcons`):** `#FE2E4B` crimson / `#0C0B0C` obsidian / `#141214` charcoal simple blurred cards, neutral `#F5F5F7` Light mode, **`YPLAY`** wordmark (`Y` red + `PLAY` primary), `42×25dp` solid high-contrast **`YBouncySwitch`**, and elastic 3-column sliding **`NavPillBar`** with bouncing SVG tab icons.
+- **Pure Compose Morph Vectors (`YMorphVectors.kt` — Zero Emojis):** `YPlayPauseMorphIcon`, `YLockMorphIcon`, `YReactionBurstIcon`, `YAnimatedEqBars`, `YTypingDots`, and `YPlayBrandWordmark` with `YSpringFeel.Elastic` & `YSpringFeel.Playful` solvers (`YStretchPillState`, `YSwitchSquashMath`).
+- **New Pages & Chat Extras (`YChatExtras.kt`):** Added `YOnboardingScreen` (`Settings -> Replay Onboarding`), `YHelpReportsScreen` (`Settings -> Help & Reports`), `YXiTrueDailyTasksCard`, `YChatPinBanner` (tap to scroll to pinned message), `YChatReactionsStrip`, and clickable `@ mm:ss` timestamp chips (`parseChatTimestamps`).
+- **TWINS Host-Authoritative Sync Engine (Phase 1 & 2):** Pure-Kotlin `TwinsSyncEngine` (5-sample NTP median-of-3-lowest-RTT clock offset, `(hostEpoch, seq)` fencing, `79/80/599/600ms` drift deadband + `40ms` exit, 8s host-silent pause, join buffer+snapshot race handler, local file fingerprint check), `TwinsRealtimeSocket` (OkHttp Phoenix v1.0.0 private channels), `TwinsHostSyncRpcClient`, `TwinsAnchorCodec`, `TwinsRoomConflictDialog`, `TwinsHostExitDialog`, and additive `supabase/twins_v3_host_sync.sql`.
+
+### Performance & Low-End Device Optimizations
+- **Automatic Low-RAM / Low-Heap Fast Mode (`MainComposeRoot.kt`):** Auto-activates opaque `liteSurface` / `liteBackdrop` on `ActivityManager.isLowRamDevice` or `maxMemory <= 256 MB` across Android 10–16, eliminating expensive translucent layer overdraw on budget GPUs.
+- **Zero Per-Frame Path Allocations (`YMorphVectors.kt`):** Cached `Path()` instances with `remember { Path() }` inside `YPlayPauseMorphIcon`, `YLockMorphIcon`, and `YReactionBurstIcon`.
+- **Zero-Recomposition Switch Travel (`YPlayComponents.kt`):** Deferred `progress` & squash reads strictly inside `graphicsLayer { ... }` and skipped RenderNode drop shadows on API ≤ 30.
+- **Optimized Nav Shadow & Chat Recycling (`NavChromeMorphIcons.kt`, `TwinsUiSheet.kt`):** Skips nav pill drop shadow on opaque `liteSurface` mode and adds `contentType = { "chat_msg" }` to chat `LazyColumn` items.
+
+### Backup
+- Complete old `v1.7.3-Stable` design preserved on branch `backup/old-design-v1.7.3` and tag `v1.7.3-old-design-clone`.
+
+## [1.7.3-Stable] — 2026-12-24 (`versionCode 18` — TWINS Accounts, Avatar Cropper, 3-Way Swipe Chat, IME Fix & Monochrome Contrast)
+
+### Added & Fixed
+- **TWINS Accounts & Sync:** Supabase Auth with 6-digit email OTP sign-in/reset, `@username` with 7-day DB cooldown, tap-to-copy User ID, account deletion confirmation, and friends by `@username` with streaks & XiTrue badges.
+- **In-App Avatar Cropper:** Pinch-to-zoom, drag-to-pan, 90° rotation, 256×256 WebP compression, private Storage RLS upload, View/Change/Remove photo sheet, and cache-busted live PFPs.
+- **Chat, IME & Monochrome Fixes:** 3-way swipe suggestion cards (`14dp` axis lock), floating `Queue` popover, `Seen` status with mini PFP stack, `Playing next` popup, fixed `WindowInsets.ime` keyboard overlap in chat/hub, and fixed white-on-white contrast in Monochrome dark theme.
+
 ## [1.7.2-Stable] — 2026-12-23 (`versionCode 17` — Stable Release: Smooth GPU Carousel, Exact-Location Back Stack, Decluttered Settings, Player HUD Chat & PiP Exit Fix)
 
 ### Added

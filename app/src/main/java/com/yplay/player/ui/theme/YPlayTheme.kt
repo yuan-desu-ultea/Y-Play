@@ -45,33 +45,33 @@ data class YPlayPalette(
     val destructiveText: Color
 ) {
     companion object {
-        val DefaultCarmine = Color(0xFFC61826)
+        val DefaultCarmine = Color(0xFFFE2E4B)
 
         fun dark(accent: Color = DefaultCarmine, liteSurface: Boolean = false): YPlayPalette {
-            val softAccent = accent.copy(alpha = 0.24f)
-            val lighterAccentText = lerp(accent, Color(0xFFFF8A92), 0.42f)
+            val softAccent = accent.copy(alpha = 0.16f)
+            val lighterAccentText = lerp(accent, Color(0xFFFF6E82), 0.18f)
             return YPlayPalette(
                 isDark = true,
-                bg = Color(0xFF000000),
-                surface = if (liteSurface) Color(0xFF0E0E12) else Color(0xCC111116),
-                surfaceSolid = Color(0xFF0E0E12),
-                pill = Color(0xFF171821),
-                input = Color(0xFF09090D),
-                border = Color(0xFFB6BCC9).copy(alpha = 0.14f),
-                divider = Color(0xFFB6BCC9).copy(alpha = 0.10f),
+                bg = Color(0xFF0C0B0C),
+                surface = if (liteSurface) Color(0xFF141214) else Color(0xCC141214),
+                surfaceSolid = Color(0xFF141214),
+                pill = Color(0xFF221F22),
+                input = Color(0xFF161417),
+                border = Color.White.copy(alpha = 0.08f),
+                divider = Color.White.copy(alpha = 0.07f),
                 accent = accent,
                 accentText = lighterAccentText,
                 accentSoft = softAccent,
-                success = Color(0xFF30D158),
-                textPrimary = Color(0xFFF6F7FB),
-                textSecondary = Color(0xFFB6BCC9),
-                textMuted = Color(0xFF82899B),
-                navOuter = Color(0xF00D0D12),
-                navInner = Color(0xFF191920),
+                success = Color(0xFF22C55E),
+                textPrimary = Color(0xFFF7F7F8),
+                textSecondary = Color(0xFFA6A3AA),
+                textMuted = Color(0xFF747078),
+                navOuter = Color(0xCC121012),
+                navInner = Color(0xFF1E1B1F),
                 navBorder = Color.White.copy(alpha = 0.14f),
-                heroStart = lerp(accent, Color(0xFF42060B), 0.35f),
+                heroStart = lerp(accent, Color(0xFF251018), 0.55f),
                 heroMid = accent,
-                heroEnd = lerp(accent, Color(0xFFE2424F), 0.28f),
+                heroEnd = lerp(accent, Color(0xFFFF657A), 0.25f),
                 destructiveText = Color(0xFFFF6B75)
             )
         }
@@ -102,30 +102,30 @@ data class YPlayPalette(
         )
 
         fun light(accent: Color = DefaultCarmine, liteSurface: Boolean = false): YPlayPalette {
-            val darkerAccent = lerp(accent, Color(0xFF8A0E18), 0.15f)
+            val darkerAccent = lerp(accent, Color(0xFF9E1930), 0.25f)
             return YPlayPalette(
                 isDark = false,
-                bg = Color(0xFFEEF4F9),
-                surface = if (liteSurface) Color(0xFFFFFFFF) else Color(0xE6F7FBFF),
+                bg = Color(0xFFF5F5F7),
+                surface = if (liteSurface) Color(0xFFFFFFFF) else Color(0xE8FFFFFF),
                 surfaceSolid = Color(0xFFFFFFFF),
-                pill = Color(0xF0FFFFFF),
-                input = Color(0xFFEAF1F7),
-                border = Color(0xFF0F233A).copy(alpha = 0.09f),
-                divider = Color(0xFF0F233A).copy(alpha = 0.06f),
+                pill = Color(0xFFEBEBF0),
+                input = Color(0xFFEFEFF3),
+                border = Color(0xFF121014).copy(alpha = 0.08f),
+                divider = Color(0xFF121014).copy(alpha = 0.06f),
                 accent = accent,
                 accentText = darkerAccent,
-                accentSoft = accent.copy(alpha = 0.12f),
-                success = Color(0xFF229E6E),
-                textPrimary = Color(0xFF0F172A),
-                textSecondary = Color(0xFF475569),
-                textMuted = Color(0xFF64748B),
-                navOuter = Color(0xF6F8FCFF),
-                navInner = Color(0xFFEBF2F8),
-                navBorder = Color.White.copy(alpha = 0.90f),
-                heroStart = lerp(accent, Color(0xFF6B0B14), 0.3f),
+                accentSoft = accent.copy(alpha = 0.11f),
+                success = Color(0xFF15803D),
+                textPrimary = Color(0xFF111013),
+                textSecondary = Color(0xFF52505A),
+                textMuted = Color(0xFF6F6C76),
+                navOuter = Color(0xEBFFFFFF),
+                navInner = Color(0xFFEBEBF0),
+                navBorder = Color(0xFF121014).copy(alpha = 0.10f),
+                heroStart = lerp(accent, Color(0xFF6B0B14), 0.30f),
                 heroMid = accent,
-                heroEnd = Color(0xFF84D3EE),
-                destructiveText = Color(0xFFC41624)
+                heroEnd = lerp(accent, Color(0xFFFF657A), 0.22f),
+                destructiveText = Color(0xFFB91C1C)
             )
         }
     }

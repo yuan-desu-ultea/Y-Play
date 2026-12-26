@@ -1085,3 +1085,99 @@ fun TwinsDeleteAccountDialog(
         }
     }
 }
+
+/** Shown when DB constraint enforces 1 active hosted room per user. */
+@Composable
+fun TwinsRoomConflictDialog(
+    onStay: () -> Unit,
+    onLeaveAndCreate: () -> Unit
+) {
+    val p = LocalYPlayPalette.current
+    val onAccent = if (p.accent == Color.White) Color.Black else Color.White
+    Dialog(onDismissRequest = onStay) {
+        TwinsAnimatedDialogCard(slideFromBottomPx = 18f) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(22.dp))
+                    .background(p.surfaceSolid)
+                    .border(1.dp, p.border, RoundedCornerShape(22.dp))
+                    .padding(18.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Text("Already hosting a room", color = p.textPrimary, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
+                Text(
+                    text = "Only one active hosted room is allowed per account.",
+                    color = p.textSecondary,
+                    fontSize = 12.5.sp
+                )
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Box(
+                        modifier = Modifier.weight(1f).height(42.dp).clip(RoundedCornerShape(13.dp)).background(p.pill).clickable(onClick = onStay),
+                        contentAlignment = Alignment.Center
+                    ) { Text("Stay", color = p.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.Bold) }
+                    Box(
+                        modifier = Modifier.weight(1f).height(42.dp).clip(RoundedCornerShape(13.dp)).background(p.accent).clickable(onClick = onLeaveAndCreate),
+                        contentAlignment = Alignment.Center
+                    ) { Text("Leave & Create", color = onAccent, fontSize = 13.sp, fontWeight = FontWeight.Bold) }
+                }
+            }
+        }
+    }
+}
+
+/** Shown when the active host tries to exit a room: Pass Host / Stay / End Room. */
+@Composable
+fun TwinsHostExitDialog(
+    nextHostName: String?,
+    onPassHostAndLeave: () -> Unit,
+    onStay: () -> Unit,
+    onEndRoom: () -> Unit
+) {
+    val p = LocalYPlayPalette.current
+    val onAccent = if (p.accent == Color.White) Color.Black else Color.White
+    Dialog(onDismissRequest = onStay) {
+        TwinsAnimatedDialogCard(slideFromBottomPx = 18f) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(22.dp))
+                    .background(p.surfaceSolid)
+                    .border(1.dp, p.border, RoundedCornerShape(22.dp))
+                    .padding(18.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text("Leave as Host?", color = p.textPrimary, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
+                if (!nextHostName.isNullOrBlank()) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(42.dp)
+                            .clip(RoundedCornerShape(13.dp))
+                            .background(p.accent)
+                            .clickable(onClick = onPassHostAndLeave),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text("Pass Host to $nextHostName & Leave", color = onAccent, fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Box(
+                        modifier = Modifier.weight(1f).height(42.dp).clip(RoundedCornerShape(13.dp)).background(p.pill).clickable(onClick = onStay),
+                        contentAlignment = Alignment.Center
+                    ) { Text("Stay", color = p.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.Bold) }
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(42.dp)
+                            .clip(RoundedCornerShape(13.dp))
+                            .background(p.accentSoft)
+                            .border(1.dp, p.accent.copy(alpha = 0.35f), RoundedCornerShape(13.dp))
+                            .clickable(onClick = onEndRoom),
+                        contentAlignment = Alignment.Center
+                    ) { Text("End Room", color = p.destructiveText, fontSize = 13.sp, fontWeight = FontWeight.Bold) }
+                }
+            }
+        }
+    }
+}

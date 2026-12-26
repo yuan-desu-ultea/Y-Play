@@ -500,11 +500,17 @@ fun SettingsScreen(
                     title = "Help & Reports",
                     valueBadge = if (diagnostics.isNotEmpty()) "${diagnostics.size} log" else "Guide",
                     statusDotColor = if (diagnostics.isNotEmpty()) p.accent else null,
-                    onClick = { controller.openSettingsSubPage(SettingsSubPage.DOCS) }
+                    onClick = { controller.openSubScreen(SubScreen.HELP_REPORTS) }
                 )
                 YDivider()
                 YSettingsNavRow(
-                    title = "About Y Play",
+                    title = "Replay Onboarding",
+                    valueBadge = "Welcome",
+                    onClick = { controller.openSubScreen(SubScreen.ONBOARDING) }
+                )
+                YDivider()
+                YSettingsNavRow(
+                    title = "About YPLAY",
                     valueBadge = "v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
                     onClick = { controller.setShowAboutDialog(true) }
                 )
@@ -1262,7 +1268,7 @@ private fun SettingsSubPageHost(
                                 onClick = {
                                     val json = controller.dataRepo.exportBackupJson(incPlaylists, incHistory, incSettings)
                                     backupJsonBox = json
-                                    controller.copyText("Y Play Backup JSON", json)
+                                    controller.copyText("YPLAY Backup JSON", json)
                                 }
                             )
                             YSecondaryPill(
@@ -1414,7 +1420,7 @@ private fun AboutAndHelpDialog(
     val p = LocalYPlayPalette.current
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Y Play v${BuildConfig.VERSION_NAME}") },
+        title = { Text("YPLAY v${BuildConfig.VERSION_NAME}") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Native Android player powered by Media3 ExoPlayer, NewPipe, yt-dlp, and FFmpeg.", color = p.textPrimary, style = MaterialTheme.typography.bodyMedium)

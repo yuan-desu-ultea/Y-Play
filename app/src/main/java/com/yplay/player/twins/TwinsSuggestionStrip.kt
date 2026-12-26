@@ -93,7 +93,7 @@ fun TwinsSuggestionStrip(
     val p = LocalYPlayPalette.current
     val haptic = LocalHapticFeedback.current
     val density = LocalDensity.current
-    val slopPx = with(density) { 10.dp.toPx() }
+    val slopPx = with(density) { 14.dp.toPx() }
     val actionThresholdPx = with(density) { 78.dp.toPx() }
     val collapseThresholdPx = with(density) { 42.dp.toPx() }
 
