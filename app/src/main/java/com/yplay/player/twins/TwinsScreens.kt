@@ -273,6 +273,8 @@ fun TwinsHubScreen(
                     onToggleReady = { twins.toggleSelfReady() },
                     onCopyCode = { onCopyText("TWINS Room Code", roomState.roomCode) },
                     onCopyPassword = { onCopyText("Room Password", roomState.hostPasswordLocal) },
+                    onRevealPassword = { twins.revealHostPassword() },
+                    onManualResync = { twins.manualResync() },
                     onInviteFriends = { twins.navigateTo(TwinsScreenStep.INVITE) },
                     onAdmitRequest = { twins.lanEngine.admitJoinRequest(it) },
                     onRejectRequest = { twins.lanEngine.rejectJoinRequest(it) },
@@ -282,8 +284,7 @@ fun TwinsHubScreen(
                     },
                     onOpenChat = onOpenPlayerWithChat,
                     onLeave = {
-                        twins.leaveRoom()
-                        twins.navigateTo(TwinsScreenStep.MENU)
+                        twins.requestLeaveRoom()
                     }
                 )
 
@@ -292,6 +293,25 @@ fun TwinsHubScreen(
                     onDelete = { twins.deleteSession(it) },
                     onClearAll = { twins.clearAllSessions() },
                     onBack = { twins.navigateTo(TwinsScreenStep.MENU) }
+                )
+            }
+
+            if (roomState.pendingRoomConflict != null) {
+                TwinsRoomConflictDialog(
+                    onStay = { twins.dismissRoomConflict() },
+                    onLeaveAndCreate = { twins.confirmLeaveAndCreateRoom() }
+                )
+            }
+
+            if (roomState.showHostExitDialog) {
+                val nextMember = roomState.members.firstOrNull { it.id != authSession.userId && it.id.isNotBlank() }
+                TwinsHostExitDialog(
+                    nextHostName = nextMember?.displayName,
+                    onPassHostAndLeave = {
+                        nextMember?.let { twins.passHostAndLeave(it.id) }
+                    },
+                    onStay = { twins.dismissHostExitDialog() },
+                    onEndRoom = { twins.endRoomForAll() }
                 )
             }
         }
@@ -1314,6 +1334,8 @@ private fun TwinsLobbyView(
     onToggleReady: () -> Unit,
     onCopyCode: () -> Unit,
     onCopyPassword: () -> Unit,
+    onRevealPassword: () -> Unit = {},
+    onManualResync: () -> Unit = {},
     onInviteFriends: () -> Unit,
     onAdmitRequest: (String) -> Unit,
     onRejectRequest: (String) -> Unit,
@@ -1398,7 +1420,14 @@ private fun TwinsLobbyView(
                         fontSize = 12.5.sp,
                         fontWeight = FontWeight.Bold
                     )
-                    TwinsEyeIcon(visible = showHostPw, tint = p.textSecondary, modifier = Modifier.clickable { showHostPw = !showHostPw })
+                    TwinsEyeIcon(
+                        visible = showHostPw,
+                        tint = p.textSecondary,
+                        modifier = Modifier.clickable {
+                            showHostPw = !showHostPw
+                            if (showHostPw && roomState.hostPasswordLocal.isBlank()) onRevealPassword()
+                        }
+                    )
                     TwinsCopyIcon(tint = p.textSecondary, size = 14.dp, modifier = Modifier.clickable(onClick = onCopyPassword))
                 }
             }
@@ -1535,11 +1564,42 @@ private fun TwinsLobbyView(
         }
     }
 
+    if (roomState.sourceUnavailable) {
+        Text("Source unavailable on this device", color = p.destructiveText, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
+    } else if (roomState.hostSilentPaused) {
+        Text("Host silent (8s) — paused", color = p.destructiveText, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
+    } else if (roomState.statusNote.isNotBlank()) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "${roomState.statusNote} · drift ${roomState.driftMs}ms",
+                color = p.textMuted,
+                fontSize = 11.sp
+            )
+            if (roomState.transportMode == TwinsTransportMode.ONLINE_E2EE) {
+                Text(
+                    text = "Resync",
+                    color = p.accentText,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.clickable(onClick = onManualResync)
+                )
+            }
+        }
+    }
+
     if (roomState.error.isNotBlank()) Text(roomState.error, color = p.destructiveText, fontSize = 12.sp)
 
     YAccentButton(
-        text = if (roomState.countdownSeconds > 0) "Starting in ${roomState.countdownSeconds}s..." else "Start Watching (10s Sync)",
-        enabled = roomState.countdownSeconds == 0 && !roomState.connecting,
+        text = when {
+            roomState.countdownSeconds > 0 -> "Starting in ${roomState.countdownSeconds}s..."
+            !roomState.isHost -> "Waiting for Host"
+            else -> "Start Watching (${TwinsSyncMath.DEFAULT_COUNTDOWN_SECONDS}s Sync)"
+        },
+        enabled = roomState.isHost && roomState.countdownSeconds == 0 && !roomState.connecting,
         onClick = onStartCountdown,
         modifier = Modifier.fillMaxWidth()
     )

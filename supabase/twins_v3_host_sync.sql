@@ -101,6 +101,65 @@ create index if not exists idx_twins_room_messages_room_created
     on public.twins_room_messages (room_id, created_at desc);
 
 -- ============================================================================
+-- Non-Recursive RLS Helpers (prevent 42P17 recursion & column shadowing)
+-- ============================================================================
+create or replace function public.twins_is_room_member(p_room_id uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$
+    select exists (
+        select 1 from public.twins_room_members m
+        where m.room_id = p_room_id
+          and m.user_id = (select auth.uid())
+          and not m.kicked
+    );
+$$;
+
+create or replace function public.twins_is_room_host(p_room_id uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$
+    select exists (
+        select 1 from public.twins_sync_rooms r
+        where r.id = p_room_id
+          and r.host_id = (select auth.uid())
+          and r.status = 'active'
+    );
+$$;
+
+create or replace function public.twins_can_chat_in_room(p_room_id uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$
+    select exists (
+        select 1 from public.twins_room_members m
+        where m.room_id = p_room_id
+          and m.user_id = (select auth.uid())
+          and not m.kicked
+          and not m.muted
+    );
+$$;
+
+revoke all on function public.twins_is_room_member(uuid) from public, anon;
+revoke all on function public.twins_is_room_host(uuid) from public, anon;
+revoke all on function public.twins_can_chat_in_room(uuid) from public, anon;
+grant execute on function public.twins_is_room_member(uuid) to authenticated;
+grant execute on function public.twins_is_room_host(uuid) to authenticated;
+grant execute on function public.twins_can_chat_in_room(uuid) to authenticated;
+
+-- Never expose bcrypt password_hash over PostgREST SELECT
+revoke select (password_hash) on public.twins_sync_rooms from public, anon, authenticated;
+
+-- ============================================================================
 -- Row Level Security (RLS)
 -- ============================================================================
 alter table public.twins_sync_rooms enable row level security;
@@ -112,112 +171,52 @@ alter table public.twins_room_messages enable row level security;
 drop policy if exists "sync_rooms_member_select" on public.twins_sync_rooms;
 create policy "sync_rooms_member_select" on public.twins_sync_rooms
     for select to authenticated
-    using (
-        exists (
-            select 1 from public.twins_room_members m
-            where m.room_id = id
-              and m.user_id = (select auth.uid())
-              and not m.kicked
-        )
-    );
+    using (public.twins_is_room_member(id));
 
 drop policy if exists "sync_room_secrets_host_only" on public.twins_sync_room_secrets;
 create policy "sync_room_secrets_host_only" on public.twins_sync_room_secrets
     for select to authenticated
-    using (
-        exists (
-            select 1 from public.twins_sync_rooms r
-            where r.id = room_id
-              and r.host_id = (select auth.uid())
-              and r.status = 'active'
-        )
-    );
+    using (public.twins_is_room_host(room_id));
 
 drop policy if exists "room_members_select" on public.twins_room_members;
 create policy "room_members_select" on public.twins_room_members
     for select to authenticated
-    using (
-        exists (
-            select 1 from public.twins_room_members me
-            where me.room_id = room_id
-              and me.user_id = (select auth.uid())
-              and not me.kicked
-        )
-    );
+    using (public.twins_is_room_member(room_id));
 
 drop policy if exists "room_queue_select" on public.twins_room_queue;
 create policy "room_queue_select" on public.twins_room_queue
     for select to authenticated
-    using (
-        exists (
-            select 1 from public.twins_room_members m
-            where m.room_id = room_id
-              and m.user_id = (select auth.uid())
-              and not m.kicked
-        )
-    );
+    using (public.twins_is_room_member(room_id));
 
 drop policy if exists "room_queue_append" on public.twins_room_queue;
 create policy "room_queue_append" on public.twins_room_queue
     for insert to authenticated
     with check (
         added_by = (select auth.uid())
-        and exists (
-            select 1 from public.twins_room_members m
-            where m.room_id = room_id
-              and m.user_id = (select auth.uid())
-              and not m.kicked
-        )
+        and public.twins_is_room_member(room_id)
     );
 
 drop policy if exists "room_queue_host_update" on public.twins_room_queue;
 create policy "room_queue_host_update" on public.twins_room_queue
     for update to authenticated
-    using (
-        exists (
-            select 1 from public.twins_sync_rooms r
-            where r.id = room_id
-              and r.host_id = (select auth.uid())
-              and r.status = 'active'
-        )
-    );
+    using (public.twins_is_room_host(room_id));
 
 drop policy if exists "room_queue_host_delete" on public.twins_room_queue;
 create policy "room_queue_host_delete" on public.twins_room_queue
     for delete to authenticated
-    using (
-        exists (
-            select 1 from public.twins_sync_rooms r
-            where r.id = room_id
-              and r.host_id = (select auth.uid())
-              and r.status = 'active'
-        )
-    );
+    using (public.twins_is_room_host(room_id));
 
 drop policy if exists "room_messages_select" on public.twins_room_messages;
 create policy "room_messages_select" on public.twins_room_messages
     for select to authenticated
-    using (
-        exists (
-            select 1 from public.twins_room_members m
-            where m.room_id = room_id
-              and m.user_id = (select auth.uid())
-              and not m.kicked
-        )
-    );
+    using (public.twins_is_room_member(room_id));
 
 drop policy if exists "room_messages_insert" on public.twins_room_messages;
 create policy "room_messages_insert" on public.twins_room_messages
     for insert to authenticated
     with check (
         sender_id = (select auth.uid())
-        and exists (
-            select 1 from public.twins_room_members m
-            where m.room_id = room_id
-              and m.user_id = (select auth.uid())
-              and not m.kicked
-              and not m.muted
-        )
+        and public.twins_can_chat_in_room(room_id)
     );
 
 -- ============================================================================
@@ -228,13 +227,8 @@ drop policy if exists "rt_room_receive_member" on realtime.messages;
 create policy "rt_room_receive_member" on realtime.messages
     for select to authenticated
     using (
-        realtime.topic() ~ '^room:[0-9a-f-]{36}:(control|chat)$'
-        and exists (
-            select 1 from public.twins_room_members m
-            where m.room_id = split_part(realtime.topic(), ':', 2)::uuid
-              and m.user_id = (select auth.uid())
-              and not m.kicked
-        )
+        realtime.topic() ~ '^room:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}:(control|chat)$'
+        and public.twins_is_room_member(split_part(realtime.topic(), ':', 2)::uuid)
     );
 
 -- Only the active host can broadcast directly on :control
@@ -243,17 +237,12 @@ drop policy if exists "rt_control_send_host_only" on realtime.messages;
 create policy "rt_control_send_host_only" on realtime.messages
     for insert to authenticated
     with check (
-        realtime.topic() ~ '^room:[0-9a-f-]{36}:control$'
-        and exists (
-            select 1 from public.twins_sync_rooms r
-            where r.id = split_part(realtime.topic(), ':', 2)::uuid
-              and r.host_id = (select auth.uid())
-              and r.status = 'active'
-        )
+        realtime.topic() ~ '^room:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}:control$'
+        and public.twins_is_room_host(split_part(realtime.topic(), ':', 2)::uuid)
     );
 
 -- ============================================================================
--- DB Broadcast Trigger for Chat Messages
+-- DB Broadcast Trigger for Chat Messages (enriched with sender profile)
 -- ============================================================================
 create or replace function public.twins_broadcast_chat_message()
 returns trigger
@@ -263,13 +252,32 @@ set search_path = public
 as $$
 declare
     v_topic text := 'room:' || new.room_id::text || ':chat';
+    v_name text;
+    v_username text;
+    v_avatar text;
+    v_tier integer;
+    v_is_host boolean;
 begin
+    select p.display_name, p.username, p.avatar_url, p.tier_level
+      into v_name, v_username, v_avatar, v_tier
+      from public.twins_profiles p
+     where p.uid = new.sender_id;
+
+    select (r.host_id = new.sender_id) into v_is_host
+      from public.twins_sync_rooms r
+     where r.id = new.room_id;
+
     perform realtime.send(
         jsonb_build_object(
             'op', tg_op,
             'id', new.id,
             'room_id', new.room_id,
             'sender_id', new.sender_id,
+            'sender_name', coalesce(nullif(v_name, ''), 'Member'),
+            'sender_username', coalesce(v_username, ''),
+            'sender_avatar', coalesce(v_avatar, ''),
+            'sender_tier_level', coalesce(v_tier, 1),
+            'is_host', coalesce(v_is_host, false),
             'body', case when new.deleted_at is null then new.body else '' end,
             'link_preview', case when new.deleted_at is null then new.link_preview else null end,
             'deleted_at', new.deleted_at,
@@ -282,6 +290,8 @@ begin
     return new;
 end;
 $$;
+
+revoke all on function public.twins_broadcast_chat_message() from public, anon, authenticated;
 
 drop trigger if exists trg_twins_broadcast_chat on public.twins_room_messages;
 create trigger trg_twins_broadcast_chat
@@ -520,6 +530,10 @@ begin
         where id = p_room_id and host_id = v_me and status = 'active'
     ) then
         raise exception 'HOST_ONLY';
+    end if;
+
+    if p_target_user_id = v_me and p_action = 'kick' then
+        raise exception 'CANNOT_KICK_SELF';
     end if;
 
     if p_action = 'mute' then

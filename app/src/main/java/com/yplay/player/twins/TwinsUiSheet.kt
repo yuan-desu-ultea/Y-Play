@@ -433,6 +433,8 @@ fun TwinsChatDrawer(
     onKickMember: (String, Boolean) -> Unit = { _, _ -> },
     onMuteMember: (String) -> Unit = {},
     onBlockUser: (String) -> Unit = {},
+    onDeleteMessage: (String) -> Unit = {},
+    onManualResync: () -> Unit = {},
     onOpenLobby: () -> Unit = {},
     onClose: () -> Unit,
     modifier: Modifier = Modifier
@@ -517,6 +519,25 @@ fun TwinsChatDrawer(
                             .clip(RoundedCornerShape(999.dp))
                             .background(p.pill)
                             .border(1.dp, p.border, RoundedCornerShape(999.dp))
+                            .clickable(onClick = onManualResync)
+                            .padding(horizontal = 8.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text(
+                            text = if (kotlin.math.abs(roomState.driftMs) > 0L) "Sync · ${kotlin.math.abs(roomState.driftMs)}ms" else "Resync",
+                            color = if (roomState.hostSilentPaused || roomState.sourceUnavailable) p.destructiveText else p.textPrimary,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+                Box {
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(p.pill)
+                            .border(1.dp, p.border, RoundedCornerShape(999.dp))
                             .clickable { showQueuePop = true }
                             .padding(horizontal = 8.dp, vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -553,6 +574,31 @@ fun TwinsChatDrawer(
             }
         }
         Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(p.divider))
+
+        if (roomState.sourceUnavailable || roomState.hostSilentPaused) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(p.accentSoft)
+                    .padding(horizontal = 12.dp, vertical = 5.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = if (roomState.sourceUnavailable) "Source unavailable on this device" else "Host silent (8s) — paused",
+                    color = p.destructiveText,
+                    fontSize = 10.5.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    text = "Resync",
+                    color = p.accentText,
+                    fontSize = 10.5.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    modifier = Modifier.clickable(onClick = onManualResync)
+                )
+            }
+        }
 
         YChatPinBanner(
             text = pinnedText,
@@ -694,6 +740,20 @@ fun TwinsChatDrawer(
                                                     }
                                                     .padding(horizontal = 4.dp)
                                             )
+                                            if (roomState.isHost) {
+                                                Text(
+                                                    text = "Delete",
+                                                    color = p.destructiveText,
+                                                    fontSize = 10.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    modifier = Modifier
+                                                        .clickable {
+                                                            onDeleteMessage(msg.id)
+                                                            reactionMenuForId = null
+                                                        }
+                                                        .padding(horizontal = 4.dp)
+                                                )
+                                            }
                                         }
                                     }
                                 }

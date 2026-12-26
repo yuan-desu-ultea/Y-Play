@@ -53,7 +53,20 @@ data class TwinsLinkPreview(
     val source: String = "Stream",
     val durationSec: Long = 0L,
     val thumbUrl: String = "",
-    val qualityLabel: String = ""
+    val qualityLabel: String = "",
+    val id: String = ""
+)
+
+data class PendingHostRoomRequest(
+    val mode: TwinsTransportMode,
+    val roomName: String,
+    val password: String,
+    val maxPeople: Int,
+    val displayName: String,
+    val avatarUrl: String,
+    val presetCode: String,
+    val autoBurnChat: Boolean,
+    val hostControlsOnly: Boolean
 )
 
 @Immutable
@@ -82,10 +95,11 @@ data class TwinsJoinRequest(
 )
 
 data class TwinsSyncEvent(
-    val action: String, // "play" | "pause" | "seek" | "load"
+    val action: String, // "play" | "pause" | "seek" | "load" | "rate"
     val positionMs: Long = 0L,
     val mediaUrl: String = "",
     val mediaTitle: String = "",
+    val rate: Float = 1.0f,
     val timestampMs: Long = System.currentTimeMillis()
 )
 
@@ -105,6 +119,15 @@ data class TwinsRoomState(
     val isHost: Boolean = false,
     val transportMode: TwinsTransportMode = TwinsTransportMode.LAN,
     val roomCode: String = "",
+    val roomId: String = "",
+    val hostId: String = "",
+    val hostEpoch: Long = 1L,
+    val seq: Long = 0L,
+    val queueVersion: Long = 0L,
+    val sourceUnavailable: Boolean = false,
+    val hostSilentPaused: Boolean = false,
+    val pendingRoomConflict: PendingHostRoomRequest? = null,
+    val showHostExitDialog: Boolean = false,
     val roomName: String = "Movie Night",
     val hostAddress: String = "",
     val port: Int = 0,

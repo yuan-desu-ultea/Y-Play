@@ -13,6 +13,7 @@ import okhttp3.Response
 import okhttp3.WebSocket
 import okhttp3.WebSocketListener
 import org.json.JSONObject
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
 
 data class TwinsPresenceState(
@@ -50,6 +51,7 @@ class TwinsRealtimeSocket(
     private val refCounter = AtomicInteger(1)
     private var socket: WebSocket? = null
     private var heartbeatJob: Job? = null
+    private val activePresence = ConcurrentHashMap<String, TwinsPresenceState>()
     @Volatile private var closed = false
     @Volatile private var latestPresence: TwinsPresenceState? = null
 
@@ -113,6 +115,7 @@ class TwinsRealtimeSocket(
             sendFrame(chatTopic, "phx_leave", JSONObject())
             socket?.close(1000, "Leaving room")
         }
+        activePresence.clear()
         socket = null
     }
 
@@ -181,24 +184,47 @@ class TwinsRealtimeSocket(
                         "chat_message" -> onChatBroadcast(inner)
                     }
                 }
-                "presence_state", "presence_diff" -> {
+                "presence_state" -> {
                     if (topic == controlTopic) {
-                        val list = mutableListOf<TwinsPresenceState>()
+                        activePresence.clear()
                         val keys = payload.keys()
                         while (keys.hasNext()) {
                             val uid = keys.next()
                             val meta = payload.optJSONObject(uid)?.optJSONArray("metas")?.optJSONObject(0) ?: continue
-                            list.add(
-                                TwinsPresenceState(
+                            activePresence[uid] = TwinsPresenceState(
+                                userId = uid,
+                                displayName = meta.optString("display_name"),
+                                ready = meta.optBoolean("ready", true),
+                                buffering = meta.optBoolean("buffering", false),
+                                avatarUrl = meta.optString("avatar_url")
+                            )
+                        }
+                        onPresenceUpdate(activePresence.values.toList())
+                    }
+                }
+                "presence_diff" -> {
+                    if (topic == controlTopic) {
+                        val leaves = payload.optJSONObject("leaves")
+                        if (leaves != null) {
+                            val lkeys = leaves.keys()
+                            while (lkeys.hasNext()) activePresence.remove(lkeys.next())
+                        }
+                        val joins = payload.optJSONObject("joins")
+                        if (joins != null) {
+                            val jkeys = joins.keys()
+                            while (jkeys.hasNext()) {
+                                val uid = jkeys.next()
+                                val meta = joins.optJSONObject(uid)?.optJSONArray("metas")?.optJSONObject(0) ?: continue
+                                activePresence[uid] = TwinsPresenceState(
                                     userId = uid,
                                     displayName = meta.optString("display_name"),
                                     ready = meta.optBoolean("ready", true),
                                     buffering = meta.optBoolean("buffering", false),
                                     avatarUrl = meta.optString("avatar_url")
                                 )
-                            )
+                            }
                         }
-                        if (list.isNotEmpty()) onPresenceUpdate(list)
+                        onPresenceUpdate(activePresence.values.toList())
                     }
                 }
             }

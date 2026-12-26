@@ -367,37 +367,71 @@ class YPlayController(
     init {
         refreshResolverAndCacheStats()
         observePlaybackLoopAndService()
+        twinsController.bindPlayerStateProvider {
+            val snap = playbackSnapshot.value
+            val status = playbackStatus.value
+            com.yplay.player.twins.TwinsLivePlayerState(
+                positionMs = snap.positionMs.coerceAtLeast(0L),
+                isPlaying = snap.isPlaying,
+                isBuffering = snap.playbackState == androidx.media3.common.Player.STATE_BUFFERING || status.playbackState == androidx.media3.common.Player.STATE_BUFFERING,
+                canFineTuneRate = !status.activeLabel.contains("Web", ignoreCase = true),
+                currentUrl = _ui.value.activeItem?.sourceUrl.orEmpty()
+            )
+        }
         twinsController.bindCallbacks(
             onRemoteSync = { ev ->
                 scope.launch(Dispatchers.Main.immediate) {
                     val nowMs = System.currentTimeMillis()
                     val localMs = playbackSnapshot.value.positionMs.coerceAtLeast(0L)
                     when (ev.action) {
-                        "play" -> {
-                            val expectedMs = com.yplay.player.twins.TwinsSyncMath.expectedPositionMs(
-                                eventPositionMs = ev.positionMs,
-                                eventSentAtMs = ev.timestampMs,
-                                nowAdjustedMs = nowMs,
-                                isPlaying = true
-                            )
+                        "load" -> {
                             if (ev.mediaUrl.isNotBlank() && ev.mediaUrl != _ui.value.activeItem?.sourceUrl) {
                                 playStreamUrl(ev.mediaUrl, ev.mediaTitle.ifBlank { "TWINS Stream" })
-                                if (expectedMs > 0L) {
-                                    delay(900L)
-                                    mediaEngine.control("seek_ms", expectedMs.toString())
+                            }
+                            if (ev.positionMs > 0L) {
+                                delay(900L)
+                                mediaEngine.control("seek_ms", ev.positionMs.toString())
+                            }
+                            if (ev.rate in 0.25f..4.0f) {
+                                mediaEngine.control("set_rate", ev.rate.toString())
+                            }
+                        }
+                        "rate" -> {
+                            mediaEngine.control("set_rate", ev.rate.coerceIn(0.25f, 4.0f).toString())
+                        }
+                        "play" -> {
+                            if (twinsController.roomState.value.transportMode == com.yplay.player.twins.TwinsTransportMode.ONLINE_E2EE) {
+                                if (ev.mediaUrl.isNotBlank() && ev.mediaUrl != _ui.value.activeItem?.sourceUrl) {
+                                    playStreamUrl(ev.mediaUrl, ev.mediaTitle.ifBlank { "TWINS Stream" })
+                                } else {
+                                    mediaEngine.control("play")
                                 }
                             } else {
-                                mediaEngine.control("play")
-                                when (val corr = com.yplay.player.twins.TwinsSyncMath.decideCorrection(localMs, expectedMs)) {
-                                    is com.yplay.player.twins.TwinsSyncMath.Correction.HardSeek -> {
-                                        mediaEngine.control("seek_ms", corr.targetMs.toString())
-                                        mediaEngine.control("set_rate", "1.0")
+                                val expectedMs = com.yplay.player.twins.TwinsSyncMath.expectedPositionMs(
+                                    eventPositionMs = ev.positionMs,
+                                    eventSentAtMs = ev.timestampMs,
+                                    nowAdjustedMs = nowMs,
+                                    isPlaying = true
+                                )
+                                if (ev.mediaUrl.isNotBlank() && ev.mediaUrl != _ui.value.activeItem?.sourceUrl) {
+                                    playStreamUrl(ev.mediaUrl, ev.mediaTitle.ifBlank { "TWINS Stream" })
+                                    if (expectedMs > 0L) {
+                                        delay(900L)
+                                        mediaEngine.control("seek_ms", expectedMs.toString())
                                     }
-                                    is com.yplay.player.twins.TwinsSyncMath.Correction.NudgeRate -> {
-                                        mediaEngine.control("set_rate", corr.speed.toString())
-                                    }
-                                    com.yplay.player.twins.TwinsSyncMath.Correction.None -> {
-                                        mediaEngine.control("set_rate", "1.0")
+                                } else {
+                                    mediaEngine.control("play")
+                                    when (val corr = com.yplay.player.twins.TwinsSyncMath.decideCorrection(localMs, expectedMs)) {
+                                        is com.yplay.player.twins.TwinsSyncMath.Correction.HardSeek -> {
+                                            mediaEngine.control("seek_ms", corr.targetMs.toString())
+                                            mediaEngine.control("set_rate", "1.0")
+                                        }
+                                        is com.yplay.player.twins.TwinsSyncMath.Correction.NudgeRate -> {
+                                            mediaEngine.control("set_rate", corr.speed.toString())
+                                        }
+                                        com.yplay.player.twins.TwinsSyncMath.Correction.None -> {
+                                            mediaEngine.control("set_rate", "1.0")
+                                        }
                                     }
                                 }
                             }
@@ -1267,12 +1301,33 @@ class YPlayController(
     }
 
     fun handlePlaybackCommand(cmd: String) {
+        val snap = playbackSnapshot.value
+        val curUrl = _ui.value.activeItem?.sourceUrl.orEmpty()
+        val curTitle = _ui.value.activeItem?.title.orEmpty()
         when (cmd.lowercase()) {
-            "play" -> mediaEngine.control("play")
-            "pause" -> mediaEngine.control("pause")
-            "toggle" -> mediaEngine.control("toggle")
-            "seek_back" -> mediaEngine.control("seek_by", "-${settingsStore.current.doubleTapSkipSec}")
-            "seek_fwd" -> mediaEngine.control("seek_by", settingsStore.current.doubleTapSkipSec.toString())
+            "play" -> {
+                mediaEngine.control("play")
+                twinsController.sendLocalSync("play", snap.positionMs, curUrl, curTitle, snap.playbackRate)
+            }
+            "pause" -> {
+                mediaEngine.control("pause")
+                twinsController.sendLocalSync("pause", snap.positionMs, curUrl, curTitle, snap.playbackRate)
+            }
+            "toggle" -> {
+                mediaEngine.control("toggle")
+                val nextAction = if (snap.isPlaying) "pause" else "play"
+                twinsController.sendLocalSync(nextAction, snap.positionMs, curUrl, curTitle, snap.playbackRate)
+            }
+            "seek_back" -> {
+                val deltaMs = settingsStore.current.doubleTapSkipSec * 1_000L
+                mediaEngine.control("seek_by", "-${settingsStore.current.doubleTapSkipSec}")
+                twinsController.sendLocalSync("seek", (snap.positionMs - deltaMs).coerceAtLeast(0L), curUrl, curTitle, snap.playbackRate)
+            }
+            "seek_fwd" -> {
+                val deltaMs = settingsStore.current.doubleTapSkipSec * 1_000L
+                mediaEngine.control("seek_by", settingsStore.current.doubleTapSkipSec.toString())
+                twinsController.sendLocalSync("seek", (snap.positionMs + deltaMs).coerceAtLeast(0L), curUrl, curTitle, snap.playbackRate)
+            }
             "next" -> playNextInQueue()
             "prev" -> playPrevInQueue()
             "close" -> closePlayerCompletely()

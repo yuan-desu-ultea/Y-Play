@@ -1,10 +1,14 @@
 package com.yplay.player.twins
 
 import android.content.Context
+import android.os.SystemClock
+import android.provider.MediaStore
 import com.yplay.player.BuildConfig
 import com.yplay.player.extract.YouTubeFeedRepository
+import com.yplay.player.extractor.SharedHttpClient
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
@@ -12,14 +16,26 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.util.Base64
+import org.json.JSONObject
+import java.io.File
+import java.security.MessageDigest
 import java.util.UUID
 
+data class TwinsLivePlayerState(
+    val positionMs: Long = 0L,
+    val isPlaying: Boolean = false,
+    val isBuffering: Boolean = false,
+    val canFineTuneRate: Boolean = true,
+    val currentUrl: String = ""
+)
+
 /**
- * Single state owner for **TWINS — by Y Play**.
- * Unifies Wi-Fi LAN (`TwinsLanEngine`), Online E2EE (`TwinsSupabaseTransport`),
+ * Single state owner for **TWINS — by YPLAY**.
+ * Unifies Wi-Fi LAN (`TwinsLanEngine`) and host-authoritative Online sync
+ * (`TwinsSyncEngine` + `TwinsRealtimeSocket` + `TwinsHostSyncRpcClient`),
  * Auth/OTP/Friends (`TwinsAuthStore`), on-device Session History (`TwinsSessionHistoryStore`),
  * QR invites, live YouTube chat suggestions, and Media3 sync events.
  */
@@ -31,6 +47,8 @@ class TwinsRoomController(
 ) {
     private val appContext = context.applicationContext
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private val syncScope = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
     private val dataRepo = runCatching { com.yplay.player.data.YPlayDataRepository.get(appContext) }.getOrNull()
 
     val lanEngine = TwinsLanEngine()
@@ -41,6 +59,7 @@ class TwinsRoomController(
         projectUrl = BuildConfig.SUPABASE_URL,
         anonKey = BuildConfig.SUPABASE_ANON_KEY
     )
+    private val rpcClient = TwinsHostSyncRpcClient(supabaseConfig)
 
     private val _roomState = MutableStateFlow(TwinsRoomState())
     val roomState: StateFlow<TwinsRoomState> = _roomState.asStateFlow()
@@ -100,8 +119,13 @@ class TwinsRoomController(
         if (open) markVisibleMessagesSeen()
     }
 
-    @Volatile private var onlineTransport: TwinsSupabaseTransport? = null
-    @Volatile private var onlineCountdownJob: Job? = null
+    @Volatile private var syncEngine: TwinsSyncEngine? = null
+    @Volatile private var realtimeSocket: TwinsRealtimeSocket? = null
+    @Volatile private var syncTickJob: Job? = null
+    @Volatile private var onlineRoomId: String = ""
+    @Volatile private var onlineAccessJwt: String = ""
+    @Volatile private var lastSentBuffering: Boolean = false
+    @Volatile private var playerStateProvider: () -> TwinsLivePlayerState = { TwinsLivePlayerState() }
     @Volatile private var searchJob: Job? = null
     @Volatile private var onRemoteSyncCallback: ((TwinsSyncEvent) -> Unit)? = null
     @Volatile private var onToastCallback: ((String) -> Unit)? = null
@@ -109,18 +133,26 @@ class TwinsRoomController(
 
     private val rejectedSuggestionUrls = mutableSetOf<String>()
 
+    private val isOnlineV3Active: Boolean get() = onlineRoomId.isNotBlank()
+
     init {
         rejectedSuggestionUrls.addAll(dataRepo?.loadDismissedSuggestions().orEmpty())
         TwinsWatchPartyService.actionListener = { action ->
             when (action) {
                 TwinsWatchPartyService.QuickAction.TOGGLE_READY -> toggleSelfReady()
-                TwinsWatchPartyService.QuickAction.TOGGLE_PAUSE -> onRemoteSyncCallback?.invoke(TwinsSyncEvent(action = "pause", positionMs = 0L))
-                TwinsWatchPartyService.QuickAction.LEAVE -> leaveRoom()
+                TwinsWatchPartyService.QuickAction.TOGGLE_PAUSE -> {
+                    val ps = playerStateProvider()
+                    if (isOnlineV3Active && _roomState.value.isHost) {
+                        sendLocalSync("pause", ps.positionMs, ps.currentUrl)
+                    }
+                    onRemoteSyncCallback?.invoke(TwinsSyncEvent(action = "pause", positionMs = ps.positionMs))
+                }
+                TwinsWatchPartyService.QuickAction.LEAVE -> requestLeaveRoom()
             }
         }
         scope.launch {
             lanEngine.state.collect { lan ->
-                if (onlineTransport == null) {
+                if (!isOnlineV3Active && onlineRoomId.isBlank()) {
                     _roomState.value = lan
                     syncLiveNotification(lan)
                 }
@@ -158,6 +190,10 @@ class TwinsRoomController(
     ) {
         onRemoteSyncCallback = onRemoteSync
         onToastCallback = onToast
+    }
+
+    fun bindPlayerStateProvider(provider: () -> TwinsLivePlayerState) {
+        playerStateProvider = provider
     }
 
     fun navigateTo(step: TwinsScreenStep) {
@@ -204,15 +240,32 @@ class TwinsRoomController(
         if (mode == TwinsTransportMode.ONLINE_E2EE) {
             val session = _authSession.value
             if (!supabaseConfig.isConfigured) {
-                _roomState.update { it.copy(error = "Online E2EE relay is not configured") }
+                _roomState.update { it.copy(error = "Online sync backend is not configured") }
                 return
             }
             if (!session.isSignedIn) {
-                _authError.value = "Sign in to host an Online E2EE room"
+                _authError.value = "Sign in to host an Online room"
                 _screenStep.value = TwinsScreenStep.AUTH
                 return
             }
-            leaveRoom()
+            val pendingReq = PendingHostRoomRequest(
+                mode = mode,
+                roomName = roomName,
+                password = password,
+                maxPeople = maxPeople,
+                displayName = displayName,
+                avatarUrl = avatarUrl,
+                presetCode = presetCode,
+                autoBurnChat = autoBurnChat,
+                hostControlsOnly = hostControlsOnly
+            )
+            if (isOnlineV3Active && _roomState.value.isHost) {
+                _roomState.update { it.copy(pendingRoomConflict = pendingReq) }
+                return
+            }
+            if (!isOnlineV3Active && _roomState.value.active) {
+                leaveRoom()
+            }
             _roomState.update { it.copy(connecting = true, error = "") }
             scope.launch {
                 val activeSession = authStore.refreshSessionIfNeeded(supabaseConfig)
@@ -224,15 +277,17 @@ class TwinsRoomController(
                     return@launch
                 }
                 val code = presetCode.trim().uppercase().take(6).takeIf { it.length >= 4 } ?: TwinsCrypto.generateRoomCode()
-                val salt = TwinsCrypto.generateSaltBytes()
-                val saltB64 = Base64.getEncoder().encodeToString(salt)
-                val key = TwinsCrypto.deriveKey(password, salt)
-                val cfg = supabaseConfig.copy(accessJwt = activeSession.accessToken)
-                val created = TwinsSupabaseTransport.createOnlineRoom(cfg, code, saltB64, maxPeople, activeSession.accessToken)
+                val created = rpcClient.createRoom(code, roomName, password, maxPeople, activeSession.accessToken)
                 if (created.isFailure) {
-                    _roomState.update { it.copy(connecting = false, error = created.exceptionOrNull()?.message ?: "Failed to create room") }
+                    val err = created.exceptionOrNull()
+                    if (err is TwinsRoomConflictException) {
+                        _roomState.update { it.copy(connecting = false, pendingRoomConflict = pendingReq) }
+                    } else {
+                        _roomState.update { it.copy(connecting = false, error = err?.message ?: "Failed to create room") }
+                    }
                     return@launch
                 }
+                val res = created.getOrThrow()
                 val cleanHost = displayName.trim().take(24).ifBlank { activeSession.displayName }
                 val hostMember = TwinsMember(
                     id = activeSession.userId,
@@ -244,31 +299,23 @@ class TwinsRoomController(
                     isReady = true,
                     tierLevel = activeSession.tierLevel
                 )
-                val transport = createOnlineTransport(cfg, code, key, isHost = true)
-                onlineTransport = transport
-                _roomState.value = TwinsRoomState(
-                    active = true,
-                    connecting = false,
-                    isHost = true,
-                    transportMode = TwinsTransportMode.ONLINE_E2EE,
-                    roomCode = code,
+                connectV3Room(
+                    roomId = res.roomId,
+                    roomCode = res.roomCode,
                     roomName = roomName.trim().ifBlank { "TWINS Room" },
                     maxPeople = maxPeople.coerceIn(2, 12),
-                    peerCount = 1,
-                    peakPeerCount = 1,
-                    startedAtMs = System.currentTimeMillis(),
-                    autoBurnChat = autoBurnChat,
-                    hostControlsOnly = hostControlsOnly,
-                    selfReady = true,
+                    hostId = res.hostId,
+                    hostEpoch = res.hostEpoch,
+                    initialSeq = res.seq,
+                    queueVersion = 0L,
+                    selfSession = activeSession,
+                    selfMember = hostMember,
                     hostPasswordLocal = password,
-                    saltBase64 = saltB64,
-                    members = listOf(hostMember)
+                    autoBurnChat = autoBurnChat,
+                    hostControlsOnly = hostControlsOnly
                 )
-                syncLiveNotification(_roomState.value)
-                transport.sendPresence(hostMember)
-                transport.startPolling()
                 _screenStep.value = TwinsScreenStep.LOBBY
-                onToastCallback?.invoke("Online E2EE room $code ready")
+                onToastCallback?.invoke("Online room ${res.roomCode} ready")
             }
         } else {
             leaveRoom()
@@ -283,6 +330,36 @@ class TwinsRoomController(
                 hostControlsOnly = hostControlsOnly
             )
             _screenStep.value = TwinsScreenStep.LOBBY
+        }
+    }
+
+    fun dismissRoomConflict() {
+        _roomState.update { it.copy(pendingRoomConflict = null) }
+    }
+
+    fun confirmLeaveAndCreateRoom() {
+        val pending = _roomState.value.pendingRoomConflict ?: return
+        _roomState.update { it.copy(pendingRoomConflict = null, connecting = true) }
+        val roomIdToEnd = onlineRoomId
+        val jwt = onlineAccessJwt
+        scope.launch {
+            if (roomIdToEnd.isNotBlank() && jwt.isNotBlank()) {
+                rpcClient.endRoom(roomIdToEnd, jwt)
+            }
+            leaveRoom()
+            withContext(Dispatchers.Main.immediate) {
+                hostRoom(
+                    mode = pending.mode,
+                    roomName = pending.roomName,
+                    password = pending.password,
+                    maxPeople = pending.maxPeople,
+                    displayName = pending.displayName,
+                    avatarUrl = pending.avatarUrl,
+                    presetCode = pending.presetCode,
+                    autoBurnChat = pending.autoBurnChat,
+                    hostControlsOnly = pending.hostControlsOnly
+                )
+            }
         }
     }
 
@@ -305,7 +382,7 @@ class TwinsRoomController(
         if (mode == TwinsTransportMode.ONLINE_E2EE) {
             val session = _authSession.value
             if (!session.isSignedIn) {
-                _authError.value = "Sign in to join an Online E2EE room"
+                _authError.value = "Sign in to join an Online room"
                 _screenStep.value = TwinsScreenStep.AUTH
                 return
             }
@@ -324,43 +401,40 @@ class TwinsRoomController(
                     _screenStep.value = TwinsScreenStep.AUTH
                     return@launch
                 }
-                val cfg = supabaseConfig.copy(accessJwt = activeSession.accessToken)
-                val lookup = TwinsSupabaseTransport.lookupOnlineRoom(cfg, cleanCode, activeSession.accessToken)
-                if (lookup.isFailure) {
-                    _roomState.update { it.copy(connecting = false, error = lookup.exceptionOrNull()?.message ?: "Room not found") }
+                val joined = rpcClient.joinRoom(cleanCode, password, activeSession.accessToken)
+                if (joined.isFailure) {
+                    _roomState.update { it.copy(connecting = false, error = joined.exceptionOrNull()?.message ?: "Room not found") }
                     return@launch
                 }
-                val meta = lookup.getOrThrow()
-                val salt = Base64.getDecoder().decode(meta.saltBase64)
-                val key = TwinsCrypto.deriveKey(password, salt)
+                val res = joined.getOrThrow()
                 val cleanName = displayName.trim().take(24).ifBlank { activeSession.displayName }
                 val me = TwinsMember(
                     id = activeSession.userId,
                     displayName = cleanName,
                     initials = cleanName.firstOrNull()?.uppercaseChar()?.toString() ?: "G",
+                    username = activeSession.username,
                     avatarUrl = avatarUrl.ifBlank { activeSession.avatarUrl },
-                    status = TwinsMemberStatus.READY
+                    status = if (res.hostId == activeSession.userId) TwinsMemberStatus.HOST else TwinsMemberStatus.READY,
+                    isReady = true,
+                    tierLevel = activeSession.tierLevel
                 )
-                val transport = createOnlineTransport(cfg, cleanCode, key, isHost = false)
-                onlineTransport = transport
-                _roomState.value = TwinsRoomState(
-                    active = true,
-                    connecting = false,
-                    isHost = false,
-                    transportMode = TwinsTransportMode.ONLINE_E2EE,
-                    roomCode = cleanCode,
-                    roomName = "TWINS · $cleanCode",
-                    maxPeople = meta.maxPeople,
-                    peerCount = 1,
-                    peakPeerCount = 1,
-                    startedAtMs = System.currentTimeMillis(),
-                    saltBase64 = meta.saltBase64,
-                    members = listOf(me)
+                connectV3Room(
+                    roomId = res.roomId,
+                    roomCode = res.roomCode,
+                    roomName = res.roomName.ifBlank { "TWINS · ${res.roomCode}" },
+                    maxPeople = 12,
+                    hostId = res.hostId,
+                    hostEpoch = res.hostEpoch,
+                    initialSeq = res.seq,
+                    queueVersion = res.queueVersion,
+                    selfSession = activeSession,
+                    selfMember = me,
+                    hostPasswordLocal = "",
+                    autoBurnChat = false,
+                    hostControlsOnly = true
                 )
-                transport.sendPresence(me)
-                transport.startPolling()
                 _screenStep.value = TwinsScreenStep.LOBBY
-                onToastCallback?.invoke("Joined online room $cleanCode")
+                onToastCallback?.invoke("Joined online room ${res.roomCode}")
             }
         } else {
             leaveRoom()
@@ -377,95 +451,401 @@ class TwinsRoomController(
         }
     }
 
-    private fun createOnlineTransport(
-        cfg: TwinsSupabaseConfig,
-        code: String,
-        key: javax.crypto.spec.SecretKeySpec,
-        isHost: Boolean
-    ): TwinsSupabaseTransport = TwinsSupabaseTransport(
-        config = cfg,
-        roomCode = code,
-        roomKey = key,
-        deleteRoomOnLeave = isHost,
-        onChat = { msg -> _roomState.update { it.copy(messages = (it.messages + msg).takeLast(120)) } },
-        onSync = { ev ->
-            suppressSyncEchoUntilMs = System.currentTimeMillis() + 1_200L
-            onRemoteSyncCallback?.invoke(ev)
-        },
-        onQueueAdd = { lp ->
-            _roomState.update { s -> if (s.queue.any { it.url == lp.url }) s else s.copy(queue = s.queue + lp) }
-        },
-        onQueueRemove = { url ->
-            _roomState.update { s -> s.copy(queue = s.queue.filterNot { it.url == url }) }
-        },
-        onCountdown = { sec, url, title -> runOnlineCountdown(System.currentTimeMillis() + sec * 1_000L, url, title) },
-        onCountdownTarget = { targetMs, url, title -> runOnlineCountdown(targetMs, url, title) },
-        onReadyChanged = { id, rdy ->
-            _roomState.update { s ->
-                s.copy(members = s.members.map { m ->
-                    if (m.id == id) m.copy(
-                        isReady = rdy,
-                        status = if (m.status == TwinsMemberStatus.HOST) TwinsMemberStatus.HOST else if (rdy) TwinsMemberStatus.READY else TwinsMemberStatus.NOT_READY
-                    ) else m
-                })
-            }
-            maybeAutoStartOnAllReady()
-        },
-        onSeenReceived = { msgId, name, avatar ->
-            _roomState.update { s ->
-                s.copy(messages = s.messages.map { msg ->
-                    if (msg.id == msgId && name !in msg.seenByNames) {
-                        msg.copy(
-                            seenByNames = (msg.seenByNames + name).takeLast(5),
-                            seenByAvatars = (msg.seenByAvatars + avatar).takeLast(5)
+    private suspend fun refreshOnlineJwt(): String {
+        val refreshed = authStore.refreshSessionIfNeeded(supabaseConfig)
+        _authSession.value = refreshed
+        if (refreshed.isSignedIn) onlineAccessJwt = refreshed.accessToken
+        return onlineAccessJwt
+    }
+
+    private fun connectV3Room(
+        roomId: String,
+        roomCode: String,
+        roomName: String,
+        maxPeople: Int,
+        hostId: String,
+        hostEpoch: Long,
+        initialSeq: Long,
+        queueVersion: Long,
+        selfSession: TwinsAuthSession,
+        selfMember: TwinsMember,
+        hostPasswordLocal: String,
+        autoBurnChat: Boolean,
+        hostControlsOnly: Boolean
+    ) {
+        onlineRoomId = roomId
+        onlineAccessJwt = selfSession.accessToken
+        lastSentBuffering = false
+
+        val isHostSelf = selfSession.userId == hostId
+        _roomState.value = TwinsRoomState(
+            active = true,
+            connecting = false,
+            isHost = isHostSelf,
+            transportMode = TwinsTransportMode.ONLINE_E2EE,
+            roomCode = roomCode,
+            roomId = roomId,
+            hostId = hostId,
+            hostEpoch = hostEpoch,
+            seq = initialSeq,
+            queueVersion = queueVersion,
+            roomName = roomName,
+            maxPeople = maxPeople,
+            peerCount = 1,
+            peakPeerCount = 1,
+            startedAtMs = System.currentTimeMillis(),
+            autoBurnChat = autoBurnChat,
+            hostControlsOnly = hostControlsOnly,
+            selfReady = true,
+            hostPasswordLocal = hostPasswordLocal,
+            members = listOf(selfMember),
+            statusNote = "Syncing..."
+        )
+        syncLiveNotification(_roomState.value)
+
+        val engine = TwinsSyncEngine(
+            roomId = roomId,
+            selfUserId = selfSession.userId,
+            clock = object : TwinsClock {
+                override fun monotonicNowMs(): Long = SystemClock.elapsedRealtime()
+                override suspend fun fetchServerTimeMs(): Long =
+                    rpcClient.fetchServerTimeMs(onlineAccessJwt).getOrElse {
+                        rpcClient.fetchServerTimeMs(refreshOnlineJwt()).getOrThrow()
+                    }
+            },
+            transport = object : TwinsSyncTransport {
+                override fun sendAnchor(anchor: TwinsAnchor) {
+                    realtimeSocket?.sendAnchorBroadcast(anchor)
+                }
+
+                override suspend fun saveSnapshot(anchor: TwinsAnchor) {
+                    val res = rpcClient.updateSnapshot(anchor, onlineAccessJwt)
+                    if (res.isFailure) {
+                        rpcClient.updateSnapshot(anchor, refreshOnlineJwt())
+                    }
+                }
+
+                override suspend fun fetchSnapshot(roomId: String): TwinsAnchor? =
+                    rpcClient.fetchSnapshot(roomId, onlineAccessJwt).getOrElse {
+                        rpcClient.fetchSnapshot(roomId, refreshOnlineJwt()).getOrNull()
+                    }
+            },
+            player = object : TwinsPlayerPort {
+                override val positionMs: Long get() = playerStateProvider().positionMs
+                override val isPlaying: Boolean get() = playerStateProvider().isPlaying
+                override val isBuffering: Boolean get() = playerStateProvider().isBuffering
+                override val canFineTuneRate: Boolean get() = playerStateProvider().canFineTuneRate
+
+                override fun play() {
+                    suppressSyncEchoUntilMs = System.currentTimeMillis() + 1_200L
+                    onRemoteSyncCallback?.invoke(TwinsSyncEvent(action = "play", positionMs = playerStateProvider().positionMs))
+                }
+
+                override fun pause() {
+                    suppressSyncEchoUntilMs = System.currentTimeMillis() + 1_200L
+                    onRemoteSyncCallback?.invoke(TwinsSyncEvent(action = "pause", positionMs = playerStateProvider().positionMs))
+                }
+
+                override fun seekTo(positionMs: Long) {
+                    suppressSyncEchoUntilMs = System.currentTimeMillis() + 1_200L
+                    onRemoteSyncCallback?.invoke(TwinsSyncEvent(action = "seek", positionMs = positionMs))
+                }
+
+                override fun setRate(rate: Float) {
+                    suppressSyncEchoUntilMs = System.currentTimeMillis() + 1_200L
+                    onRemoteSyncCallback?.invoke(TwinsSyncEvent(action = "rate", rate = rate))
+                }
+
+                override fun loadVideo(anchor: TwinsAnchor) {
+                    suppressSyncEchoUntilMs = System.currentTimeMillis() + 1_500L
+                    onRemoteSyncCallback?.invoke(
+                        TwinsSyncEvent(
+                            action = "load",
+                            positionMs = anchor.anchorPosMs,
+                            mediaUrl = anchor.videoUrl,
+                            mediaTitle = anchor.videoTitle,
+                            rate = anchor.rate
                         )
-                    } else msg
-                })
+                    )
+                }
+
+                override fun matchLocalFile(sizeBytes: Long, durationMs: Long, partialHash: String): Boolean =
+                    matchLocalVideoByFingerprint(sizeBytes, durationMs, partialHash)
             }
-        },
-        onKicked = { targetId, ban ->
-            if (targetId == _authSession.value.userId) {
-                onToastCallback?.invoke(if (ban) "Banned from room" else "Removed from room")
-                leaveRoom()
+        )
+        engine.configureRole(hostUserId = hostId, epoch = hostEpoch, initialSeq = initialSeq)
+        syncEngine = engine
+
+        val socket = TwinsRealtimeSocket(
+            projectUrl = supabaseConfig.cleanBaseUrl,
+            anonKey = supabaseConfig.anonKey,
+            accessJwt = selfSession.accessToken,
+            roomId = roomId,
+            selfUserId = selfSession.userId,
+            httpClient = SharedHttpClient.instance.client,
+            onAnchorReceived = { anchor ->
+                syncScope.launch {
+                    if (syncEngine !== engine) return@launch
+                    val applied = engine.onIncomingAnchor(anchor)
+                    if (applied) {
+                        syncUiFromEngine(engine)
+                    }
+                }
+            },
+            onChatBroadcast = { obj -> handleV3ChatBroadcast(obj, selfSession.userId) },
+            onHostChanged = { newHostId, newEpoch ->
+                syncScope.launch {
+                    if (syncEngine !== engine) return@launch
+                    engine.applyHostHandoff(newHostId, newEpoch)
+                    realtimeSocket?.refreshChannelAuth()
+                    _roomState.update { st ->
+                        val isMeHost = st.active && selfSession.userId == newHostId
+                        st.copy(
+                            hostId = newHostId,
+                            hostEpoch = newEpoch,
+                            isHost = isMeHost,
+                            seq = 0L,
+                            hostSilentPaused = false,
+                            members = st.members.map { m ->
+                                val nowHost = m.id == newHostId
+                                m.copy(status = if (nowHost) TwinsMemberStatus.HOST else if (m.isReady) TwinsMemberStatus.READY else TwinsMemberStatus.NOT_READY)
+                            }.sortedByDescending { it.status == TwinsMemberStatus.HOST }
+                        )
+                    }
+                    onToastCallback?.invoke(if (selfSession.userId == newHostId) "You are now the host" else "Host changed")
+                }
+            },
+            onMemberKicked = { targetUserId ->
+                if (targetUserId == selfSession.userId) {
+                    onToastCallback?.invoke("Removed from room")
+                    leaveRoom()
+                } else {
+                    _roomState.update { st ->
+                        val rem = st.members.filterNot { it.id == targetUserId }
+                        st.copy(members = rem, peerCount = rem.size.coerceAtLeast(1))
+                    }
+                }
+            },
+            onPresenceUpdate = { peers -> handleV3PresenceUpdate(peers) },
+            onConnected = {
+                syncScope.launch {
+                    if (syncEngine !== engine || onlineRoomId != roomId) return@launch
+                    engine.beginJoinBuffer()
+                    runCatching { engine.syncClock() }
+                    runCatching { engine.completeJoinFromSnapshot() }
+                    syncUiFromEngine(engine)
+                    realtimeSocket?.trackPresence(
+                        TwinsPresenceState(
+                            userId = selfSession.userId,
+                            displayName = selfMember.displayName,
+                            ready = _roomState.value.selfReady,
+                            buffering = playerStateProvider().isBuffering,
+                            avatarUrl = selfMember.avatarUrl
+                        )
+                    )
+                    hydrateV3Room(roomId, selfSession.userId, _roomState.value.hostId)
+                    startSyncTickLoop(engine)
+                    _roomState.update { it.copy(statusNote = "Synced") }
+                }
+            },
+            onDisconnected = { reason ->
+                if (onlineRoomId == roomId) {
+                    _roomState.update { it.copy(statusNote = "Reconnecting · $reason") }
+                }
             }
-        },
-        onMemberSeen = { member ->
-            _roomState.update { s ->
-                val cleanId = member.id.ifBlank { "name_${member.displayName.lowercase()}" }
-                val normalized = member.copy(id = cleanId)
-                val merged = (s.members.filterNot { it.id == cleanId } + normalized)
-                    .sortedByDescending { it.status == TwinsMemberStatus.HOST }
-                s.copy(
+        )
+        realtimeSocket = socket
+        socket.connect()
+    }
+
+    private fun startSyncTickLoop(engine: TwinsSyncEngine) {
+        syncTickJob?.cancel()
+        syncTickJob = syncScope.launch {
+            while (isActive && syncEngine === engine && isOnlineV3Active) {
+                delay(750L)
+                if (engine.shouldRefreshClock()) {
+                    runCatching { engine.syncClock() }
+                }
+                val ps = playerStateProvider()
+                if (ps.isBuffering != lastSentBuffering) {
+                    lastSentBuffering = ps.isBuffering
+                    val sess = _authSession.value
+                    realtimeSocket?.trackPresence(
+                        TwinsPresenceState(
+                            userId = sess.userId,
+                            displayName = sess.displayName.ifBlank { "You" },
+                            ready = _roomState.value.selfReady,
+                            buffering = ps.isBuffering,
+                            avatarUrl = sess.avatarUrl
+                        )
+                    )
+                }
+                if (_roomState.value.isHost) {
+                    engine.hostMaybeSendHeartbeat()
+                }
+                engine.onTick()
+                syncUiFromEngine(engine)
+            }
+        }
+    }
+
+    private fun syncUiFromEngine(engine: TwinsSyncEngine) {
+        val snap = engine.stateSnapshot()
+        _roomState.update { st ->
+            if (!st.active) return@update st
+            val countdownRem = if (snap.playbackState == TwinsPlaybackState.COUNTDOWN && st.countdownTargetMs > 0L) {
+                TwinsSyncMath.remainingCountdownSeconds(st.countdownTargetMs, engine.serverNowMs())
+            } else 0
+            val started = st.roomStarted || snap.playbackState == TwinsPlaybackState.PLAYING
+            st.copy(
+                isHost = snap.isHost,
+                hostId = snap.hostId.ifBlank { st.hostId },
+                hostEpoch = snap.hostEpoch,
+                seq = snap.seq,
+                driftMs = snap.lastDriftMs,
+                sourceUnavailable = snap.sourceUnavailable,
+                hostSilentPaused = snap.hostSilentPaused,
+                countdownSeconds = countdownRem,
+                isLockedInRoom = countdownRem > 0,
+                roomStarted = started
+            )
+        }
+        syncLiveNotification(_roomState.value)
+    }
+
+    private suspend fun hydrateV3Room(roomId: String, selfUserId: String, hostId: String) {
+        val jwt = refreshOnlineJwt()
+        rpcClient.fetchMembers(roomId, hostId, jwt).onSuccess { (members, muted) ->
+            _roomState.update { st ->
+                val merged = members.ifEmpty { st.members }
+                st.copy(
                     members = merged,
-                    peerCount = merged.size,
-                    peakPeerCount = maxOf(s.peakPeerCount, merged.size)
+                    mutedPeerIds = muted,
+                    peerCount = merged.size.coerceAtLeast(1),
+                    peakPeerCount = maxOf(st.peakPeerCount, merged.size)
                 )
             }
-        },
-        onMemberLeft = { leavingId ->
-            _roomState.update { s ->
-                val remaining = s.members.filterNot { it.id == leavingId }
-                if (remaining.isEmpty()) s
-                else s.copy(members = remaining, peerCount = remaining.size)
+        }
+        rpcClient.fetchQueue(roomId, jwt).onSuccess { queue ->
+            _roomState.update { it.copy(queue = queue) }
+        }
+        rpcClient.fetchMessages(roomId, selfUserId, hostId, jwt).onSuccess { msgs ->
+            _roomState.update { it.copy(messages = msgs) }
+        }
+    }
+
+    private fun handleV3PresenceUpdate(peers: List<TwinsPresenceState>) {
+        if (peers.isEmpty()) return
+        _roomState.update { st ->
+            val byId = st.members.associateBy { it.id }.toMutableMap()
+            peers.forEach { pr ->
+                val existing = byId[pr.userId]
+                val isHostPeer = pr.userId == st.hostId || existing?.status == TwinsMemberStatus.HOST
+                val name = pr.displayName.ifBlank { existing?.displayName.orEmpty().ifBlank { "Member" } }
+                byId[pr.userId] = (existing ?: TwinsMember(
+                    id = pr.userId,
+                    displayName = name,
+                    initials = name.firstOrNull()?.uppercaseChar()?.toString() ?: "M"
+                )).copy(
+                    displayName = name,
+                    avatarUrl = pr.avatarUrl.ifBlank { existing?.avatarUrl.orEmpty() },
+                    isReady = pr.ready,
+                    status = when {
+                        isHostPeer -> TwinsMemberStatus.HOST
+                        pr.buffering -> TwinsMemberStatus.JOINING
+                        pr.ready -> TwinsMemberStatus.READY
+                        else -> TwinsMemberStatus.NOT_READY
+                    }
+                )
             }
-        },
-        onAuthExpired = {
-            val refreshed = authStore.refreshSessionIfNeeded(supabaseConfig)
-            _authSession.value = refreshed
-            refreshed.accessToken.takeIf { refreshed.isSignedIn }
-        },
-        onWrongPasswordDetected = {
-            _roomState.update {
-                val msg = if (isHost) {
-                    "Received an unreadable frame — verify your guest has the exact room password."
-                } else {
-                    "Wrong room password — could not decrypt other users. Leave and rejoin with the host's exact password."
+            val merged = byId.values.sortedByDescending { it.status == TwinsMemberStatus.HOST }
+            st.copy(
+                members = merged,
+                peerCount = merged.size.coerceAtLeast(1),
+                peakPeerCount = maxOf(st.peakPeerCount, merged.size)
+            )
+        }
+        maybeAutoStartOnAllReady()
+    }
+
+    private fun handleV3ChatBroadcast(obj: JSONObject, selfUserId: String) {
+        val op = obj.optString("op")
+        val id = obj.optString("id")
+        if (id.isBlank()) return
+        val deletedAt = obj.optString("deleted_at")
+        if (op.equals("UPDATE", ignoreCase = true) || deletedAt.isNotBlank() && deletedAt != "null") {
+            _roomState.update { st -> st.copy(messages = st.messages.filterNot { it.id == id }) }
+            return
+        }
+        val senderId = obj.optString("sender_id")
+        val existingMember = _roomState.value.members.firstOrNull { it.id == senderId }
+        val name = obj.optString("sender_name").ifBlank { existingMember?.displayName.orEmpty().ifBlank { "Member" } }
+        val lpObj = obj.optJSONObject("link_preview")
+        val msg = TwinsChatMessage(
+            id = id,
+            senderId = senderId,
+            senderName = name,
+            senderUsername = obj.optString("sender_username").ifBlank { existingMember?.username.orEmpty() },
+            senderInitials = name.firstOrNull()?.uppercaseChar()?.toString() ?: "M",
+            senderAvatar = obj.optString("sender_avatar").ifBlank { existingMember?.avatarUrl.orEmpty() },
+            senderTierLevel = obj.optInt("sender_tier_level", existingMember?.tierLevel ?: 1),
+            isHost = obj.optBoolean("is_host", senderId == _roomState.value.hostId),
+            isSelf = senderId == selfUserId,
+            text = obj.optString("body"),
+            linkPreview = lpObj?.let { TwinsHostSyncRpcClient.parseLinkPreview(it) },
+            timestampMs = TwinsHostSyncRpcClient.parseIsoTimestampMs(obj.optString("created_at"))
+        )
+        _roomState.update { st ->
+            if (st.messages.any { it.id == id }) st
+            else st.copy(messages = (st.messages + msg).takeLast(120))
+        }
+    }
+
+    private fun matchLocalVideoByFingerprint(sizeBytes: Long, durationMs: Long, partialHash: String): Boolean {
+        if (sizeBytes <= 0L) return false
+        return runCatching {
+            val proj = arrayOf(
+                MediaStore.Video.Media._ID,
+                MediaStore.Video.Media.DATA,
+                MediaStore.Video.Media.SIZE,
+                MediaStore.Video.Media.DURATION
+            )
+            appContext.contentResolver.query(
+                MediaStore.Video.Media.EXTERNAL_CONTENT_URI,
+                proj,
+                "${MediaStore.Video.Media.SIZE} = ?",
+                arrayOf(sizeBytes.toString()),
+                null
+            )?.use { c ->
+                val dataIdx = c.getColumnIndex(MediaStore.Video.Media.DATA)
+                val durIdx = c.getColumnIndex(MediaStore.Video.Media.DURATION)
+                while (c.moveToNext()) {
+                    val dur = if (durIdx >= 0) c.getLong(durIdx) else 0L
+                    if (durationMs > 0L && kotlin.math.abs(dur - durationMs) > 1_500L) continue
+                    val path = if (dataIdx >= 0) c.getString(dataIdx) else null
+                    if (partialHash.isBlank()) return@use true
+                    if (!path.isNullOrBlank()) {
+                        val file = File(path)
+                        if (file.isFile && computePartialSha256(file).equals(partialHash, ignoreCase = true)) {
+                            return@use true
+                        }
+                    }
                 }
-                it.copy(error = msg)
-            }
-        },
-        onError = { msg -> _roomState.update { it.copy(error = msg) } }
-    )
+                false
+            } ?: false
+        }.getOrDefault(false)
+    }
+
+    private fun computePartialSha256(file: File): String {
+        val md = MessageDigest.getInstance("SHA-256")
+        val chunk = 64 * 1024
+        val buf = ByteArray(chunk)
+        file.inputStream().use { ins ->
+            val n = ins.read(buf)
+            if (n > 0) md.update(buf, 0, n)
+        }
+        return md.digest().joinToString("") { "%02x".format(it) }
+    }
 
     fun sendChat(
         text: String,
@@ -473,9 +853,25 @@ class TwinsRoomController(
         senderName: String,
         senderAvatar: String
     ) {
+        val cleanText = text.ifBlank { linkPreview?.title.orEmpty() }.take(1000)
+        if (cleanText.isBlank()) return
+        if (isOnlineV3Active) {
+            val rId = onlineRoomId
+            val senderId = _authSession.value.userId
+            if (senderId in _roomState.value.mutedPeerIds) {
+                onToastCallback?.invoke("You are muted in this room")
+                return
+            }
+            scope.launch {
+                val res = rpcClient.sendMessage(rId, senderId, cleanText, linkPreview, refreshOnlineJwt())
+                res.onFailure { onToastCallback?.invoke(it.message ?: "Message rejected") }
+            }
+            return
+        }
         val cleanName = senderName.trim().take(24).ifBlank { _authSession.value.displayName.ifBlank { "You" } }
         val msg = TwinsChatMessage(
             id = UUID.randomUUID().toString(),
+            senderId = _authSession.value.userId,
             senderName = cleanName,
             senderInitials = cleanName.firstOrNull()?.uppercaseChar()?.toString() ?: "Y",
             senderAvatar = senderAvatar.ifBlank { _authSession.value.avatarUrl },
@@ -484,28 +880,92 @@ class TwinsRoomController(
             text = text,
             linkPreview = linkPreview
         )
-        val online = onlineTransport
-        if (online != null) {
-            _roomState.update { it.copy(messages = (it.messages + msg).takeLast(120)) }
-            online.sendChat(msg)
-        } else {
-            lanEngine.sendChat(msg)
+        lanEngine.sendChat(msg)
+    }
+
+    fun deleteChatMessage(messageId: String) {
+        if (!isOnlineV3Active || !_roomState.value.isHost || messageId.isBlank()) return
+        val rId = onlineRoomId
+        scope.launch {
+            rpcClient.deleteMessage(rId, messageId, refreshOnlineJwt())
+                .onSuccess { _roomState.update { st -> st.copy(messages = st.messages.filterNot { m -> m.id == messageId }) } }
+                .onFailure { onToastCallback?.invoke(it.message ?: "Delete failed") }
         }
     }
 
-    fun sendLocalSync(action: String, positionMs: Long, mediaUrl: String = "", mediaTitle: String = "") {
-        if (!_roomState.value.active) return
+    fun sendLocalSync(
+        action: String,
+        positionMs: Long,
+        mediaUrl: String = "",
+        mediaTitle: String = "",
+        rate: Float = 1.0f
+    ) {
+        val st = _roomState.value
+        if (!st.active) return
         if (System.currentTimeMillis() < suppressSyncEchoUntilMs) return
-        val ev = TwinsSyncEvent(action = action, positionMs = positionMs, mediaUrl = mediaUrl, mediaTitle = mediaTitle)
-        val online = onlineTransport
-        if (online != null) online.sendSync(ev) else lanEngine.sendSync(ev)
+        if (isOnlineV3Active) {
+            if (!st.isHost) return
+            val engine = syncEngine ?: return
+            val targetState = when (action) {
+                "play", "load" -> TwinsPlaybackState.PLAYING
+                "pause" -> TwinsPlaybackState.PAUSED
+                else -> engine.stateSnapshot().playbackState.takeIf { it != TwinsPlaybackState.IDLE } ?: TwinsPlaybackState.PLAYING
+            }
+            val cleanUrl = mediaUrl.ifBlank { playerStateProvider().currentUrl }
+            val videoId = if (cleanUrl.isNotBlank()) cleanUrl else engine.stateSnapshot().currentVideoId
+            syncScope.launch {
+                runCatching {
+                    engine.hostEmitChange(
+                        state = targetState,
+                        positionMs = positionMs,
+                        rate = rate,
+                        videoId = videoId,
+                        videoUrl = cleanUrl,
+                        videoTitle = mediaTitle
+                    )
+                    syncUiFromEngine(engine)
+                }
+            }
+            return
+        }
+        val ev = TwinsSyncEvent(action = action, positionMs = positionMs, mediaUrl = mediaUrl, mediaTitle = mediaTitle, rate = rate)
+        lanEngine.sendSync(ev)
+    }
+
+    fun manualResync() {
+        val engine = syncEngine ?: return
+        syncScope.launch {
+            runCatching { engine.syncClock() }
+            engine.manualResync()
+            syncUiFromEngine(engine)
+            onToastCallback?.invoke("Resynced")
+        }
+    }
+
+    fun revealHostPassword() {
+        if (!isOnlineV3Active || !_roomState.value.isHost) return
+        val rId = onlineRoomId
+        scope.launch {
+            rpcClient.getRoomPasswordHostOnly(rId, refreshOnlineJwt())
+                .onSuccess { pw -> _roomState.update { it.copy(hostPasswordLocal = pw) } }
+                .onFailure { onToastCallback?.invoke(it.message ?: "Host only") }
+        }
     }
 
     fun enqueueVideo(preview: TwinsLinkPreview) {
-        val online = onlineTransport
-        if (online != null) {
-            _roomState.update { s -> if (s.queue.any { it.url == preview.url }) s else s.copy(queue = s.queue + preview) }
-            online.sendQueueAdd(preview)
+        if (isOnlineV3Active) {
+            val rId = onlineRoomId
+            scope.launch {
+                rpcClient.appendQueueItem(rId, preview, refreshOnlineJwt())
+                    .onSuccess { (id, ver) ->
+                        val added = preview.copy(id = id)
+                        _roomState.update { s ->
+                            if (s.queue.any { it.url == preview.url }) s.copy(queueVersion = ver)
+                            else s.copy(queue = s.queue + added, queueVersion = ver)
+                        }
+                    }
+                    .onFailure { onToastCallback?.invoke(it.message ?: "Queue update failed") }
+            }
         } else {
             lanEngine.enqueueVideo(preview)
         }
@@ -513,10 +973,21 @@ class TwinsRoomController(
     }
 
     fun removeFromQueue(url: String) {
-        val online = onlineTransport
-        if (online != null) {
+        if (isOnlineV3Active) {
+            if (!_roomState.value.isHost) {
+                onToastCallback?.invoke("Only host can remove queue items")
+                return
+            }
+            val item = _roomState.value.queue.firstOrNull { it.url == url } ?: return
+            val rId = onlineRoomId
             _roomState.update { s -> s.copy(queue = s.queue.filterNot { it.url == url }) }
-            online.sendQueueRemove(url)
+            if (item.id.isNotBlank()) {
+                scope.launch {
+                    rpcClient.removeQueue(rId, item.id, refreshOnlineJwt())
+                        .onSuccess { ver -> _roomState.update { it.copy(queueVersion = ver) } }
+                        .onFailure { onToastCallback?.invoke(it.message ?: "Remove failed") }
+                }
+            }
         } else {
             lanEngine.removeFromQueue(url)
         }
@@ -538,8 +1009,8 @@ class TwinsRoomController(
         if (!state.active) return
         val next = !state.selfReady
         val selfId = _authSession.value.userId.ifBlank { if (state.isHost) "host" else "self" }
-        val online = onlineTransport
-        if (online != null) {
+        if (isOnlineV3Active) {
+            val sess = _authSession.value
             _roomState.update { s ->
                 s.copy(
                     selfReady = next,
@@ -551,7 +1022,15 @@ class TwinsRoomController(
                     }
                 )
             }
-            online.sendReady(selfId, next)
+            realtimeSocket?.trackPresence(
+                TwinsPresenceState(
+                    userId = selfId,
+                    displayName = sess.displayName.ifBlank { "You" },
+                    ready = next,
+                    buffering = playerStateProvider().isBuffering,
+                    avatarUrl = sess.avatarUrl
+                )
+            )
             syncLiveNotification(_roomState.value)
             maybeAutoStartOnAllReady()
         } else {
@@ -569,37 +1048,59 @@ class TwinsRoomController(
     fun kickOrBanMember(memberId: String, ban: Boolean) {
         val s = _roomState.value
         if (!s.isHost) return
-        val online = onlineTransport
-        if (online != null) {
-            online.sendKick(memberId, ban)
-            _roomState.update { st ->
-                val rem = st.members.filterNot { it.id == memberId }
-                st.copy(
-                    members = rem,
-                    peerCount = rem.size.coerceAtLeast(1),
-                    bannedPeerIds = if (ban) st.bannedPeerIds + memberId else st.bannedPeerIds
-                )
+        if (isOnlineV3Active) {
+            val rId = onlineRoomId
+            scope.launch {
+                rpcClient.moderateMember(rId, memberId, "kick", refreshOnlineJwt())
+                    .onSuccess {
+                        _roomState.update { st ->
+                            val rem = st.members.filterNot { it.id == memberId }
+                            st.copy(
+                                members = rem,
+                                peerCount = rem.size.coerceAtLeast(1),
+                                bannedPeerIds = if (ban) st.bannedPeerIds + memberId else st.bannedPeerIds
+                            )
+                        }
+                        onToastCallback?.invoke(if (ban) "Banned" else "Kicked")
+                    }
+                    .onFailure { onToastCallback?.invoke(it.message ?: "Moderation failed") }
             }
         } else {
             lanEngine.kickPeer(memberId, ban)
+            onToastCallback?.invoke(if (ban) "Banned" else "Kicked")
         }
-        onToastCallback?.invoke(if (ban) "Banned" else "Kicked")
     }
 
     fun toggleMuteMember(memberId: String) {
-        _roomState.update { s ->
-            val next = if (memberId in s.mutedPeerIds) s.mutedPeerIds - memberId else s.mutedPeerIds + memberId
-            s.copy(mutedPeerIds = next)
+        val currentlyMuted = memberId in _roomState.value.mutedPeerIds
+        if (isOnlineV3Active && _roomState.value.isHost) {
+            val rId = onlineRoomId
+            val action = if (currentlyMuted) "unmute" else "mute"
+            scope.launch {
+                rpcClient.moderateMember(rId, memberId, action, refreshOnlineJwt())
+                    .onSuccess {
+                        _roomState.update { s ->
+                            val next = if (currentlyMuted) s.mutedPeerIds - memberId else s.mutedPeerIds + memberId
+                            s.copy(mutedPeerIds = next)
+                        }
+                        onToastCallback?.invoke(if (currentlyMuted) "Unmuted" else "Muted")
+                    }
+                    .onFailure { onToastCallback?.invoke(it.message ?: "Mute failed") }
+            }
+        } else {
+            _roomState.update { s ->
+                val next = if (currentlyMuted) s.mutedPeerIds - memberId else s.mutedPeerIds + memberId
+                s.copy(mutedPeerIds = next)
+            }
         }
     }
 
     fun markVisibleMessagesSeen() {
+        if (isOnlineV3Active) return // v3 chat persists via Postgres + DB broadcast
         val lastOther = _roomState.value.messages.lastOrNull { !it.isSelf && it.id.isNotBlank() } ?: return
         val self = _authSession.value
         val readerName = self.displayName.ifBlank { "You" }
-        val online = onlineTransport
-        if (online != null) online.sendSeen(lastOther.id, readerName, self.avatarUrl)
-        else lanEngine.sendSeen(lastOther.id, readerName, self.avatarUrl)
+        lanEngine.sendSeen(lastOther.id, readerName, self.avatarUrl)
     }
 
     fun startWithCountdown(
@@ -608,30 +1109,72 @@ class TwinsRoomController(
         mediaTitle: String = ""
     ) {
         val total = seconds.coerceIn(1, 30)
-        val targetMs = System.currentTimeMillis() + total * 1_000L
-        val online = onlineTransport
-        if (online != null) {
-            online.sendCountdown(total, mediaUrl, mediaTitle, targetMs)
-            runOnlineCountdown(targetMs, mediaUrl, mediaTitle)
+        if (isOnlineV3Active) {
+            if (!_roomState.value.isHost) return
+            val engine = syncEngine ?: return
+            val url = mediaUrl.ifBlank { _roomState.value.queue.firstOrNull()?.url.orEmpty() }
+            val title = mediaTitle.ifBlank { _roomState.value.queue.firstOrNull()?.title.orEmpty() }
+            syncScope.launch {
+                runCatching {
+                    val anchor = engine.hostStartCountdown(
+                        videoId = url.ifBlank { "lobby" },
+                        videoUrl = url,
+                        videoTitle = title,
+                        countdownDelayMs = total * 1_000L
+                    )
+                    _roomState.update {
+                        it.copy(
+                            countdownTargetMs = anchor.countdownStartServerMs,
+                            countdownSeconds = total,
+                            isLockedInRoom = true
+                        )
+                    }
+                    syncUiFromEngine(engine)
+                }.onFailure {
+                    onToastCallback?.invoke(it.message ?: "Could not start countdown")
+                }
+            }
         } else {
+            val targetMs = System.currentTimeMillis() + total * 1_000L
             lanEngine.startWithCountdown(total, mediaUrl, mediaTitle, targetMs)
         }
     }
 
-    private fun runOnlineCountdown(targetStartAtMs: Long, mediaUrl: String, mediaTitle: String) {
-        onlineCountdownJob?.cancel()
-        onlineCountdownJob = scope.launch {
-            while (_roomState.value.active) {
-                val rem = TwinsSyncMath.remainingCountdownSeconds(targetStartAtMs, System.currentTimeMillis())
-                if (rem <= 0) break
-                _roomState.update { it.copy(countdownSeconds = rem, countdownTargetMs = targetStartAtMs, isLockedInRoom = true) }
-                syncLiveNotification(_roomState.value)
-                delay(250L)
+    fun requestLeaveRoom() {
+        val st = _roomState.value
+        if (isOnlineV3Active && st.isHost) {
+            _roomState.update { it.copy(showHostExitDialog = true) }
+        } else {
+            leaveRoom()
+            _screenStep.value = TwinsScreenStep.MENU
+        }
+    }
+
+    fun dismissHostExitDialog() {
+        _roomState.update { it.copy(showHostExitDialog = false) }
+    }
+
+    fun passHostAndLeave(newHostId: String) {
+        val rId = onlineRoomId
+        _roomState.update { it.copy(showHostExitDialog = false) }
+        scope.launch {
+            if (rId.isNotBlank() && newHostId.isNotBlank()) {
+                rpcClient.passHost(rId, newHostId, refreshOnlineJwt())
             }
-            if (!_roomState.value.active) return@launch
-            _roomState.update { it.copy(countdownSeconds = 0, countdownTargetMs = 0L, isLockedInRoom = false, roomStarted = true) }
-            syncLiveNotification(_roomState.value)
-            onRemoteSyncCallback?.invoke(TwinsSyncEvent(action = "play", positionMs = 0L, mediaUrl = mediaUrl, mediaTitle = mediaTitle))
+            leaveRoom()
+            _screenStep.value = TwinsScreenStep.MENU
+        }
+    }
+
+    fun endRoomForAll() {
+        val rId = onlineRoomId
+        _roomState.update { it.copy(showHostExitDialog = false) }
+        scope.launch {
+            if (rId.isNotBlank()) {
+                rpcClient.endRoom(rId, refreshOnlineJwt())
+            }
+            leaveRoom()
+            _screenStep.value = TwinsScreenStep.MENU
         }
     }
 
@@ -651,9 +1194,19 @@ class TwinsRoomController(
             )
             _sessions.value = historyStore.loadAll()
         }
-        onlineCountdownJob?.cancel()
-        onlineTransport?.leave()
-        onlineTransport = null
+        val leavingRoomId = onlineRoomId
+        val leavingJwt = onlineAccessJwt
+        val wasHost = snapshot.isHost
+        onlineRoomId = ""
+        onlineAccessJwt = ""
+        syncTickJob?.cancel()
+        syncTickJob = null
+        syncEngine = null
+        realtimeSocket?.close()
+        realtimeSocket = null
+        if (leavingRoomId.isNotBlank() && leavingJwt.isNotBlank() && !wasHost) {
+            scope.launch { rpcClient.leaveRoom(leavingRoomId, leavingJwt) }
+        }
         lanEngine.leave()
         TwinsWatchPartyService.stop(appContext)
         _chatDrawerOpen.value = false

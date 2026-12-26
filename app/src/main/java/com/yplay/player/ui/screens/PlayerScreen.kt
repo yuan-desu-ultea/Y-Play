@@ -671,7 +671,9 @@ fun PlayerScreen(
                                     val forward = offset.x > stageWPx / 2f
                                     val step = settings.doubleTapSkipSec
                                     val delta = if (forward) step else -step
+                                    val targetMs = (mediaEngine.snapshot.value.positionMs + delta * 1_000L).coerceAtLeast(0L)
                                     mediaEngine.control("seek_by", delta.toString())
+                                    controller.twinsController.sendLocalSync("seek", targetMs, ui.activeItem?.sourceUrl.orEmpty(), ui.activeItem?.title.orEmpty(), status.playbackRate)
                                     haptics.tick()
                                     skipStreakTotalSec = if (skipFeedbackVisible && skipFeedbackForward == forward) {
                                         skipStreakTotalSec + step
@@ -763,6 +765,7 @@ fun PlayerScreen(
                                 onDragEnd = {
                                     if (gestureMode == ActiveGestureMode.SEEK && mediaEngine.status.value.durationMs > 0L) {
                                         mediaEngine.control("seek_ms", seekPreviewMs.toString())
+                                        controller.twinsController.sendLocalSync("seek", seekPreviewMs, ui.activeItem?.sourceUrl.orEmpty(), ui.activeItem?.title.orEmpty(), status.playbackRate)
                                     }
                                     gestureMode = ActiveGestureMode.NONE
                                 },
@@ -1209,7 +1212,9 @@ fun PlayerScreen(
                                     touchBump()
                                     rewHudTapCount++
                                     haptics.tick()
+                                    val targetMs = (mediaEngine.snapshot.value.positionMs - settings.doubleTapSkipSec * 1_000L).coerceAtLeast(0L)
                                     mediaEngine.control("seek_by", "-${settings.doubleTapSkipSec}")
+                                    controller.twinsController.sendLocalSync("seek", targetMs, ui.activeItem?.sourceUrl.orEmpty(), ui.activeItem?.title.orEmpty(), status.playbackRate)
                                 },
                             contentAlignment = Alignment.Center
                         ) {
@@ -1244,7 +1249,9 @@ fun PlayerScreen(
                                     indication = null
                                 ) {
                                     touchBump()
+                                    val nextAction = if (status.isPlaying) "pause" else "play"
                                     mediaEngine.control("toggle")
+                                    controller.twinsController.sendLocalSync(nextAction, mediaEngine.snapshot.value.positionMs, ui.activeItem?.sourceUrl.orEmpty(), ui.activeItem?.title.orEmpty(), status.playbackRate)
                                 },
                             contentAlignment = Alignment.Center
                         ) {
@@ -1276,7 +1283,9 @@ fun PlayerScreen(
                                     touchBump()
                                     fwdHudTapCount++
                                     haptics.tick()
+                                    val targetMs = (mediaEngine.snapshot.value.positionMs + settings.doubleTapSkipSec * 1_000L).coerceAtLeast(0L)
                                     mediaEngine.control("seek_by", "${settings.doubleTapSkipSec}")
+                                    controller.twinsController.sendLocalSync("seek", targetMs, ui.activeItem?.sourceUrl.orEmpty(), ui.activeItem?.title.orEmpty(), status.playbackRate)
                                 },
                             contentAlignment = Alignment.Center
                         ) {
@@ -1327,12 +1336,15 @@ fun PlayerScreen(
                         onScrubTick = { haptics.tick() },
                         onCommitSeek = { targetMs ->
                             mediaEngine.control("seek_ms", targetMs.toString())
+                            controller.twinsController.sendLocalSync("seek", targetMs, ui.activeItem?.sourceUrl.orEmpty(), ui.activeItem?.title.orEmpty(), status.playbackRate)
                         },
                         onCycleSpeed = {
                             haptics.tick()
                             val rates = listOf(0.5f, 1.0f, 1.5f, 2.0f, 3.0f)
                             val curIdx = rates.indexOfFirst { abs(it - status.playbackRate) < 0.1f }.let { if (it < 0) 1 else it }
-                            mediaEngine.control("set_rate", rates[(curIdx + 1) % rates.size].toString())
+                            val nextRate = rates[(curIdx + 1) % rates.size]
+                            mediaEngine.control("set_rate", nextRate.toString())
+                            controller.twinsController.sendLocalSync("rate", mediaEngine.snapshot.value.positionMs, ui.activeItem?.sourceUrl.orEmpty(), ui.activeItem?.title.orEmpty(), nextRate)
                         },
                         onCycleAb = {
                             haptics.click()
@@ -1464,6 +1476,8 @@ fun PlayerScreen(
                             onKickMember = { id, ban -> controller.twinsController.kickOrBanMember(id, ban) },
                             onMuteMember = { id -> controller.twinsController.toggleMuteMember(id) },
                             onBlockUser = { id -> controller.twinsController.blockFriend(id) },
+                            onDeleteMessage = { msgId -> controller.twinsController.deleteChatMessage(msgId) },
+                            onManualResync = { controller.twinsController.manualResync() },
                             onOpenLobby = openTwinsHub,
                             onClose = { controller.twinsController.setChatDrawerOpen(false) },
                             modifier = Modifier.weight(1f).fillMaxHeight()
@@ -1502,6 +1516,8 @@ fun PlayerScreen(
                 onKickMember = { id, ban -> controller.twinsController.kickOrBanMember(id, ban) },
                 onMuteMember = { id -> controller.twinsController.toggleMuteMember(id) },
                 onBlockUser = { id -> controller.twinsController.blockFriend(id) },
+                onDeleteMessage = { msgId -> controller.twinsController.deleteChatMessage(msgId) },
+                onManualResync = { controller.twinsController.manualResync() },
                 onOpenLobby = openTwinsHub,
                 onClose = { controller.twinsController.setChatDrawerOpen(false) },
                 modifier = Modifier.weight(1f).fillMaxWidth()
@@ -1642,7 +1658,9 @@ fun PlayerScreen(
                                 .clickable {
                                     val rates = listOf(0.5f, 1.0f, 1.5f, 2.0f, 3.0f)
                                     val curIdx = rates.indexOfFirst { abs(it - status.playbackRate) < 0.1f }.let { if (it < 0) 1 else it }
-                                    mediaEngine.control("set_rate", rates[(curIdx + 1) % rates.size].toString())
+                                    val nextRate = rates[(curIdx + 1) % rates.size]
+                                    mediaEngine.control("set_rate", nextRate.toString())
+                                    controller.twinsController.sendLocalSync("rate", mediaEngine.snapshot.value.positionMs, ui.activeItem?.sourceUrl.orEmpty(), ui.activeItem?.title.orEmpty(), nextRate)
                                 }
                                 .padding(vertical = 4.dp),
                             horizontalAlignment = Alignment.CenterHorizontally
