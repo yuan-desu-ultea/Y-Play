@@ -1,15 +1,44 @@
-/* AUNIX Website Experience Engine (?v=20261228n)
-   Zero dependencies, progressive enhancement, reduced-motion safe. */
+/* AUNIX Website Experience Engine (?v=20261228s)
+   Zero dependencies, progressive enhancement, reduced-motion safe,
+   DNT-respecting local telemetry hook (no cookies / no third-party beacons). */
 (function () {
   "use strict";
 
   const root = document.documentElement;
   const reduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const dnt = navigator.doNotTrack === "1" || window.doNotTrack === "1";
+
+  /* ------------------------------------------------------------------
+     0. Privacy-Conscious Local Event Hook (Part 20)
+        Dispatches CustomEvent("aunix:track") strictly inside the page.
+        Zero cookies, zero PII, zero external requests. Click != install.
+     ------------------------------------------------------------------ */
+  const track = (event, meta) => {
+    if (dnt) return;
+    try {
+      window.dispatchEvent(new CustomEvent("aunix:track", { detail: { event, meta: meta || {}, ts: Date.now() } }));
+    } catch (e) {}
+  };
+  window.AUNIX_TRACK = track;
+  const announcer = document.getElementById("a11yAnnouncer");
+  const announce = (msg) => {
+    if (!announcer || !msg) return;
+    announcer.textContent = "";
+    requestAnimationFrame(() => { announcer.textContent = msg; });
+  };
+  document.addEventListener("click", (e) => {
+    const cta = e.target.closest("[data-track-cta]");
+    if (cta) track("cta_click", { id: cta.getAttribute("data-track-cta") });
+    const gh = e.target.closest("[data-track-gh]");
+    if (gh) track("github_click", { id: gh.getAttribute("data-track-gh") });
+  });
 
   /* ------------------------------------------------------------------
      1. 3-Theme Switcher (Dark OLED / Light Hero / Mono OLED)
      ------------------------------------------------------------------ */
   const THEMES = ["dark", "light", "mono"];
+  const THEME_COLORS = { dark: "#050505", light: "#f4f4f6", mono: "#000000" };
+  const metaTheme = document.querySelector('meta[name="theme-color"]');
   const themeBtn = document.getElementById("themeToggle");
   const themeTiles = document.querySelectorAll("[data-set-theme]");
   let initialTheme = "dark";
@@ -22,6 +51,7 @@
   function applyTheme(next) {
     if (!THEMES.includes(next)) next = "dark";
     root.setAttribute("data-theme", next);
+    if (metaTheme) metaTheme.setAttribute("content", THEME_COLORS[next] || "#050505");
     try { localStorage.setItem("yplay_site_theme", next); } catch (e) {}
     themeTiles.forEach((t) => t.classList.toggle("is-current", t.getAttribute("data-set-theme") === next));
     if (themeBtn) {
@@ -30,6 +60,7 @@
       themeBtn.setAttribute("aria-label", "Theme: " + label + " — switch to " + nxt);
       themeBtn.setAttribute("title", "Theme: " + label + " (click for " + nxt + ")");
     }
+    announce("Theme set to " + (next === "dark" ? "Dark OLED" : next === "light" ? "Light Hero" : "Mono OLED"));
   }
   if (themeBtn) {
     themeBtn.innerHTML =
@@ -92,6 +123,7 @@
   }
 
   let updateScrollSpy = () => {};
+  const scrollMilestones = new Set();
   let ticking = false;
   function onScroll() {
     ticking = false;
@@ -102,6 +134,12 @@
     if (headerEl) headerEl.classList.toggle("is-scrolled", sy > 18);
     toTop.classList.toggle("show", sy > 480);
     if (ringProg) ringProg.style.strokeDashoffset = (RING_C * (1 - frac)).toFixed(2);
+    [25, 50, 75, 100].forEach((m) => {
+      if (frac * 100 >= m && !scrollMilestones.has(m)) {
+        scrollMilestones.add(m);
+        track("scroll_depth", { pct: m });
+      }
+    });
     updateScrollSpy();
   }
   window.addEventListener("scroll", () => { if (!ticking) { ticking = true; requestAnimationFrame(onScroll); } }, { passive: true });
@@ -113,20 +151,27 @@
   const menuBtn = document.getElementById("menuToggle");
   const navLinks = document.getElementById("navLinks");
   if (menuBtn && navLinks) {
-    const setMenu = (open) => {
+    const setMenu = (open, restoreFocus) => {
       navLinks.classList.toggle("open", open);
       menuBtn.classList.toggle("is-open", open);
       menuBtn.setAttribute("aria-expanded", String(open));
       document.body.classList.toggle("menu-open", open);
       syncStickyCta();
+      if (open) {
+        const first = navLinks.querySelector("a");
+        if (first) setTimeout(() => first.focus(), 40);
+      } else if (restoreFocus) {
+        menuBtn.focus();
+      }
     };
     menuBtn.addEventListener("click", (e) => {
       e.stopPropagation();
-      setMenu(!navLinks.classList.contains("open"));
+      const willOpen = !navLinks.classList.contains("open");
+      setMenu(willOpen, !willOpen);
     });
-    navLinks.querySelectorAll("a").forEach((a) => a.addEventListener("click", () => setMenu(false)));
-    document.addEventListener("keydown", (e) => { if (e.key === "Escape" && navLinks.classList.contains("open")) setMenu(false); });
-    window.addEventListener("resize", () => { if (window.innerWidth > 720 && navLinks.classList.contains("open")) setMenu(false); });
+    navLinks.querySelectorAll("a").forEach((a) => a.addEventListener("click", () => setMenu(false, false)));
+    document.addEventListener("keydown", (e) => { if (e.key === "Escape" && navLinks.classList.contains("open")) setMenu(false, true); });
+    window.addEventListener("resize", () => { if (window.innerWidth > 720 && navLinks.classList.contains("open")) setMenu(false, false); });
 
     // Sliding active indicator on desktop nav
     const items = Array.from(navLinks.querySelectorAll("a:not(.btn)"));
@@ -157,7 +202,7 @@
     });
     navLinks.addEventListener("mouseleave", () => moveInd(getActive()));
 
-    const spyIds = ["features", "screenshots", "view-map", "download"];
+    const spyIds = ["twins", "features", "screenshots", "download"];
     const spyEls = spyIds.map((id) => document.getElementById(id)).filter(Boolean);
     if (spyEls.length) {
       let lastKey = "";
@@ -201,8 +246,22 @@
     const lbl = document.getElementById("deckLabel");
     const prevBtn = deck.querySelector(".deck-prev");
     const nextBtn = deck.querySelector(".deck-next");
+    const pauseBtn = document.getElementById("deckPause");
     const N = cards.length;
-    let cur = 0, dragging = false, animating = false, startX = 0, deltaX = 0, paused = false;
+    let cur = 0, dragging = false, animating = false, startX = 0, deltaX = 0, paused = false, userPaused = reduced;
+    const syncDeckPause = () => {
+      deck.classList.toggle("is-paused", paused || userPaused);
+      if (!pauseBtn) return;
+      pauseBtn.setAttribute("aria-pressed", String(userPaused));
+      pauseBtn.setAttribute("aria-label", userPaused ? "Play preview rotation" : "Pause preview rotation");
+      pauseBtn.innerHTML = userPaused
+        ? '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4.8v14.4a1 1 0 0 0 1.5.86l11.6-7.2a1 1 0 0 0 0-1.72L8.5 3.94A1 1 0 0 0 7 4.8z"/></svg>'
+        : '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1.2"/><rect x="14" y="5" width="4" height="14" rx="1.2"/></svg>';
+    };
+    if (pauseBtn) {
+      syncDeckPause();
+      pauseBtn.addEventListener("click", () => { userPaused = !userPaused; syncDeckPause(); });
+    }
 
     const dots = dotsWrap ? cards.map((c, i) => {
       const b = document.createElement("button");
@@ -281,30 +340,47 @@
     };
     stackEl.addEventListener("pointerup", endDrag);
     stackEl.addEventListener("pointercancel", endDrag);
-    deck.addEventListener("mouseenter", () => { paused = true; deck.classList.add("is-paused"); });
-    deck.addEventListener("mouseleave", () => { paused = false; deck.classList.remove("is-paused"); });
-    if (!reduced) setInterval(() => { if (!paused && !animating && !document.hidden) swipeTo((cur + 1) % N, -1); }, 4500);
+    deck.addEventListener("mouseenter", () => { paused = true; syncDeckPause(); });
+    deck.addEventListener("mouseleave", () => { paused = false; syncDeckPause(); });
+    if (!reduced) setInterval(() => { if (!paused && !userPaused && !animating && !document.hidden) swipeTo((cur + 1) % N, -1); }, 4500);
     setPositions();
   }
 
   /* ------------------------------------------------------------------
-     5. Interactive 7-Screen Product Showcase Switcher
+     5. Interactive 8-Screen Product Showcase Switcher (ARIA Tabpanel)
      ------------------------------------------------------------------ */
   const scTabs = Array.from(document.querySelectorAll(".sc-tab"));
+  const scStage = document.getElementById("showcaseStage");
   const scImg = document.getElementById("scImg");
   const scBadge = document.getElementById("scBadge");
   const scTitle = document.getElementById("scTitle");
   const scDesc = document.getElementById("scDesc");
   const scSpec = document.getElementById("scSpec");
+  const scHighlights = document.getElementById("scHighlights");
+  const scJumpLive = document.getElementById("scJumpLive");
   let scTimer = null;
 
-  function selectShowcase(idx) {
+  function renderHighlights(csv) {
+    if (!scHighlights) return;
+    scHighlights.textContent = "";
+    String(csv || "").split("|").map((s) => s.trim()).filter(Boolean).forEach((txt) => {
+      const chip = document.createElement("span");
+      chip.className = "sc-hl-chip";
+      chip.textContent = txt;
+      scHighlights.appendChild(chip);
+    });
+  }
+
+  function selectShowcase(idx, fromUser) {
     const tab = scTabs[idx];
     if (!tab || !scImg) return;
     scTabs.forEach((t, i) => {
       t.classList.toggle("active", i === idx);
       t.setAttribute("aria-selected", String(i === idx));
+      t.setAttribute("tabindex", i === idx ? "0" : "-1");
     });
+    if (scStage && tab.id) scStage.setAttribute("aria-labelledby", tab.id);
+    if (fromUser) track("showcase_tab", { idx: idx + 1, title: tab.getAttribute("data-sc-title") || "" });
     const src = tab.getAttribute("data-sc-src") || "";
     const apply = () => {
       scImg.src = src;
@@ -313,20 +389,32 @@
       if (scTitle) scTitle.textContent = tab.getAttribute("data-sc-title") || "";
       if (scDesc) scDesc.textContent = tab.getAttribute("data-sc-desc") || "";
       if (scSpec) scSpec.textContent = tab.getAttribute("data-sc-spec") || "";
+      renderHighlights(tab.getAttribute("data-sc-highlights"));
       scImg.classList.remove("is-switching");
     };
     clearTimeout(scTimer);
     if (reduced) { apply(); return; }
     scImg.classList.add("is-switching");
-    scTimer = setTimeout(apply, 190);
+    scTimer = setTimeout(apply, 180);
   }
   scTabs.forEach((tab, i) => {
-    tab.addEventListener("click", () => selectShowcase(i));
+    tab.addEventListener("click", () => selectShowcase(i, true));
     tab.addEventListener("keydown", (e) => {
-      if (e.key === "ArrowDown" || e.key === "ArrowRight") { e.preventDefault(); const n = (i + 1) % scTabs.length; scTabs[n].focus(); selectShowcase(n); }
-      if (e.key === "ArrowUp" || e.key === "ArrowLeft") { e.preventDefault(); const p = (i - 1 + scTabs.length) % scTabs.length; scTabs[p].focus(); selectShowcase(p); }
+      if (e.key === "ArrowDown" || e.key === "ArrowRight") { e.preventDefault(); const n = (i + 1) % scTabs.length; scTabs[n].focus(); selectShowcase(n, true); }
+      if (e.key === "ArrowUp" || e.key === "ArrowLeft") { e.preventDefault(); const p = (i - 1 + scTabs.length) % scTabs.length; scTabs[p].focus(); selectShowcase(p, true); }
+      if (e.key === "Home") { e.preventDefault(); scTabs[0].focus(); selectShowcase(0, true); }
+      if (e.key === "End") { e.preventDefault(); scTabs[scTabs.length - 1].focus(); selectShowcase(scTabs.length - 1, true); }
     });
   });
+  if (scJumpLive) {
+    scJumpLive.addEventListener("click", () => {
+      const liveBtn = document.querySelector('[data-gallery-src="live"]');
+      if (liveBtn) liveBtn.click();
+      const gal = document.getElementById("screenshots");
+      if (gal) gal.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "start" });
+      track("showcase_jump_live", {});
+    });
+  }
 
   /* ------------------------------------------------------------------
      6. Dedicated TWINS 6-Step Sync Sequence
@@ -345,6 +433,9 @@
     const progFill = document.getElementById("twProgress");
     const drift = document.getElementById("twDrift");
     const replayBtn = document.getElementById("twinsReplay");
+    const twPrev = document.getElementById("twinsPrev");
+    const twNext = document.getElementById("twinsNext");
+    const twPlayBtn = document.getElementById("twinsPlayToggle");
 
     const frames = [
       { conn: "Host room live", dot: "is-pending", cd: "1", synced: false, label: "Room created by host", av2: false, av3: false, m1: false, m2: false, p: 10, drift: "Drift: --" },
@@ -355,8 +446,20 @@
       { conn: "Playing in sync", dot: "is-connected", cd: "OK", synced: true, label: "Everyone synced (<40 ms)", av2: true, av3: true, m1: true, m2: true, p: 100, drift: "Drift: 11 ms" }
     ];
     let timers = [];
+    let twIdx = 0;
+    let twPlaying = false;
+    const syncTwPlayIcon = () => {
+      if (!twPlayBtn) return;
+      twPlayBtn.setAttribute("aria-pressed", String(!twPlaying));
+      twPlayBtn.setAttribute("aria-label", twPlaying ? "Pause sequence" : "Play sequence");
+      twPlayBtn.innerHTML = twPlaying
+        ? '<svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1.2"/><rect x="14" y="5" width="4" height="14" rx="1.2"/></svg>'
+        : '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.8v14.4a1 1 0 0 0 1.5.86l11.6-7.2a1 1 0 0 0 0-1.72L8.5 3.94A1 1 0 0 0 7 4.8z"/></svg>';
+    };
+    const clearTw = () => { timers.forEach(clearTimeout); timers = []; twPlaying = false; syncTwPlayIcon(); };
     const renderFrame = (i) => {
-      const f = frames[i];
+      twIdx = ((i % frames.length) + frames.length) % frames.length;
+      const f = frames[twIdx];
       if (conn) conn.textContent = f.conn;
       if (dot) { dot.className = "status-dot " + f.dot; }
       if (cd) { cd.textContent = f.cd; cd.classList.toggle("is-synced", f.synced); }
@@ -368,29 +471,42 @@
       if (progFill) progFill.style.width = f.p + "%";
       if (drift) drift.textContent = f.drift;
       stepEls.forEach((s, idx) => {
-        s.classList.toggle("is-active", idx === i);
-        s.classList.toggle("is-done", idx < i);
+        s.classList.toggle("is-active", idx === twIdx);
+        s.classList.toggle("is-done", idx < twIdx);
       });
     };
-    const playSequence = (isManual) => {
-      timers.forEach(clearTimeout);
-      timers = [];
+    const playSequence = (isManual, startIdx) => {
+      clearTw();
       if (reduced && !isManual) { renderFrame(5); return; }
-      renderFrame(0);
+      const from = typeof startIdx === "number" ? startIdx : 0;
+      renderFrame(from);
+      if (from >= frames.length - 1) { syncTwPlayIcon(); return; }
+      twPlaying = true;
+      syncTwPlayIcon();
       const stepMs = isManual ? 900 : 1150;
-      for (let i = 1; i < frames.length; i++) {
-        timers.push(setTimeout(() => renderFrame(i), i * stepMs));
+      for (let i = from + 1; i < frames.length; i++) {
+        timers.push(setTimeout(() => {
+          renderFrame(i);
+          if (i === frames.length - 1) { twPlaying = false; syncTwPlayIcon(); }
+        }, (i - from) * stepMs));
       }
     };
-    if (replayBtn) replayBtn.addEventListener("click", () => playSequence(true));
-    stepEls.forEach((s, i) => s.addEventListener("click", () => { timers.forEach(clearTimeout); renderFrame(i); }));
+    if (replayBtn) replayBtn.addEventListener("click", () => { track("twins_action", { act: "replay" }); playSequence(true, 0); });
+    if (twPrev) twPrev.addEventListener("click", () => { clearTw(); renderFrame(twIdx - 1); track("twins_action", { act: "prev", step: twIdx + 1 }); });
+    if (twNext) twNext.addEventListener("click", () => { clearTw(); renderFrame(twIdx + 1); track("twins_action", { act: "next", step: twIdx + 1 }); });
+    if (twPlayBtn) twPlayBtn.addEventListener("click", () => {
+      if (twPlaying) { clearTw(); track("twins_action", { act: "pause" }); }
+      else { track("twins_action", { act: "play" }); playSequence(true, twIdx >= frames.length - 1 ? 0 : twIdx); }
+    });
+    stepEls.forEach((s, i) => s.addEventListener("click", () => { clearTw(); renderFrame(i); track("twins_action", { act: "step", step: i + 1 }); }));
     if ("IntersectionObserver" in window && !reduced) {
       const twObs = new IntersectionObserver((entries, obs) => {
-        if (entries.some((e) => e.isIntersecting)) { playSequence(false); obs.disconnect(); }
+        if (entries.some((e) => e.isIntersecting)) { playSequence(false, 0); obs.disconnect(); }
       }, { threshold: 0.25 });
       twObs.observe(twinsStage);
     } else {
       renderFrame(5);
+      syncTwPlayIcon();
     }
   }
 
@@ -491,7 +607,8 @@
   if (lightbox) {
     shotCards.forEach((c) => c.addEventListener("click", () => {
       const img = c.querySelector("img"), st = c.querySelector("strong"), sp = c.querySelector(".shot-cap span");
-      if (img) openLightbox(img.currentSrc || img.src, img.alt, st && st.textContent, sp && sp.textContent);
+      const fullSrc = c.getAttribute("data-full-src");
+      if (img) openLightbox(fullSrc || img.currentSrc || img.src, img.alt, st && st.textContent, sp && sp.textContent);
     }));
     document.querySelectorAll("[data-map-src]").forEach((node) => node.addEventListener("click", () => {
       openLightbox(node.getAttribute("data-map-src"), node.getAttribute("data-map-title"), node.getAttribute("data-map-title"), node.getAttribute("data-map-sub"));
@@ -502,8 +619,21 @@
     document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !lightbox.hidden) closeLightbox(); });
   }
 
+  // Auto-open collapsible View Map whenever navigating to #view-map
+  const viewMapDetails = document.getElementById("viewMapDetails");
+  const openMapIfHash = () => {
+    if (viewMapDetails && (location.hash === "#view-map" || location.hash === "#viewMapDetails")) {
+      viewMapDetails.open = true;
+    }
+  };
+  openMapIfHash();
+  window.addEventListener("hashchange", openMapIfHash);
+  document.querySelectorAll('a[href$="#view-map"]').forEach((a) => {
+    a.addEventListener("click", () => { if (viewMapDetails) viewMapDetails.open = true; });
+  });
+
   /* ------------------------------------------------------------------
-     9. Copy-to-Check SVG Morph, Download Ack & Non-Presumptive ABI Helper
+     9. Copy-to-Check SVG Morph (with Honest Failure Feedback), Download Ack & ABI Helper
      ------------------------------------------------------------------ */
   document.addEventListener("click", async (ev) => {
     const btn = ev.target.closest("[data-copy]");
@@ -511,23 +641,36 @@
     const val = btn.getAttribute("data-copy") || "";
     const label = btn.querySelector("span");
     const orig = label ? label.textContent : btn.textContent;
+    let ok = false;
     try {
-      await navigator.clipboard.writeText(val);
-    } catch (e) {
-      const ta = document.createElement("textarea");
-      ta.value = val; ta.style.position = "fixed"; ta.style.opacity = "0";
-      document.body.appendChild(ta); ta.select(); document.execCommand("copy"); ta.remove();
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(val);
+        ok = true;
+      }
+    } catch (e) {}
+    if (!ok) {
+      try {
+        const ta = document.createElement("textarea");
+        ta.value = val; ta.style.position = "fixed"; ta.style.opacity = "0";
+        document.body.appendChild(ta); ta.select();
+        ok = Boolean(document.execCommand && document.execCommand("copy"));
+        ta.remove();
+      } catch (e) { ok = false; }
     }
-    btn.classList.add("is-copied");
-    if (label) label.textContent = "Copied"; else btn.textContent = "Copied";
+    btn.classList.toggle("is-copied", ok);
+    btn.classList.toggle("is-copy-fail", !ok);
+    const feedback = ok ? "Copied" : "Copy failed";
+    if (label) label.textContent = feedback; else btn.textContent = feedback;
+    announce(ok ? "Copied to clipboard." : "Could not copy automatically. Please expand and select the full text manually.");
     setTimeout(() => {
-      btn.classList.remove("is-copied");
+      btn.classList.remove("is-copied", "is-copy-fail");
       if (label) label.textContent = orig; else btn.textContent = orig;
-    }, 1800);
+    }, ok ? 1800 : 2800);
   });
 
   document.querySelectorAll("[data-dl-btn]").forEach((a) => {
     a.addEventListener("click", () => {
+      track("download_click", { url: a.getAttribute("href") || "" });
       a.classList.add("is-done");
       const sp = a.querySelector("span");
       const orig = sp ? sp.textContent : "";
@@ -540,71 +683,155 @@
   });
 
   const abiNotes = {
-    "arm64-v8a": "Most 64-bit ARM phones built in recent years use <strong>arm64-v8a</strong> for a much smaller download. Check Settings &rarr; About if unsure, or choose Universal.",
-    "universal": "<strong>Universal</strong> includes all 4 Android CPU architectures in one file — best if you are unsure of your device ABI or sharing across phones.",
-    "armeabi-v7a": "Older 32-bit ARM phones use <strong>armeabi-v7a</strong>. Expanded inside <em>Other CPU builds</em> below.",
-    "x86_64": "Chromebooks and most Android emulators use <strong>x86_64</strong> (or <code>x86</code> for 32-bit emulators). Expanded below."
+    "arm64-v8a": ["Most 64-bit ARM phones built in recent years use ", "arm64-v8a", " for a much smaller download. Check Settings \u2192 About if unsure, or choose Universal."],
+    "universal": ["", "Universal", " includes all 4 Android CPU architectures in one file \u2014 best if you are unsure of your device ABI or sharing across phones."],
+    "armeabi-v7a": ["Older 32-bit ARM phones use ", "armeabi-v7a", ". Expanded inside Other CPU builds below."],
+    "x86_64": ["Chromebooks and most Android emulators use ", "x86_64", " (or x86 for 32-bit emulators). Expanded inside Other CPU builds below."]
   };
   const abiPicks = document.querySelectorAll("[data-abi-pick]");
   const abiAdvice = document.getElementById("abiAdvice");
   const otherAbis = document.getElementById("otherAbis");
   abiPicks.forEach((btn) => btn.addEventListener("click", () => {
     const key = btn.getAttribute("data-abi-pick") || "arm64-v8a";
+    track("abi_select", { abi: key });
     abiPicks.forEach((x) => x.classList.toggle("active", x === btn));
-    if (abiAdvice && abiNotes[key]) abiAdvice.innerHTML = abiNotes[key];
+    if (abiAdvice && abiNotes[key]) {
+      const [pre, hi, post] = abiNotes[key];
+      abiAdvice.textContent = "";
+      if (pre) abiAdvice.appendChild(document.createTextNode(pre));
+      const st = document.createElement("strong");
+      st.textContent = hi;
+      abiAdvice.appendChild(st);
+      if (post) abiAdvice.appendChild(document.createTextNode(post));
+    }
     document.querySelectorAll("[data-abi-card]").forEach((c) => c.classList.toggle("is-highlighted", c.getAttribute("data-abi-card") === key));
     document.querySelectorAll("[data-abi-row]").forEach((r) => r.classList.toggle("is-highlighted", r.getAttribute("data-abi-row") === key));
     if ((key === "armeabi-v7a" || key === "x86_64") && otherAbis) otherAbis.open = true;
   }));
 
   /* ------------------------------------------------------------------
-     10. Live version.json Hydration + Subtle GitHub Releases Info
+     10. Live version.json Hydration + Release Notes + GitHub History
      ------------------------------------------------------------------ */
   const fmtMb = (b) => (Number(b || 0) / (1024 * 1024)).toFixed(1) + " MB";
   const shortSha = (s) => (s && s.length > 16) ? s.slice(0, 8) + "\u2026" + s.slice(-6) : s;
+  const fmtDate = (iso) => {
+    const d = new Date(iso);
+    if (isNaN(d.getTime())) return "";
+    return d.toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" });
+  };
+  const notesListEl = document.getElementById("releaseNotesList");
+  const verNoteEl = document.getElementById("versionFetchNote");
+  const safeHttps = (u) => typeof u === "string" && /^https:\/\/github\.com\//.test(u);
+
   if (document.querySelector("[data-ver-label]") && window.fetch) {
     fetch("./version.json", { cache: "no-cache" })
-      .then((r) => (r.ok ? r.text() : null))
+      .then((r) => {
+        if (!r.ok) throw new Error("HTTP " + r.status);
+        return r.text();
+      })
       .then((txt) => {
-        if (!txt) return;
         const m = JSON.parse(txt.replace(/^\uFEFF/, ""));
         if (!m || !m.versionName) return;
         document.querySelectorAll("[data-ver-label]").forEach((el) => { el.textContent = "v" + m.versionName; });
         document.querySelectorAll("[data-ver-code]").forEach((el) => { el.textContent = "Build " + m.versionCode; });
-        if (m.releasePageUrl) document.querySelectorAll("[data-release-url]").forEach((el) => { el.href = m.releasePageUrl; });
+        if (m.publishedAt) {
+          const pretty = fmtDate(m.publishedAt);
+          if (pretty) document.querySelectorAll("[data-ver-date]").forEach((el) => { el.textContent = pretty; });
+        }
+        if (safeHttps(m.releasePageUrl)) document.querySelectorAll("[data-release-url]").forEach((el) => { el.href = m.releasePageUrl; });
+        if (notesListEl && Array.isArray(m.notes) && m.notes.length) {
+          notesListEl.textContent = "";
+          m.notes.forEach((line) => {
+            const li = document.createElement("li");
+            const ns = "http://www.w3.org/2000/svg";
+            const svg = document.createElementNS(ns, "svg");
+            svg.setAttribute("viewBox", "0 0 24 24");
+            svg.setAttribute("fill", "none");
+            svg.setAttribute("stroke", "currentColor");
+            svg.setAttribute("stroke-width", "2.2");
+            svg.setAttribute("stroke-linecap", "round");
+            svg.setAttribute("stroke-linejoin", "round");
+            const p = document.createElementNS(ns, "path");
+            p.setAttribute("d", "m5 12 4.5 4.5L19 7");
+            svg.appendChild(p);
+            const sp = document.createElement("span");
+            sp.textContent = String(line);
+            li.appendChild(svg);
+            li.appendChild(sp);
+            notesListEl.appendChild(li);
+          });
+        }
         const abis = m.abiUrls || {};
-        const bind = (abi, pref, isShort) => {
+        const bind = (abi, pref) => {
           const d = abis[abi]; if (!d) return;
           document.querySelectorAll("[data-" + pref + "-size]").forEach((el) => { el.textContent = fmtMb(d.sizeBytes); });
-          document.querySelectorAll("[data-" + pref + "-url]").forEach((el) => { el.href = d.url; });
+          if (safeHttps(d.url)) document.querySelectorAll("[data-" + pref + "-url]").forEach((el) => { el.href = d.url; });
           document.querySelectorAll("[data-" + pref + "-sha]").forEach((el) => { el.textContent = d.sha256; });
           document.querySelectorAll("[data-" + pref + "-sha-short]").forEach((el) => { el.textContent = shortSha(d.sha256); });
           document.querySelectorAll("[data-" + pref + "-sha-copy]").forEach((el) => { el.setAttribute("data-copy", d.sha256); });
-          void isShort;
         };
-        bind("arm64-v8a", "arm", false);
-        bind("armeabi-v7a", "v7a", true);
-        bind("x86_64", "x64", true);
-        bind("x86", "x86", true);
-        if (m.apkUrl) {
+        bind("arm64-v8a", "arm");
+        bind("armeabi-v7a", "v7a");
+        bind("x86_64", "x64");
+        bind("x86", "x86");
+        if (m.apkUrl && safeHttps(m.apkUrl)) {
           document.querySelectorAll("[data-univ-size]").forEach((el) => { el.textContent = fmtMb(m.sizeBytes); });
           document.querySelectorAll("[data-univ-url]").forEach((el) => { el.href = m.apkUrl; });
           document.querySelectorAll("[data-univ-sha]").forEach((el) => { el.textContent = m.sha256; });
           document.querySelectorAll("[data-univ-sha-copy]").forEach((el) => { el.setAttribute("data-copy", m.sha256); });
         }
       })
-      .catch(() => {});
+      .catch(() => {
+        if (verNoteEl) verNoteEl.hidden = false;
+      });
   }
 
   const liveRelEl = document.getElementById("liveReleasesInfo");
-  if (liveRelEl && window.fetch) {
+  const relHistEl = document.getElementById("releaseHistoryList");
+  const relHistStatus = document.getElementById("relHistoryStatus");
+  if ((liveRelEl || relHistEl) && window.fetch) {
     fetch("https://api.github.com/repos/yuan-desu-ultea/Y-Play/releases?per_page=100")
       .then((r) => (r.ok ? r.json() : null))
       .then((list) => {
         if (!Array.isArray(list) || !list.length) return;
-        let total = 0;
-        list.forEach((rel) => { (rel.assets || []).forEach((a) => { total += Number(a.download_count || 0); }); });
-        liveRelEl.textContent = list.length + " GitHub releases · " + total.toLocaleString() + " asset downloads (live)";
+        if (liveRelEl) {
+          let total = 0;
+          list.forEach((rel) => { (rel.assets || []).forEach((a) => { total += Number(a.download_count || 0); }); });
+          liveRelEl.textContent = list.length + " GitHub releases \u00b7 " + total.toLocaleString() + " asset downloads (live)";
+        }
+        if (relHistEl) {
+          const recent = list.filter((x) => !x.draft).slice(0, 8);
+          if (recent.length) {
+            relHistEl.textContent = "";
+            recent.forEach((rel) => {
+              const row = document.createElement("div");
+              row.className = "rel-row";
+              const tag = document.createElement("span");
+              tag.className = "rel-tag";
+              tag.textContent = rel.tag_name || "";
+              const dt = document.createElement("span");
+              dt.className = "rel-date";
+              dt.textContent = (rel.published_at || "").slice(0, 10);
+              const title = document.createElement("span");
+              title.className = "rel-title";
+              title.textContent = rel.name || rel.tag_name || "";
+              const a = document.createElement("a");
+              a.className = "rel-link";
+              a.textContent = "Release \u2192";
+              a.href = safeHttps(rel.html_url) ? rel.html_url : "https://github.com/yuan-desu-ultea/Y-Play/releases";
+              row.append(tag, dt, title, a);
+              relHistEl.appendChild(row);
+            });
+            if (relHistStatus) {
+              relHistStatus.textContent = "Synced live from GitHub Releases API (" + list.length + " releases). ";
+              const allLink = document.createElement("a");
+              allLink.href = "https://github.com/yuan-desu-ultea/Y-Play/releases";
+              allLink.style.color = "var(--accent-text)";
+              allLink.textContent = "View all releases \u2192";
+              relHistStatus.appendChild(allLink);
+            }
+          }
+        }
       })
       .catch(() => {});
   }
@@ -660,7 +887,13 @@
   if (faqInput) {
     const uq = new URLSearchParams(location.search).get("q");
     if (uq) faqInput.value = uq;
-    faqInput.addEventListener("input", applyFaq);
+    let faqTrackTimer = null;
+    faqInput.addEventListener("input", () => {
+      applyFaq();
+      clearTimeout(faqTrackTimer);
+      const val = faqInput.value.trim();
+      if (val.length >= 2) faqTrackTimer = setTimeout(() => track("faq_search", { q: val.slice(0, 40) }), 500);
+    });
     faqInput.addEventListener("keydown", (e) => { if (e.key === "Escape" && faqInput.value) { faqInput.value = ""; applyFaq(); } });
     document.addEventListener("keydown", (e) => {
       if (e.key === "/" && document.activeElement !== faqInput && !e.ctrlKey && !e.metaKey && !e.altKey) {

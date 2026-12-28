@@ -4,9 +4,10 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>FAQ &amp; Help Center — AUNIX for Android</title>
-  <meta name="description" content="Search all 24 frequently asked questions about AUNIX v1.7.5-Stable: Installation, Downloads, Playback, TWINS watch parties, Privacy &amp; Security, and Compatibility." />
+  <meta name="description" content="Search all 24 frequently asked questions about AUNIX v1.7.5-Stable across General, Installation, Downloads, Playback, Streaming, TWINS, Privacy &amp; Security, and Compatibility." />
   <meta name="robots" content="index, follow" />
   <meta name="theme-color" content="#050505" />
+  <meta name="color-scheme" content="dark light" />
   <link rel="canonical" href="https://yuan-desu-ultea.github.io/Y-Play/faq.html" />
   <link rel="icon" type="image/svg+xml" href="assets/aunix-logo.svg?v=20261228k" />
   <link rel="apple-touch-icon" href="assets/aunix-icon-512.png" />
@@ -14,17 +15,23 @@
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="AUNIX" />
   <meta property="og:title" content="AUNIX FAQ &amp; Help Center" />
-  <meta property="og:description" content="24 searchable answers covering Installation, Downloads, Playback, TWINS sync, Privacy &amp; Security, and Compatibility." />
+  <meta property="og:description" content="24 searchable answers covering General, Installation, Downloads, Playback, Streaming, TWINS, Privacy &amp; Security, and Compatibility." />
   <meta property="og:url" content="https://yuan-desu-ultea.github.io/Y-Play/faq.html" />
   <meta property="og:image" content="https://yuan-desu-ultea.github.io/Y-Play/assets/screenshots/home.png" />
+  <meta property="og:image:alt" content="AUNIX Android app home screen capture" />
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="AUNIX FAQ &amp; Help Center" />
   <meta name="twitter:description" content="24 searchable answers covering AUNIX v1.7.5-Stable setup, downloads, DNS, TWINS sync &amp; troubleshooting." />
+  <meta name="twitter:image" content="https://yuan-desu-ultea.github.io/Y-Play/assets/screenshots/home.png" />
+  <meta name="twitter:image:alt" content="AUNIX Android app home screen capture" />
 
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&family=Plus+Jakarta+Sans:wght@700;800&display=swap" />
-  <link rel="stylesheet" href="assets/site.css?v=20261228n" />
+  <script>
+    (function(){try{var t=localStorage.getItem("yplay_site_theme");if(t!=="dark"&&t!=="light"&&t!=="mono"){t=window.matchMedia&&window.matchMedia("(prefers-color-scheme: light)").matches?"light":"dark";}document.documentElement.setAttribute("data-theme",t);var m=document.querySelector('meta[name="theme-color"]');if(m)m.setAttribute("content",t==="light"?"#f4f4f6":t==="mono"?"#000000":"#050505");}catch(e){}})();
+  </script>
+  <link rel="stylesheet" href="assets/site.css?v=20261228s" />
 
   <script type="application/ld+json">
   {
@@ -33,13 +40,16 @@
       {
         "@type": "BreadcrumbList",
         "itemListElement": [
-          { "@type": "ListItem", "position": 1, "name": "Home", "item": "https://yuan-desu-ultea.github.io/Y-Play/" },
+          { "@type": "ListItem", "position": 1, "name": "Overview", "item": "https://yuan-desu-ultea.github.io/Y-Play/" },
           { "@type": "ListItem", "position": 2, "name": "FAQ", "item": "https://yuan-desu-ultea.github.io/Y-Play/faq.html" }
         ]
       },
       {
         "@type": "FAQPage",
         "mainEntity": [
+          { "@type": "Question", "name": "What is AUNIX?", "acceptedAnswer": { "@type": "Answer", "text": "AUNIX is a native Android 10-16 video and audio player built with Kotlin, Jetpack Compose, Media3 (ExoPlayer), NewPipeExtractor, yt-dlp, and bundled FFmpeg. It combines streaming, offline muxed downloads, a 10-band float equalizer, Custom DoH DNS filtering, on-device XiTrue watch stats, and TWINS watch parties." } },
+          { "@type": "Question", "name": "Is AUNIX free and ad-free?", "acceptedAnswer": { "@type": "Answer", "text": "Yes. AUNIX has no ads, popups, subscriptions, or paid tiers." } },
+          { "@type": "Question", "name": "Do I need an account to use AUNIX?", "acceptedAnswer": { "@type": "Answer", "text": "No. Streaming, offline downloads, YouTube Feed, local Library, 10-band EQ, and XiTrue stats work offline without an account. A TWINS account is only needed for online watch rooms or adding friends by @username." } },
           { "@type": "Question", "name": "Should I download Small (arm64-v8a) or Universal?", "acceptedAnswer": { "@type": "Answer", "text": "Choose arm64-v8a (~62.6 MB) for most modern 64-bit ARM phones. Choose Universal (~201.3 MB) if you are unsure of your CPU ABI or want a single APK for older 32-bit devices and emulators." } },
           { "@type": "Question", "name": "How do I update AUNIX in-app?", "acceptedAnswer": { "@type": "Answer", "text": "Open Settings > Check for updates. AUNIX reads version.json, verifies SHA-256 checksums and the APK signature before installing, and lets you switch between Small and Universal builds via Switch APK package." } },
           { "@type": "Question", "name": "Why does Google Play Protect warn when installing?", "acceptedAnswer": { "@type": "Answer", "text": "Android shows a generic warning for APKs installed outside Google Play. Verify file integrity against the published SHA-256 digest on the AUNIX website or GitHub Releases page before installing." } },
@@ -47,9 +57,10 @@
           { "@type": "Question", "name": "What formats can AUNIX download?", "acceptedAnswer": { "@type": "Answer", "text": "Video downloads save as MP4 and audio downloads support MP3, Opus, and M4A via sequential Video -> Audio -> FFmpeg/MediaMuxer muxing. Configure defaults in Settings > Downloads Settings." } },
           { "@type": "Question", "name": "Why are there no download buttons on the YouTube tab?", "acceptedAnswer": { "@type": "Answer", "text": "By design, the YouTube Feed tab keeps the top-bar Downloads button hidden and omits download icons on feed cards." } },
           { "@type": "Question", "name": "Where is YouTube search now?", "acceptedAnswer": { "@type": "Answer", "text": "Open Home > YouTube and tap the Search icon in the top bar. It toggles a pinned inline Search YouTube videos bar directly below the header." } },
-          { "@type": "Question", "name": "Which streaming engines and sites are supported?", "acceptedAnswer": { "@type": "Answer", "text": "Native on-device extraction uses NewPipeExtractor, yt-dlp, and MediaSniffer, plus optional Piped, Invidious, Cobalt, or custom servers. Direct MP4/HLS/M3U links and major social/video links work." } },
           { "@type": "Question", "name": "How does the 10-band equalizer work?", "acceptedAnswer": { "@type": "Answer", "text": "AUNIX uses a persistent 32-bit float Media3 BaseAudioProcessor with 10 RBJ parametric bands (31 Hz to 16 kHz), manual preamp, auto-headroom limiter, and 8 presets, configurable under Settings > Audio & EQ." } },
           { "@type": "Question", "name": "How does Background Audio Mode save mobile data?", "acceptedAnswer": { "@type": "Answer", "text": "When switching to Audio Mode or leaving the app in the background (outside PiP), AUNIX disables the video track selection so both video decoding and video segment downloads stop." } },
+          { "@type": "Question", "name": "What are XiTrue ranks and share cards?", "acceptedAnswer": { "@type": "Answer", "text": "XiTrue tracks audible watch hours and tasks offline across 8 ranks from Wood through Crimson, displays a 34x7 watch heatmap, and lets you share PNG cards or expiring offline HTML cards." } },
+          { "@type": "Question", "name": "Which streaming engines and sites are supported?", "acceptedAnswer": { "@type": "Answer", "text": "Native on-device extraction uses NewPipeExtractor, yt-dlp, and MediaSniffer, plus optional Piped, Invidious, Cobalt, or custom servers. Direct MP4/HLS/M3U links and major social/video links work." } },
           { "@type": "Question", "name": "A link fails to load or buffers — what should I try?", "acceptedAnswer": { "@type": "Answer", "text": "Switch the server engine on the Stream card (Native, Piped, Invidious, Cobalt), check Settings > Sources & Extractors, switch Private DNS if a domain is blocked, or import cookies for login/age-restricted links." } },
           { "@type": "Question", "name": "How does TWINS watch-party sync stay accurate?", "acceptedAnswer": { "@type": "Answer", "text": "TWINS uses a host-authoritative sync engine with a 5-sample NTP clock offset (median of 3 lowest RTTs), a 5-second countdown, rate nudging for 80-599ms drift, hard seeking at >=600ms, and an automatic pause if the host goes silent for 8 seconds." } },
           { "@type": "Question", "name": "Can I use TWINS without Supabase or internet?", "acceptedAnswer": { "@type": "Answer", "text": "Yes. Choose Wi-Fi LAN when creating a room to host directly over your local network with zero external server." } },
@@ -58,12 +69,8 @@
           { "@type": "Question", "name": "What data stays strictly on my device?", "acceptedAnswer": { "@type": "Answer", "text": "Your watch history, playlists, XiTrue stats, heatmaps, cookies, and session logs live strictly on-device in private app storage with allowBackup disabled. Incognito mode pauses history and stats recording." } },
           { "@type": "Question", "name": "How do @usernames, 7-day cooldowns, and password resets work?", "acceptedAnswer": { "@type": "Answer", "text": "TWINS accounts use Supabase Auth with 6-digit email OTP sign-in and password reset. Usernames are unique, reserved-word checked, and locked by a database-enforced 7-day cooldown between changes." } },
           { "@type": "Question", "name": "How do I delete my TWINS account?", "acceptedAnswer": { "@type": "Answer", "text": "Open your Profile / Account screen, scroll to the bottom, and confirm deletion by typing your exact username. Account deletion invokes the authenticated delete-account Edge Function." } },
-          { "@type": "Question", "name": "How do I report a bug with diagnostic logs?", "acceptedAnswer": { "@type": "Answer", "text": "Open Settings > Help & Reports to copy your sanitized diagnostics summary, then open a GitHub Issue describing the steps and app version." } },
-          { "@type": "Question", "name": "What is AUNIX?", "acceptedAnswer": { "@type": "Answer", "text": "AUNIX is a native Android 10-16 video and audio player built with Kotlin, Jetpack Compose, Media3 (ExoPlayer), NewPipeExtractor, yt-dlp, and bundled FFmpeg. It combines streaming, offline muxed downloads, a 10-band float equalizer, Custom DoH DNS filtering, on-device XiTrue watch stats, and TWINS watch parties." } },
-          { "@type": "Question", "name": "Is AUNIX free and ad-free?", "acceptedAnswer": { "@type": "Answer", "text": "Yes. AUNIX has no ads, popups, subscriptions, or paid tiers." } },
           { "@type": "Question", "name": "Which Android versions and phones are supported?", "acceptedAnswer": { "@type": "Answer", "text": "Android 10 through Android 16 (API 29-36). Budget and low-RAM phones automatically switch to opaque liteSurface rendering for smooth scrolling." } },
-          { "@type": "Question", "name": "Do I need an account to use AUNIX?", "acceptedAnswer": { "@type": "Answer", "text": "No. Streaming, offline downloads, YouTube Feed, local Library, 10-band EQ, and XiTrue stats work offline without an account. A TWINS account is only needed for online watch rooms or adding friends by @username." } },
-          { "@type": "Question", "name": "What are XiTrue ranks and share cards?", "acceptedAnswer": { "@type": "Answer", "text": "XiTrue tracks audible watch hours and tasks offline across 8 ranks from Wood through Crimson, displays a 34x7 watch heatmap, and lets you share PNG cards or expiring offline HTML cards." } }
+          { "@type": "Question", "name": "How do I report a bug with diagnostic logs?", "acceptedAnswer": { "@type": "Answer", "text": "Open Settings > Help & Reports to copy your sanitized diagnostics summary, then open a GitHub Issue describing the steps and app version." } }
         ]
       }
     ]
@@ -81,18 +88,21 @@
       </a>
 
       <ul class="nav-links" id="navLinks">
-        <li><a href="index.html">Home</a></li>
+        <li><a href="index.html">Overview</a></li>
+        <li><a href="index.html#twins">TWINS</a></li>
         <li><a href="index.html#features">Features</a></li>
         <li><a href="index.html#screenshots">Screens</a></li>
-        <li><a href="index.html#view-map">Map</a></li>
         <li><a href="index.html#download">Download</a></li>
         <li><a href="faq.html" aria-current="page">FAQ</a></li>
-        <li class="mobile-nav-cta"><a class="btn btn-primary" href="index.html#download">Download AUNIX</a></li>
+        <li class="mobile-nav-cta"><a class="btn btn-primary" href="index.html#download" data-track-cta="faq_nav_mobile_download">Download AUNIX</a></li>
       </ul>
 
       <div class="nav-actions">
+        <a class="icon-btn nav-gh" href="https://github.com/yuan-desu-ultea/Y-Play" aria-label="AUNIX on GitHub" title="GitHub Repository" data-track-gh="faq_header">
+          <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 0 0-3.16 19.49c.5.09.68-.22.68-.48v-1.7c-2.78.6-3.37-1.18-3.37-1.18-.45-1.15-1.11-1.46-1.11-1.46-.91-.62.07-.61.07-.61 1 .07 1.53 1.03 1.53 1.03.9 1.53 2.35 1.09 2.92.83.09-.65.35-1.09.63-1.34-2.22-.25-4.56-1.11-4.56-4.95 0-1.09.39-1.99 1.03-2.69-.1-.25-.45-1.27.1-2.65 0 0 .84-.27 2.75 1.02a9.6 9.6 0 0 1 5 0c1.91-1.29 2.75-1.02 2.75-1.02.55 1.38.2 2.4.1 2.65.64.7 1.03 1.6 1.03 2.69 0 3.85-2.34 4.7-4.57 4.94.36.31.68.92.68 1.85v2.75c0 .27.18.58.69.48A10 10 0 0 0 12 2Z"/></svg>
+        </a>
         <button class="icon-btn" id="themeToggle" type="button" aria-label="Switch theme"></button>
-        <a class="btn btn-primary btn-sm" href="index.html#download">Download</a>
+        <a class="btn btn-primary btn-sm" href="index.html#download" data-track-cta="faq_nav_download">Download</a>
         <button class="icon-btn menu-toggle" id="menuToggle" type="button" aria-label="Toggle menu" aria-expanded="false" aria-controls="navLinks">
           <span class="morph-menu" aria-hidden="true"><i></i><i></i><i></i></span>
         </button>
@@ -105,7 +115,7 @@
       <div class="wrap faq-single">
         <div class="pill pill-accent" style="margin-bottom:14px">Help Center &middot; <span data-ver-label>v1.7.5-Stable</span></div>
         <h1 class="h1">Quick answers.</h1>
-        <p class="lead" style="margin-top:10px">Search all 24 answers across Installation, Downloads, Playback, TWINS, Privacy &amp; Security, and Compatibility.</p>
+        <p class="lead" style="margin-top:10px">Search all 24 answers across General, Installation, Downloads, Playback, Streaming, TWINS, Privacy &amp; Security, and Compatibility.</p>
 
         <div class="faq-search-bar" role="search">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
@@ -130,11 +140,13 @@
         <div class="faq-filter-row">
           <div class="gallery-tabs" style="margin-bottom:0" role="group" aria-label="Filter by category">
             <button class="tab-btn active" type="button" data-faq-cat="all">All</button>
+            <button class="tab-btn" type="button" data-faq-cat="general">General</button>
             <button class="tab-btn" type="button" data-faq-cat="installation">Installation</button>
             <button class="tab-btn" type="button" data-faq-cat="downloads">Downloads</button>
             <button class="tab-btn" type="button" data-faq-cat="playback">Playback</button>
+            <button class="tab-btn" type="button" data-faq-cat="streaming">Streaming</button>
             <button class="tab-btn" type="button" data-faq-cat="twins">TWINS</button>
-            <button class="tab-btn" type="button" data-faq-cat="privacy">Privacy &amp; Security</button>
+            <button class="tab-btn" type="button" data-faq-cat="privacy">Privacy</button>
             <button class="tab-btn" type="button" data-faq-cat="compatibility">Compatibility</button>
           </div>
           <span id="faqCount" class="faq-count tnum">24 answers</span>
@@ -150,7 +162,35 @@
           <button class="btn btn-sm" id="faqReset" type="button">Reset Search &amp; Filters</button>
         </div>
 
-        <!-- 1. Installation (4) -->
+        <!-- 1. General (3) -->
+        <section class="faq-group" id="general" data-group="general">
+          <h2 class="faq-group-title">General</h2>
+          <div class="faq-list">
+            <details class="faq-item" id="what-is-yplay">
+              <summary><span>What is AUNIX?</span><span class="morph-pm" aria-hidden="true"><i></i><i></i></span></summary>
+              <div class="faq-body">
+                <p>AUNIX is a native Android 10&ndash;16 video and audio player built with Kotlin, Jetpack Compose, Media3 (ExoPlayer), NewPipeExtractor, <code>yt-dlp</code>, and bundled FFmpeg. It combines fast streaming, offline muxed downloads, a 32-bit float 10-band equalizer, Custom DoH DNS filtering, on-device XiTrue stats, and TWINS watch parties in one app.</p>
+                <div class="faq-actions"><button class="copy-btn" type="button" data-copy="https://yuan-desu-ultea.github.io/Y-Play/faq.html#what-is-yplay"><svg class="ico-cp" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg><svg class="ico-ok" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 4.5 4.5L19 7"/></svg><span>Copy link</span></button></div>
+              </div>
+            </details>
+            <details class="faq-item" id="free-and-adfree">
+              <summary><span>Is AUNIX free and ad-free?</span><span class="morph-pm" aria-hidden="true"><i></i><i></i></span></summary>
+              <div class="faq-body">
+                <p>Yes. AUNIX has zero ads, popups, subscriptions, or paid tiers. All features are unlocked out of the box.</p>
+                <div class="faq-actions"><button class="copy-btn" type="button" data-copy="https://yuan-desu-ultea.github.io/Y-Play/faq.html#free-and-adfree"><svg class="ico-cp" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg><svg class="ico-ok" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 4.5 4.5L19 7"/></svg><span>Copy link</span></button></div>
+              </div>
+            </details>
+            <details class="faq-item" id="account-needed">
+              <summary><span>Do I need an account to use AUNIX?</span><span class="morph-pm" aria-hidden="true"><i></i><i></i></span></summary>
+              <div class="faq-body">
+                <p>No. Streaming, offline downloads, the YouTube Feed, local Library, 10-band EQ, and XiTrue stats all work with <strong>no login required</strong>. A TWINS account is only needed if you want online synced rooms, friend streaks, or adding friends by <code>@username</code>.</p>
+                <div class="faq-actions"><button class="copy-btn" type="button" data-copy="https://yuan-desu-ultea.github.io/Y-Play/faq.html#account-needed"><svg class="ico-cp" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg><svg class="ico-ok" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 4.5 4.5L19 7"/></svg><span>Copy link</span></button></div>
+              </div>
+            </details>
+          </div>
+        </section>
+
+        <!-- 2. Installation (4) -->
         <section class="faq-group" id="installation" data-group="installation">
           <h2 class="faq-group-title">Installation</h2>
           <div class="faq-list">
@@ -186,7 +226,7 @@
           </div>
         </section>
 
-        <!-- 2. Downloads (3) -->
+        <!-- 3. Downloads (3) -->
         <section class="faq-group" id="downloads" data-group="downloads">
           <h2 class="faq-group-title">Downloads</h2>
           <div class="faq-list">
@@ -214,17 +254,10 @@
           </div>
         </section>
 
-        <!-- 3. Playback (4) -->
+        <!-- 4. Playback (3) -->
         <section class="faq-group" id="playback" data-group="playback">
-          <h2 class="faq-group-title">Playback</h2>
+          <h2 class="faq-group-title">Playback &amp; Audio</h2>
           <div class="faq-list">
-            <details class="faq-item" id="streaming-engines">
-              <summary><span>Which streaming engines and links are supported?</span><span class="morph-pm" aria-hidden="true"><i></i><i></i></span></summary>
-              <div class="faq-body">
-                <p>The default <strong>Native</strong> mode resolves links directly on your device using NewPipeExtractor, <code>yt-dlp</code>, and MediaSniffer. You can also switch per-request on the <strong>Stream</strong> card to Piped, Invidious, Cobalt, or a Custom Server, plus direct MP4/HLS/M3U links and major social video platforms (X, TikTok, Instagram, Reddit).</p>
-                <div class="faq-actions"><button class="copy-btn" type="button" data-copy="https://yuan-desu-ultea.github.io/Y-Play/faq.html#streaming-engines"><svg class="ico-cp" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg><svg class="ico-ok" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 4.5 4.5L19 7"/></svg><span>Copy link</span></button></div>
-              </div>
-            </details>
             <details class="faq-item" id="equalizer">
               <summary><span>How does the 10-band equalizer work?</span><span class="morph-pm" aria-hidden="true"><i></i><i></i></span></summary>
               <div class="faq-body">
@@ -237,6 +270,27 @@
               <div class="faq-body">
                 <p>When you switch to Audio Mode or leave the app in the background (outside Picture-in-Picture), AUNIX disables video track selection in Media3 so both video decoding and video segment downloads stop completely.</p>
                 <div class="faq-actions"><button class="copy-btn" type="button" data-copy="https://yuan-desu-ultea.github.io/Y-Play/faq.html#bg-audio-data"><svg class="ico-cp" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg><svg class="ico-ok" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 4.5 4.5L19 7"/></svg><span>Copy link</span></button></div>
+              </div>
+            </details>
+            <details class="faq-item" id="xitrue-ranks">
+              <summary><span>What are XiTrue ranks and share cards?</span><span class="morph-pm" aria-hidden="true"><i></i><i></i></span></summary>
+              <div class="faq-body">
+                <p>XiTrue converts audible watch time and tasks into offline points across 8 ranks: <strong>Wood &rarr; Silver &rarr; Platinum &rarr; Gold &rarr; Emerald &rarr; Diamond &rarr; Ruby &rarr; Crimson</strong>. Share a PNG card or an expiring offline <code>.html</code> XT Card with friends; public QR codes carry only the app download link, never private keys.</p>
+                <div class="faq-actions"><button class="copy-btn" type="button" data-copy="https://yuan-desu-ultea.github.io/Y-Play/faq.html#xitrue-ranks"><svg class="ico-cp" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg><svg class="ico-ok" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 4.5 4.5L19 7"/></svg><span>Copy link</span></button></div>
+              </div>
+            </details>
+          </div>
+        </section>
+
+        <!-- 5. Streaming (2) -->
+        <section class="faq-group" id="streaming" data-group="streaming">
+          <h2 class="faq-group-title">Streaming</h2>
+          <div class="faq-list">
+            <details class="faq-item" id="streaming-engines">
+              <summary><span>Which streaming engines and links are supported?</span><span class="morph-pm" aria-hidden="true"><i></i><i></i></span></summary>
+              <div class="faq-body">
+                <p>The default <strong>Native</strong> mode resolves links directly on your device using NewPipeExtractor, <code>yt-dlp</code>, and MediaSniffer. You can also switch per-request on the <strong>Stream</strong> card to Piped, Invidious, Cobalt, or a Custom Server, plus direct MP4/HLS/M3U links and major social video platforms (X, TikTok, Instagram, Reddit).</p>
+                <div class="faq-actions"><button class="copy-btn" type="button" data-copy="https://yuan-desu-ultea.github.io/Y-Play/faq.html#streaming-engines"><svg class="ico-cp" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg><svg class="ico-ok" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 4.5 4.5L19 7"/></svg><span>Copy link</span></button></div>
               </div>
             </details>
             <details class="faq-item" id="link-fails">
@@ -254,7 +308,7 @@
           </div>
         </section>
 
-        <!-- 4. TWINS (3) -->
+        <!-- 6. TWINS (3) -->
         <section class="faq-group" id="twins" data-group="twins">
           <h2 class="faq-group-title">TWINS Watch Party</h2>
           <div class="faq-list">
@@ -289,9 +343,9 @@
           </div>
         </section>
 
-        <!-- 5. Privacy and Security (5) -->
+        <!-- 7. Privacy & Security (4) -->
         <section class="faq-group" id="privacy" data-group="privacy">
-          <h2 class="faq-group-title">Privacy and Security</h2>
+          <h2 class="faq-group-title">Privacy &amp; Security</h2>
           <div class="faq-list">
             <details class="faq-item" id="doh-dns">
               <summary><span>How does the Custom DoH DNS AdBlocker work?</span><span class="morph-pm" aria-hidden="true"><i></i><i></i></span></summary>
@@ -321,34 +375,13 @@
                 <div class="faq-actions"><button class="copy-btn" type="button" data-copy="https://yuan-desu-ultea.github.io/Y-Play/faq.html#delete-account"><svg class="ico-cp" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg><svg class="ico-ok" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 4.5 4.5L19 7"/></svg><span>Copy link</span></button></div>
               </div>
             </details>
-            <details class="faq-item" id="report-bug">
-              <summary><span>How do I report a bug with diagnostic logs?</span><span class="morph-pm" aria-hidden="true"><i></i><i></i></span></summary>
-              <div class="faq-body" id="troubleshooting">
-                <p>Open <strong>Settings &rarr; Help &amp; Reports</strong> and tap <strong>Submit Issue Report</strong> to copy a sanitized summary of your version, DNS status, and recent logs. Paste it into a <a href="https://github.com/yuan-desu-ultea/Y-Play/issues">GitHub Issue</a> with steps to reproduce.</p>
-                <div class="faq-actions"><button class="copy-btn" type="button" data-copy="https://yuan-desu-ultea.github.io/Y-Play/faq.html#report-bug"><svg class="ico-cp" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg><svg class="ico-ok" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 4.5 4.5L19 7"/></svg><span>Copy link</span></button></div>
-              </div>
-            </details>
           </div>
         </section>
 
-        <!-- 6. Compatibility (5) -->
+        <!-- 8. Compatibility & Support (2) -->
         <section class="faq-group" id="compatibility" data-group="compatibility">
-          <h2 class="faq-group-title">Compatibility</h2>
+          <h2 class="faq-group-title">Compatibility &amp; Support</h2>
           <div class="faq-list">
-            <details class="faq-item" id="what-is-yplay">
-              <summary><span>What is AUNIX?</span><span class="morph-pm" aria-hidden="true"><i></i><i></i></span></summary>
-              <div class="faq-body">
-                <p>AUNIX is a native Android 10&ndash;16 video and audio player built with Kotlin, Jetpack Compose, Media3 (ExoPlayer), NewPipeExtractor, <code>yt-dlp</code>, and bundled FFmpeg. It combines fast streaming, offline muxed downloads, a 32-bit float 10-band equalizer, Custom DoH DNS filtering, on-device XiTrue stats, and TWINS watch parties in one app.</p>
-                <div class="faq-actions"><button class="copy-btn" type="button" data-copy="https://yuan-desu-ultea.github.io/Y-Play/faq.html#what-is-yplay"><svg class="ico-cp" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg><svg class="ico-ok" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 4.5 4.5L19 7"/></svg><span>Copy link</span></button></div>
-              </div>
-            </details>
-            <details class="faq-item" id="free-and-adfree">
-              <summary><span>Is AUNIX free and ad-free?</span><span class="morph-pm" aria-hidden="true"><i></i><i></i></span></summary>
-              <div class="faq-body">
-                <p>Yes. AUNIX has zero ads, popups, subscriptions, or paid tiers. All features are unlocked out of the box.</p>
-                <div class="faq-actions"><button class="copy-btn" type="button" data-copy="https://yuan-desu-ultea.github.io/Y-Play/faq.html#free-and-adfree"><svg class="ico-cp" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg><svg class="ico-ok" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 4.5 4.5L19 7"/></svg><span>Copy link</span></button></div>
-              </div>
-            </details>
             <details class="faq-item" id="android-versions">
               <summary><span>Which Android versions and phones are supported?</span><span class="morph-pm" aria-hidden="true"><i></i><i></i></span></summary>
               <div class="faq-body">
@@ -356,18 +389,11 @@
                 <div class="faq-actions"><button class="copy-btn" type="button" data-copy="https://yuan-desu-ultea.github.io/Y-Play/faq.html#android-versions"><svg class="ico-cp" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg><svg class="ico-ok" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 4.5 4.5L19 7"/></svg><span>Copy link</span></button></div>
               </div>
             </details>
-            <details class="faq-item" id="account-needed">
-              <summary><span>Do I need an account to use AUNIX?</span><span class="morph-pm" aria-hidden="true"><i></i><i></i></span></summary>
-              <div class="faq-body">
-                <p>No. Streaming, offline downloads, the YouTube Feed, local Library, 10-band EQ, and XiTrue stats all work with <strong>no login required</strong>. A TWINS account is only needed if you want online synced rooms, friend streaks, or adding friends by <code>@username</code>.</p>
-                <div class="faq-actions"><button class="copy-btn" type="button" data-copy="https://yuan-desu-ultea.github.io/Y-Play/faq.html#account-needed"><svg class="ico-cp" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg><svg class="ico-ok" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 4.5 4.5L19 7"/></svg><span>Copy link</span></button></div>
-              </div>
-            </details>
-            <details class="faq-item" id="xitrue-ranks">
-              <summary><span>What are XiTrue ranks and share cards?</span><span class="morph-pm" aria-hidden="true"><i></i><i></i></span></summary>
-              <div class="faq-body">
-                <p>XiTrue converts audible watch time and tasks into offline points across 8 ranks: <strong>Wood &rarr; Silver &rarr; Platinum &rarr; Gold &rarr; Emerald &rarr; Diamond &rarr; Ruby &rarr; Crimson</strong>. Share a PNG card or an expiring offline <code>.html</code> XT Card with friends; public QR codes carry only the app download link, never private keys.</p>
-                <div class="faq-actions"><button class="copy-btn" type="button" data-copy="https://yuan-desu-ultea.github.io/Y-Play/faq.html#xitrue-ranks"><svg class="ico-cp" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg><svg class="ico-ok" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 4.5 4.5L19 7"/></svg><span>Copy link</span></button></div>
+            <details class="faq-item" id="report-bug">
+              <summary><span>How do I report a bug with diagnostic logs?</span><span class="morph-pm" aria-hidden="true"><i></i><i></i></span></summary>
+              <div class="faq-body" id="troubleshooting">
+                <p>Open <strong>Settings &rarr; Help &amp; Reports</strong> and tap <strong>Submit Issue Report</strong> to copy a sanitized summary of your version, DNS status, and recent logs. Paste it into a <a href="https://github.com/yuan-desu-ultea/Y-Play/issues">GitHub Issue</a> with steps to reproduce.</p>
+                <div class="faq-actions"><button class="copy-btn" type="button" data-copy="https://yuan-desu-ultea.github.io/Y-Play/faq.html#report-bug"><svg class="ico-cp" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg><svg class="ico-ok" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 4.5 4.5L19 7"/></svg><span>Copy link</span></button></div>
               </div>
             </details>
           </div>
@@ -379,7 +405,7 @@
             <p>Open a GitHub Issue with your Android version and AUNIX build number, or jump back to the Download Center.</p>
           </div>
           <div style="display:flex;gap:10px;flex-wrap:wrap">
-            <a class="btn btn-primary" href="https://github.com/yuan-desu-ultea/Y-Play/issues">Report an Issue</a>
+            <a class="btn btn-primary" href="https://github.com/yuan-desu-ultea/Y-Play/issues" data-track-gh="faq_issue">Report an Issue</a>
             <a class="btn" href="index.html#download">Download Center</a>
           </div>
         </div>
@@ -402,6 +428,7 @@
           <ul>
             <li><a href="index.html#showcase">Showcase</a></li>
             <li><a href="index.html#features">Features</a></li>
+            <li><a href="index.html#twins">TWINS</a></li>
             <li><a href="index.html#view-map">View Map</a></li>
             <li><a href="index.html#download">Download</a></li>
           </ul>
@@ -432,6 +459,7 @@
     </div>
   </footer>
 
-  <script src="assets/site.js?v=20261228n" defer></script>
+  <div class="sr-only" role="status" aria-live="polite" id="a11yAnnouncer"></div>
+  <script src="assets/site.js?v=20261228s" defer></script>
 </body>
 </html>
