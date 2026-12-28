@@ -26,7 +26,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&family=Plus+Jakarta+Sans:wght@700;800&display=swap" />
-  <link rel="stylesheet" href="assets/site.css?v=20261228d" />
+  <link rel="stylesheet" href="assets/site.css?v=20261228e" />
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
@@ -61,11 +61,11 @@
       </a>
 
       <ul class="nav-links" id="navLinks">
-        <li><a href="index.html" aria-current="page">Home</a></li>
-        <li><a href="#features">Features</a></li>
-        <li><a href="#screenshots">Screenshots</a></li>
-        <li><a href="#download">Download</a></li>
-        <li><a href="faq.html">FAQ</a></li>
+        <li><a href="index.html" aria-current="page"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/></svg>Home</a></li>
+        <li><a href="#features"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2 14.9 8.6 22 9.3l-5.4 4.7 1.6 7-6.2-3.7-6.2 3.7 1.6-7L2 9.3l7.1-.7z"/></svg>Features</a></li>
+        <li><a href="#screenshots"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="10" r="1.5"/><path d="m21 16-5-5-6 6"/></svg>Screenshots</a></li>
+        <li><a href="#download"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0-4.5-4.5M12 15l4.5-4.5M4 19h16"/></svg>Download</a></li>
+        <li><a href="faq.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 0 1 4.9.8c0 1.7-2.4 2.2-2.4 3.7M12 17h.01"/></svg>FAQ</a></li>
         <li class="mobile-nav-cta"><a class="btn btn-primary" href="#download">Download APK</a></li>
       </ul>
 
@@ -95,7 +95,7 @@
           <h1 class="h1">Stream, download &amp; sync. <span class="h1-accent">Zero ads.</span></h1>
 
           <p class="lead">
-            One fast Android player for YouTube, direct links, offline MP4/MP3/Opus downloads, a 10-band float EQ, AdGuard DoH DNS, and private TWINS watch parties.
+            Fast, ad-free Android player for streaming, offline downloads, and synced watch parties.
           </p>
 
           <div class="hero-cta">
@@ -108,32 +108,52 @@
           </div>
 
           <div class="hero-trust">
-            <span>
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 4 6v6c0 5 3.4 8.5 8 9 4.6-.5 8-4 8-9V6l-8-3z"/><path d="m9 12 2 2 4-4"/></svg>
+            <span class="trust-chip">
+              <span class="trust-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 4 6v6c0 5 3.4 8.5 8 9 4.6-.5 8-4 8-9V6l-8-3z"/><path d="m9 12 2 2 4-4"/></svg></span>
               SHA-256 Verified
             </span>
-            <span>
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 4.5 4.5L19 7"/></svg>
+            <span class="trust-chip">
+              <span class="trust-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 4.5 4.5L19 7"/></svg></span>
               Free &amp; Ad-Free
             </span>
-            <span>
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 4.5 4.5L19 7"/></svg>
+            <span class="trust-chip">
+              <span class="trust-ic ic-crimson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="3" width="12" height="18" rx="3"/><path d="M10.5 18h3"/></svg></span>
               Android 10&ndash;16
             </span>
           </div>
         </div>
 
-        <div class="hero-visual" aria-label="AUNIX v1.7.5-Stable app preview">
+        <div class="hero-visual" id="heroDeck" aria-label="AUNIX v1.7.5-Stable interactive app preview">
           <div class="hero-glow" aria-hidden="true"></div>
           <div class="hero-float hero-float-top" aria-hidden="true">
             <span class="dot"></span>
             <span>DoH DNS &middot; AdGuard On</span>
           </div>
-          <div class="phone-frame phone-main">
-            <img src="assets/screenshots/home.png" alt="AUNIX v1.7.5-Stable Home screen showing XiTrue card, hero carousel, YouTube and TWINS bento tiles, Library, Playlists, and Audio" width="1080" height="2400" />
+          <div class="hero-deck">
+            <button class="deck-arrow deck-prev" type="button" aria-label="Previous screen">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 6-6 6 6 6"/></svg>
+            </button>
+            <div class="phone-frame phone-main">
+              <div class="phone-screen" aria-label="Swipe left or right to preview screens">
+                <div class="phone-track">
+                  <div class="phone-slide" data-label="Home"><img src="assets/screenshots/home.png" alt="AUNIX Home screen" width="1080" height="2400" /></div>
+                  <div class="phone-slide" data-label="YouTube"><img src="assets/screenshots/youtube_search.png" alt="AUNIX YouTube Feed with search" width="1080" height="2400" /></div>
+                  <div class="phone-slide" data-label="Stream"><img src="assets/screenshots/stream.png" alt="AUNIX Stream tab" width="1080" height="2400" /></div>
+                  <div class="phone-slide" data-label="TWINS"><img src="assets/screenshots/twins.png" alt="AUNIX TWINS Watch Party" width="1080" height="2400" /></div>
+                  <div class="phone-slide" data-label="Settings"><img src="assets/screenshots/settings.png" alt="AUNIX Settings" width="1080" height="2400" /></div>
+                </div>
+              </div>
+            </div>
+            <div class="phone-frame phone-back" aria-hidden="true">
+              <img src="assets/screenshots/youtube_search.png" alt="" width="1080" height="2400" />
+            </div>
+            <button class="deck-arrow deck-next" type="button" aria-label="Next screen">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg>
+            </button>
           </div>
-          <div class="phone-frame phone-back" aria-hidden="true">
-            <img src="assets/screenshots/youtube_search.png" alt="" width="1080" height="2400" />
+          <div class="deck-meta">
+            <div class="deck-dots" id="deckDots" aria-label="Choose preview slide"></div>
+            <span class="deck-label" id="deckLabel">Home</span>
           </div>
           <div class="hero-float hero-float-bot" aria-hidden="true">
             <span class="dot dot-accent"></span>
@@ -605,6 +625,6 @@
     <img id="lightboxImg" src="assets/screenshots/home.png" alt="Expanded AUNIX screenshot" />
   </div>
 
-  <script src="assets/site.js?v=20261228d" defer></script>
+  <script src="assets/site.js?v=20261228e" defer></script>
 </body>
 </html>

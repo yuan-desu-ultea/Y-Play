@@ -49,6 +49,7 @@
   updateProgress();
 
   // Mobile nav drawer + outside-click close
+  const reduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   const menuBtn = document.getElementById("menuToggle");
   const navLinks = document.getElementById("navLinks");
   if (menuBtn && navLinks) {
@@ -72,9 +73,161 @@
     });
   }
 
+  // Sliding glass indicator inside segmented desktop nav + scroll-spy
+  if (navLinks) {
+    const items = Array.from(navLinks.querySelectorAll("a:not(.btn)"));
+    let indicator = navLinks.querySelector(".nav-indicator");
+    if (!indicator && items.length) {
+      indicator = document.createElement("span");
+      indicator.className = "nav-indicator";
+      indicator.setAttribute("aria-hidden", "true");
+      navLinks.prepend(indicator);
+    }
+    const moveIndicator = (target) => {
+      if (!indicator || !target || window.innerWidth <= 720) {
+        if (indicator) indicator.style.opacity = "0";
+        return;
+      }
+      const navRect = navLinks.getBoundingClientRect();
+      const r = target.getBoundingClientRect();
+      indicator.style.width = r.width.toFixed(1) + "px";
+      indicator.style.transform = `translateX(${(r.left - navRect.left - 4).toFixed(1)}px)`;
+      indicator.style.opacity = "1";
+    };
+    const getActive = () =>
+      items.find((a) => a.classList.contains("is-active")) ||
+      items.find((a) => a.getAttribute("aria-current") === "page") ||
+      items[0];
+    requestAnimationFrame(() => moveIndicator(getActive()));
+    window.addEventListener("resize", () => moveIndicator(getActive()));
+    items.forEach((a) => {
+      a.addEventListener("mouseenter", () => moveIndicator(a));
+      a.addEventListener("focus", () => moveIndicator(a));
+      a.addEventListener("click", () => {
+        items.forEach((x) => x.classList.remove("is-active"));
+        a.classList.add("is-active");
+        moveIndicator(a);
+      });
+    });
+    navLinks.addEventListener("mouseleave", () => moveIndicator(getActive()));
+    const sectionIds = ["features", "screenshots", "download"];
+    const sections = sectionIds.map((id) => document.getElementById(id)).filter(Boolean);
+    if (sections.length && "IntersectionObserver" in window) {
+      const navSpy = new IntersectionObserver(
+        (entries) => {
+          const vis = entries.find((en) => en.isIntersecting);
+          if (vis) {
+            const match = items.find((a) => a.getAttribute("href") === "#" + vis.target.id);
+            if (match) {
+              items.forEach((x) => x.classList.remove("is-active"));
+              match.classList.add("is-active");
+              moveIndicator(match);
+            }
+          } else if (window.scrollY < 260) {
+            items.forEach((x) => x.classList.remove("is-active"));
+            moveIndicator(getActive());
+          }
+        },
+        { rootMargin: "-30% 0px -55% 0px" }
+      );
+      sections.forEach((s) => navSpy.observe(s));
+      window.addEventListener("scroll", () => {
+        if (window.scrollY < 240) {
+          items.forEach((x) => x.classList.remove("is-active"));
+          moveIndicator(getActive());
+        }
+      }, { passive: true });
+    }
+  }
+
+  // Interactive swipe-to-slide Hero phone carousel (drag, touch, arrows, dots, auto-slide)
+  const deck = document.getElementById("heroDeck");
+  if (deck) {
+    const track = deck.querySelector(".phone-track");
+    const screen = deck.querySelector(".phone-screen");
+    const slides = Array.from(deck.querySelectorAll(".phone-slide"));
+    const backImg = deck.querySelector(".phone-back img");
+    const dotsWrap = document.getElementById("deckDots");
+    const lbl = document.getElementById("deckLabel");
+    const prevBtn = deck.querySelector(".deck-prev");
+    const nextBtn = deck.querySelector(".deck-next");
+    let cur = 0;
+    let dragging = false;
+    let startX = 0;
+    let deltaX = 0;
+    let paused = false;
+
+    const dots = dotsWrap
+      ? slides.map((s, i) => {
+          const b = document.createElement("button");
+          b.type = "button";
+          b.className = "deck-dot" + (i === 0 ? " active" : "");
+          b.setAttribute("aria-label", "Show " + (s.dataset.label || "slide " + (i + 1)));
+          b.addEventListener("click", () => goTo(i));
+          dotsWrap.appendChild(b);
+          return b;
+        })
+      : [];
+
+    function render(animate = true) {
+      if (track) {
+        track.classList.toggle("is-dragging", !animate);
+        track.style.transform = `translateX(${(-cur * 100)}%)`;
+      }
+      if (backImg) {
+        const nextSlide = slides[(cur + 1) % slides.length];
+        const nextImg = nextSlide && nextSlide.querySelector("img");
+        if (nextImg) backImg.src = nextImg.getAttribute("src");
+      }
+      dots.forEach((d, i) => d.classList.toggle("active", i === cur));
+      if (lbl) lbl.textContent = slides[cur].dataset.label || "";
+    }
+    function goTo(i) {
+      cur = ((i % slides.length) + slides.length) % slides.length;
+      render(true);
+    }
+    if (prevBtn) prevBtn.addEventListener("click", () => goTo(cur - 1));
+    if (nextBtn) nextBtn.addEventListener("click", () => goTo(cur + 1));
+
+    if (screen && track) {
+      screen.addEventListener("pointerdown", (e) => {
+        dragging = true;
+        paused = true;
+        startX = e.clientX;
+        deltaX = 0;
+        screen.setPointerCapture(e.pointerId);
+        track.classList.add("is-dragging");
+      });
+      screen.addEventListener("pointermove", (e) => {
+        if (!dragging) return;
+        deltaX = e.clientX - startX;
+        const pct = (deltaX / Math.max(1, screen.clientWidth)) * 100;
+        track.style.transform = `translateX(${(-cur * 100 + pct).toFixed(2)}%)`;
+      });
+      const finish = () => {
+        if (!dragging) return;
+        dragging = false;
+        paused = false;
+        if (Math.abs(deltaX) > 42) {
+          goTo(deltaX < 0 ? cur + 1 : cur - 1);
+        } else {
+          render(true);
+        }
+        deltaX = 0;
+      };
+      screen.addEventListener("pointerup", finish);
+      screen.addEventListener("pointercancel", finish);
+    }
+    deck.addEventListener("mouseenter", () => { paused = true; });
+    deck.addEventListener("mouseleave", () => { paused = false; });
+    if (!reduced) {
+      setInterval(() => { if (!paused && !document.hidden) goTo(cur + 1); }, 4500);
+    }
+    render(true);
+  }
+
   // Pointer-tracking glass spotlight sheen on cards + subtle hero phone tilt (fine pointers only)
   const canHover = window.matchMedia && window.matchMedia("(hover: hover) and (pointer: fine)").matches;
-  const reduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   if (canHover && !reduced) {
     document.querySelectorAll(".card, .dl-card").forEach((el) => {
       el.addEventListener("pointermove", (e) => {
