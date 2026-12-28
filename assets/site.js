@@ -3,8 +3,9 @@
   "use strict";
 
   const root = document.documentElement;
+  const THEMES = ["dark", "light", "mono"];
   const savedTheme = localStorage.getItem("yplay_site_theme");
-  if (savedTheme === "light" || savedTheme === "dark") {
+  if (THEMES.includes(savedTheme)) {
     root.setAttribute("data-theme", savedTheme);
   } else if (window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches) {
     root.setAttribute("data-theme", "light");
@@ -13,25 +14,35 @@
   }
 
   const themeBtn = document.getElementById("themeToggle");
+  const themeTiles = document.querySelectorAll("[data-set-theme]");
+  function applyTheme(next) {
+    if (!THEMES.includes(next)) next = "dark";
+    root.setAttribute("data-theme", next);
+    try { localStorage.setItem("yplay_site_theme", next); } catch (e) {}
+    themeTiles.forEach((t) => t.classList.toggle("is-current", t.getAttribute("data-set-theme") === next));
+    if (themeBtn) {
+      const label = next === "dark" ? "Dark" : next === "light" ? "Light" : "Mono";
+      const nxt = THEMES[(THEMES.indexOf(next) + 1) % THEMES.length];
+      themeBtn.setAttribute("aria-label", `Theme: ${label} — switch to ${nxt}`);
+      themeBtn.setAttribute("title", `Theme: ${label} (click for ${nxt})`);
+    }
+  }
   if (themeBtn) {
-    // Persistent dual SVG icons so CSS rotates + cross-fades Sun <-> Moon smoothly!
     themeBtn.innerHTML =
       '<span class="theme-morph" aria-hidden="true">' +
         '<svg class="ico-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32l1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41m11.32-11.32l1.41-1.41"/></svg>' +
         '<svg class="ico-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>' +
+        '<svg class="ico-mono" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 0 0 18z" fill="currentColor"/></svg>' +
       '</span>';
-    const syncThemeAria = () => {
-      const isLight = root.getAttribute("data-theme") === "light";
-      themeBtn.setAttribute("aria-label", isLight ? "Switch to dark theme" : "Switch to light theme");
-    };
-    syncThemeAria();
     themeBtn.addEventListener("click", () => {
-      const next = root.getAttribute("data-theme") === "light" ? "dark" : "light";
-      root.setAttribute("data-theme", next);
-      localStorage.setItem("yplay_site_theme", next);
-      syncThemeAria();
+      const cur = root.getAttribute("data-theme") || "dark";
+      applyTheme(THEMES[(THEMES.indexOf(cur) + 1) % THEMES.length]);
     });
   }
+  themeTiles.forEach((btn) => {
+    btn.addEventListener("click", () => applyTheme(btn.getAttribute("data-set-theme")));
+  });
+  applyTheme(root.getAttribute("data-theme") || "dark");
 
   // Top scroll progress crimson hairline + header elevation + Back-to-Top glass FAB w/ ring
   const headerEl = document.querySelector(".site-header");
@@ -141,7 +152,7 @@
       });
     });
     navLinks.addEventListener("mouseleave", () => moveIndicator(getActive()));
-    const sectionIds = ["features", "screenshots", "download"];
+    const sectionIds = ["features", "view-map", "screenshots", "download"];
     const sections = sectionIds.map((id) => document.getElementById(id)).filter(Boolean);
     if (sections.length && "IntersectionObserver" in window) {
       const navSpy = new IntersectionObserver(
@@ -449,7 +460,26 @@
 
   const lightbox = document.getElementById("lightbox");
   const lightboxImg = document.getElementById("lightboxImg");
+  const lightboxCap = document.getElementById("lightboxCap");
+  const lightboxTitle = document.getElementById("lightboxTitle");
+  const lightboxSub = document.getElementById("lightboxSub");
   const lightboxClose = document.getElementById("lightboxClose");
+  function openPreview(src, alt, title, sub) {
+    if (!lightbox || !lightboxImg) return;
+    lightboxImg.src = src;
+    lightboxImg.alt = alt || title || "AUNIX preview";
+    if (lightboxCap && lightboxTitle && lightboxSub) {
+      if (title) {
+        lightboxTitle.textContent = title;
+        lightboxSub.textContent = sub || "";
+        lightboxCap.hidden = false;
+      } else {
+        lightboxCap.hidden = true;
+      }
+    }
+    lightbox.hidden = false;
+    document.body.style.overflow = "hidden";
+  }
   function closeLightbox() {
     if (!lightbox) return;
     lightbox.hidden = true;
@@ -459,11 +489,20 @@
     shotCards.forEach((card) => {
       card.addEventListener("click", () => {
         const img = card.querySelector("img");
+        const st = card.querySelector("strong");
+        const sp = card.querySelector(".shot-cap span");
         if (!img) return;
-        lightboxImg.src = img.currentSrc || img.src;
-        lightboxImg.alt = img.alt || "AUNIX screenshot";
-        lightbox.hidden = false;
-        document.body.style.overflow = "hidden";
+        openPreview(img.currentSrc || img.src, img.alt, st && st.textContent, sp && sp.textContent);
+      });
+    });
+    document.querySelectorAll("[data-map-src]").forEach((node) => {
+      node.addEventListener("click", () => {
+        openPreview(
+          node.getAttribute("data-map-src"),
+          node.getAttribute("data-map-title"),
+          node.getAttribute("data-map-title"),
+          node.getAttribute("data-map-sub")
+        );
       });
     });
     lightbox.addEventListener("click", (e) => {

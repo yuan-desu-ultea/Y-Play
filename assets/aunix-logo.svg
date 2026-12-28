@@ -1,25 +1,24 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
   <defs>
-    <radialGradient id="aunixSquircleBg" cx="24%" cy="20%" r="86%">
-      <stop offset="0%" stop-color="#292B30"/>
-      <stop offset="48%" stop-color="#15161A"/>
-      <stop offset="100%" stop-color="#070709"/>
-    </radialGradient>
-    <linearGradient id="aunixWhite" x1="0%" y1="0%" x2="80%" y2="100%">
-      <stop offset="0%" stop-color="#FFFFFF"/>
-      <stop offset="70%" stop-color="#F2F4F7"/>
-      <stop offset="100%" stop-color="#D9DCE4"/>
+    <linearGradient id="axTile" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#E02436"/>
+      <stop offset="48%" stop-color="#B81523"/>
+      <stop offset="100%" stop-color="#6E0A14"/>
     </linearGradient>
-    <linearGradient id="aunixCrimson" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#FC3538"/>
-      <stop offset="55%" stop-color="#FB0B18"/>
-      <stop offset="100%" stop-color="#D10712"/>
+    <linearGradient id="axSheen" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="rgba(255,255,255,0.22)"/>
+      <stop offset="100%" stop-color="rgba(255,255,255,0)"/>
     </linearGradient>
+    <mask id="axCut">
+      <rect x="0" y="0" width="48" height="48" fill="#FFFFFF"/>
+      <path d="M11.5 15 L39.5 43 M36.5 15 L8.5 43" stroke="#000000" stroke-width="3.2" stroke-linecap="butt"/>
+    </mask>
   </defs>
-  <rect x="4" y="4" width="120" height="120" rx="34" fill="url(#aunixSquircleBg)"/>
-  <rect x="5" y="5" width="118" height="118" rx="33" fill="none" stroke="rgba(255,255,255,0.14)" stroke-width="1.5"/>
-  <!-- Bold geometric 'A' outer chevron -->
-  <path d="M64 26 L98 94 Q100 98 95.5 98 L83 98 Q79.5 98 78 94.5 L64 65 L50 94.5 Q48.5 98 45 98 L32.5 98 Q28 98 30 94 Z" fill="url(#aunixWhite)"/>
-  <!-- Crimson play-triangle core inside the A -->
-  <path d="M57 74.5 Q57 71.5 59.6 73 L74.2 81.5 Q76.8 83 74.2 84.5 L59.6 93 Q57 94.5 57 91.5 Z" fill="url(#aunixCrimson)"/>
+  <rect x="4" y="4" width="120" height="120" rx="34" fill="url(#axTile)"/>
+  <rect x="4" y="4" width="120" height="62" rx="34" fill="url(#axSheen)"/>
+  <rect x="5" y="5" width="118" height="118" rx="33" fill="none" stroke="rgba(255,255,255,0.26)" stroke-width="1.5"/>
+  <!-- Exact 1:1 45° parallel chevron A × X monogram centered cleanly inside tile -->
+  <g transform="translate(18, 18) scale(1.92)">
+    <path d="M24 5.5 L6.2 41.5 L15 41.5 L24 32.5 L33 41.5 L41.8 41.5 Z" fill="#FFFFFF" mask="url(#axCut)"/>
+  </g>
 </svg>
