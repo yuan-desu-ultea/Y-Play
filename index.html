@@ -176,55 +176,132 @@
         </div>
 
         <div class="bento">
-          <article class="card span-6">
-            <div class="card-icon ic-ok">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="12" r="5"/><circle cx="15" cy="12" r="5"/><path d="M11 9.5 14 12l-3 2.5z"/></svg>
+          <div class="flip-card span-6" tabindex="0" role="button" aria-pressed="false" aria-label="TWINS Watch Parties — flip for technical specs">
+            <div class="flip-inner">
+              <div class="card flip-face flip-front">
+                <div class="card-icon ic-ok">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="12" r="5"/><circle cx="15" cy="12" r="5"/><path d="M11 9.5 14 12l-3 2.5z"/></svg>
+                </div>
+                <h3 class="h3">TWINS Watch Parties</h3>
+                <p>Password-locked watch rooms over Wi-Fi LAN or Online Supabase Realtime channels with 5s ready countdown and chat.</p>
+                <div class="card-meta">
+                  <span class="tag">Private Realtime</span>
+                  <span class="tag">Wi-Fi LAN</span>
+                  <span class="tag">Drift Resync</span>
+                </div>
+                <span class="flip-hint">Hover / tap to flip &rarr;</span>
+              </div>
+              <div class="card flip-face flip-back">
+                <span class="eyebrow" style="margin-bottom:6px">TWINS Sync Specs</span>
+                <h3 class="h3">Host-Authoritative Engine</h3>
+                <ul class="flip-list">
+                  <li>5-sample NTP clock offset RPC (<code>twins_server_time</code>)</li>
+                  <li>&lt;80 ms ignored, 80&ndash;599 ms rate nudge, &ge;600 ms hard seek</li>
+                  <li>8-second host-silent auto-pause + Pass Host sheet</li>
+                  <li>Postgres chat, shared queue &amp; kick/ban moderation</li>
+                </ul>
+                <span class="flip-hint">&larr; Tap to flip back</span>
+              </div>
             </div>
-            <h3 class="h3">TWINS Host-Authoritative Watch Parties</h3>
-            <p>Create password-locked rooms over local Wi-Fi LAN or Online Supabase Realtime channels with 5-sample NTP clock offset, 5-second ready countdown, Postgres chat &amp; queue, host moderation, handoff sheet, and 8-second host-silent auto-pause.</p>
-            <div class="card-meta">
-              <span class="tag">Private Realtime</span>
-              <span class="tag">Wi-Fi LAN Offline</span>
-              <span class="tag">Drift Resync</span>
-            </div>
-          </article>
+          </div>
 
-          <article class="card span-6">
-            <div class="card-icon ic-accent">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0-4.5-4.5M12 15l4.5-4.5M4 19h16"/></svg>
+          <div class="flip-card span-6" tabindex="0" role="button" aria-pressed="false" aria-label="Media3 Playback and Offline Downloader — flip for technical specs">
+            <div class="flip-inner">
+              <div class="card flip-face flip-front">
+                <div class="card-icon ic-accent">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0-4.5-4.5M12 15l4.5-4.5M4 19h16"/></svg>
+                </div>
+                <h3 class="h3">Media3 + Offline Downloader</h3>
+                <p>Stream YouTube, HLS/M3U, X, TikTok, Instagram, and Reddit with zero-pause quality switching and offline muxed downloads.</p>
+                <div class="card-meta">
+                  <span class="tag">4K HEVC Seek</span>
+                  <span class="tag">MP4 / MP3 / Opus</span>
+                  <span class="tag">PiP &amp; BG Audio</span>
+                </div>
+                <span class="flip-hint">Hover / tap to flip &rarr;</span>
+              </div>
+              <div class="card flip-face flip-back">
+                <span class="eyebrow" style="margin-bottom:6px">Playback &amp; Muxing</span>
+                <h3 class="h3">Multi-Engine Pipeline</h3>
+                <ul class="flip-list">
+                  <li>NewPipeExtractor, <code>yt-dlp</code> &amp; MediaSniffer resolvers</li>
+                  <li>Optional Piped, Invidious, Cobalt &amp; Custom Server</li>
+                  <li>Sequential Video &rarr; Audio &rarr; FFmpeg / MediaMuxer</li>
+                  <li>Background audio disables video track to save data</li>
+                </ul>
+                <span class="flip-hint">&larr; Tap to flip back</span>
+              </div>
             </div>
-            <h3 class="h3">Media3 Playback + Offline Muxed Downloader</h3>
-            <p>Stream YouTube, HLS/M3U, X, TikTok, Instagram, Reddit, and direct links via NewPipeExtractor, <code>yt-dlp</code>, and MediaSniffer with zero-pause quality switching. Mux MP4, MP3, Opus, or M4A offline through bundled FFmpeg &amp; MediaMuxer.</p>
-            <div class="card-meta">
-              <span class="tag">4K HEVC Seek</span>
-              <span class="tag">MP4 / MP3 / Opus</span>
-              <span class="tag">PiP &amp; BG Audio</span>
-            </div>
-          </article>
+          </div>
 
-          <article class="card span-4">
-            <div class="card-icon ic-ok">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 4 6v6c0 5 3.4 8.5 8 9 4.6-.5 8-4 8-9V6l-8-3z"/></svg>
+          <div class="flip-card span-4" tabindex="0" role="button" aria-pressed="false" aria-label="Custom DoH DNS and AdBlock — flip for technical specs">
+            <div class="flip-inner">
+              <div class="card flip-face flip-front">
+                <div class="card-icon ic-ok">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 4 6v6c0 5 3.4 8.5 8 9 4.6-.5 8-4 8-9V6l-8-3z"/></svg>
+                </div>
+                <h3 class="h3">Custom DoH DNS &amp; AdBlock</h3>
+                <p>AdGuard DNS on by default, plus Cloudflare, Quad9, and custom DoH hosts via an in-app loopback proxy.</p>
+                <span class="flip-hint">Hover / tap to flip &rarr;</span>
+              </div>
+              <div class="card flip-face flip-back">
+                <span class="eyebrow" style="margin-bottom:6px">Network Shield</span>
+                <h3 class="h3">Loopback DNS Proxy</h3>
+                <ul class="flip-list">
+                  <li>AdGuard, Cloudflare 1.1.1.1, Quad9 &amp; Custom DoH</li>
+                  <li>Blocks ad &amp; popup redirects on in-app requests</li>
+                  <li>No root or system VPN slot required</li>
+                </ul>
+                <span class="flip-hint">&larr; Tap to flip back</span>
+              </div>
             </div>
-            <h3 class="h3">Custom DoH DNS &amp; AdBlock</h3>
-            <p>AdGuard DNS enabled by default, plus Cloudflare, Quad9, and custom DoH hosts routed through an in-app loopback proxy to cut ads and popup redirects.</p>
-          </article>
+          </div>
 
-          <article class="card span-4">
-            <div class="card-icon ic-info">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 17v-5M12 17V7M18 17v-8"/></svg>
+          <div class="flip-card span-4" tabindex="0" role="button" aria-pressed="false" aria-label="32-Bit Float 10-Band EQ — flip for technical specs">
+            <div class="flip-inner">
+              <div class="card flip-face flip-front">
+                <div class="card-icon ic-info">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 17v-5M12 17V7M18 17v-8"/></svg>
+                </div>
+                <h3 class="h3">32-Bit Float 10-Band EQ</h3>
+                <p>Persistent Media3 parametric equalizer covering 31 Hz&ndash;16 kHz with RBJ filters and auto-headroom limiter.</p>
+                <span class="flip-hint">Hover / tap to flip &rarr;</span>
+              </div>
+              <div class="card flip-face flip-back">
+                <span class="eyebrow" style="margin-bottom:6px">Audio DSP</span>
+                <h3 class="h3">Studio-Grade Tuning</h3>
+                <ul class="flip-list">
+                  <li>10 RBJ bands (31 Hz to 16 kHz) + manual preamp</li>
+                  <li>Auto-headroom limiter prevents clipping</li>
+                  <li>8 presets synced live inside Player HUD</li>
+                </ul>
+                <span class="flip-hint">&larr; Tap to flip back</span>
+              </div>
             </div>
-            <h3 class="h3">32-Bit Float 10-Band EQ</h3>
-            <p>Persistent Media3 parametric equalizer covering 31 Hz&ndash;16 kHz with RBJ filters, auto-headroom preamp limiter, 8 presets, and live audio stage.</p>
-          </article>
+          </div>
 
-          <article class="card span-4">
-            <div class="card-icon ic-gold">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l2.6 5.3 5.9.8-4.3 4.2 1 5.9L12 16.4l-5.2 2.8 1-5.9-4.3-4.2 5.9-.8z"/></svg>
+          <div class="flip-card span-4" tabindex="0" role="button" aria-pressed="false" aria-label="XiTrue Stats and Low-RAM Mode — flip for technical specs">
+            <div class="flip-inner">
+              <div class="card flip-face flip-front">
+                <div class="card-icon ic-gold">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l2.6 5.3 5.9.8-4.3 4.2 1 5.9L12 16.4l-5.2 2.8 1-5.9-4.3-4.2 5.9-.8z"/></svg>
+                </div>
+                <h3 class="h3">XiTrue Stats &amp; Low-RAM</h3>
+                <p>On-device SQLite watch stats, 8 ranks (Wood to Crimson), 34&times;7 heatmap, and budget GPU optimization.</p>
+                <span class="flip-hint">Hover / tap to flip &rarr;</span>
+              </div>
+              <div class="card flip-face flip-back">
+                <span class="eyebrow" style="margin-bottom:6px">Private Stats</span>
+                <h3 class="h3">Offline Progress</h3>
+                <ul class="flip-list">
+                  <li>100% local SQLite storage, Incognito pause toggle</li>
+                  <li>Expiring offline HTML &amp; PNG QR share cards</li>
+                  <li>Auto opaque surfaces on low-RAM Android devices</li>
+                </ul>
+                <span class="flip-hint">&larr; Tap to flip back</span>
+              </div>
             </div>
-            <h3 class="h3">XiTrue Stats &amp; Low-RAM Mode</h3>
-            <p>Private on-device SQLite watch counters, 8 ranks (Wood to Crimson), 34&times;7 heatmap, expiring QR cards, and auto-opaque surfaces on budget GPUs.</p>
-          </article>
+          </div>
         </div>
       </div>
     </section>

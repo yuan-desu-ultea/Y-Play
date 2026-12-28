@@ -245,9 +245,24 @@
   }
   applyFaqFilter();
 
+  // 3D Flip Feature Cards (tap + keyboard support)
+  document.querySelectorAll(".flip-card").forEach((card) => {
+    const toggle = () => {
+      const flipped = card.classList.toggle("is-flipped");
+      card.setAttribute("aria-pressed", String(flipped));
+    };
+    card.addEventListener("click", toggle);
+    card.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        toggle();
+      }
+    });
+  });
+
   // Scroll-to-fade reveal for texts & images
   const revealTargets = document.querySelectorAll(
-    ".hero-copy > *, .hero-visual, .proof-cell, .section-head, .bento .card, .shot-card, .steps-grid .card, .dl-card, .faq-item, .callout, .faq-group-title"
+    ".hero-copy > *, .hero-visual, .proof-cell, .section-head, .bento .flip-card, .shot-card, .steps-grid .card, .dl-card, .faq-item, .callout, .faq-group-title"
   );
   if (revealTargets.length) {
     const reduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
