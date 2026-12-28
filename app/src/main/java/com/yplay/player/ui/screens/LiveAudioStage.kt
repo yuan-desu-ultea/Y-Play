@@ -216,16 +216,18 @@ fun LiveAudioStage(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(YTokens.Space12)
     ) {
-        // Minimal top header: collapse chevron left, "Now playing" center, More menu right
+        // Symmetrical top bar: circular collapse left, centered label, circular More flush right (23_LiveAudioStage.png)
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Box(
                 modifier = Modifier
-                    .defaultMinSize(minWidth = YTokens.TouchTargetMin, minHeight = YTokens.TouchTargetMin)
+                    .size(40.dp)
                     .clip(CircleShape)
+                    .background(p.pill.copy(alpha = 0.72f))
+                    .border(1.dp, p.border, CircleShape)
                     .yPressScaleClickable {
                         haptics.click()
                         controller.minimizePlayer()
@@ -234,39 +236,41 @@ fun LiveAudioStage(
             ) {
                 ChevronIcon(
                     down = true,
-                    size = 20.dp,
+                    size = 18.dp,
                     tint = p.textPrimary,
                     contentDescription = "Minimize player"
                 )
             }
 
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Column(
+                modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
                 Text(
-                    text = if (activeItem.isLive || status.isLive) "Now playing · LIVE" else "Now playing",
-                    color = if (activeItem.isLive || status.isLive) p.accentText else p.textPrimary,
-                    fontSize = YTokens.TextBody,
-                    fontWeight = FontWeight.SemiBold,
+                    text = if (activeItem.isLive || status.isLive) "LIVE STREAM" else "PLAYING FROM AUNIX",
+                    color = if (activeItem.isLive || status.isLive) p.accentText else p.textSecondary,
+                    fontSize = 10.sp,
+                    letterSpacing = 0.9.sp,
+                    fontWeight = FontWeight.Bold,
                     maxLines = 1
                 )
-                val statusMeta = when {
-                    calmFallback -> "Calm audio mode"
-                    frame.isLiveSessionActive -> "Live session FFT"
-                    settings.audioCrossfadeSec > 0 -> "Fade ${settings.audioCrossfadeSec}s"
-                    else -> "Float audio engine"
-                }
                 Text(
-                    text = statusMeta,
-                    color = p.textSecondary,
-                    fontSize = 11.sp,
-                    maxLines = 1
+                    text = artistSubtitle,
+                    color = p.textPrimary,
+                    fontSize = 13.5.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
 
             Box {
                 Box(
                     modifier = Modifier
-                        .defaultMinSize(minWidth = YTokens.TouchTargetMin, minHeight = YTokens.TouchTargetMin)
+                        .size(40.dp)
                         .clip(CircleShape)
+                        .background(p.pill.copy(alpha = 0.72f))
+                        .border(1.dp, p.border, CircleShape)
                         .yPressScaleClickable { showMoreMenu = true },
                     contentAlignment = Alignment.Center
                 ) {
@@ -359,16 +363,16 @@ fun LiveAudioStage(
             }
         }
 
-        // Centered 72% square artwork with 28dp Apple-style continuous rounded corners
+        // Centered ambient-glow audio deck with top-right real engine/codec badge (23_LiveAudioStage.png)
         Box(
             modifier = Modifier
-                .fillMaxWidth(0.72f)
-                .widthIn(max = 280.dp)
+                .fillMaxWidth(0.78f)
+                .widthIn(max = 300.dp)
                 .aspectRatio(1f)
                 .graphicsLayer(scaleX = scaleFactor, scaleY = scaleFactor)
-                .clip(RoundedCornerShape(YTokens.RadiusOuter))
-                .background(Brush.linearGradient(listOf(p.heroStart, p.surfaceSolid)))
-                .border(1.dp, p.accent.copy(alpha = haloAlpha + 0.14f), RoundedCornerShape(YTokens.RadiusOuter)),
+                .clip(RoundedCornerShape(28.dp))
+                .background(Brush.radialGradient(listOf(p.accent.copy(alpha = 0.42f), p.heroStart, p.surfaceSolid)))
+                .border(1.dp, p.accent.copy(alpha = haloAlpha + 0.16f), RoundedCornerShape(28.dp)),
             contentAlignment = Alignment.Center
         ) {
             val artBmp = thumbBitmap
@@ -380,7 +384,46 @@ fun LiveAudioStage(
                     modifier = Modifier.fillMaxSize()
                 )
             } else {
-                YPlayBrandMark(modifier = Modifier.size(64.dp), accent = p.accent)
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    com.yplay.player.ui.icons.YAnimatedEqBars(
+                        active = status.isPlaying && !calmFallback,
+                        tint = if (p.accent == Color.White) Color.White else Color(0xFFFF6B7C),
+                        size = 64.dp
+                    )
+                    Text(
+                        text = "AUNIX AUDIO",
+                        color = Color.White.copy(alpha = 0.80f),
+                        fontSize = 11.5.sp,
+                        letterSpacing = 2.0.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+            val badgeText = when {
+                activeItem.isLive || status.isLive -> "LIVE"
+                frame.isLiveSessionActive -> "32-BIT · FFT"
+                settings.audioCrossfadeSec > 0 -> "FADE ${settings.audioCrossfadeSec}S"
+                else -> "32-BIT FLOAT"
+            }
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(12.dp)
+                    .clip(CircleShape)
+                    .background(Color.Black.copy(alpha = 0.56f))
+                    .border(1.dp, Color.White.copy(alpha = 0.18f), CircleShape)
+                    .padding(horizontal = 10.dp, vertical = 4.dp)
+            ) {
+                Text(
+                    text = badgeText,
+                    color = Color.White,
+                    fontSize = 9.5.sp,
+                    letterSpacing = 0.6.sp,
+                    fontWeight = FontWeight.ExtraBold
+                )
             }
         }
 
@@ -517,9 +560,14 @@ fun LiveAudioStage(
             }
         }
 
-        // Secondary 4-action strip: EQ, Speed, Sleep, Queue
+        // Bottom 4-action pill dock: EQ, Sleep, Speed, Queue (23_LiveAudioStage.png)
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(22.dp))
+                .background(p.surface)
+                .border(1.dp, p.border, RoundedCornerShape(22.dp))
+                .padding(horizontal = 8.dp, vertical = 6.dp),
             horizontalArrangement = Arrangement.SpaceEvenly,
             verticalAlignment = Alignment.CenterVertically
         ) {

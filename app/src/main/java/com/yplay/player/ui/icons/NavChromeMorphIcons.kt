@@ -165,13 +165,20 @@ fun NavPillBar(
     val leftSlot = minOf(leadOffset, trailOffset).coerceIn(0f, 2f)
     val rightSlot = maxOf(leadOffset, trailOffset).coerceIn(0f, 2f)
 
+    val isMono = palette.accent == Color.White
+    val isLite = palette.surface.alpha >= 0.99f
     BoxWithConstraints(
         modifier = modifier
-            .width(268.dp)
-            .height(60.dp)
+            .width(276.dp)
+            .height(62.dp)
             .let {
-                if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.TIRAMISU || palette.surface.alpha >= 0.99f) it
-                else it.shadow(elevation = if (palette.isDark) 14.dp else 10.dp, shape = outerShape)
+                if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.TIRAMISU || isLite) it
+                else it.shadow(
+                    elevation = if (palette.isDark) 18.dp else 12.dp,
+                    shape = outerShape,
+                    ambientColor = if (isMono) Color.Black else palette.accent.copy(alpha = 0.28f),
+                    spotColor = if (isMono) Color.Black else palette.accent.copy(alpha = 0.42f)
+                )
             }
             .clip(outerShape)
             .background(palette.navOuter)
@@ -182,29 +189,44 @@ fun NavPillBar(
         val slotW = innerW / 3f
         val indStart = slotW * leftSlot
         val indW = slotW * ((rightSlot - leftSlot) + 1f)
-        // Elastic sliding pill indicator behind all 3 tabs
+        // Elastic sliding pill indicator: subtle crimson glow on Dark/Light, inverted white on Mono OLED
+        val indFill = if (isMono) Color.White else palette.accentSoft
+        val indBorder = if (isMono) Color.White else palette.accent.copy(alpha = 0.40f)
         Box(
             modifier = Modifier
                 .width(indW)
-                .height(50.dp)
+                .height(52.dp)
                 .graphicsLayer { translationX = indStart.toPx() }
+                .let {
+                    if (isMono || isLite || Build.VERSION.SDK_INT <= Build.VERSION_CODES.TIRAMISU) it
+                    else it.shadow(
+                        elevation = 10.dp,
+                        shape = CircleShape,
+                        ambientColor = palette.accent.copy(alpha = 0.40f),
+                        spotColor = palette.accent.copy(alpha = 0.45f)
+                    )
+                }
                 .clip(CircleShape)
-                .background(palette.accentSoft)
-                .border(1.dp, palette.accent.copy(alpha = 0.34f), CircleShape)
+                .background(indFill)
+                .border(1.dp, indBorder, CircleShape)
         )
         Row(
-            modifier = Modifier.fillMaxWidth().height(50.dp),
+            modifier = Modifier.fillMaxWidth().height(52.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             MainNavTab.entries.forEachIndexed { idx, tab ->
                 val isSelected = tab == selectedTab
                 val prog = weights[idx].coerceIn(0f, 1.18f)
-                val fgColor = if (isSelected) palette.accentText else palette.textSecondary
+                val fgColor = when {
+                    isSelected && isMono -> Color.Black
+                    isSelected -> palette.accentText
+                    else -> palette.textSecondary
+                }
                 val iconScale = 1f + (prog.coerceIn(0f, 1.15f) * 0.14f)
                 Column(
                     modifier = Modifier
                         .weight(1f)
-                        .height(50.dp)
+                        .height(52.dp)
                         .clip(CircleShape)
                         .semantics { selected = isSelected }
                         .yIconSemantics(if (isSelected) "${tab.label}, selected" else tab.label, prog.coerceIn(0f, 1f))
@@ -281,11 +303,11 @@ private fun NavTabCanvasIcon(
     }
 }
 
-/** Brand Y Play squircle emblem matching docs/yplay-logo.svg & ic_launcher_foreground.xml. */
+/** Brand AUNIX squircle emblem: satin crimson tile + exact 45-deg parallel chevron A x X monogram. */
 @Composable
 fun YPlayBrandMark(
     modifier: Modifier = Modifier,
-    accent: Color = Color(0xFFFB0B18),
+    accent: Color = Color(0xFFE50924),
     triangleColor: Color = Color.White,
     showBadgeBackdrop: Boolean = true
 ) {
@@ -293,76 +315,76 @@ fun YPlayBrandMark(
         modifier = modifier.drawWithCache {
             val w = size.minDimension
             val s = w / 108f
-            val corner = CornerRadius(26f * s, 26f * s)
+            val corner = CornerRadius(29f * s, 29f * s)
+            val darkStop = Color(
+                red = (accent.red * 0.48f).coerceIn(0f, 1f),
+                green = (accent.green * 0.25f).coerceIn(0f, 1f),
+                blue = (accent.blue * 0.30f).coerceIn(0f, 1f),
+                alpha = 1f
+            )
             val backdropBrush = if (showBadgeBackdrop) {
-                Brush.radialGradient(
-                    colors = listOf(Color(0xFF292B30), Color(0xFF15161A), Color(0xFF070709)),
-                    center = Offset(24f * s, 20f * s),
-                    radius = 104f * s
+                Brush.linearGradient(
+                    colors = listOf(Color(0xFFE02436), accent, darkStop),
+                    start = Offset(0f, 0f),
+                    end = Offset(w, w)
+                )
+            } else null
+            val sheenBrush = if (showBadgeBackdrop) {
+                Brush.verticalGradient(
+                    colors = listOf(Color.White.copy(alpha = 0.22f), Color.Transparent),
+                    startY = 0f,
+                    endY = w * 0.52f
                 )
             } else null
             val rimStroke = Stroke(width = 1.5f * s)
-            val whiteArmStem = Path().apply {
-                moveTo(28.6f * s, 28.0f * s)
-                lineTo(40.2f * s, 28.0f * s)
-                quadraticTo(42.8f * s, 28.0f * s, 44.3f * s, 30.2f * s)
-                lineTo(55.4f * s, 45.6f * s)
-                quadraticTo(56.8f * s, 44.4f * s, 58.2f * s, 45.2f * s)
-                lineTo(62.4f * s, 49.8f * s)
-                quadraticTo(63.9f * s, 51.6f * s, 62.6f * s, 53.8f * s)
-                lineTo(61.5f * s, 55.8f * s)
-                lineTo(61.5f * s, 77.6f * s)
-                quadraticTo(61.5f * s, 81.0f * s, 58.0f * s, 81.0f * s)
-                lineTo(50.4f * s, 81.0f * s)
-                quadraticTo(46.9f * s, 81.0f * s, 46.9f * s, 77.6f * s)
-                lineTo(46.9f * s, 56.8f * s)
-                lineTo(26.4f * s, 32.2f * s)
-                quadraticTo(24.7f * s, 28.0f * s, 28.6f * s, 28.0f * s)
+
+            // Exact 4-polygon dot-free A x X monogram matching ic_launcher_foreground.xml
+            val topSpear = Path().apply {
+                moveTo(54.00f * s, 27.36f * s)
+                lineTo(63.66f * s, 46.91f * s)
+                lineTo(54.00f * s, 56.57f * s)
+                lineTo(44.34f * s, 46.91f * s)
                 close()
             }
-            val stemBrush = Brush.linearGradient(
-                colors = listOf(triangleColor, triangleColor.copy(alpha = 0.90f)),
-                start = Offset(28f * s, 28f * s),
-                end = Offset(62f * s, 81f * s)
-            )
-            val redTriTop = Color(
-                red = (accent.red * 1.05f).coerceIn(0f, 1f),
-                green = (accent.green + 0.16f).coerceIn(0f, 1f),
-                blue = (accent.blue + 0.14f).coerceIn(0f, 1f),
-                alpha = accent.alpha
-            )
-            val redTriBot = Color(
-                red = (accent.red * 0.82f).coerceIn(0f, 1f),
-                green = (accent.green * 0.65f).coerceIn(0f, 1f),
-                blue = (accent.blue * 0.75f).coerceIn(0f, 1f),
-                alpha = accent.alpha
-            )
-            val tri = Path().apply {
-                moveTo(54.8f * s, 28.0f * s)
-                lineTo(79.6f * s, 28.0f * s)
-                quadraticTo(83.2f * s, 28.0f * s, 81.4f * s, 31.3f * s)
-                lineTo(69.4f * s, 49.1f * s)
-                quadraticTo(67.2f * s, 52.0f * s, 64.9f * s, 49.1f * s)
-                lineTo(53.0f * s, 31.3f * s)
-                quadraticTo(51.2f * s, 28.0f * s, 54.8f * s, 28.0f * s)
+            val leftLeg = Path().apply {
+                moveTo(42.12f * s, 51.39f * s)
+                lineTo(50.65f * s, 59.92f * s)
+                lineTo(29.93f * s, 80.64f * s)
+                lineTo(27.66f * s, 80.64f * s)
                 close()
             }
-            val triBrush = Brush.verticalGradient(
-                colors = listOf(redTriTop, accent, redTriBot),
-                startY = 28f * s,
-                endY = 51f * s
-            )
+            val rightLeg = Path().apply {
+                moveTo(65.88f * s, 51.39f * s)
+                lineTo(80.34f * s, 80.64f * s)
+                lineTo(78.07f * s, 80.64f * s)
+                lineTo(57.35f * s, 59.92f * s)
+                close()
+            }
+            val bottomChevron = Path().apply {
+                moveTo(54.00f * s, 63.27f * s)
+                lineTo(71.37f * s, 80.64f * s)
+                lineTo(67.32f * s, 80.64f * s)
+                lineTo(54.00f * s, 67.32f * s)
+                lineTo(40.68f * s, 80.64f * s)
+                lineTo(36.63f * s, 80.64f * s)
+                close()
+            }
             onDrawBehind {
                 if (backdropBrush != null) {
                     drawRoundRect(brush = backdropBrush, cornerRadius = corner)
+                    if (sheenBrush != null) {
+                        drawRoundRect(brush = sheenBrush, size = Size(w, w * 0.52f), cornerRadius = corner)
+                    }
                     drawRoundRect(
-                        color = Color.White.copy(alpha = 0.14f),
+                        color = Color.White.copy(alpha = 0.24f),
                         cornerRadius = corner,
                         style = rimStroke
                     )
                 }
-                drawPath(whiteArmStem, brush = stemBrush)
-                drawPath(tri, brush = triBrush)
+                drawPath(topSpear, color = triangleColor)
+                drawPath(leftLeg, color = triangleColor)
+                drawPath(rightLeg, color = triangleColor)
+                drawPath(bottomChevron, color = triangleColor)
             }
         }
     )

@@ -194,7 +194,7 @@ fun UpdateSheetHost(
                     }
 
                     Text(
-                        text = "Verified SHA-256 & signature before install. Y Play restarts when done.",
+                        text = "Verified SHA-256 & signature before install. AUNIX restarts when done.",
                         color = p.textMuted,
                         fontSize = 12.sp
                     )
@@ -285,7 +285,7 @@ fun UpdateSheetHost(
 
                 is UpdateState.Installing -> {
                     Text(
-                        text = if (updateState.pendingUserAction) "Confirm installation in the Android prompt." else "Installing update... Y Play restarts in a moment.",
+                        text = if (updateState.pendingUserAction) "Confirm installation in the Android prompt." else "Installing update... AUNIX restarts in a moment.",
                         color = p.textPrimary,
                         style = MaterialTheme.typography.titleMedium
                     )
@@ -295,7 +295,7 @@ fun UpdateSheetHost(
                 is UpdateState.NeedsUnknownAppsPermission -> {
                     Text("Allow app installs", color = p.textPrimary, style = MaterialTheme.typography.headlineSmall)
                     Text(
-                        text = "Android requires \"Install unknown apps\" permission for Y Play to apply verified self-updates directly.",
+                        text = "Android requires \"Install unknown apps\" permission for AUNIX to apply verified self-updates directly.",
                         color = p.textSecondary,
                         style = MaterialTheme.typography.bodyMedium
                     )
@@ -376,7 +376,7 @@ fun ShareSheetHost(
                 .padding(horizontal = 20.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Text("Play with Y Play", color = p.textPrimary, style = MaterialTheme.typography.headlineSmall)
+            Text("Play with AUNIX", color = p.textPrimary, style = MaterialTheme.typography.headlineSmall)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 LinkStatusIcon(
                     phase = when {

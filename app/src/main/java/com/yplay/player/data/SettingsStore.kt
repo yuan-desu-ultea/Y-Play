@@ -88,6 +88,7 @@ data class YPlaySettings(
     val downloadWifiOnly: Boolean = true,
     val embedCoverArt: Boolean = true,
     val resumeInterruptedDownloads: Boolean = true,
+    val downloadSpeedUnit: String = "MB/s", // "MB/s" | "Mbps"
 
     // Sources & Extractors
     val enableYouTube: Boolean = true,
@@ -120,7 +121,7 @@ data class YPlaySettings(
 
     // XiTrue & Live Audio Mode
     val xitrueCollectionEnabled: Boolean = true,
-    val xitrueDisplayName: String = "Y Play User",
+    val xitrueDisplayName: String = "AUNIX User",
     val profileHandle: String = "",
     val profileAvatarPath: String = "",
     val selectedXtSkin: String = "rank_auto",
@@ -168,7 +169,7 @@ data class YPlaySettings(
     }
 
     companion object {
-        const val DEFAULT_ACCENT_HEX = "#C61826"
+        const val DEFAULT_ACCENT_HEX = "#E50924"
 
         val EQ_PRESET_BANDS: Map<String, List<Int>> = mapOf(
             "flat" to listOf(0, 0, 0, 0, 0, 0, 0, 0, 0, 0),
@@ -408,6 +409,7 @@ class SettingsStore private constructor(private val appContext: Context) {
                 downloadWifiOnly = o.optBoolean("downloadWifiOnly", d.downloadWifiOnly),
                 embedCoverArt = o.optBoolean("embedCoverArt", d.embedCoverArt),
                 resumeInterruptedDownloads = o.optBoolean("resumeInterruptedDownloads", d.resumeInterruptedDownloads),
+                downloadSpeedUnit = if (o.optString("downloadSpeedUnit", d.downloadSpeedUnit).equals("Mbps", true)) "Mbps" else "MB/s",
                 enableYouTube = o.optBoolean("enableYouTube", d.enableYouTube),
                 enableX = o.optBoolean("enableX", d.enableX),
                 enableTikTok = o.optBoolean("enableTikTok", d.enableTikTok),
@@ -505,6 +507,7 @@ class SettingsStore private constructor(private val appContext: Context) {
         put("downloadWifiOnly", s.downloadWifiOnly)
         put("embedCoverArt", s.embedCoverArt)
         put("resumeInterruptedDownloads", s.resumeInterruptedDownloads)
+        put("downloadSpeedUnit", s.downloadSpeedUnit)
         put("enableYouTube", s.enableYouTube)
         put("enableX", s.enableX)
         put("enableTikTok", s.enableTikTok)

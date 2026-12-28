@@ -241,7 +241,7 @@ object UpdateNotificationHelper {
             "App Updates",
             NotificationManager.IMPORTANCE_DEFAULT
         ).apply {
-            description = "Notifications when a new Y Play update is ready or installed."
+            description = "Notifications when a new AUNIX update is ready or installed."
         }
         nm.createNotificationChannel(ch)
     }
@@ -284,7 +284,7 @@ object UpdateNotificationHelper {
         val n = Notification.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification_play)
             .setContentTitle("Update ready")
-            .setContentText("Y Play v${manifest.versionName}$sizeMb")
+            .setContentText("AUNIX v${manifest.versionName}$sizeMb")
             .setContentIntent(piOpen)
             .setAutoCancel(true)
             .addAction(
@@ -309,7 +309,7 @@ object UpdateNotificationHelper {
         )
         val n = Notification.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification_play)
-            .setContentTitle("Y Play updated")
+            .setContentTitle("AUNIX updated")
             .setContentText("Now running v${BuildConfig.VERSION_NAME}")
             .setContentIntent(openPi)
             .setAutoCancel(true)

@@ -1,5 +1,9 @@
 package com.yplay.player.ui.components
 
+import android.annotation.SuppressLint
+import android.webkit.CookieManager
+import android.webkit.WebView
+import android.webkit.WebViewClient
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -21,6 +25,7 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
@@ -29,28 +34,43 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
+import com.yplay.player.data.CookieStore
 import com.yplay.player.data.DownloadJobState
 import com.yplay.player.ui.icons.ChevronIcon
+import com.yplay.player.ui.icons.CloseIcon
 import com.yplay.player.ui.icons.DownloadMorphPhase
 import com.yplay.player.ui.icons.YSpring
 import com.yplay.player.ui.icons.YSpringFeel
@@ -512,4 +532,343 @@ fun YSkeletonStack(modifier: Modifier = Modifier) {
             )
         }
     }
+}
+
+/** YouTube-style glowing crimson underline tab bar used in Library, Playlists, YouTube & Streaming/DNS. */
+@Composable
+fun YUnderlineTabs(
+    options: List<String>,
+    selectedIndex: Int,
+    onSelect: (Int) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    if (options.isEmpty()) return
+    val p = LocalYPlayPalette.current
+    val reduced = rememberReducedMotion()
+    val safeIdx = selectedIndex.coerceIn(0, options.lastIndex)
+    val isMono = p.accent == Color.White
+
+    BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
+        val tabW = maxWidth / options.size
+        val indicatorX by animateDpAsState(
+            targetValue = tabW * safeIdx,
+            animationSpec = if (reduced) snap() else YSpring.spec(YSpringFeel.Snappy),
+            label = "ytUnderlineX"
+        )
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Row(modifier = Modifier.fillMaxWidth()) {
+                options.forEachIndexed { idx, label ->
+                    val active = idx == safeIdx
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(40.dp)
+                            .clickable { onSelect(idx) },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = label,
+                            color = if (active) p.textPrimary else p.textSecondary,
+                            fontSize = 12.5.sp,
+                            fontWeight = if (active) FontWeight.ExtraBold else FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+            Box(modifier = Modifier.fillMaxWidth().height(3.dp)) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .height(1.dp)
+                        .background(p.divider)
+                )
+                // Soft glow under active underline (skipped on mono)
+                if (!isMono) {
+                    Box(
+                        modifier = Modifier
+                            .offset(x = indicatorX + tabW * 0.14f)
+                            .width(tabW * 0.72f)
+                            .height(3.dp)
+                            .clip(CircleShape)
+                            .background(p.accent.copy(alpha = 0.28f))
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .offset(x = indicatorX + tabW * 0.18f)
+                        .width(tabW * 0.64f)
+                        .height(2.5.dp)
+                        .clip(CircleShape)
+                        .background(p.accent)
+                )
+            }
+        }
+    }
+}
+
+enum class PlaylistSourceKind(val label: String) {
+    YOUTUBE("YouTube"),
+    SPOTIFY("Spotify"),
+    LOCAL("Local")
+}
+
+fun detectPlaylistSource(sourceUrl: String): PlaylistSourceKind {
+    val low = sourceUrl.lowercase()
+    return when {
+        "spotify.com" in low || low.startsWith("spotify:") -> PlaylistSourceKind.SPOTIFY
+        "youtube.com" in low || "youtu.be" in low -> PlaylistSourceKind.YOUTUBE
+        else -> PlaylistSourceKind.LOCAL
+    }
+}
+
+/** Crisp rounded vector source badge icon (YouTube / Spotify / Local) with zero emojis. */
+@Composable
+fun PlaylistSourceBadgeIcon(
+    kind: PlaylistSourceKind,
+    modifier: Modifier = Modifier,
+    size: Dp = 36.dp
+) {
+    val p = LocalYPlayPalette.current
+    val isMono = p.accent == Color.White
+    val (bg, fg) = when (kind) {
+        PlaylistSourceKind.YOUTUBE -> if (isMono) p.pill to Color.White else Color(0xFFE50924).copy(alpha = 0.16f) to Color(0xFFFF334B)
+        PlaylistSourceKind.SPOTIFY -> if (isMono) p.pill to Color.White else Color(0xFF1DB954).copy(alpha = 0.16f) to Color(0xFF22C55E)
+        PlaylistSourceKind.LOCAL -> if (isMono) p.pill to Color.White else p.infoSoft to p.info
+    }
+    Box(
+        modifier = modifier
+            .size(size)
+            .clip(RoundedCornerShape(10.dp))
+            .background(bg),
+        contentAlignment = Alignment.Center
+    ) {
+        Canvas(modifier = Modifier.size(size * 0.54f)) {
+            val w = this.size.width
+            val h = this.size.height
+            when (kind) {
+                PlaylistSourceKind.YOUTUBE -> {
+                    drawRoundRect(
+                        color = fg,
+                        topLeft = Offset(0f, h * 0.14f),
+                        size = Size(w, h * 0.72f),
+                        cornerRadius = CornerRadius(w * 0.22f, w * 0.22f)
+                    )
+                    val tri = Path().apply {
+                        moveTo(w * 0.40f, h * 0.34f)
+                        lineTo(w * 0.68f, h * 0.50f)
+                        lineTo(w * 0.40f, h * 0.66f)
+                        close()
+                    }
+                    drawPath(tri, color = if (isMono) Color.Black else Color.White)
+                }
+                PlaylistSourceKind.SPOTIFY -> {
+                    drawCircle(color = fg, radius = minOf(w, h) * 0.48f)
+                    val arcColor = if (isMono) Color.Black else Color(0xFF0A0A0C)
+                    val sw = w * 0.085f
+                    drawArc(arcColor, -140f, 100f, false, Offset(w * 0.18f, h * 0.26f), Size(w * 0.64f, h * 0.42f), style = Stroke(sw, cap = StrokeCap.Round))
+                    drawArc(arcColor, -138f, 96f, false, Offset(w * 0.22f, h * 0.41f), Size(w * 0.56f, h * 0.36f), style = Stroke(sw * 0.9f, cap = StrokeCap.Round))
+                    drawArc(arcColor, -135f, 90f, false, Offset(w * 0.27f, h * 0.55f), Size(w * 0.46f, h * 0.30f), style = Stroke(sw * 0.8f, cap = StrokeCap.Round))
+                }
+                PlaylistSourceKind.LOCAL -> {
+                    val folder = Path().apply {
+                        moveTo(w * 0.08f, h * 0.26f)
+                        lineTo(w * 0.38f, h * 0.26f)
+                        lineTo(w * 0.48f, h * 0.38f)
+                        lineTo(w * 0.92f, h * 0.38f)
+                        lineTo(w * 0.92f, h * 0.80f)
+                        lineTo(w * 0.08f, h * 0.80f)
+                        close()
+                    }
+                    drawPath(folder, color = fg, style = Stroke(width = w * 0.10f, cap = StrokeCap.Round, join = StrokeJoin.Round))
+                }
+            }
+        }
+    }
+}
+
+/** Approved Import Playlist modal with YouTube / Spotify source chips, Paste button, and live source preview. */
+@Composable
+fun AunixImportPlaylistDialog(
+    onImport: (String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val p = LocalYPlayPalette.current
+    @Suppress("DEPRECATION")
+    val clipboard = LocalClipboardManager.current
+    var url by remember { mutableStateOf("") }
+    val detected = remember(url) {
+        when {
+            url.isBlank() -> null
+            else -> detectPlaylistSource(url).takeIf { it != PlaylistSourceKind.LOCAL }
+        }
+    }
+    Dialog(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(26.dp))
+                .background(p.surfaceSolid)
+                .border(1.dp, p.navBorder, RoundedCornerShape(26.dp))
+                .padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("Import playlist", color = p.textPrimary, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold)
+                Box(
+                    modifier = Modifier
+                        .size(32.dp)
+                        .clip(CircleShape)
+                        .background(p.pill)
+                        .border(1.dp, p.border, CircleShape)
+                        .clickable(onClick = onDismiss),
+                    contentAlignment = Alignment.Center
+                ) {
+                    CloseIcon(size = 14.dp, tint = p.textSecondary, contentDescription = "Close")
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                YStatusPill(
+                    text = "YouTube",
+                    tone = if (detected == PlaylistSourceKind.YOUTUBE) YPillTone.ACCENT else YPillTone.MUTED
+                )
+                YStatusPill(
+                    text = "Spotify",
+                    tone = if (detected == PlaylistSourceKind.SPOTIFY) YPillTone.LIVE else YPillTone.MUTED
+                )
+            }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(46.dp)
+                    .clip(CircleShape)
+                    .background(p.input)
+                    .border(1.dp, p.border, CircleShape)
+                    .padding(start = 14.dp, end = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Box(modifier = Modifier.weight(1f)) {
+                    if (url.isEmpty()) {
+                        Text(
+                            text = "Paste YouTube or Spotify URL",
+                            color = p.textMuted,
+                            fontSize = 12.5.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    BasicTextField(
+                        value = url,
+                        onValueChange = { url = it },
+                        singleLine = true,
+                        textStyle = MaterialTheme.typography.bodyMedium.copy(color = p.textPrimary, fontSize = 12.5.sp),
+                        cursorBrush = SolidColor(p.accent),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(p.accent)
+                        .yPressScaleClickable {
+                            val txt = clipboard.getText()?.text?.trim().orEmpty()
+                            if (txt.isNotEmpty()) url = txt
+                        }
+                        .padding(horizontal = 12.dp, vertical = 7.dp)
+                ) {
+                    Text(
+                        text = "Paste",
+                        color = if (p.accent == Color.White) Color.Black else Color.White,
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.ExtraBold
+                    )
+                }
+            }
+            if (detected != null) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(p.pill)
+                        .border(1.dp, p.border, RoundedCornerShape(14.dp))
+                        .padding(10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    PlaylistSourceBadgeIcon(kind = detected, size = 34.dp)
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Detected from ${detected.label}",
+                            color = p.textPrimary,
+                            fontSize = 12.5.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = url.trim(),
+                            color = p.textSecondary,
+                            fontSize = 11.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    YStatusPill(text = "Ready", tone = YPillTone.LIVE)
+                }
+            }
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                YSecondaryPill(text = "Cancel", onClick = onDismiss, modifier = Modifier.weight(1f))
+                YAccentButton(
+                    text = "Import",
+                    enabled = url.isNotBlank(),
+                    onClick = {
+                        onImport(url.trim())
+                        onDismiss()
+                    },
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
+    }
+}
+
+/** Shared in-app WebView sign-in dialog for optional site cookies (YouTube, X, TikTok, etc.). */
+@SuppressLint("SetJavaScriptEnabled")
+@Composable
+fun WebLoginCookieDialog(
+    site: CookieStore.SiteSpec,
+    onSaveCookies: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Sign in to ${site.label}") },
+        text = {
+            Column(modifier = Modifier.height(340.dp)) {
+                Text("Sign in below, then tap Save Cookies. Separate from your AUNIX account.", fontSize = 12.sp)
+                Spacer(Modifier.height(6.dp))
+                AndroidView(
+                    factory = { ctx ->
+                        WebView(ctx).apply {
+                            CookieManager.getInstance().setAcceptCookie(true)
+                            CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
+                            settings.javaScriptEnabled = true
+                            settings.domStorageEnabled = true
+                            webViewClient = WebViewClient()
+                            loadUrl(site.loginUrl)
+                        }
+                    },
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
+        },
+        confirmButton = { TextButton(onClick = onSaveCookies) { Text("Save Cookies") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+    )
 }

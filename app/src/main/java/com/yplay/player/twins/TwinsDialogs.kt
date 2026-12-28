@@ -505,103 +505,96 @@ fun TwinsUserProfileDialog(
     var pendingConfirm by remember { mutableStateOf<Pair<String, () -> Unit>?>(null) }
     var showFullPfp by remember { mutableStateOf(false) }
 
+    // Approved 28_FriendProfile.png matching My Profile hero layout 1:1
     Dialog(onDismissRequest = onDismiss) {
         TwinsAnimatedDialogCard(slideFromBottomPx = 18f) {
-        val cardBg = if (p.accent == Color.White) {
-            Brush.verticalGradient(colors = listOf(Color(0xFF1F1F1F), p.surfaceSolid))
-        } else {
-            Brush.verticalGradient(colors = listOf(Color(0xFF1A1216), p.surfaceSolid))
+        val isMono = p.accent == Color.White
+        val heroBrush = when {
+            isMono -> Brush.verticalGradient(listOf(Color(0xFF232326), Color(0xFF101012)))
+            isOnline -> Brush.radialGradient(listOf(Color(0xFF0E4D2C), Color(0xFF082214), Color(0xFF0D0D10)))
+            else -> Brush.radialGradient(listOf(Color(0xFF5C111E), Color(0xFF24090F), Color(0xFF0D0D10)))
         }
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(22.dp))
-                .background(cardBg)
-                .border(1.dp, if (p.accent == Color.White) p.border else p.accent.copy(alpha = 0.34f), RoundedCornerShape(22.dp))
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+                .clip(RoundedCornerShape(26.dp))
+                .background(p.surfaceSolid)
+                .border(1.dp, if (isMono) p.border else Color.White.copy(alpha = 0.14f), RoundedCornerShape(26.dp))
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
+            // Full-width hero banner matching My Profile
             Box(
                 modifier = Modifier
-                    .align(Alignment.CenterHorizontally)
-                    .width(34.dp)
-                    .height(3.dp)
-                    .clip(RoundedCornerShape(50))
-                    .background(if (p.accent == Color.White) p.border else p.accent.copy(alpha = 0.50f))
-            )
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    .fillMaxWidth()
+                    .height(190.dp)
+                    .clip(RoundedCornerShape(22.dp))
+                    .background(heroBrush)
+                    .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(22.dp))
             ) {
-                TwinsAvatarPfp(
-                    initials = displayName.firstOrNull()?.uppercaseChar()?.toString() ?: "Y",
-                    localAvatarPath = avatarUrl,
-                    size = 54.dp,
-                    isSelf = false,
-                    modifier = Modifier.clickable { showFullPfp = true }
-                )
-                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(10.dp)
+                        .clip(CircleShape)
+                        .background(Color.Black.copy(alpha = 0.36f))
+                        .border(1.dp, Color.White.copy(alpha = 0.18f), CircleShape)
+                        .padding(horizontal = 10.dp, vertical = 4.dp)
+                ) {
+                    Text(
+                        text = "● $statusLabel",
+                        color = if (isOnline && !isMono) Color(0xFF4ADE80) else Color.White,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.ExtraBold
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .padding(bottom = 22.dp)
+                        .clickable { showFullPfp = true }
+                ) {
+                    TwinsAvatarPfp(
+                        initials = displayName.firstOrNull()?.uppercaseChar()?.toString() ?: "A",
+                        localAvatarPath = avatarUrl,
+                        size = 76.dp,
+                        isSelf = false
+                    )
+                }
+                Row(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xCC000000))))
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.Bottom
+                ) {
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
                         Text(
                             text = displayName,
-                            color = p.textPrimary,
-                            fontSize = 16.5.sp,
+                            color = Color.White,
+                            fontSize = 18.sp,
                             fontWeight = FontWeight.ExtraBold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
-                        TwinsTierBadgeIcon(tierLevel = tierLevel, size = 18.dp)
-                    }
-                    if (username.isNotBlank()) {
                         Text(
-                            text = "@$username",
-                            color = p.textSecondary,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold
+                            text = if (username.isNotBlank()) "@$username · Tap photo to view" else "Tap photo to view",
+                            color = Color.White.copy(alpha = 0.72f),
+                            fontSize = 11.sp,
+                            maxLines = 1
                         )
                     }
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Text(
-                            text = "● $statusLabel",
-                            color = if (isOnline) Color(0xFF30D158) else p.textSecondary,
-                            fontSize = 10.5.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                        if (relationship == "friends" && streakDays > 0) {
-                            Box(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(999.dp))
-                                    .background(Color(0xFFFFD60A).copy(alpha = 0.16f))
-                                    .border(1.dp, Color(0xFFFFD60A).copy(alpha = 0.34f), RoundedCornerShape(999.dp))
-                                    .padding(horizontal = 7.dp, vertical = 2.dp)
-                            ) {
-                                Text(
-                                    text = "🔥 ${streakDays}d streak",
-                                    color = Color(0xFFFFD60A),
-                                    fontSize = 9.5.sp,
-                                    fontWeight = FontWeight.ExtraBold
-                                )
-                            }
-                        }
-                    }
+                    TwinsTierBadgeIcon(tierLevel = tierLevel, size = 20.dp)
                 }
-                Box(
-                    modifier = Modifier
-                        .size(28.dp)
-                        .clip(CircleShape)
-                        .background(p.pill)
-                        .clickable(onClick = onDismiss),
-                    contentAlignment = Alignment.Center
-                ) {
-                    TwinsCloseIcon(tint = p.textSecondary, size = 12.dp)
-                }
+            }
+
+            // 3 stat tiles matching My Profile
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FriendStatMini("Tier ${tierLevel.coerceAtLeast(1)}", "rank", Modifier.weight(1f))
+                FriendStatMini("${streakDays}d", "streak", Modifier.weight(1f))
+                FriendStatMini(if (relationship == "friends") "Friend" else statusLabel, "status", Modifier.weight(1f))
             }
 
             Row(
@@ -609,19 +602,19 @@ fun TwinsUserProfileDialog(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 val friendLabel = when (relationship) {
-                    "friends" -> "Friends"
+                    "friends" -> "Remove friend"
                     "pending" -> "Pending"
-                    else -> "Add Friend"
+                    else -> "Add friend"
                 }
                 val friendBg = when (relationship) {
-                    "friends" -> Color(0xFF30D158).copy(alpha = 0.18f)
+                    "friends" -> p.accent.copy(alpha = 0.14f)
                     "pending" -> p.pill
                     else -> p.accent
                 }
                 val friendFg = when (relationship) {
-                    "friends" -> Color(0xFF30D158)
+                    "friends" -> p.destructiveText
                     "pending" -> p.textPrimary
-                    else -> if (p.accent == Color.White) Color.Black else Color.White
+                    else -> if (isMono) Color.Black else Color.White
                 }
                 Box(
                     modifier = Modifier
@@ -643,7 +636,7 @@ fun TwinsUserProfileDialog(
                         },
                     contentAlignment = Alignment.Center
                 ) {
-                    Text(friendLabel, color = friendFg, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    Text(friendLabel, color = friendFg, fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
                 }
                 Box(
                     modifier = Modifier
@@ -653,14 +646,14 @@ fun TwinsUserProfileDialog(
                         .background(p.pill)
                         .border(1.dp, p.border, RoundedCornerShape(13.dp))
                         .clickable {
-                            pendingConfirm = "Invite $displayName?" to {
+                            pendingConfirm = "Invite $displayName to TWINS?" to {
                                 onInvite()
                                 onDismiss()
                             }
                         },
                     contentAlignment = Alignment.Center
                 ) {
-                    Text("Invite", color = p.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    Text("Invite", color = p.textPrimary, fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
                 }
             }
 
@@ -721,22 +714,35 @@ fun TwinsUserProfileDialog(
                 }
             }
 
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(36.dp)
-                    .clip(RoundedCornerShape(11.dp))
-                    .background(p.accent.copy(alpha = 0.09f))
-                    .border(1.dp, p.accent.copy(alpha = 0.28f), RoundedCornerShape(11.dp))
-                    .clickable {
-                        pendingConfirm = "Block $displayName?" to {
-                            onBlock()
-                            onDismiss()
-                        }
-                    },
-                contentAlignment = Alignment.Center
-            ) {
-                Text("Block", color = p.destructiveText, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(36.dp)
+                        .clip(RoundedCornerShape(11.dp))
+                        .background(p.pill)
+                        .clickable(onClick = onDismiss),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text("Close", color = p.textSecondary, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                }
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(36.dp)
+                        .clip(RoundedCornerShape(11.dp))
+                        .background(p.accent.copy(alpha = 0.09f))
+                        .border(1.dp, p.accent.copy(alpha = 0.28f), RoundedCornerShape(11.dp))
+                        .clickable {
+                            pendingConfirm = "Block $displayName?" to {
+                                onBlock()
+                                onDismiss()
+                            }
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text("Block", color = p.destructiveText, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                }
             }
         }
         }
@@ -757,6 +763,23 @@ fun TwinsUserProfileDialog(
             onDismiss = { pendingConfirm = null },
             onConfirm = action
         )
+    }
+}
+
+@Composable
+private fun FriendStatMini(value: String, label: String, modifier: Modifier = Modifier) {
+    val p = LocalYPlayPalette.current
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(14.dp))
+            .background(p.pill)
+            .border(1.dp, p.border, RoundedCornerShape(14.dp))
+            .padding(vertical = 9.dp, horizontal = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(1.dp)
+    ) {
+        Text(value, color = p.textPrimary, fontSize = 13.5.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
+        Text(label, color = p.textMuted, fontSize = 10.sp, maxLines = 1)
     }
 }
 

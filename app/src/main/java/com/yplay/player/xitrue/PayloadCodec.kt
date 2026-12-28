@@ -79,7 +79,7 @@ data class XiTrueCardPayload(
             return XiTrueCardPayload(
                 version = version,
                 cardId = cardId,
-                ownerName = (map["ownerName"] as? String)?.ifBlank { null } ?: "Y Play User",
+                ownerName = (map["ownerName"] as? String)?.ifBlank { null } ?: "AUNIX User",
                 rankName = (map["rankName"] as? String)?.ifBlank { null } ?: "Wood",
                 rankScore = ((map["rankScore"] as? Number)?.toInt() ?: 0).coerceAtLeast(0),
                 totalMinutes = ((map["totalMinutes"] as? Number)?.toLong() ?: 0L).coerceAtLeast(0L),

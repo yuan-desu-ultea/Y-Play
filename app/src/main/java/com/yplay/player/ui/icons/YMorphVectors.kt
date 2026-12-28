@@ -38,23 +38,24 @@ import kotlin.math.PI
 import kotlin.math.sin
 
 /**
- * Brand wordmark matching exact styling rule: `Y` in `#FE2E4B` crimson, `PLAY` in white/primary.
- * Pure Compose (zero Android imports, KMP `commonMain`-ready).
+ * Approved AUNIX bold geometric wordmark (pure white on dark/accent, high-contrast primary on light).
+ * Keeps legacy symbol name [YPlayBrandWordmark] to avoid breaking callers across modules.
  */
 @Composable
 fun YPlayBrandWordmark(
     playColor: Color = Color.White,
-    accentColor: Color = Color(0xFFFE2E4B),
+    accentColor: Color = Color(0xFFE50924),
     fontSize: TextUnit = 17.sp,
     modifier: Modifier = Modifier
 ) {
+    @Suppress("UNUSED_VARIABLE") val unused = accentColor
     Text(
-        text = buildAnnotatedString {
-            withStyle(SpanStyle(color = accentColor, fontWeight = FontWeight.ExtraBold)) { append("Y") }
-            withStyle(SpanStyle(color = playColor, fontWeight = FontWeight.ExtraBold)) { append("PLAY") }
-        },
+        text = "AUNIX",
+        color = playColor,
+        fontFamily = com.yplay.player.ui.theme.AunixDisplayFont,
+        fontWeight = FontWeight.ExtraBold,
         fontSize = fontSize,
-        letterSpacing = (-0.4).sp,
+        letterSpacing = (-0.5).sp,
         maxLines = 1,
         modifier = modifier
     )

@@ -112,16 +112,16 @@ object XiTrueCardHtmlGenerator {
 <body>
   <main class="cover">
     <div class="brand">
-      <div class="logo"><span class="y">Y</span> PLAY &middot; XiTrue</div>
+      <div class="logo"><span class="y">A</span>UNIX &middot; XiTrue</div>
       <span class="rank">$safeRank</span>
     </div>
     <div>
       <h1>$safeOwner's XT Card</h1>
-      <p class="sub">This hologram card opens only inside Y Play on-device.</p>
+      <p class="sub">This hologram card opens only inside AUNIX on-device.</p>
     </div>
     <div class="qr">$qrSvg</div>
-    <a class="btn" href="$deepLink">Open in Y Play</a>
-    <p class="foot">Don't have the app? <a href="https://github.com/yuan-desu-ultea/Y-Play/releases">Get Y Play</a></p>
+    <a class="btn" href="$deepLink">Open in AUNIX</a>
+    <p class="foot">Don't have the app? <a href="https://github.com/yuan-desu-ultea/Y-Play/releases">Get AUNIX</a></p>
   </main>
   <script id="yplay-xt-payload" type="application/json">${escapeHtml(token)}</script>
 </body>

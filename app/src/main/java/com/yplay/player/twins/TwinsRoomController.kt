@@ -201,6 +201,7 @@ class TwinsRoomController(
         _screenStep.value = step
         if (step == TwinsScreenStep.HISTORY) _sessions.value = historyStore.loadAll()
         if (step == TwinsScreenStep.FRIENDS || step == TwinsScreenStep.INVITE) refreshFriends()
+        if (step == TwinsScreenStep.NOTIFICATIONS) refreshNotifications()
     }
 
     fun clearError() {

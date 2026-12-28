@@ -437,19 +437,22 @@ fun YPlayWordmarkText(
     fontSize: androidx.compose.ui.unit.TextUnit = 19.sp
 ) {
     val p = LocalYPlayPalette.current
-    Text(
-        text = buildAnnotatedString {
-            withStyle(SpanStyle(color = p.accent, fontWeight = FontWeight.ExtraBold)) {
-                append("Y")
-            }
-            withStyle(SpanStyle(color = p.textPrimary, fontWeight = FontWeight.ExtraBold)) {
-                append("PLAY")
-            }
-        },
-        fontSize = fontSize,
-        maxLines = 1,
-        modifier = modifier
-    )
+    Row(
+        modifier = modifier,
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        YPlayBrandMark(modifier = Modifier.size(26.dp), accent = p.accent)
+        Text(
+            text = "AUNIX",
+            color = p.textPrimary,
+            fontFamily = com.yplay.player.ui.theme.AunixDisplayFont,
+            fontWeight = FontWeight.ExtraBold,
+            fontSize = fontSize,
+            letterSpacing = 1.1.sp,
+            maxLines = 1
+        )
+    }
 }
 
 @Composable
@@ -764,7 +767,7 @@ fun YTopChromeBar(
     onOpenTwins: () -> Unit = {},
     twinsActiveCount: Int = 0,
     showTwinsButton: Boolean = false,
-    profileDisplayName: String = "YPLAY User",
+    profileDisplayName: String = "AUNIX User",
     profileAvatarPath: String = "",
     showProfileButton: Boolean = true,
     showInfoButton: Boolean = false,
@@ -945,7 +948,7 @@ fun YTopChromeBar(
                     }
                 )
                 DropdownMenuItem(
-                    text = { Text("How to use YPLAY (Docs)") },
+                    text = { Text("How to use AUNIX (Docs)") },
                     onClick = {
                         menuOpen = false
                         onOpenDocs()

@@ -3,6 +3,8 @@ package com.yplay.player.ui.screens
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,36 +22,47 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupProperties
 import com.yplay.player.data.DownloadJobState
+import com.yplay.player.data.StorageBreakdown
+import com.yplay.player.data.StorageBreakdownCalculator
 import com.yplay.player.data.YPlaySettings
-import com.yplay.player.ui.components.YHeroCard
+import com.yplay.player.ui.components.YGhostChip
 import com.yplay.player.ui.components.YMatteCard
 import com.yplay.player.ui.components.YProgressThumbnail
 import com.yplay.player.ui.components.YSecondaryPill
-import com.yplay.player.ui.components.YSectionLabel
-import com.yplay.player.ui.components.YSegmentedPills
+import com.yplay.player.ui.components.YSimpleCard
+import com.yplay.player.ui.components.yPressScaleClickable
 import com.yplay.player.ui.icons.DownloadIcon
 import com.yplay.player.ui.icons.DownloadMorphPhase
 import com.yplay.player.ui.state.PlayerQueueItem
 import com.yplay.player.ui.state.SettingsSubPage
 import com.yplay.player.ui.state.YPlayController
+import com.yplay.player.ui.theme.AunixDisplayFont
+import com.yplay.player.ui.theme.AunixMonoFont
 import com.yplay.player.ui.theme.LocalYPlayPalette
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -62,14 +75,41 @@ fun DownloadsScreen(
 ) {
     val p = LocalYPlayPalette.current
     val ctx = LocalContext.current
-    var filterTab by rememberSaveable { mutableStateOf("all") }
+    val ui by controller.ui.collectAsState()
+    var filterTab by rememberSaveable { mutableStateOf("ongoing") } // ongoing | downloaded | interrupted
+    var mediaSubTab by rememberSaveable { mutableStateOf("video") } // video | audio
+    var showGearPopover by rememberSaveable { mutableStateOf(false) }
 
-    val activeCount = downloadJobs.count { it.phase == DownloadMorphPhase.DOWNLOADING }
-    val doneCount = downloadJobs.count { it.phase == DownloadMorphPhase.DONE }
+    val deviceVideoBytes = ui.deviceVideos.sumOf { it.sizeBytes.coerceAtLeast(0L) }
+    val storage by produceState<StorageBreakdown?>(initialValue = null, downloadJobs.size, deviceVideoBytes) {
+        value = withContext(Dispatchers.IO) {
+            StorageBreakdownCalculator.measureDevice(ctx, downloadJobs, deviceVideoBytes)
+        }
+    }
+
+    val ongoingJobs = downloadJobs.filter { it.phase == DownloadMorphPhase.DOWNLOADING }
+    val downloadedJobs = downloadJobs.filter { it.phase == DownloadMorphPhase.DONE }
+    val interruptedJobs = downloadJobs.filter { it.phase == DownloadMorphPhase.READY }
+
     val filtered = when (filterTab) {
-        "active" -> downloadJobs.filter { it.phase == DownloadMorphPhase.DOWNLOADING }
-        "done" -> downloadJobs.filter { it.phase == DownloadMorphPhase.DONE }
-        else -> downloadJobs
+        "ongoing" -> ongoingJobs
+        "downloaded" -> downloadedJobs.filter {
+            if (mediaSubTab == "audio") it.mode == "audio" else it.mode != "audio"
+        }
+        else -> interruptedJobs
+    }
+
+    val isMono = p.accent == Color.White
+    val segVideoColor = if (isMono) Color.White else Color(0xFF3B82F6)
+    val segAudioColor = if (isMono) Color(0xFFB4B4BC) else Color(0xFF22C55E)
+    val segCacheColor = if (isMono) Color(0xFF71717A) else p.accent
+    val segOthersColor = if (isMono) Color(0xFF3F3F46) else Color(0xFF6B7280)
+
+    val savePathLabel = when {
+        settings.customDownloadLabel.isNotBlank() -> settings.customDownloadLabel
+        settings.downloadSaveTarget == "music" -> "Internal/Music/AUNIX"
+        settings.downloadSaveTarget == "movies" -> "Internal/Movies/AUNIX"
+        else -> "Internal/Download/AUNIX"
     }
 
     LazyColumn(
@@ -80,88 +120,222 @@ fun DownloadsScreen(
             top = 8.dp,
             bottom = bottomPadding.calculateBottomPadding() + 24.dp
         ),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        item("dl_hero") {
-            val totalDoneBytes = remember(downloadJobs) {
-                downloadJobs.sumOf { it.fileSizeBytes.coerceAtLeast(0L) }
-            }
-            val pct = if (downloadJobs.isEmpty()) 0f
-            else (doneCount.toFloat() / downloadJobs.size.toFloat()).coerceIn(0f, 1f)
-            com.yplay.player.ui.components.YSimpleCard {
+        // Real StatFs 5-segment Storage card matching 04_Downloads.png
+        item("dl_storage_hero") {
+            YSimpleCard(cornerRadius = 22.dp, contentPadding = PaddingValues(15.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(14.dp)
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Box(modifier = Modifier.size(72.dp), contentAlignment = Alignment.Center) {
-                        androidx.compose.foundation.Canvas(modifier = Modifier.size(72.dp)) {
-                            val sw = 8.dp.toPx()
-                            drawArc(
-                                color = p.pill,
-                                startAngle = -90f,
-                                sweepAngle = 360f,
-                                useCenter = false,
-                                style = androidx.compose.ui.graphics.drawscope.Stroke(width = sw)
-                            )
-                            drawArc(
-                                color = p.accent,
-                                startAngle = -90f,
-                                sweepAngle = (pct * 360f).coerceAtLeast(if (activeCount > 0) 28f else 0f),
-                                useCenter = false,
-                                style = androidx.compose.ui.graphics.drawscope.Stroke(
-                                    width = sw,
-                                    cap = androidx.compose.ui.graphics.StrokeCap.Round
-                                )
-                            )
-                        }
+                    Text(
+                        text = "Storage",
+                        color = p.textPrimary,
+                        fontFamily = AunixDisplayFont,
+                        fontSize = 15.5.sp,
+                        fontWeight = FontWeight.ExtraBold
+                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        val s = storage
                         Text(
-                            text = "${(pct * 100).toInt()}%",
-                            color = p.textPrimary,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.ExtraBold
-                        )
-                    }
-                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text("Offline Storage", color = p.textSecondary, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-                        Text(
-                            text = if (totalDoneBytes > 0L) formatSizeMb(totalDoneBytes) else "$doneCount saved",
-                            color = p.textPrimary,
-                            fontSize = 19.sp,
-                            fontWeight = FontWeight.ExtraBold
-                        )
-                        Text(
-                            text = "$activeCount active · ${settings.downloadFormat.uppercase()}",
+                            text = if (s != null && s.totalBytes > 0L) {
+                                "${StorageBreakdownCalculator.formatBytesShortGb(s.usedBytes)} of ${StorageBreakdownCalculator.formatBytesShortGb(s.totalBytes)} used"
+                            } else "Measuring...",
                             color = p.textSecondary,
-                            fontSize = 11.sp
+                            fontFamily = AunixMonoFont,
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Medium
                         )
+                        Box {
+                            Box(
+                                modifier = Modifier
+                                    .size(30.dp)
+                                    .clip(CircleShape)
+                                    .background(p.pill)
+                                    .border(1.dp, p.border, CircleShape)
+                                    .clickable { showGearPopover = !showGearPopover },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text("≡", color = p.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                            }
+                            if (showGearPopover) {
+                                Popup(
+                                    alignment = Alignment.TopEnd,
+                                    onDismissRequest = { showGearPopover = false },
+                                    properties = PopupProperties(focusable = true)
+                                ) {
+                                    Column(
+                                        modifier = Modifier
+                                            .padding(top = 36.dp)
+                                            .width(236.dp)
+                                            .clip(RoundedCornerShape(18.dp))
+                                            .background(p.surfaceSolid)
+                                            .border(1.dp, p.navBorder, RoundedCornerShape(18.dp))
+                                            .padding(14.dp),
+                                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                                    ) {
+                                        Text("Download options", color = p.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold)
+                                        Text("Speed unit", color = p.textSecondary, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                            listOf("MB/s", "Mbps").forEach { unit ->
+                                                YGhostChip(
+                                                    label = unit,
+                                                    selected = settings.downloadSpeedUnit.equals(unit, true),
+                                                    onClick = {
+                                                        controller.settingsStore.update { it.copy(downloadSpeedUnit = unit) }
+                                                    }
+                                                )
+                                            }
+                                        }
+                                        Text(
+                                            text = "Location: $savePathLabel",
+                                            color = p.textSecondary,
+                                            fontSize = 11.sp,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                            YSecondaryPill(
+                                                text = "Change location",
+                                                selected = true,
+                                                onClick = {
+                                                    showGearPopover = false
+                                                    controller.launchDownloadFolderPicker()
+                                                },
+                                                modifier = Modifier.weight(1f)
+                                            )
+                                        }
+                                        YSecondaryPill(
+                                            text = "Download Rules",
+                                            onClick = {
+                                                showGearPopover = false
+                                                controller.openSettingsSubPage(SettingsSubPage.DOWNLOADS)
+                                            },
+                                            modifier = Modifier.fillMaxWidth()
+                                        )
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    YSecondaryPill(
-                        text = "Download Rules",
-                        onClick = { controller.openSettingsSubPage(SettingsSubPage.DOWNLOADS) },
-                        modifier = Modifier.weight(1f)
-                    )
-                    if (doneCount > 0 || downloadJobs.any { it.phase == DownloadMorphPhase.READY }) {
-                        YSecondaryPill(
-                            text = "Clear Done",
-                            onClick = { controller.downloadRepo.clearCompleted() },
-                            modifier = Modifier.weight(1f)
+
+                // 5-segment horizontal stacked bar
+                val s = storage
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(10.dp)
+                        .clip(CircleShape)
+                        .background(p.pill)
+                ) {
+                    if (s != null && s.totalBytes > 0L) {
+                        val wf = { b: Long -> s.fraction(b).coerceAtLeast(if (b > 0L) 0.015f else 0f) }
+                        val vW = wf(s.videoBytes)
+                        val aW = wf(s.audioBytes)
+                        val cW = wf(s.cacheBytes)
+                        val oW = wf(s.othersBytes)
+                        val fW = s.fraction(s.freeBytes)
+                        val sum = (vW + aW + cW + oW + fW).coerceAtLeast(1f)
+                        if (vW > 0f) Box(Modifier.weight(vW / sum).height(10.dp).background(segVideoColor))
+                        if (aW > 0f) Box(Modifier.weight(aW / sum).height(10.dp).background(segAudioColor))
+                        if (cW > 0f) Box(Modifier.weight(cW / sum).height(10.dp).background(segCacheColor))
+                        if (oW > 0f) Box(Modifier.weight(oW / sum).height(10.dp).background(segOthersColor))
+                        if (fW > 0f) Box(Modifier.weight(fW / sum).height(10.dp).background(Color.Transparent))
+                    }
+                }
+
+                // Legend row (all real measured bytes)
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    LegendChip(segVideoColor, "Video", s?.videoBytes ?: 0L)
+                    LegendChip(segAudioColor, "Audio", s?.audioBytes ?: 0L)
+                    LegendChip(segCacheColor, "Cache", s?.cacheBytes ?: 0L)
+                    LegendChip(segOthersColor, "Others", s?.othersBytes ?: 0L)
+                    LegendChip(Color.Transparent, "Free", s?.freeBytes ?: 0L, hollow = true)
+                }
+
+                Text(
+                    text = "Saved to $savePathLabel · Speed in ${settings.downloadSpeedUnit}",
+                    color = p.textMuted,
+                    fontSize = 11.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+
+        // Ongoing / Downloaded / Interrupted pill tabs (active crimson pill matching 04_Downloads.png)
+        item("dl_filters") {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(CircleShape)
+                    .background(p.pill)
+                    .border(1.dp, p.border, CircleShape)
+                    .padding(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                listOf(
+                    Triple("ongoing", "Ongoing", ongoingJobs.size),
+                    Triple("downloaded", "Downloaded", downloadedJobs.size),
+                    Triple("interrupted", "Interrupted", interruptedJobs.size)
+                ).forEach { (key, label, count) ->
+                    val active = filterTab == key
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(38.dp)
+                            .clip(CircleShape)
+                            .background(if (active) p.accent else Color.Transparent)
+                            .yPressScaleClickable { filterTab = key },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = if (count > 0) "$label ($count)" else label,
+                            color = if (active) (if (isMono) Color.Black else Color.White) else p.textSecondary,
+                            fontSize = 11.5.sp,
+                            fontWeight = if (active) FontWeight.ExtraBold else FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
             }
         }
 
-        item("dl_filters") {
-            val opts = listOf("all", "active", "done")
-            com.yplay.player.ui.components.YSegmentedTabs(
-                options = listOf("All (${downloadJobs.size})", "Active ($activeCount)", "Saved ($doneCount)"),
-                selectedIndex = opts.indexOf(filterTab).coerceAtLeast(0),
-                onSelect = { filterTab = opts[it] }
-            )
+        // Video | Audio sub-tabs under Downloaded
+        if (filterTab == "downloaded") {
+            item("dl_media_sub") {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        YGhostChip(
+                            label = "Video (${downloadedJobs.count { it.mode != "audio" }})",
+                            selected = mediaSubTab == "video",
+                            onClick = { mediaSubTab = "video" }
+                        )
+                        YGhostChip(
+                            label = "Audio (${downloadedJobs.count { it.mode == "audio" }})",
+                            selected = mediaSubTab == "audio",
+                            onClick = { mediaSubTab = "audio" }
+                        )
+                    }
+                    if (downloadedJobs.isNotEmpty()) {
+                        YGhostChip(label = "Clear done", onClick = { controller.downloadRepo.clearCompleted() })
+                    }
+                }
+            }
         }
 
         if (filtered.isEmpty()) {
@@ -169,16 +343,16 @@ fun DownloadsScreen(
                 YMatteCard {
                     Text(
                         text = when (filterTab) {
-                            "active" -> "No active downloads"
-                            "done" -> "No saved downloads yet"
-                            else -> "Downloads queue is empty"
+                            "ongoing" -> "No ongoing downloads"
+                            "downloaded" -> if (mediaSubTab == "audio") "No downloaded audio yet" else "No downloaded videos yet"
+                            else -> "No interrupted downloads"
                         },
                         color = p.textPrimary,
                         style = MaterialTheme.typography.titleMedium
                     )
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        text = "Tap Download inside the Player or Stream screen to pick MP4 resolution or MP3/Opus/M4A audio bitrate, rename, embed WebP cover art, and save.",
+                        text = "Tap Download inside the Player or Stream screen to save MP4 video or MP3/Opus/M4A audio offline.",
                         color = p.textSecondary,
                         style = MaterialTheme.typography.bodyMedium
                     )
@@ -213,10 +387,7 @@ fun DownloadsScreen(
                                     append(" • ${job.bitrateKbps} kbps")
                                 }
                                 if (job.fileSizeBytes > 0L) {
-                                    append(" • ${formatSizeMb(job.fileSizeBytes)}")
-                                }
-                                if (job.outputFolder.isNotBlank()) {
-                                    append(" • ${job.outputFolder}")
+                                    append(" • ${StorageBreakdownCalculator.formatBytes(job.fileSizeBytes)}")
                                 }
                             }
                             if (meta.isNotBlank()) {
@@ -262,6 +433,14 @@ fun DownloadsScreen(
                                     .clip(CircleShape)
                                     .background(p.accent)
                             )
+                        }
+                        Spacer(Modifier.height(4.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text("${job.progressPct.coerceAtLeast(0)}%", color = p.textSecondary, fontFamily = AunixMonoFont, fontSize = 11.sp)
+                            Text(settings.downloadSpeedUnit, color = p.textMuted, fontFamily = AunixMonoFont, fontSize = 11.sp)
                         }
                     }
 
@@ -358,9 +537,22 @@ fun DownloadsScreen(
     }
 }
 
-private fun formatSizeMb(bytes: Long): String {
-    if (bytes <= 0L) return ""
-    val mb = bytes / (1024.0 * 1024.0)
-    return if (mb >= 1.0) String.format(java.util.Locale.US, "%.1f MB", mb)
-    else "${(bytes / 1024L).coerceAtLeast(1L)} KB"
+@Composable
+private fun LegendChip(dotColor: Color, label: String, bytes: Long, hollow: Boolean = false) {
+    val p = LocalYPlayPalette.current
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+        Box(
+            modifier = Modifier
+                .size(8.dp)
+                .clip(CircleShape)
+                .background(if (hollow) Color.Transparent else dotColor)
+                .then(if (hollow) Modifier.border(1.5.dp, p.textMuted, CircleShape) else Modifier)
+        )
+        Text(
+            text = "$label ${StorageBreakdownCalculator.formatBytesShortGb(bytes)}",
+            color = p.textSecondary,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.Medium
+        )
+    }
 }

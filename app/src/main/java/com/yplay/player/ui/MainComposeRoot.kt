@@ -355,7 +355,7 @@ fun MainComposeRoot(
                                     ui.subScreen == SubScreen.HELP_REPORTS -> "Help & Reports"
                                     ui.navTab == MainNavTab.SETTINGS && ui.settingsSubPage != SettingsSubPage.ROOT -> ui.settingsSubPage.title
                                     isSettingsRoot -> "Settings"
-                                    else -> "YPLAY"
+                                    else -> "AUNIX"
                                 }
                                 val twinsState by controller.twinsController.roomState.collectAsState()
                                 if (!isFullBleedSub) {

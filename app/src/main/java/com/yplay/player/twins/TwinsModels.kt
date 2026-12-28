@@ -19,7 +19,8 @@ enum class TwinsScreenStep {
     CREATE,
     JOIN,
     LOBBY,
-    HISTORY
+    HISTORY,
+    NOTIFICATIONS
 }
 
 enum class TwinsMemberStatus(val label: String) {

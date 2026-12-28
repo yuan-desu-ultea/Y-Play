@@ -30,6 +30,15 @@ object TwinsCrypto {
         return sb.toString()
     }
 
+    /** Generates a 6-digit numeric TWINS room code matching the approved Create/Join mockups. */
+    fun generateNumericRoomCode(length: Int = 6): String {
+        val sb = StringBuilder(length)
+        repeat(length) {
+            sb.append(('0' + rng.nextInt(10)))
+        }
+        return sb.toString()
+    }
+
     fun generateSaltBytes(size: Int = 16): ByteArray = ByteArray(size).also { rng.nextBytes(it) }
 
     fun deriveKey(password: String, salt: ByteArray): SecretKeySpec {

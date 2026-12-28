@@ -137,12 +137,12 @@ object HelpQueryKnowledgeBase {
         HelpDocEntry(
             id = "how_to_use",
             category = "Getting Started",
-            title = "How to use YPLAY",
+            title = "How to use AUNIX",
             summary = "Stream links in-app, save MP4 or audio files, organize playlists, and track XiTrue stats.",
             steps = listOf(
                 "1. Open Stream, paste any YouTube, X, TikTok, Instagram, Reddit, Pinterest, or direct MP4/HLS link, and tap Play.",
                 "2. Tap Home for Continue Watching, the XiTrue card carousel, YT Feed, Library, Playlists, and Downloads.",
-                "3. Share any video URL or .html XT Card directly to YPLAY to open immediately inside the app."
+                "3. Share any video URL or .html XT Card directly to AUNIX to open immediately inside the app."
             ),
             keywords = listOf("how", "use", "start", "guide", "tutorial", "play", "link", "app", "what"),
             targetSetting = null
@@ -238,7 +238,7 @@ object HelpQueryKnowledgeBase {
             summary = "AdGuard DNS by default with custom DoH host support, localhost proxy enforcement, and backend popup/ad blocking while sniffing.",
             steps = listOf(
                 "1. Open Settings > Network (or tap the top-right server selector on Stream) and pick AdGuard, Cloudflare, Quad9, Google, NextDNS, or Custom.",
-                "2. Enter any custom DNS host or DoH URL (like dns.adguard.com); Y Play routes extraction, downloader, and WebView sniffer sockets locally.",
+                "2. Enter any custom DNS host or DoH URL (like dns.adguard.com); AUNIX routes extraction, downloader, and WebView sniffer sockets locally.",
                 "3. Known ad/tracker hosts and off-site popup redirects are dropped automatically in the backend while keeping playback domains intact."
             ),
             keywords = listOf("dns", "doh", "custom", "adguard", "cloudflare", "quad9", "adblock", "popup", "blocker", "network"),
@@ -696,7 +696,7 @@ fun HoloDevCardOverlayHost(
                                         )
                                     }
                                     Column {
-                                        Text("Y Play Core", color = fgColor, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                                        Text("AUNIX Core", color = fgColor, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                                         Text("v${BuildConfig.VERSION_NAME} · $bugCode", color = mutedColor, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
                                     }
                                 }
@@ -1232,7 +1232,7 @@ fun DeveloperProfileAndDiagScreen(
                                     putExtra(Intent.EXTRA_STREAM, uri)
                                     addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                                 }
-                                runCatching { ctx.startActivity(Intent.createChooser(send, "Share Y Play Diagnostics")) }
+                                runCatching { ctx.startActivity(Intent.createChooser(send, "Share AUNIX Diagnostics")) }
                             }
                         )
                         YSecondaryPill(
@@ -1529,7 +1529,7 @@ fun HelpAndSupportDocsScreen(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Enjoying Y Play?",
+                        text = "Enjoying AUNIX?",
                         color = p.textPrimary,
                         fontSize = 14.sp,
                         fontWeight = FontWeight.SemiBold
@@ -1549,13 +1549,13 @@ fun HelpAndSupportDocsScreen(
                 onDismissRequest = { showRateDialog = false },
                 containerColor = p.surfaceSolid,
                 title = {
-                    Text("Rate Y Play", color = p.textPrimary, fontWeight = FontWeight.Bold)
+                    Text("Rate AUNIX", color = p.textPrimary, fontWeight = FontWeight.Bold)
                 },
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Text(
                             text = if (selectedStars >= 4) {
-                                "Glad you're loving it! A GitHub Star helps more Android users discover Y Play."
+                                "Glad you're loving it! A GitHub Star helps more Android users discover AUNIX."
                             } else {
                                 "Tell us what felt off so we can fix it fast with your diagnostic code."
                             },

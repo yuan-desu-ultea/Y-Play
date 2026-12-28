@@ -74,6 +74,7 @@ import com.yplay.player.ui.theme.YTokens
 import org.json.JSONArray
 import com.yplay.player.playback.NativePlaybackStatus
 import com.yplay.player.ui.components.ServerBackendSelectorBlock
+import com.yplay.player.ui.components.WebLoginCookieDialog
 import com.yplay.player.ui.components.YAccentButton
 import com.yplay.player.ui.components.YDivider
 import com.yplay.player.ui.components.YMatteCard
@@ -243,7 +244,7 @@ fun SettingsScreen(
                 val handle = settings.profileHandle.trim().removePrefix("@")
                 com.yplay.player.ui.components.YMenuGroupCard {
                     com.yplay.player.ui.components.YMenuRow(
-                        title = "YPLAY Account",
+                        title = "AUNIX Account",
                         subtitle = buildString {
                             if (handle.isNotBlank()) append("@$handle · ")
                             append("Tier #${xithruSummary.rank.ordinal + 1} ${xithruSummary.rank.displayName}")
@@ -439,7 +440,7 @@ fun SettingsScreen(
                     if (q.isEmpty() || "onboarding welcome replay".contains(q)) {
                         com.yplay.player.ui.components.YMenuRow(
                             title = "Replay Onboarding",
-                            subtitle = "3-slide welcome",
+                            subtitle = "5-page accent welcome",
                             badgeBg = p.accentSoft,
                             badgeContent = { SettingsVectorGlyph(kind = "REPLAY", tint = p.accentText) },
                             showTopDivider = true,
@@ -519,7 +520,7 @@ fun SettingsScreen(
                 )
                 YDivider()
                 YSettingsNavRow(
-                    title = "About YPLAY",
+                    title = "About AUNIX",
                     valueBadge = "v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
                     onClick = { controller.setShowAboutDialog(true) }
                 )
@@ -575,6 +576,17 @@ private fun SettingsSubPageHost(
                 SettingsSubPage.NETWORK -> {
                     val activeInfo = YPlayDnsCatalog.infoFor(settings.dnsMode, settings.customDnsHost)
                     Column(verticalArrangement = Arrangement.spacedBy(YTokens.Space12)) {
+                        com.yplay.player.ui.components.YUnderlineTabs(
+                            options = listOf("DNS", "Sources", "Subtitles", "Quality"),
+                            selectedIndex = 0,
+                            onSelect = { idx ->
+                                when (idx) {
+                                    1 -> controller.openSettingsSubPage(SettingsSubPage.SOURCES)
+                                    2 -> controller.openSettingsSubPage(SettingsSubPage.SUBTITLES)
+                                    3 -> controller.openSettingsSubPage(SettingsSubPage.STREAMING)
+                                }
+                            }
+                        )
                         YMatteCard {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -646,7 +658,7 @@ private fun SettingsSubPageHost(
                         Spacer(Modifier.height(12.dp))
                         YSectionLabel("Accent color")
                         val accents = listOf(
-                            "#C61826" to "Carmine",
+                            "#E50924" to "Crimson",
                             "#2FB882" to "Emerald",
                             "#2563EB" to "Ocean",
                             "#D97706" to "Amber",
@@ -1354,40 +1366,6 @@ private fun GesturePreviewDiagram(safeMarginDp: Int, stripWidthDp: Int) {
     }
 }
 
-@SuppressLint("SetJavaScriptEnabled")
-@Composable
-private fun WebLoginCookieDialog(
-    site: CookieStore.SiteSpec,
-    onSaveCookies: () -> Unit,
-    onDismiss: () -> Unit
-) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Sign in to ${site.label}") },
-        text = {
-            Column(modifier = Modifier.height(340.dp)) {
-                Text("Sign in below, then tap Save Cookies.", fontSize = 12.sp)
-                Spacer(Modifier.height(6.dp))
-                AndroidView(
-                    factory = { ctx ->
-                        WebView(ctx).apply {
-                            CookieManager.getInstance().setAcceptCookie(true)
-                            CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
-                            settings.javaScriptEnabled = true
-                            settings.domStorageEnabled = true
-                            webViewClient = WebViewClient()
-                            loadUrl(site.loginUrl)
-                        }
-                    },
-                    modifier = Modifier.fillMaxSize()
-                )
-            }
-        },
-        confirmButton = { TextButton(onClick = onSaveCookies) { Text("Save Cookies") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
-    )
-}
-
 @Composable
 private fun SettingsRepoBlock(
     repo: ExtensionRepoRecord,
@@ -1429,10 +1407,11 @@ private fun AboutAndHelpDialog(
     val p = LocalYPlayPalette.current
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("YPLAY v${BuildConfig.VERSION_NAME}") },
+        title = { Text("AUNIX v${BuildConfig.VERSION_NAME}") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Native Android player powered by Media3 ExoPlayer, NewPipe, yt-dlp, and FFmpeg.", color = p.textPrimary, style = MaterialTheme.typography.bodyMedium)
+                Text("AudioVisualizerBridge uses optional RECORD_AUDIO solely for the live spectrum visualizer — never for TWINS voice chat (text-only).", color = p.textSecondary, fontSize = 11.5.sp)
                 Text("Developer: YUAN XIENG", color = p.accentText, fontWeight = FontWeight.Bold)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     YSecondaryPill(

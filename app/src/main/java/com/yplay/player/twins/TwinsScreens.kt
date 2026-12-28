@@ -117,6 +117,7 @@ fun TwinsHubScreen(
     val authError by twins.authError.collectAsState()
     val pendingOtpEmail by twins.pendingOtpEmail.collectAsState()
     val friends by twins.friends.collectAsState()
+    val notifications by twins.notifications.collectAsState()
     val friendStatusMessage by twins.friendStatusMessage.collectAsState()
     val friendStatusIsError by twins.friendStatusIsError.collectAsState()
     val friendBusy by twins.friendBusy.collectAsState()
@@ -153,6 +154,10 @@ fun TwinsHubScreen(
                 TwinsScreenStep.MENU -> TwinsMenuView(
                     roomState = roomState,
                     authSession = authSession,
+                    friends = friends,
+                    unreadCount = notifications.size +
+                        friends.count { it.status == TwinsFriendStatus.PENDING && it.isIncoming } +
+                        roomState.pendingRequests.size,
                     onCreate = { twins.navigateTo(TwinsScreenStep.CREATE) },
                     onJoin = { twins.navigateTo(TwinsScreenStep.JOIN) },
                     onLobby = { twins.navigateTo(TwinsScreenStep.LOBBY) },
@@ -160,7 +165,15 @@ fun TwinsHubScreen(
                         twins.navigateTo(if (authSession.isSignedIn) TwinsScreenStep.PROFILE else TwinsScreenStep.AUTH)
                     },
                     onFriends = { twins.navigateTo(TwinsScreenStep.FRIENDS) },
-                    onHistory = { twins.navigateTo(TwinsScreenStep.HISTORY) }
+                    onNotifications = { twins.navigateTo(TwinsScreenStep.NOTIFICATIONS) },
+                    onHistory = { twins.navigateTo(TwinsScreenStep.HISTORY) },
+                    onInviteFriend = {
+                        if (roomState.active) {
+                            onCopyText("TWINS Room", "Code: ${roomState.roomCode}")
+                        } else {
+                            twins.navigateTo(TwinsScreenStep.CREATE)
+                        }
+                    }
                 )
 
                 TwinsScreenStep.AUTH -> TwinsAuthView(
@@ -294,6 +307,24 @@ fun TwinsHubScreen(
                     onClearAll = { twins.clearAllSessions() },
                     onBack = { twins.navigateTo(TwinsScreenStep.MENU) }
                 )
+
+                TwinsScreenStep.NOTIFICATIONS -> TwinsNotificationsView(
+                    notifications = notifications,
+                    incomingFriends = friends.filter { it.status == TwinsFriendStatus.PENDING && it.isIncoming },
+                    roomJoinRequests = roomState.pendingRequests,
+                    isSignedIn = authSession.isSignedIn,
+                    onAcceptFriend = { twins.acceptFriend(it) },
+                    onRejectFriend = { twins.rejectOrRemoveFriend(it) },
+                    onAdmitJoin = { twins.lanEngine.admitJoinRequest(it) },
+                    onRejectJoin = { twins.lanEngine.rejectJoinRequest(it) },
+                    onDismissNotification = { twins.dismissNotification(it) },
+                    onRefresh = {
+                        twins.refreshNotifications()
+                        twins.refreshFriends()
+                    },
+                    onSignIn = { twins.navigateTo(TwinsScreenStep.AUTH) },
+                    onBack = { twins.navigateTo(TwinsScreenStep.MENU) }
+                )
             }
 
             if (roomState.pendingRoomConflict != null) {
@@ -322,42 +353,202 @@ fun TwinsHubScreen(
 private fun TwinsMenuView(
     roomState: TwinsRoomState,
     authSession: TwinsAuthSession,
+    friends: List<TwinsFriend>,
+    unreadCount: Int,
     onCreate: () -> Unit,
     onJoin: () -> Unit,
     onLobby: () -> Unit,
     onAccount: () -> Unit,
     onFriends: () -> Unit,
-    onHistory: () -> Unit
+    onNotifications: () -> Unit,
+    onHistory: () -> Unit,
+    onInviteFriend: () -> Unit
 ) {
     val p = LocalYPlayPalette.current
-    YMatteCard {
+    val isMono = p.accent == Color.White
+    val acceptedFriends = remember(friends) { friends.filter { it.canInviteToParty() } }
+    val memberNames = remember(roomState.members) {
+        roomState.members.map { it.displayName.lowercase() }.toSet()
+    }
+
+    // Header actions: + Add friend & Notifications bell with unread count (08_Twins.png)
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = "TWINS · by AUNIX",
+            color = p.textSecondary,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = 0.4.sp
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .background(p.pill)
+                    .border(1.dp, p.border, CircleShape)
+                    .clickable(onClick = onFriends)
+                    .padding(horizontal = 12.dp, vertical = 7.dp)
+            ) {
+                Text("+ Add friend", color = p.textPrimary, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+            }
+            Box(
+                modifier = Modifier
+                    .size(38.dp)
+                    .clip(CircleShape)
+                    .background(p.pill)
+                    .border(1.dp, p.border, CircleShape)
+                    .clickable(onClick = onNotifications),
+                contentAlignment = Alignment.Center
+            ) {
+                // Crisp vector notification bell (matches 08_Twins.png)
+                androidx.compose.foundation.Canvas(modifier = Modifier.size(16.dp)) {
+                    val w = size.width
+                    val h = size.height
+                    val sw = 1.6.dp.toPx()
+                    val stroke = androidx.compose.ui.graphics.drawscope.Stroke(
+                        width = sw,
+                        cap = androidx.compose.ui.graphics.StrokeCap.Round,
+                        join = androidx.compose.ui.graphics.StrokeJoin.Round
+                    )
+                    drawArc(
+                        color = p.textPrimary,
+                        startAngle = 180f,
+                        sweepAngle = 180f,
+                        useCenter = false,
+                        topLeft = androidx.compose.ui.geometry.Offset(w * 0.22f, h * 0.14f),
+                        size = androidx.compose.ui.geometry.Size(w * 0.56f, h * 0.56f),
+                        style = stroke
+                    )
+                    drawLine(p.textPrimary, androidx.compose.ui.geometry.Offset(w * 0.22f, h * 0.42f), androidx.compose.ui.geometry.Offset(w * 0.17f, h * 0.70f), sw, androidx.compose.ui.graphics.StrokeCap.Round)
+                    drawLine(p.textPrimary, androidx.compose.ui.geometry.Offset(w * 0.78f, h * 0.42f), androidx.compose.ui.geometry.Offset(w * 0.83f, h * 0.70f), sw, androidx.compose.ui.graphics.StrokeCap.Round)
+                    drawLine(p.textPrimary, androidx.compose.ui.geometry.Offset(w * 0.14f, h * 0.70f), androidx.compose.ui.geometry.Offset(w * 0.86f, h * 0.70f), sw, androidx.compose.ui.graphics.StrokeCap.Round)
+                    drawCircle(p.textPrimary, radius = w * 0.09f, center = androidx.compose.ui.geometry.Offset(w * 0.50f, h * 0.84f))
+                }
+                if (unreadCount > 0) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .size(16.dp)
+                            .clip(CircleShape)
+                            .background(p.accent),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = if (unreadCount > 9) "9+" else "$unreadCount",
+                            color = if (isMono) Color.Black else Color.White,
+                            fontSize = 9.sp,
+                            fontWeight = FontWeight.ExtraBold
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    // 2-Column Hero Action Cards: Host a party (crimson) & Jump in (emerald)
+    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Column(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            modifier = Modifier
+                .weight(1f)
+                .height(126.dp)
+                .clip(RoundedCornerShape(22.dp))
+                .background(
+                    if (isMono) androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xFF232326), p.surfaceSolid))
+                    else androidx.compose.ui.graphics.Brush.linearGradient(listOf(p.accent, Color(0xFF7D0D1A)))
+                )
+                .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(22.dp))
+                .clickable(onClick = onCreate)
+                .padding(14.dp),
+            verticalArrangement = Arrangement.SpaceBetween
         ) {
             Box(
                 modifier = Modifier
-                    .size(62.dp)
-                    .clip(RoundedCornerShape(20.dp))
-                    .background(p.accentSoft)
-                    .border(1.dp, p.accent.copy(alpha = 0.28f), RoundedCornerShape(20.dp)),
+                    .size(34.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(Color.White.copy(alpha = 0.18f)),
                 contentAlignment = Alignment.Center
             ) {
-                TwinsBrandIcon(tint = p.accentText, size = 34.dp)
+                Text("+", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
             }
-            Text("TWINS · by YPLAY", color = p.textPrimary, fontSize = 21.sp, fontWeight = FontWeight.ExtraBold)
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                YAccentButton(text = "Create Room", onClick = onCreate, modifier = Modifier.weight(1f))
-                YSecondaryPill(text = "Join Room", onClick = onJoin, modifier = Modifier.weight(1f))
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text("Host a party", color = Color.White, fontSize = 15.5.sp, fontWeight = FontWeight.ExtraBold)
+                Text("You pick what plays", color = Color.White.copy(alpha = 0.80f), fontSize = 11.sp, maxLines = 1)
             }
-            if (roomState.active) {
-                YSecondaryPill(
-                    text = "Open Lobby · ${roomState.roomCode} (${roomState.peerCount} live)",
-                    selected = true,
-                    onClick = onLobby,
-                    modifier = Modifier.fillMaxWidth()
+        }
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .height(126.dp)
+                .clip(RoundedCornerShape(22.dp))
+                .background(
+                    if (isMono) androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xFF232326), p.surfaceSolid))
+                    else androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0xFF15803D), Color(0xFF0A321B)))
                 )
+                .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(22.dp))
+                .clickable(onClick = onJoin)
+                .padding(14.dp),
+            verticalArrangement = Arrangement.SpaceBetween
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(34.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(Color.White.copy(alpha = 0.18f)),
+                contentAlignment = Alignment.Center
+            ) {
+                TwinsQrIcon(tint = Color.White, size = 16.dp)
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text("Jump in", color = Color.White, fontSize = 15.5.sp, fontWeight = FontWeight.ExtraBold)
+                Text(
+                    text = if (roomState.active) "${roomState.peerCount} watching now" else "Code or Scan QR",
+                    color = Color.White.copy(alpha = 0.80f),
+                    fontSize = 11.sp,
+                    maxLines = 1
+                )
+            }
+        }
+    }
+
+    if (roomState.active) {
+        YSecondaryPill(
+            text = "Open Lobby · ${roomState.roomCode} (${roomState.peerCount} live)",
+            selected = true,
+            onClick = onLobby,
+            modifier = Modifier.fillMaxWidth()
+        )
+    }
+
+    // Friends quick roster (real accepted friends only)
+    if (acceptedFriends.isNotEmpty()) {
+        Text("Friends", color = p.textSecondary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+        YMatteCard {
+            acceptedFriends.take(5).forEachIndexed { idx, fr ->
+                val inActiveRoom = fr.displayName.lowercase() in memberNames
+                if (idx > 0) Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(p.divider))
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        TwinsAvatarPfp(initials = fr.initials, localAvatarPath = fr.avatarUrl, size = 34.dp)
+                        Column {
+                            Text(fr.displayName, color = p.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                            Text(
+                                text = if (inActiveRoom) "Watching now" else "Friend",
+                                color = if (inActiveRoom) p.gold else p.textSecondary,
+                                fontSize = 10.5.sp,
+                                fontWeight = FontWeight.Medium
+                            )
+                        }
+                    }
+                    YSecondaryPill(text = if (roomState.active) "Invite" else "Party", onClick = onInviteFriend)
+                }
             }
         }
     }
@@ -379,6 +570,14 @@ private fun TwinsMenuView(
             badgeContent = { TwinsBrandIcon(tint = p.info, size = 18.dp) },
             showTopDivider = true,
             onClick = onFriends
+        )
+        com.yplay.player.ui.components.YMenuRow(
+            title = "Notifications",
+            subtitle = if (unreadCount > 0) "$unreadCount unread updates" else "Friend & room invites",
+            badgeBg = p.accentSoft,
+            badgeContent = { TwinsMailIcon(tint = p.accentText, size = 15.dp) },
+            showTopDivider = true,
+            onClick = onNotifications
         )
         com.yplay.player.ui.components.YMenuRow(
             title = "Session History",
@@ -640,79 +839,43 @@ private fun TwinsProfileView(
         unameStatus = res.getOrNull()
     }
 
-    TwinsStepHeader(title = "Account", badge = "")
+    // Approved 27_EditProfileAvatar.png ("Account info"): ZERO top tab menu, ZERO PFP preview!
+    Text("Account info", color = p.textPrimary, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
+
     YMatteCard {
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().clickable(onClick = onCopyCode),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(13.dp)
+            horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Box(
-                modifier = Modifier.clickable {
-                    showPfpOptions = true
-                }
-            ) {
-                TwinsAvatarPfp(
-                    initials = session.displayName,
-                    localAvatarPath = effectiveAvatar,
-                    size = 62.dp,
-                    isSelf = true,
-                    cacheBustKey = session.updatedAtMs
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp), modifier = Modifier.weight(1f)) {
+                Text("Permanent User ID", color = p.textSecondary, fontSize = 11.sp, fontWeight = FontWeight.Medium)
+                Text(
+                    text = session.friendCode.ifBlank { session.userId.take(18).ifBlank { "AUNIX-ID" } },
+                    color = p.textPrimary,
+                    fontSize = 13.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .size(22.dp)
-                        .clip(CircleShape)
-                        .background(p.accent)
-                        .border(2.dp, p.surfaceSolid, CircleShape),
-                    contentAlignment = Alignment.Center
-                ) {
-                    val strokeCol = if (p.accent == Color.White) Color.Black else Color.White
-                    androidx.compose.foundation.Canvas(modifier = Modifier.size(10.dp)) {
-                        val w = size.width
-                        val h = size.height
-                        val sw = 1.5.dp.toPx()
-                        drawLine(
-                            color = strokeCol,
-                            start = androidx.compose.ui.geometry.Offset(w * 0.18f, h * 0.82f),
-                            end = androidx.compose.ui.geometry.Offset(w * 0.82f, h * 0.18f),
-                            strokeWidth = sw,
-                            cap = androidx.compose.ui.graphics.StrokeCap.Round
-                        )
-                    }
-                }
             }
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Row(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(999.dp))
-                        .background(p.pill)
-                        .border(1.dp, p.border, RoundedCornerShape(999.dp))
-                        .clickable(onClick = onCopyCode)
-                        .padding(horizontal = 9.dp, vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp)
-                ) {
-                    Text(session.friendCode.ifBlank { "YP-0000" }, color = p.textPrimary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                    TwinsCopyIcon(tint = p.textSecondary, size = 12.dp)
-                }
-                Text(session.displayName, color = p.textPrimary, fontSize = 16.5.sp, fontWeight = FontWeight.ExtraBold)
-                if (session.username.isNotBlank()) {
-                    Text("@${session.username}", color = p.textSecondary, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
-                }
+            Box(
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .background(p.pill)
+                    .border(1.dp, p.border, CircleShape)
+                    .padding(horizontal = 11.dp, vertical = 6.dp)
+            ) {
+                Text("Tap to copy", color = p.textSecondary, fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold)
             }
         }
     }
 
     YMatteCard {
-        TwinsInputField(label = "Name", value = nameDraft, placeholder = "Your name", onValueChange = { nameDraft = it.take(24) })
-        if (nameDraft.trim() != session.displayName && nameDraft.isNotBlank()) {
-            YSecondaryPill(text = "Save Name", selected = true, onClick = { twins.updateDisplayName(nameDraft) })
-        }
+        TwinsInputField(label = "Display name", value = nameDraft, placeholder = "Your name", onValueChange = { nameDraft = it.take(24) })
 
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Text("Username", color = p.textSecondary, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
+            Text("Username · 7-day DB cooldown", color = p.textSecondary, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
             if (session.usernameUpdatedAtIso.isNotBlank()) {
                 Box(
                     modifier = Modifier
@@ -732,37 +895,51 @@ private fun TwinsProfileView(
             unameStatus != null -> {
                 val ok = unameStatus!!.available
                 Text(
-                    text = if (ok) "● Available" else "● ${if (unameStatus!!.reason == "invalid") "Invalid" else "Unavailable"}",
+                    text = if (ok) "● Available username (locked 7 days after change)" else "● ${if (unameStatus!!.reason == "invalid") "Invalid" else "Unavailable"}",
                     color = if (ok) Color(0xFF30D158) else p.destructiveText,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold
                 )
             }
         }
+        Text(
+            text = "Email stays private on Supabase Auth — never stored in plaintext or shown to others.",
+            color = p.textMuted,
+            fontSize = 11.sp
+        )
         YAccentButton(
-            text = "Save",
-            enabled = unameStatus?.available == true && !unameChecking,
+            text = "Save account info",
+            enabled = (nameDraft.trim() != session.displayName && nameDraft.isNotBlank()) || (unameStatus?.available == true && !unameChecking),
             onClick = {
-                twins.saveUsername(usernameDraft) { ok, msg ->
-                    if (!ok) unameErr = msg
+                if (nameDraft.trim() != session.displayName && nameDraft.isNotBlank()) {
+                    twins.updateDisplayName(nameDraft)
+                }
+                if (unameStatus?.available == true) {
+                    twins.saveUsername(usernameDraft) { ok, msg ->
+                        if (!ok) unameErr = msg
+                    }
                 }
             },
             modifier = Modifier.fillMaxWidth()
         )
     }
 
-    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        YAccentButton(text = "Create Room", onClick = onCreate, modifier = Modifier.weight(1f))
-        YSecondaryPill(text = "Friends", onClick = onFriends, modifier = Modifier.weight(1f))
-    }
-
+    // Reset password & Sign out side-by-side
     Spacer(Modifier.height(2.dp))
     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        YSecondaryPill(text = "Reset Password", onClick = { showReset = true }, modifier = Modifier.weight(1f))
-        YSecondaryPill(text = "Sign Out", onClick = { showSignOutConfirm = true }, modifier = Modifier.weight(1f))
+        YSecondaryPill(text = "Reset password", onClick = { showReset = true }, modifier = Modifier.weight(1f))
+        YSecondaryPill(text = "Sign out", onClick = { showSignOutConfirm = true }, modifier = Modifier.weight(1f))
     }
-    Spacer(Modifier.height(4.dp))
-    YSecondaryPill(text = "Delete Account", destructive = true, onClick = { showDelete = true }, modifier = Modifier.fillMaxWidth())
+
+    Spacer(Modifier.height(10.dp))
+    YSecondaryPill(text = "Delete account", destructive = true, onClick = { showDelete = true }, modifier = Modifier.fillMaxWidth())
+    Text(
+        text = "Photo crop & change lives directly on your Profile card.",
+        color = p.textMuted,
+        fontSize = 11.sp,
+        textAlign = TextAlign.Center,
+        modifier = Modifier.fillMaxWidth()
+    )
 
     if (showPfpOptions) {
         TwinsAvatarOptionsDialog(
@@ -1067,7 +1244,7 @@ private fun TwinsCreateRoomView(
     var password by remember { mutableStateOf("") }
     var showPw by remember { mutableStateOf(false) }
     var maxPeople by remember { mutableIntStateOf(6) }
-    var roomCode by remember { mutableStateOf(TwinsCrypto.generateRoomCode()) }
+    var roomCode by remember { mutableStateOf(TwinsCrypto.generateNumericRoomCode()) }
     var autoBurn by remember { mutableStateOf(true) }
     var hostOnly by remember { mutableStateOf(true) }
 
@@ -1163,19 +1340,22 @@ private fun TwinsCreateRoomView(
     }
 
     YMatteCard {
-        Row(
+        Column(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Text("Auto code · $roomCode", color = p.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+            Text("Special 6-digit code", color = p.textSecondary, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
             Text(
-                text = "New code",
-                color = p.accentText,
-                fontSize = 11.5.sp,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.clickable { roomCode = TwinsCrypto.generateRoomCode() }
+                text = roomCode.chunked(1).joinToString(" "),
+                color = if (p.accent == Color.White) Color.White else Color(0xFF22C55E),
+                fontSize = 26.sp,
+                fontWeight = FontWeight.ExtraBold,
+                letterSpacing = 2.sp
             )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                YSecondaryPill(text = "New code", onClick = { roomCode = TwinsCrypto.generateNumericRoomCode() })
+            }
         }
         if (qrBmp != null) {
             Box(
@@ -1364,35 +1544,73 @@ private fun TwinsLobbyView(
         }
     }
 
-    if (roomState.countdownSeconds > 0) {
-        YMatteCard {
-            Column(
-                modifier = Modifier.fillMaxWidth().padding(vertical = 14.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                Text("${roomState.countdownSeconds}", color = p.accentText, fontSize = 44.sp, fontWeight = FontWeight.ExtraBold)
-                Text("Starting together · locked in room", color = p.textSecondary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+    // Approved 29_TwinsLobby.png: NO countdown timer card — prominent emerald code, Drift ms, and green Sync now button!
+    YMatteCard {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.Top
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text("Room code", color = p.textSecondary, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                Text(
+                    text = roomState.roomCode.chunked(1).joinToString(" "),
+                    color = if (p.accent == Color.White) Color.White else Color(0xFF22C55E),
+                    fontSize = 23.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    letterSpacing = 1.5.sp
+                )
+            }
+            Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Box(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(p.accentSoft)
+                        .border(1.dp, p.accent.copy(alpha = 0.34f), CircleShape)
+                        .padding(horizontal = 9.dp, vertical = 3.dp)
+                ) {
+                    Text(
+                        text = if (roomState.isHost) "HOST" else "MEMBER",
+                        color = p.accentText,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.ExtraBold
+                    )
+                }
+                Text(
+                    text = "Drift: ${roomState.driftMs} ms",
+                    color = p.textSecondary,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Medium
+                )
             }
         }
-    }
-
-    YMatteCard {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Column {
-                Text("Code · ${roomState.roomCode}", color = p.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                val sub = if (roomState.transportMode == TwinsTransportMode.LAN && roomState.hostAddress.isNotBlank()) {
-                    "${roomState.hostAddress}:${roomState.port}"
-                } else {
-                    roomState.transportMode.label
-                }
-                Text(sub, color = p.textSecondary, fontSize = 11.5.sp)
+            Text(
+                text = "${roomState.peerCount} watching · ${if (roomState.transportMode == TwinsTransportMode.LAN && roomState.hostAddress.isNotBlank()) "${roomState.hostAddress}:${roomState.port}" else roomState.transportMode.label}",
+                color = p.textMuted,
+                fontSize = 11.sp,
+                modifier = Modifier.weight(1f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Box(
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .background(if (p.accent == Color.White) Color.White else Color(0xFF22C55E))
+                    .clickable(onClick = onManualResync)
+                    .padding(horizontal = 14.dp, vertical = 8.dp)
+            ) {
+                Text(
+                    text = "Sync now",
+                    color = if (p.accent == Color.White) Color.Black else Color(0xFF061A0E),
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.ExtraBold
+                )
             }
-            YSecondaryPill(text = "Copy", onClick = onCopyCode)
         }
         if (roomState.isHost && roomState.hostPasswordLocal.isNotBlank()) {
             Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(p.divider))
@@ -1401,7 +1619,7 @@ private fun TwinsLobbyView(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("Password", color = p.textSecondary, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
+                Text("Host-only password", color = p.textSecondary, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         text = if (showHostPw) roomState.hostPasswordLocal else "••••••••",
@@ -1421,11 +1639,15 @@ private fun TwinsLobbyView(
                 }
             }
         }
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            YSecondaryPill(text = "Copy code", onClick = onCopyCode, modifier = Modifier.weight(1f))
+            YSecondaryPill(text = "Invite", onClick = onInviteFriends, modifier = Modifier.weight(1f))
+        }
         if (qrBmp != null) {
             Box(
                 modifier = Modifier
                     .align(Alignment.CenterHorizontally)
-                    .size(128.dp)
+                    .size(122.dp)
                     .clip(RoundedCornerShape(16.dp))
                     .background(Color.White)
                     .padding(8.dp),
@@ -1583,12 +1805,8 @@ private fun TwinsLobbyView(
     if (roomState.error.isNotBlank()) Text(roomState.error, color = p.destructiveText, fontSize = 12.sp)
 
     YAccentButton(
-        text = when {
-            roomState.countdownSeconds > 0 -> "Starting in ${roomState.countdownSeconds}s..."
-            !roomState.isHost -> "Waiting for Host"
-            else -> "Start Watching (${TwinsSyncMath.DEFAULT_COUNTDOWN_SECONDS}s Sync)"
-        },
-        enabled = roomState.isHost && roomState.countdownSeconds == 0 && !roomState.connecting,
+        text = if (roomState.isHost) "Pick video & launch room" else "Waiting for Host",
+        enabled = roomState.isHost && !roomState.connecting,
         onClick = onStartCountdown,
         modifier = Modifier.fillMaxWidth()
     )
@@ -1678,6 +1896,131 @@ private fun TwinsHistoryView(
         }
     }
     TwinsPrivacyBar(text = "Slide any session left to delete · never synced")
+}
+
+/** Approved 12_Notifications.png inbox wired directly to Supabase `public.notifications`, friend requests & LAN join requests. */
+@Composable
+private fun TwinsNotificationsView(
+    notifications: List<TwinsNotificationItem>,
+    incomingFriends: List<TwinsFriend>,
+    roomJoinRequests: List<TwinsJoinRequest>,
+    isSignedIn: Boolean,
+    onAcceptFriend: (TwinsFriend) -> Unit,
+    onRejectFriend: (TwinsFriend) -> Unit,
+    onAdmitJoin: (String) -> Unit,
+    onRejectJoin: (String) -> Unit,
+    onDismissNotification: (String) -> Unit,
+    onRefresh: () -> Unit,
+    onSignIn: () -> Unit,
+    onBack: () -> Unit
+) {
+    val p = LocalYPlayPalette.current
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text("Notifications", color = p.textPrimary, fontSize = 21.sp, fontWeight = FontWeight.ExtraBold)
+        YSecondaryPill(text = "Refresh", onClick = onRefresh)
+    }
+
+    if (!isSignedIn && roomJoinRequests.isEmpty()) {
+        YMatteCard {
+            Text("Sign in to receive friend requests and TWINS room invites.", color = p.textSecondary, fontSize = 13.sp)
+            YAccentButton(text = "Sign In", onClick = onSignIn, modifier = Modifier.fillMaxWidth())
+        }
+        return
+    }
+
+    val total = roomJoinRequests.size + incomingFriends.size + notifications.size
+    if (total == 0) {
+        YMatteCard {
+            Text(
+                text = "You're all caught up",
+                color = p.textPrimary,
+                fontSize = 14.5.sp,
+                fontWeight = FontWeight.Bold,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
+            )
+            Text(
+                text = "Room join requests, invites, and friend requests appear here.",
+                color = p.textSecondary,
+                fontSize = 12.sp,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)
+            )
+        }
+        return
+    }
+
+    roomJoinRequests.forEach { req ->
+        YMatteCard(contentPadding = PaddingValues(13.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                TwinsAvatarPfp(initials = req.peerName.take(1).uppercase(), size = 38.dp)
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(req.peerName, color = p.textPrimary, fontSize = 13.5.sp, fontWeight = FontWeight.Bold)
+                    Text("Wants to join your room", color = p.gold, fontSize = 11.5.sp, fontWeight = FontWeight.Medium)
+                }
+                YAccentButton(text = "Accept", onClick = { onAdmitJoin(req.id) })
+                TwinsCloseIcon(tint = p.textMuted, size = 14.dp, modifier = Modifier.clickable { onRejectJoin(req.id) }.padding(6.dp))
+            }
+        }
+    }
+
+    incomingFriends.forEach { fr ->
+        YMatteCard(contentPadding = PaddingValues(13.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                TwinsAvatarPfp(initials = fr.initials, localAvatarPath = fr.avatarUrl, size = 38.dp)
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(fr.displayName, color = p.textPrimary, fontSize = 13.5.sp, fontWeight = FontWeight.Bold)
+                    Text(
+                        text = if (fr.username.isNotBlank()) "Friend request · @${fr.username}" else "Friend request",
+                        color = p.info,
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.Medium
+                    )
+                }
+                YAccentButton(text = "Accept", onClick = { onAcceptFriend(fr) })
+                TwinsCloseIcon(tint = p.textMuted, size = 14.dp, modifier = Modifier.clickable { onRejectFriend(fr) }.padding(6.dp))
+            }
+        }
+    }
+
+    notifications.forEach { n ->
+        YMatteCard(contentPadding = PaddingValues(13.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(36.dp)
+                        .clip(CircleShape)
+                        .background(p.accentSoft),
+                    contentAlignment = Alignment.Center
+                ) {
+                    TwinsMailIcon(tint = p.accentText, size = 16.dp)
+                }
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(n.title.ifBlank { "TWINS update" }, color = p.textPrimary, fontSize = 13.5.sp, fontWeight = FontWeight.Bold)
+                    if (n.body.isNotBlank()) {
+                        Text(n.body, color = p.textSecondary, fontSize = 11.5.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+                TwinsCloseIcon(tint = p.textMuted, size = 14.dp, modifier = Modifier.clickable { onDismissNotification(n.id) }.padding(6.dp))
+            }
+        }
+    }
 }
 
 // ---------------------------------------------------------------------------

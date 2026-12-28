@@ -22,7 +22,7 @@ object XiTrueCardEvaluator {
         val extracted = XiTrueCardHtmlGenerator.extractTokenOrDeepLink(rawTokenOrHtml) ?: rawTokenOrHtml
         return when (val decoded = codec.decode(extracted)) {
             is PayloadDecodeResult.UnsupportedNewerVersion -> {
-                XiTrueOpenVerdict.Refused("Update Y Play to view this card (v${decoded.foundVersion})")
+                XiTrueOpenVerdict.Refused("Update AUNIX to view this card (v${decoded.foundVersion})")
             }
             is PayloadDecodeResult.Malformed -> {
                 XiTrueOpenVerdict.Refused("This card is invalid or damaged")

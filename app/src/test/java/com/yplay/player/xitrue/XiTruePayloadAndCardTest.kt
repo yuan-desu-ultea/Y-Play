@@ -40,8 +40,8 @@ class XiTruePayloadAndCardTest {
         assertTrue(encodedToken.startsWith("YXT1."))
 
         val html = XiTrueCardHtmlGenerator.generateCoverHtml(p)
-        assertTrue(html.contains("Open in Y Play"))
-        assertTrue(html.contains("Get Y Play"))
+        assertTrue(html.contains("Open in AUNIX"))
+        assertTrue(html.contains("Get AUNIX"))
         assertTrue(html.contains("<svg"))
         assertFalse(html.contains("<script src="))
         assertFalse(html.contains("<link rel=\"stylesheet\""))
@@ -108,7 +108,7 @@ class XiTruePayloadAndCardTest {
             clockGuardValid = true,
             isBurned = { false }
         )
-        assertTrue(newer is XiTrueOpenVerdict.Refused && newer.message.contains("Update Y Play"))
+        assertTrue(newer is XiTrueOpenVerdict.Refused && newer.message.contains("Update AUNIX"))
     }
 
     @Test

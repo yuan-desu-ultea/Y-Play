@@ -111,7 +111,7 @@ enum class SettingsSubPage(val title: String) {
     LANGUAGE("Language and region"),
     PRIVACY("Privacy"),
     BACKUP("Backup and restore"),
-    DOCS("How to Use Y Play"),
+    DOCS("How to Use AUNIX"),
     DEVELOPER("Developer")
 }
 

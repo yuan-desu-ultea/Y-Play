@@ -412,6 +412,25 @@ fun TwinsAvatarPfp(
     }
 }
 
+/** Deterministic unique accent color per TWINS room member (matches approved 14_PlayerChat.png). */
+fun memberAccentColor(senderKey: String, isMono: Boolean = false): Color {
+    if (isMono) return Color(0xFFE4E4E7)
+    val palette = listOf(
+        Color(0xFFF59E0B), // amber
+        Color(0xFF38BDF8), // sky
+        Color(0xFF4ADE80), // emerald
+        Color(0xFFC084FC), // violet
+        Color(0xFFFB7185), // rose
+        Color(0xFF2DD4BF), // teal
+        Color(0xFFFBBF24), // gold
+        Color(0xFF60A5FA), // blue
+        Color(0xFFA3E635), // lime
+        Color(0xFFF472B6)  // pink
+    )
+    val idx = (senderKey.lowercase().hashCode() and 0x7FFFFFFF) % palette.size
+    return palette[idx]
+}
+
 // ---------------------------------------------------------------------------
 // Player HUD Chat Drawer (Portrait bottom drawer & Fullscreen side panel)
 // ---------------------------------------------------------------------------
@@ -442,6 +461,8 @@ fun TwinsChatDrawer(
     val p = LocalYPlayPalette.current
     var draft by remember { mutableStateOf("") }
     var showQueuePop by remember { mutableStateOf(false) }
+    var showVideoSearch by remember { mutableStateOf(false) }
+    var videoSearchDraft by remember { mutableStateOf("") }
     var suggestionsCollapsed by remember { mutableStateOf(false) }
     var selectedUser by remember { mutableStateOf<TwinsChatMessage?>(null) }
     var undoBanner by remember { mutableStateOf<TwinsLinkPreview?>(null) }
@@ -532,6 +553,17 @@ fun TwinsChatDrawer(
                         )
                     }
                 }
+                Box(
+                    modifier = Modifier
+                        .size(26.dp)
+                        .clip(CircleShape)
+                        .background(if (showVideoSearch) p.accentSoft else p.pill)
+                        .border(1.dp, if (showVideoSearch) p.accent.copy(alpha = 0.4f) else p.border, CircleShape)
+                        .clickable { showVideoSearch = !showVideoSearch },
+                    contentAlignment = Alignment.Center
+                ) {
+                    TwinsSearchIcon(tint = if (showVideoSearch) p.accentText else p.textPrimary, size = 12.dp)
+                }
                 Box {
                     Row(
                         modifier = Modifier
@@ -574,6 +606,84 @@ fun TwinsChatDrawer(
             }
         }
         Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(p.divider))
+
+        // Toggleable inline Video Search / +Queue bar (approved 14_PlayerChat.png)
+        if (showVideoSearch) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(p.input)
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(36.dp)
+                        .clip(CircleShape)
+                        .background(p.surfaceSolid)
+                        .border(1.dp, p.border, CircleShape)
+                        .padding(horizontal = 11.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    TwinsSearchIcon(tint = p.textMuted, size = 13.dp)
+                    Box(modifier = Modifier.weight(1f)) {
+                        if (videoSearchDraft.isEmpty()) {
+                            Text("Search video to add next in queue...", color = p.textMuted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        BasicTextField(
+                            value = videoSearchDraft,
+                            onValueChange = {
+                                videoSearchDraft = it
+                                onSearchQueryChange(it)
+                            },
+                            singleLine = true,
+                            textStyle = TextStyle(color = p.textPrimary, fontSize = 11.5.sp),
+                            cursorBrush = SolidColor(p.accent),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                }
+                Box(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(p.accent)
+                        .clickable {
+                            val pick = suggestions.firstOrNull()
+                            val pasted = videoSearchDraft.trim()
+                            when {
+                                pasted.startsWith("http") -> {
+                                    onEnqueueSuggestion(
+                                        TwinsLinkPreview(
+                                            url = pasted,
+                                            title = pasted.removePrefix("https://").removePrefix("http://").take(40),
+                                            source = "Queue"
+                                        )
+                                    )
+                                    videoSearchDraft = ""
+                                    showVideoSearch = false
+                                }
+                                pick != null -> {
+                                    onEnqueueSuggestion(pick)
+                                    videoSearchDraft = ""
+                                    showVideoSearch = false
+                                }
+                            }
+                        }
+                        .padding(horizontal = 12.dp, vertical = 8.dp)
+                ) {
+                    Text(
+                        text = "+ Add",
+                        color = if (p.accent == Color.White) Color.Black else Color.White,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.ExtraBold
+                    )
+                }
+            }
+            Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(p.divider))
+        }
 
         if (roomState.sourceUnavailable || roomState.hostSilentPaused) {
             Row(
@@ -655,6 +765,8 @@ fun TwinsChatDrawer(
                             modifier = Modifier.weight(1f, fill = false)
                         ) {
                             val hhmm = timeFmt.format(Date(msg.timestampMs))
+                            val senderKey = msg.senderId.ifBlank { msg.senderUsername.ifBlank { msg.senderName } }
+                            val senderTint = if (msg.isSelf) p.accentText else memberAccentColor(senderKey, isMono = p.accent == Color.White)
                             Text(
                                 text = when {
                                     msg.isSelf -> "You · $hhmm"
@@ -663,9 +775,9 @@ fun TwinsChatDrawer(
                                     msg.isHost -> "${msg.senderName} · Host · $hhmm"
                                     else -> "${msg.senderName} · $hhmm"
                                 },
-                                color = p.textMuted,
+                                color = senderTint,
                                 fontSize = if (isSidePanel) 9.sp else 10.sp,
-                                fontWeight = FontWeight.SemiBold
+                                fontWeight = FontWeight.Bold
                             )
                             if (msg.text.isNotBlank()) {
                                 val onAccentColor = if (p.accent == Color.White) Color.Black else Color.White
@@ -959,6 +1071,84 @@ fun TwinsChatDrawer(
 
         // Message input + crisp Canvas send button (Board 4: 40dp, Board 5: 34dp)
         Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(p.divider))
+
+        // Toggleable inline Video Search / +Queue bar (approved 14_PlayerChat.png)
+        if (showVideoSearch) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(p.input)
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(36.dp)
+                        .clip(CircleShape)
+                        .background(p.surfaceSolid)
+                        .border(1.dp, p.border, CircleShape)
+                        .padding(horizontal = 11.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    TwinsSearchIcon(tint = p.textMuted, size = 13.dp)
+                    Box(modifier = Modifier.weight(1f)) {
+                        if (videoSearchDraft.isEmpty()) {
+                            Text("Search video to add next in queue...", color = p.textMuted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        BasicTextField(
+                            value = videoSearchDraft,
+                            onValueChange = {
+                                videoSearchDraft = it
+                                onSearchQueryChange(it)
+                            },
+                            singleLine = true,
+                            textStyle = TextStyle(color = p.textPrimary, fontSize = 11.5.sp),
+                            cursorBrush = SolidColor(p.accent),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                }
+                Box(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(p.accent)
+                        .clickable {
+                            val pick = suggestions.firstOrNull()
+                            val pasted = videoSearchDraft.trim()
+                            when {
+                                pasted.startsWith("http") -> {
+                                    onEnqueueSuggestion(
+                                        TwinsLinkPreview(
+                                            url = pasted,
+                                            title = pasted.removePrefix("https://").removePrefix("http://").take(40),
+                                            source = "Queue"
+                                        )
+                                    )
+                                    videoSearchDraft = ""
+                                    showVideoSearch = false
+                                }
+                                pick != null -> {
+                                    onEnqueueSuggestion(pick)
+                                    videoSearchDraft = ""
+                                    showVideoSearch = false
+                                }
+                            }
+                        }
+                        .padding(horizontal = 12.dp, vertical = 8.dp)
+                ) {
+                    Text(
+                        text = "+ Add",
+                        color = if (p.accent == Color.White) Color.Black else Color.White,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.ExtraBold
+                    )
+                }
+            }
+            Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(p.divider))
+        }
         val barHeight = if (isSidePanel) 34.dp else 40.dp
         val barRadius = if (isSidePanel) 11.dp else 14.dp
         Row(

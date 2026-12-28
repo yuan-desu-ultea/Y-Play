@@ -18,23 +18,33 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.yplay.player.data.CookieStore
 import com.yplay.player.data.YPlaySettings
 import com.yplay.player.extract.YtFeedCategory
+import com.yplay.player.ui.components.PlaylistSourceBadgeIcon
+import com.yplay.player.ui.components.PlaylistSourceKind
+import com.yplay.player.ui.components.WebLoginCookieDialog
 import com.yplay.player.ui.components.YAccentButton
-import com.yplay.player.ui.components.YFlatListRow
 import com.yplay.player.ui.components.YGhostChip
 import com.yplay.player.ui.components.YProgressThumbnail
+import com.yplay.player.ui.components.YUnderlineTabs
 import com.yplay.player.ui.components.formatDurationSec
 import com.yplay.player.ui.state.NativeUiState
 import com.yplay.player.ui.state.SettingsSubPage
@@ -64,6 +74,11 @@ fun YouTubeFeedScreen(
     val p = LocalYPlayPalette.current
     val region = settings.effectiveCountryCode()
     val searchingYt = ui.discoverQuery.isNotBlank()
+    val cookieStatuses by controller.cookieStatuses.collectAsState()
+    val ytCookieStatus = cookieStatuses.firstOrNull { it.siteKey == "youtube" }
+    val ytSignedIn = ytCookieStatus?.isSignedIn == true
+    val ytSpec = remember { CookieStore.SUPPORTED_SITES.firstOrNull { it.key == "youtube" } }
+    var showYtLoginDialog by remember { mutableStateOf(false) }
 
     Column(modifier = modifier.fillMaxSize()) {
         if (searchExpanded || searchingYt) {
@@ -194,27 +209,60 @@ fun YouTubeFeedScreen(
                     }
                 }
             } else {
+            // Approved inline YouTube-only Sign-In banner (separate from AUNIX account; zero DL buttons)
+            item("yt_login_card") {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(if (ytSignedIn) p.surface else p.accentSoft)
+                        .border(1.dp, if (ytSignedIn) p.border else p.accent.copy(alpha = 0.30f), RoundedCornerShape(18.dp))
+                        .padding(horizontal = 13.dp, vertical = 11.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    PlaylistSourceBadgeIcon(kind = PlaylistSourceKind.YOUTUBE, size = 34.dp)
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                        Text(
+                            text = if (ytSignedIn) "YouTube connected" else "Sign in to YouTube",
+                            color = p.textPrimary,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.ExtraBold
+                        )
+                        Text(
+                            text = if (ytSignedIn) "Cookies saved for feed & login-gated clips. Region: $region."
+                            else "Separate from AUNIX account. Optional cookie sign-in.",
+                            color = p.textSecondary,
+                            fontSize = 11.sp,
+                            lineHeight = 14.sp
+                        )
+                    }
+                    if (ytSignedIn) {
+                        YGhostChip(
+                            label = "Manage",
+                            onClick = { controller.openSettingsSubPage(SettingsSubPage.LOGIN) }
+                        )
+                    } else if (ytSpec != null) {
+                        YAccentButton(
+                            text = "Sign in",
+                            onClick = { showYtLoginDialog = true }
+                        )
+                    }
+                }
+            }
+
             item("feed_controls") {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column {
-                        Text(
-                            text = "YouTube Feed",
-                            color = p.textPrimary,
-                            fontSize = YTokens.TextDisplay,
-                            fontWeight = FontWeight.Bold
-                        )
-                        if (ui.ytFeedCategory == YtFeedCategory.FOR_YOU) {
-                            Text(
-                                text = "Personalized on-device · no login",
-                                color = p.textSecondary,
-                                fontSize = YTokens.TextCaption
-                            )
-                        }
-                    }
+                    Text(
+                        text = if (ui.ytFeedCategory == YtFeedCategory.FOR_YOU) "Personalized on-device" else "${ui.ytFeedCategory.label} · $region",
+                        color = p.textSecondary,
+                        fontSize = YTokens.TextCaption,
+                        fontWeight = FontWeight.Medium
+                    )
                     YGhostChip(
                         label = "Region: $region",
                         onClick = { controller.openSettingsSubPage(SettingsSubPage.LANGUAGE) }
@@ -223,17 +271,12 @@ fun YouTubeFeedScreen(
             }
 
             item("feed_categories") {
-                LazyRow(
-                    horizontalArrangement = Arrangement.spacedBy(YTokens.Space8)
-                ) {
-                    items(YtFeedCategory.entries, key = { it.name }) { cat ->
-                        YGhostChip(
-                            label = cat.label,
-                            selected = ui.ytFeedCategory == cat,
-                            onClick = { controller.loadYouTubeFeed(cat, forceRefresh = false) }
-                        )
-                    }
-                }
+                val cats = YtFeedCategory.entries
+                YUnderlineTabs(
+                    options = cats.map { it.label },
+                    selectedIndex = cats.indexOf(ui.ytFeedCategory).coerceAtLeast(0),
+                    onSelect = { idx -> controller.loadYouTubeFeed(cats[idx], forceRefresh = false) }
+                )
             }
 
             if (ui.ytFeedLoading && ui.ytFeedItems.isEmpty()) {
@@ -367,5 +410,23 @@ fun YouTubeFeedScreen(
             }
         }
     }
+    }
+
+    if (showYtLoginDialog && ytSpec != null) {
+        WebLoginCookieDialog(
+            site = ytSpec,
+            onSaveCookies = {
+                val ok = controller.cookieStore.importFromWebView(ytSpec.key)
+                if (ok) {
+                    controller.settingsStore.update { it.copy(allowOptionalSiteCookies = true) }
+                    controller.showToast("YouTube cookies saved")
+                    controller.loadYouTubeFeed(ui.ytFeedCategory, forceRefresh = true)
+                } else {
+                    controller.showToast("No YouTube cookies found yet")
+                }
+                showYtLoginDialog = false
+            },
+            onDismiss = { showYtLoginDialog = false }
+        )
     }
 }

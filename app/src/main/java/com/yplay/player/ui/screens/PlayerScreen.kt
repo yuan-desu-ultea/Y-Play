@@ -630,11 +630,12 @@ fun PlayerScreen(
                                 }
                             }
                         }
-                        // Tap, Double-Tap +/- skip, & Hold-to-2x Speed Boost
-                        .pointerInput(settings, ui.hudLocked, stageWPx) {
+                        // Tap, Double-Tap +/- skip, & Hold-to-2x Speed Boost (disabled for non-host TWINS viewers!)
+                        .pointerInput(settings, ui.hudLocked, stageWPx, twinsState.active, twinsState.isHost) {
+                            val allowHold2x = !twinsState.active || twinsState.isHost
                             detectTapGestures(
                                 onPress = { offset ->
-                                    val inSafeRegion = offset.x in safeMarginPx..(stageWPx - safeMarginPx) &&
+                                    val inSafeRegion = allowHold2x && offset.x in safeMarginPx..(stageWPx - safeMarginPx) &&
                                         offset.y in topHudGuardPx..(stageHPx - bottomHudGuardPx)
                                     var triggeredHere = false
                                     val holdJob = if (inSafeRegion) {
@@ -1567,6 +1568,13 @@ fun PlayerScreen(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
+                        if ((!twinsState.active || twinsState.isHost) && !activeItem.isLive && !status.isLive) {
+                            Text(
+                                text = "Hold video for 2× speed",
+                                color = p.textMuted,
+                                fontSize = 11.sp
+                            )
+                        }
                     }
                     if (!activeItem.isLocal && status.candidateCount > 1) {
                         YSecondaryPill(

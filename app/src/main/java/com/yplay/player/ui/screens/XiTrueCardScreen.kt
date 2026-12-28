@@ -142,13 +142,37 @@ internal fun XtSwipeableMorphDeck(
     onOpenSharePicture: (() -> Unit)? = null
 ) {
     val p = LocalYPlayPalette.current
+    val context = LocalContext.current
     val haptics = rememberYHaptics()
     val reducedMotion = rememberReducedMotion()
     val scope = rememberCoroutineScope()
-    val pagerState = rememberPagerState(initialPage = 0, pageCount = { 3 })
+    val effectiveTabLabels = remember(tabLabels, firstPageOverride) {
+        if (firstPageOverride == null && tabLabels.size == 3) listOf("Overview", "Infographic", "Tasks", "Ranks")
+        else tabLabels
+    }
+    val pagerState = rememberPagerState(initialPage = 0, pageCount = { effectiveTabLabels.size })
     val xitrueBuckets by controller.xitrueBuckets.collectAsState()
     val heatmap = remember(xitrueBuckets) {
         XiTrueEngine.buildHeatmapGrid(xitrueBuckets, weeks = 34)
+    }
+
+    val claimPrefs = remember(context) { context.getSharedPreferences("aunix_xt_claims", android.content.Context.MODE_PRIVATE) }
+    var claimedKeys by remember {
+        mutableStateOf(claimPrefs.getStringSet("claimed_tasks", emptySet())?.toSet().orEmpty())
+    }
+    val claimTask: (String) -> Unit = { key ->
+        val next = claimedKeys + key
+        claimedKeys = next
+        claimPrefs.edit().putStringSet("claimed_tasks", next).apply()
+        haptics.click()
+        controller.showToast("Reward claimed!")
+    }
+    val claimAllTasks: (List<String>) -> Unit = { keys ->
+        val next = claimedKeys + keys
+        claimedKeys = next
+        claimPrefs.edit().putStringSet("claimed_tasks", next).apply()
+        haptics.click()
+        controller.showToast("Claimed ${keys.size} rewards!")
     }
 
     val effectiveRank = remember(summary.rank, settings.selectedXtSkin) {
@@ -165,10 +189,10 @@ internal fun XtSwipeableMorphDeck(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        // Mockup segmented pill tab header
-        com.yplay.player.ui.components.YSegmentedTabs(
-            options = tabLabels,
-            selectedIndex = pagerState.currentPage.coerceIn(0, (tabLabels.size - 1).coerceAtLeast(0)),
+        // YT-style glowing crimson underline tabs matching 24_XiTrueHub.png
+        com.yplay.player.ui.components.YUnderlineTabs(
+            options = effectiveTabLabels,
+            selectedIndex = pagerState.currentPage.coerceIn(0, (effectiveTabLabels.size - 1).coerceAtLeast(0)),
             onSelect = { idx ->
                 haptics.tick()
                 scope.launch {
@@ -194,8 +218,9 @@ internal fun XtSwipeableMorphDeck(
             pageSpacing = 12.dp
         ) { pageIdx ->
             val innerPageScroll = if (hasOverride) Modifier.fillMaxSize().verticalScroll(rememberScrollState()) else Modifier.fillMaxWidth()
-            when (pageIdx) {
-                0 -> {
+            val showInfographic = firstPageOverride == null
+            when {
+                pageIdx == 0 -> {
                     if (firstPageOverride != null) {
                         firstPageOverride(Modifier.fillMaxSize())
                     } else {
@@ -210,10 +235,20 @@ internal fun XtSwipeableMorphDeck(
                         )
                     }
                 }
-                1 -> Box(modifier = innerPageScroll) {
+                showInfographic && pageIdx == 1 -> Box(modifier = innerPageScroll) {
+                    XtInfographicPage(
+                        summary = summary,
+                        heatmap = heatmap,
+                        rankPalette = rankPalette
+                    )
+                }
+                (showInfographic && pageIdx == 2) || (!showInfographic && pageIdx == 1) -> Box(modifier = innerPageScroll) {
                     XtTasksAndAchievementsPage(
                         summary = summary,
                         rankPalette = rankPalette,
+                        claimedKeys = claimedKeys,
+                        onClaimTask = claimTask,
+                        onClaimAll = claimAllTasks,
                         onShareXt = {
                             onOpenSharePicture?.invoke() ?: controller.shareXiTrueCardHtml(summary, XiTrueExpiryMode.HOURS_24)
                         }
@@ -311,7 +346,7 @@ private fun XtOfficialCardPage(
 
                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
-                        text = settings.xitrueDisplayName.ifBlank { "Y Play User" },
+                        text = settings.xitrueDisplayName.ifBlank { "AUNIX User" },
                         color = p.textPrimary,
                         fontSize = 16.sp,
                         fontWeight = FontWeight.Bold,
@@ -567,7 +602,7 @@ private fun XtOfficialCardPage(
                 verticalArrangement = Arrangement.spacedBy(3.dp)
             ) {
                 Text(
-                    text = "Get Y Play",
+                    text = "Get AUNIX",
                     color = p.textPrimary,
                     fontSize = 15.sp,
                     fontWeight = FontWeight.Bold
@@ -615,19 +650,219 @@ private fun XtStatCell(value: String, label: String, modifier: Modifier = Modifi
 }
 
 @Composable
-private fun XtTasksAndAchievementsPage(
+private fun XtInfographicPage(
     summary: XiTrueSummary,
-    rankPalette: XiTrueRankVisualPalette,
-    onShareXt: () -> Unit
+    heatmap: XiTrueEngine.XtHeatmapGrid,
+    rankPalette: XiTrueRankVisualPalette
 ) {
     val p = LocalYPlayPalette.current
-    val nextBenefits = remember(summary) { XiTrueEngine.nextTierBenefitsFor(summary) }
-    val achievements = remember(summary) { XiTrueEngine.computeAchievements(summary) }
+    val isMono = p.accent == Color.White
+    val shares = summary.sourceShares.filter { it.watchSeconds > 0L }.take(4)
+    val paletteColors = if (isMono) {
+        listOf(Color.White, Color(0xFFD4D4D8), Color(0xFFA1A1AA), Color(0xFF52525B))
+    } else {
+        listOf(Color(0xFFE50924), Color(0xFF3B82F6), Color(0xFF22C55E), Color(0xFFF59E0B))
+    }
+
+    val last7 = remember(heatmap) {
+        heatmap.columns.flatten().filter { !it.isFuture }.takeLast(7)
+    }
+    val maxMin = (last7.maxOfOrNull { it.watchMinutes } ?: 1L).coerceAtLeast(1L)
 
     Column(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+        // Real SQLite Donut Source Breakdown Card (24_XiTrueHub.png)
+        YMatteCard(contentPadding = PaddingValues(16.dp)) {
+            Text("Source breakdown", color = p.textPrimary, fontSize = 14.5.sp, fontWeight = FontWeight.ExtraBold)
+            if (shares.isEmpty()) {
+                Text(
+                    text = "Play videos or audio streams to populate your source donut chart.",
+                    color = p.textSecondary,
+                    fontSize = 12.sp
+                )
+            } else {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(18.dp)
+                ) {
+                    Box(modifier = Modifier.size(104.dp), contentAlignment = Alignment.Center) {
+                        Canvas(modifier = Modifier.size(104.dp)) {
+                            val strokeW = 14.dp.toPx()
+                            val totalPct = shares.sumOf { it.percent.coerceAtLeast(1) }.toFloat().coerceAtLeast(1f)
+                            var start = -90f
+                            drawArc(
+                                color = p.pill,
+                                startAngle = 0f,
+                                sweepAngle = 360f,
+                                useCenter = false,
+                                style = androidx.compose.ui.graphics.drawscope.Stroke(width = strokeW)
+                            )
+                            shares.forEachIndexed { idx, s ->
+                                val sweep = (s.percent.coerceAtLeast(1) / totalPct) * 360f
+                                drawArc(
+                                    color = paletteColors[idx % paletteColors.size],
+                                    startAngle = start,
+                                    sweepAngle = (sweep - 2f).coerceAtLeast(2f),
+                                    useCenter = false,
+                                    style = androidx.compose.ui.graphics.drawscope.Stroke(width = strokeW)
+                                )
+                                start += sweep
+                            }
+                        }
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(
+                                text = summary.formattedHoursDecimal(),
+                                color = p.textPrimary,
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.ExtraBold
+                            )
+                            Text("total", color = p.textMuted, fontSize = 10.sp)
+                        }
+                    }
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        shares.forEachIndexed { idx, s ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(8.dp)
+                                            .clip(CircleShape)
+                                            .background(paletteColors[idx % paletteColors.size])
+                                    )
+                                    Text(s.sourceName, color = p.textPrimary, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
+                                }
+                                Text("${s.percent}%", color = p.textSecondary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Real 7-Day Bar Chart Card
+        YMatteCard(contentPadding = PaddingValues(16.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("Last 7 days", color = p.textPrimary, fontSize = 14.5.sp, fontWeight = FontWeight.ExtraBold)
+                Text("Today: ${summary.todayMinutes}m", color = rankPalette.accentText, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+            }
+            if (last7.isEmpty()) {
+                Text("No daily activity yet.", color = p.textSecondary, fontSize = 12.sp)
+            } else {
+                Row(
+                    modifier = Modifier.fillMaxWidth().height(112.dp).padding(top = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.Bottom
+                ) {
+                    last7.forEach { cell ->
+                        val frac = (cell.watchMinutes.toFloat() / maxMin.toFloat()).coerceIn(0.06f, 1f)
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .weight(1f),
+                                contentAlignment = Alignment.BottomCenter
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth(0.72f)
+                                        .fillMaxHeight(if (cell.watchMinutes > 0L) frac else 0.06f)
+                                        .clip(RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp, bottomStart = 2.dp, bottomEnd = 2.dp))
+                                        .background(
+                                            when {
+                                                cell.isToday -> rankPalette.main
+                                                cell.watchMinutes > 0L -> rankPalette.heatLevel3
+                                                else -> p.pill
+                                            }
+                                        )
+                                )
+                            }
+                            Text(
+                                text = cell.dayKey.takeLast(2),
+                                color = if (cell.isToday) p.textPrimary else p.textMuted,
+                                fontSize = 10.sp,
+                                fontWeight = if (cell.isToday) FontWeight.Bold else FontWeight.Medium
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun XtTasksAndAchievementsPage(
+    summary: XiTrueSummary,
+    rankPalette: XiTrueRankVisualPalette,
+    claimedKeys: Set<String> = emptySet(),
+    onClaimTask: (String) -> Unit = {},
+    onClaimAll: (List<String>) -> Unit = {},
+    onShareXt: () -> Unit
+) {
+    val p = LocalYPlayPalette.current
+    val nextBenefits = remember(summary) { XiTrueEngine.nextTierBenefitsFor(summary) }
+    val achievements = remember(summary) { XiTrueEngine.computeAchievements(summary) }
+    val claimable = remember(summary.nextRankTasks, claimedKeys) {
+        summary.nextRankTasks.filter { it.completed && it.spec.taskKey !in claimedKeys }
+    }
+
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        // Claim All Banner Card (matches 24_XiTrueHub.png)
+        if (claimable.isNotEmpty()) {
+            val totalBonus = claimable.sumOf { it.spec.points }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(YTokens.RadiusCard))
+                    .background(Brush.linearGradient(listOf(rankPalette.cardTop, rankPalette.cardBottom)))
+                    .border(1.dp, rankPalette.cardBorder, RoundedCornerShape(YTokens.RadiusCard))
+                    .padding(horizontal = 16.dp, vertical = 13.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = "${claimable.size} reward${if (claimable.size == 1) "" else "s"} ready",
+                        color = p.textPrimary,
+                        fontSize = 14.5.sp,
+                        fontWeight = FontWeight.ExtraBold
+                    )
+                    Text(
+                        text = "Claim +$totalBonus points right now",
+                        color = p.textSecondary,
+                        fontSize = 11.5.sp
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(rankPalette.main)
+                        .clickable { onClaimAll(claimable.map { it.spec.taskKey }) }
+                        .padding(horizontal = 14.dp, vertical = 8.dp)
+                ) {
+                    Text("Claim all", color = Color(0xFF0A0A0C), fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)
+                }
+            }
+        }
+
         // Next tier missions card (or Crimson mastery checklist)
         Column(
             modifier = Modifier
@@ -670,6 +905,7 @@ private fun XtTasksAndAchievementsPage(
 
             summary.nextRankTasks.forEach { prog ->
                 val done = prog.completed
+                val isClaimed = prog.spec.taskKey in claimedKeys
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -704,20 +940,37 @@ private fun XtTasksAndAchievementsPage(
                             overflow = TextOverflow.Ellipsis
                         )
                     }
-                    Column(horizontalAlignment = Alignment.End) {
-                        if (prog.spec.points > 0) {
+                    if (done && !isClaimed) {
+                        Box(
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(rankPalette.main)
+                                .clickable { onClaimTask(prog.spec.taskKey) }
+                                .padding(horizontal = 11.dp, vertical = 5.dp)
+                        ) {
+                            Text("Claim", color = Color(0xFF0A0A0C), fontSize = 11.sp, fontWeight = FontWeight.ExtraBold)
+                        }
+                    } else {
+                        Column(horizontalAlignment = Alignment.End) {
+                            if (prog.spec.points > 0) {
+                                Text(
+                                    text = "+${prog.spec.points} pts",
+                                    color = if (done) rankPalette.accentText else p.textPrimary,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
                             Text(
-                                text = "+${prog.spec.points} pts",
-                                color = if (done) rankPalette.accentText else p.textPrimary,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold
+                                text = when {
+                                    isClaimed -> "Claimed"
+                                    done -> "Done"
+                                    prog.spec.targetValue > 1 -> "${prog.currentValue}/${prog.spec.targetValue}"
+                                    else -> "Open"
+                                },
+                                color = if (done) rankPalette.accentText else p.textMuted,
+                                fontSize = 11.sp
                             )
                         }
-                        Text(
-                            text = if (done) "Done" else if (prog.spec.targetValue > 1) "${prog.currentValue}/${prog.spec.targetValue}" else "Open",
-                            color = if (done) rankPalette.accentText else p.textMuted,
-                            fontSize = 11.sp
-                        )
                     }
                 }
             }

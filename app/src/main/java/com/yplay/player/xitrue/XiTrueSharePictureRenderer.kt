@@ -78,7 +78,7 @@ data class XiTrueShareConfig(
  */
 object XiTrueSharePictureRenderer {
     const val GET_YPLAY_URL = "https://github.com/yuan-desu-ultea/Y-Play/releases?utm_source=xt_card"
-    private const val CARMINE_RED = 0xFFC61826.toInt()
+    private const val CARMINE_RED = 0xFFE50924.toInt()
 
     fun buildStatPairs(summary: XiTrueSummary, config: XiTrueShareConfig): List<Pair<String, String>> {
         return config.normalizedStats().map { opt ->
@@ -153,10 +153,10 @@ object XiTrueSharePictureRenderer {
             letterSpacing = 0.08f
         }
         brandPaint.color = CARMINE_RED
-        val yWidth = brandPaint.measureText("Y")
-        canvas.drawText("Y", outerPad, topBrandY, brandPaint)
+        val aWidth = brandPaint.measureText("A")
+        canvas.drawText("A", outerPad, topBrandY, brandPaint)
         brandPaint.color = textPrimary
-        canvas.drawText(" PLAY", outerPad + yWidth, topBrandY, brandPaint)
+        canvas.drawText("UNIX", outerPad + aWidth, topBrandY, brandPaint)
 
         val subtitleTopPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             textSize = 23f
@@ -242,7 +242,7 @@ object XiTrueSharePictureRenderer {
         canvas.drawText("${intFmt.format(summary.points)} pts", contentRight, pillRect.bottom + 36f, ptsPaint)
 
         val nameX = contentLeft + avatarSize + 24f
-        val shownName = if (config.showDisplayName) displayName.ifBlank { "Y Play User" } else "Y Play Listener"
+        val shownName = if (config.showDisplayName) displayName.ifBlank { "AUNIX User" } else "AUNIX Listener"
         val maxNameW = (pillRect.left - 18f - nameX).coerceAtLeast(180f)
         val namePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             textSize = 36f
@@ -458,7 +458,7 @@ object XiTrueSharePictureRenderer {
             typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
             color = textPrimary
         }
-        canvas.drawText("Get Y Play", fTextX, footerRect.top + 74f, fTitlePaint)
+        canvas.drawText("Get AUNIX", fTextX, footerRect.top + 74f, fTitlePaint)
 
         val fSubPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             textSize = 24f

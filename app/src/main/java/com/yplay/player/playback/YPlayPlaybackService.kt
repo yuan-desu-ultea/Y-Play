@@ -88,7 +88,7 @@ class YPlayPlaybackService : Service() {
             ACTION_CMD_PREV -> broadcastControl("prev")
             ACTION_CMD_NEXT -> broadcastControl("next")
             ACTION_UPDATE -> {
-                val title = intent.getStringExtra(EXTRA_TITLE) ?: "Y Play"
+                val title = intent.getStringExtra(EXTRA_TITLE) ?: "AUNIX"
                 val subtitle = intent.getStringExtra(EXTRA_SUBTITLE) ?: "Playing media"
                 val playing = intent.getBooleanExtra(EXTRA_PLAYING, true)
                 val curMs = intent.getLongExtra(EXTRA_POSITION_MS, 0L)

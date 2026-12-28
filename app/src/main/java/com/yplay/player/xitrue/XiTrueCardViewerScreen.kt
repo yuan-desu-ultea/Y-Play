@@ -312,7 +312,7 @@ private const val LOCKED_VIEWER_SHELL_HTML = """<!DOCTYPE html>
     <span class="rank" id="xt-rank">Wood</span>
   </div>
   <div>
-    <div class="owner" id="xt-owner">Y Play User</div>
+    <div class="owner" id="xt-owner">AUNIX User</div>
     <div class="persona" id="xt-persona">Daily Explorer</div>
   </div>
   <div class="stats">
@@ -327,7 +327,7 @@ private const val LOCKED_VIEWER_SHELL_HTML = """<!DOCTYPE html>
 window.renderXiTrueCard = function(jsonStr) {
   try {
     var d = JSON.parse(jsonStr);
-    document.getElementById('xt-owner').textContent = d.ownerName || 'Y Play User';
+    document.getElementById('xt-owner').textContent = d.ownerName || 'AUNIX User';
     document.getElementById('xt-rank').textContent = (d.rankName || 'Wood') + ' (' + (d.rankScore || 0) + ' pts)';
     document.getElementById('xt-persona').textContent = d.personaTitle || 'Daily Explorer';
     document.getElementById('xt-hours').textContent = d.hoursLabel || '0.0h';
