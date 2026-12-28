@@ -12,22 +12,24 @@
     root.setAttribute("data-theme", "dark");
   }
 
-  function updateThemeIcon(btn) {
-    const isLight = root.getAttribute("data-theme") === "light";
-    btn.setAttribute("aria-label", isLight ? "Switch to dark theme" : "Switch to light theme");
-    btn.innerHTML = isLight
-      ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>'
-      : '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32l1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41m11.32-11.32l1.41-1.41"/></svg>';
-  }
-
   const themeBtn = document.getElementById("themeToggle");
   if (themeBtn) {
-    updateThemeIcon(themeBtn);
+    // Persistent dual SVG icons so CSS rotates + cross-fades Sun <-> Moon smoothly!
+    themeBtn.innerHTML =
+      '<span class="theme-morph" aria-hidden="true">' +
+        '<svg class="ico-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32l1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41m11.32-11.32l1.41-1.41"/></svg>' +
+        '<svg class="ico-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>' +
+      '</span>';
+    const syncThemeAria = () => {
+      const isLight = root.getAttribute("data-theme") === "light";
+      themeBtn.setAttribute("aria-label", isLight ? "Switch to dark theme" : "Switch to light theme");
+    };
+    syncThemeAria();
     themeBtn.addEventListener("click", () => {
       const next = root.getAttribute("data-theme") === "light" ? "dark" : "light";
       root.setAttribute("data-theme", next);
       localStorage.setItem("yplay_site_theme", next);
-      updateThemeIcon(themeBtn);
+      syncThemeAria();
     });
   }
 
@@ -82,11 +84,13 @@
   if (menuBtn && navLinks) {
     const closeMenu = () => {
       navLinks.classList.remove("open");
+      menuBtn.classList.remove("is-open");
       menuBtn.setAttribute("aria-expanded", "false");
     };
     menuBtn.addEventListener("click", (e) => {
       e.stopPropagation();
       const open = navLinks.classList.toggle("open");
+      menuBtn.classList.toggle("is-open", open);
       menuBtn.setAttribute("aria-expanded", String(open));
     });
     navLinks.querySelectorAll("a").forEach((a) => a.addEventListener("click", closeMenu));
@@ -348,6 +352,7 @@
   const updateToggleIcon = () => {
     if (!shotsToggle) return;
     shotsToggle.setAttribute("aria-pressed", String(!shotsAuto));
+    shotsToggle.classList.toggle("is-paused", !shotsAuto);
     shotsToggle.setAttribute("aria-label", shotsAuto ? "Pause auto-slide" : "Resume auto-slide");
     shotsToggle.innerHTML = shotsAuto
       ? '<svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1.2"/><rect x="14" y="5" width="4" height="14" rx="1.2"/></svg>'
@@ -424,19 +429,41 @@
     });
   }
 
-  // FAQ Live Search + Category Filter + Deep-Link Auto-Open
+  // Simplified FAQ Live Search + Quick Chips + Clear Morph + Safe Highlight + ?q=
   const faqInput = document.getElementById("faqSearch");
+  const faqClear = document.getElementById("faqClear");
   const faqGroups = document.querySelectorAll(".faq-group");
   const faqCount = document.getElementById("faqCount");
   const faqEmpty = document.getElementById("faqEmpty");
   const faqPills = document.querySelectorAll("[data-faq-cat]");
-  const tocLinks = document.querySelectorAll(".faq-toc a");
+  const faqChips = document.querySelectorAll("[data-faq-chip]");
+
+  const origTitles = new Map();
+  document.querySelectorAll(".faq-group .faq-item summary > span:first-child").forEach((sp) => {
+    origTitles.set(sp, sp.textContent || "");
+  });
+
+  function highlightSpan(sp, q) {
+    const raw = origTitles.get(sp) || sp.textContent || "";
+    if (!q) { sp.textContent = raw; return; }
+    const idx = raw.toLowerCase().indexOf(q);
+    if (idx < 0) { sp.textContent = raw; return; }
+    sp.textContent = "";
+    if (idx > 0) sp.appendChild(document.createTextNode(raw.slice(0, idx)));
+    const mk = document.createElement("mark");
+    mk.className = "faq-mark";
+    mk.textContent = raw.slice(idx, idx + q.length);
+    sp.appendChild(mk);
+    if (idx + q.length < raw.length) sp.appendChild(document.createTextNode(raw.slice(idx + q.length)));
+  }
 
   let activeCat = "all";
 
   function applyFaqFilter() {
     if (!faqGroups.length) return;
-    const q = (faqInput ? faqInput.value : "").trim().toLowerCase();
+    const rawQ = faqInput ? faqInput.value : "";
+    const q = rawQ.trim().toLowerCase();
+    if (faqClear) faqClear.classList.toggle("show", q.length > 0);
     let visible = 0;
 
     faqGroups.forEach((group) => {
@@ -449,6 +476,8 @@
         const matchesQ = !q || text.includes(q);
         const show = matchesCat && matchesQ;
         item.hidden = !show;
+        const titleSpan = item.querySelector("summary > span:first-child");
+        if (titleSpan) highlightSpan(titleSpan, show ? q : "");
         if (show) {
           groupVisible++;
           visible++;
@@ -459,15 +488,25 @@
     });
 
     if (faqCount) {
-      faqCount.textContent = q
-        ? visible + (visible === 1 ? " matching answer" : " matching answers")
-        : visible + " answers across " + faqGroups.length + " topics";
+      faqCount.textContent = (q || activeCat !== "all")
+        ? visible + (visible === 1 ? " match" : " matches")
+        : visible + " answers";
     }
     if (faqEmpty) faqEmpty.hidden = visible > 0;
   }
 
   if (faqInput) {
+    // Support ?q= query from Home page search bar!
+    const urlQ = new URLSearchParams(location.search).get("q");
+    if (urlQ) faqInput.value = urlQ;
+
     faqInput.addEventListener("input", applyFaqFilter);
+    faqInput.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && faqInput.value) {
+        faqInput.value = "";
+        applyFaqFilter();
+      }
+    });
     document.addEventListener("keydown", (e) => {
       if (e.key === "/" && document.activeElement !== faqInput && !e.ctrlKey && !e.metaKey && !e.altKey) {
         const tag = (document.activeElement && document.activeElement.tagName) || "";
@@ -478,6 +517,23 @@
       }
     });
   }
+  if (faqClear && faqInput) {
+    faqClear.addEventListener("click", () => {
+      faqInput.value = "";
+      applyFaqFilter();
+      faqInput.focus();
+    });
+  }
+  faqChips.forEach((chip) => {
+    chip.addEventListener("click", () => {
+      if (!faqInput) return;
+      faqInput.value = chip.getAttribute("data-faq-chip") || "";
+      activeCat = "all";
+      faqPills.forEach((p) => p.classList.toggle("active", p.getAttribute("data-faq-cat") === "all"));
+      applyFaqFilter();
+      faqInput.focus();
+    });
+  });
 
   faqPills.forEach((pill) => {
     pill.addEventListener("click", () => {
@@ -496,21 +552,6 @@
       applyFaqFilter();
       faqInput.focus();
     });
-  }
-
-  if (tocLinks.length && "IntersectionObserver" in window) {
-    const obs = new IntersectionObserver(
-      (entries) => {
-        entries.forEach((en) => {
-          if (en.isIntersecting) {
-            const id = en.target.getAttribute("id");
-            tocLinks.forEach((l) => l.classList.toggle("active", l.getAttribute("href") === "#" + id));
-          }
-        });
-      },
-      { rootMargin: "-25% 0px -65% 0px" }
-    );
-    faqGroups.forEach((g) => obs.observe(g));
   }
 
   if (location.hash) {

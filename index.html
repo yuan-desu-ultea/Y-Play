@@ -26,7 +26,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&family=Plus+Jakarta+Sans:wght@700;800&display=swap" />
-  <link rel="stylesheet" href="assets/site.css?v=20261228g" />
+  <link rel="stylesheet" href="assets/site.css?v=20261228h" />
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
@@ -73,7 +73,7 @@
         <button class="icon-btn" id="themeToggle" type="button" aria-label="Toggle color theme"></button>
         <a class="btn btn-primary btn-sm" href="#download">Get APK</a>
         <button class="icon-btn menu-toggle" id="menuToggle" type="button" aria-label="Toggle menu" aria-expanded="false" aria-controls="navLinks">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+          <span class="morph-menu" aria-hidden="true"><i></i><i></i><i></i></span>
         </button>
       </div>
     </nav>
@@ -529,11 +529,17 @@
           <a class="btn btn-sm" href="faq.html">View all 24 FAQs &rarr;</a>
         </div>
 
+        <form class="faq-search-bar faq-preview-search" action="faq.html" method="get" role="search">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+          <input type="search" name="q" placeholder="Ask or search (arm64, DNS, TWINS, MP3)..." aria-label="Search FAQs" />
+          <button class="btn btn-primary btn-sm" type="submit" style="min-height:36px;padding:0 15px">Search</button>
+        </form>
+
         <div class="faq-list">
           <details class="faq-item">
             <summary>
               <span>Should I download Small (arm64-v8a) or Universal?</span>
-              <span class="faq-chev" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m6 9 6 6 6-6"/></svg></span>
+              <span class="morph-pm" aria-hidden="true"><i></i><i></i></span>
             </summary>
             <div class="faq-body">
               <p>Pick <strong>Small (<code>arm64-v8a</code>, ~62.6 MB)</strong> for almost any Android phone made in the last 7+ years — it saves over 135 MB of storage and installs faster. Pick <strong>Universal (~201.3 MB)</strong> only if you are unsure of your CPU or want one file that installs on older 32-bit devices and emulators too.</p>
@@ -543,7 +549,7 @@
           <details class="faq-item">
             <summary>
               <span>Is AUNIX free and ad-free? Does it work without an account?</span>
-              <span class="faq-chev" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m6 9 6 6 6-6"/></svg></span>
+              <span class="morph-pm" aria-hidden="true"><i></i><i></i></span>
             </summary>
             <div class="faq-body">
               <p>Yes. AUNIX is completely free with zero ads, subscriptions, or trackers. Streaming, offline downloads, the 10-band EQ, local Library, YouTube Feed, and XiTrue watch stats all work immediately with <strong>no account</strong>. You only need a TWINS account to join online watch rooms or add friends by <code>@username</code>.</p>
@@ -553,7 +559,7 @@
           <details class="faq-item">
             <summary>
               <span>Why does Google Play Protect warn when sideloading the APK?</span>
-              <span class="faq-chev" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m6 9 6 6 6-6"/></svg></span>
+              <span class="morph-pm" aria-hidden="true"><i></i><i></i></span>
             </summary>
             <div class="faq-body">
               <p>Android shows a standard notice for apps distributed outside the Play Store. You can verify the APK's SHA-256 hash against this page or the GitHub Release, and inspect the source code directly in the public repository.</p>
@@ -563,7 +569,7 @@
           <details class="faq-item">
             <summary>
               <span>How does TWINS watch-party sync keep everyone together?</span>
-              <span class="faq-chev" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m6 9 6 6 6-6"/></svg></span>
+              <span class="morph-pm" aria-hidden="true"><i></i><i></i></span>
             </summary>
             <div class="faq-body">
               <p>Online rooms use a host-authoritative sync engine backed by a 5-sample NTP clock offset RPC, a 5-second synchronized countdown, gentle playback-rate nudging for small drift, hard-seeking for larger drift, and an automatic pause if the host goes silent for 8 seconds. Offline Wi-Fi LAN rooms also work directly on the same network.</p>
@@ -638,6 +644,6 @@
     <img id="lightboxImg" src="assets/screenshots/home.png" alt="Expanded AUNIX screenshot" />
   </div>
 
-  <script src="assets/site.js?v=20261228g" defer></script>
+  <script src="assets/site.js?v=20261228h" defer></script>
 </body>
 </html>
