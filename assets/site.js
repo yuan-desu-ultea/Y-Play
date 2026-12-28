@@ -173,90 +173,137 @@
     }
   }
 
-  // Interactive swipe-to-slide Hero phone carousel (drag, touch, arrows, dots, auto-slide)
+  // Real Stacked Card-Swipe Hero Deck (drag + tilt fling + fan promotion + auto-advance)
   const deck = document.getElementById("heroDeck");
-  if (deck) {
-    const track = deck.querySelector(".phone-track");
-    const screen = deck.querySelector(".phone-screen");
-    const slides = Array.from(deck.querySelectorAll(".phone-slide"));
-    const backImg = deck.querySelector(".phone-back img");
+  const stackEl = document.getElementById("cardStack");
+  if (deck && stackEl) {
+    const cards = Array.from(stackEl.querySelectorAll(".stack-card"));
     const dotsWrap = document.getElementById("deckDots");
     const lbl = document.getElementById("deckLabel");
     const prevBtn = deck.querySelector(".deck-prev");
     const nextBtn = deck.querySelector(".deck-next");
+    const N = cards.length;
     let cur = 0;
     let dragging = false;
+    let animating = false;
     let startX = 0;
     let deltaX = 0;
     let paused = false;
 
     const dots = dotsWrap
-      ? slides.map((s, i) => {
+      ? cards.map((c, i) => {
           const b = document.createElement("button");
           b.type = "button";
           b.className = "deck-dot" + (i === 0 ? " active" : "");
-          b.setAttribute("aria-label", "Show " + (s.dataset.label || "slide " + (i + 1)));
-          b.addEventListener("click", () => goTo(i));
+          b.setAttribute("aria-label", "Show " + (c.dataset.label || "card " + (i + 1)));
+          b.addEventListener("click", () => {
+            if (i === cur || animating) return;
+            swipeTo(i, i > cur ? -1 : 1);
+          });
           dotsWrap.appendChild(b);
           return b;
         })
       : [];
 
-    function render(animate = true) {
-      if (track) {
-        track.classList.toggle("is-dragging", !animate);
-        track.style.transform = `translateX(${(-cur * 100)}%)`;
-      }
-      if (backImg) {
-        const nextSlide = slides[(cur + 1) % slides.length];
-        const nextImg = nextSlide && nextSlide.querySelector("img");
-        if (nextImg) backImg.src = nextImg.getAttribute("src");
-      }
+    function applyPositions() {
+      cards.forEach((c, i) => {
+        c.style.transform = "";
+        c.style.opacity = "";
+        c.classList.remove("is-dragging", "is-fling-left", "is-fling-right");
+        const d = (i - cur + N) % N;
+        if (d === 0) c.setAttribute("data-pos", "0");
+        else if (d === 1) c.setAttribute("data-pos", "1");
+        else if (d === 2) c.setAttribute("data-pos", "2");
+        else c.setAttribute("data-pos", "back");
+      });
       dots.forEach((d, i) => d.classList.toggle("active", i === cur));
-      if (lbl) lbl.textContent = slides[cur].dataset.label || "";
+      if (lbl) lbl.textContent = cards[cur].dataset.label || "";
     }
-    function goTo(i) {
-      cur = ((i % slides.length) + slides.length) % slides.length;
-      render(true);
-    }
-    if (prevBtn) prevBtn.addEventListener("click", () => goTo(cur - 1));
-    if (nextBtn) nextBtn.addEventListener("click", () => goTo(cur + 1));
 
-    if (screen && track) {
-      screen.addEventListener("pointerdown", (e) => {
-        dragging = true;
-        paused = true;
-        startX = e.clientX;
-        deltaX = 0;
-        screen.setPointerCapture(e.pointerId);
-        track.classList.add("is-dragging");
+    function swipeTo(nextIdx, dir = -1) {
+      if (animating) return;
+      animating = true;
+      const topCard = cards[cur];
+      const nextCard = cards[nextIdx];
+      topCard.classList.remove("is-dragging");
+      topCard.classList.add(dir < 0 ? "is-fling-left" : "is-fling-right");
+      // Immediately promote cards underneath so they spring forward smoothly!
+      cur = ((nextIdx % N) + N) % N;
+      cards.forEach((c, i) => {
+        if (c === topCard) return;
+        c.style.transform = "";
+        c.style.opacity = "";
+        c.classList.remove("is-dragging");
+        const d = (i - cur + N) % N;
+        if (d === 0) c.setAttribute("data-pos", "0");
+        else if (d === 1) c.setAttribute("data-pos", "1");
+        else if (d === 2) c.setAttribute("data-pos", "2");
+        else c.setAttribute("data-pos", "back");
       });
-      screen.addEventListener("pointermove", (e) => {
-        if (!dragging) return;
-        deltaX = e.clientX - startX;
-        const pct = (deltaX / Math.max(1, screen.clientWidth)) * 100;
-        track.style.transform = `translateX(${(-cur * 100 + pct).toFixed(2)}%)`;
-      });
-      const finish = () => {
-        if (!dragging) return;
-        dragging = false;
-        paused = false;
-        if (Math.abs(deltaX) > 42) {
-          goTo(deltaX < 0 ? cur + 1 : cur - 1);
-        } else {
-          render(true);
-        }
-        deltaX = 0;
-      };
-      screen.addEventListener("pointerup", finish);
-      screen.addEventListener("pointercancel", finish);
+      if (nextCard) {
+        dots.forEach((d, i) => d.classList.toggle("active", i === cur));
+        if (lbl) lbl.textContent = cards[cur].dataset.label || "";
+      }
+      setTimeout(() => {
+        topCard.classList.remove("is-fling-left", "is-fling-right");
+        topCard.setAttribute("data-pos", "back");
+        topCard.style.transform = "";
+        topCard.style.opacity = "";
+        animating = false;
+      }, 420);
     }
+
+    if (prevBtn) prevBtn.addEventListener("click", () => swipeTo((cur - 1 + N) % N, 1));
+    if (nextBtn) nextBtn.addEventListener("click", () => swipeTo((cur + 1) % N, -1));
+
+    stackEl.addEventListener("pointerdown", (e) => {
+      if (animating) return;
+      dragging = true;
+      paused = true;
+      deck.classList.add("is-paused");
+      startX = e.clientX;
+      deltaX = 0;
+      stackEl.setPointerCapture(e.pointerId);
+      cards[cur].classList.add("is-dragging");
+    });
+    stackEl.addEventListener("pointermove", (e) => {
+      if (!dragging) return;
+      deltaX = e.clientX - startX;
+      const rot = (deltaX * 0.065).toFixed(2);
+      const lift = (Math.abs(deltaX) * 0.07).toFixed(1);
+      cards[cur].style.transform = `translate3d(${deltaX.toFixed(1)}px, ${lift}px, 0) rotate(${rot}deg)`;
+      const next = cards[(cur + 1) % N];
+      if (next) {
+        const p = Math.min(1, Math.abs(deltaX) / 140);
+        next.classList.add("is-dragging");
+        next.style.transform = `translate3d(${(38 * (1 - p)).toFixed(1)}px, ${(14 * (1 - p)).toFixed(1)}px, 0) rotate(${(6 * (1 - p)).toFixed(2)}deg) scale(${(0.92 + 0.08 * p).toFixed(3)})`;
+        next.style.opacity = (0.86 + 0.14 * p).toFixed(2);
+      }
+    });
+    const finishDrag = () => {
+      if (!dragging) return;
+      dragging = false;
+      paused = false;
+      deck.classList.remove("is-paused");
+      const next = cards[(cur + 1) % N];
+      if (next) { next.classList.remove("is-dragging"); next.style.transform = ""; next.style.opacity = ""; }
+      cards[cur].classList.remove("is-dragging");
+      if (Math.abs(deltaX) > 64) {
+        swipeTo(deltaX < 0 ? (cur + 1) % N : (cur - 1 + N) % N, deltaX < 0 ? -1 : 1);
+      } else {
+        cards[cur].style.transform = "";
+      }
+      deltaX = 0;
+    };
+    stackEl.addEventListener("pointerup", finishDrag);
+    stackEl.addEventListener("pointercancel", finishDrag);
+
     deck.addEventListener("mouseenter", () => { paused = true; deck.classList.add("is-paused"); });
     deck.addEventListener("mouseleave", () => { paused = false; deck.classList.remove("is-paused"); });
     if (!reduced) {
-      setInterval(() => { if (!paused && !document.hidden) goTo(cur + 1); }, 4500);
+      setInterval(() => { if (!paused && !animating && !document.hidden) swipeTo((cur + 1) % N, -1); }, 4500);
     }
-    render(true);
+    applyPositions();
   }
 
   // Pointer-tracking glass spotlight sheen on cards + subtle hero phone tilt (fine pointers only)

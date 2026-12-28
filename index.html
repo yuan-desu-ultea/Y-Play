@@ -26,7 +26,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&family=Plus+Jakarta+Sans:wght@700;800&display=swap" />
-  <link rel="stylesheet" href="assets/site.css?v=20261228h" />
+  <link rel="stylesheet" href="assets/site.css?v=20261228i" />
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
@@ -130,24 +130,17 @@
             <span>DoH DNS &middot; AdGuard On</span>
           </div>
           <div class="hero-deck">
-            <button class="deck-arrow deck-prev" type="button" aria-label="Previous screen">
+            <button class="deck-arrow deck-prev" type="button" aria-label="Previous card">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 6-6 6 6 6"/></svg>
             </button>
-            <div class="phone-frame phone-main">
-              <div class="phone-screen" aria-label="Swipe left or right to preview screens">
-                <div class="phone-track">
-                  <div class="phone-slide" data-label="Home"><img src="assets/screenshots/home.png" alt="AUNIX Home screen" width="1080" height="2400" /></div>
-                  <div class="phone-slide" data-label="YouTube"><img src="assets/screenshots/youtube_search.png" alt="AUNIX YouTube Feed with search" width="1080" height="2400" /></div>
-                  <div class="phone-slide" data-label="Stream"><img src="assets/screenshots/stream.png" alt="AUNIX Stream tab" width="1080" height="2400" /></div>
-                  <div class="phone-slide" data-label="TWINS"><img src="assets/screenshots/twins.png" alt="AUNIX TWINS Watch Party" width="1080" height="2400" /></div>
-                  <div class="phone-slide" data-label="Settings"><img src="assets/screenshots/settings.png" alt="AUNIX Settings" width="1080" height="2400" /></div>
-                </div>
-              </div>
+            <div class="card-stack" id="cardStack" aria-label="Swipe cards left or right to preview screens">
+              <div class="stack-card" data-label="Home"><div class="stack-inner"><img src="assets/screenshots/home.png" alt="AUNIX Home screen" width="1080" height="2400" /></div></div>
+              <div class="stack-card" data-label="YouTube"><div class="stack-inner"><img src="assets/screenshots/youtube_search.png" alt="AUNIX YouTube Feed with search" width="1080" height="2400" /></div></div>
+              <div class="stack-card" data-label="Stream"><div class="stack-inner"><img src="assets/screenshots/stream.png" alt="AUNIX Stream tab" width="1080" height="2400" /></div></div>
+              <div class="stack-card" data-label="TWINS"><div class="stack-inner"><img src="assets/screenshots/twins.png" alt="AUNIX TWINS Watch Party" width="1080" height="2400" /></div></div>
+              <div class="stack-card" data-label="Settings"><div class="stack-inner"><img src="assets/screenshots/settings.png" alt="AUNIX Settings" width="1080" height="2400" /></div></div>
             </div>
-            <div class="phone-frame phone-back" aria-hidden="true">
-              <img src="assets/screenshots/youtube_search.png" alt="" width="1080" height="2400" />
-            </div>
-            <button class="deck-arrow deck-next" type="button" aria-label="Next screen">
+            <button class="deck-arrow deck-next" type="button" aria-label="Next card">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg>
             </button>
           </div>
@@ -644,6 +637,6 @@
     <img id="lightboxImg" src="assets/screenshots/home.png" alt="Expanded AUNIX screenshot" />
   </div>
 
-  <script src="assets/site.js?v=20261228h" defer></script>
+  <script src="assets/site.js?v=20261228i" defer></script>
 </body>
 </html>
