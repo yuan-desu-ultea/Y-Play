@@ -26,7 +26,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&family=Plus+Jakarta+Sans:wght@700;800&display=swap" />
-  <link rel="stylesheet" href="assets/site.css?v=20261228e" />
+  <link rel="stylesheet" href="assets/site.css?v=20261228g" />
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
@@ -172,15 +172,15 @@
       <div class="wrap">
         <div class="proof-grid">
           <div class="proof-cell">
-            <span class="proof-num tnum">262+</span>
+            <span class="proof-num tnum" data-count="262" data-suffix="+">262+</span>
             <span class="proof-label">Release downloads across 16 versions</span>
           </div>
           <div class="proof-cell">
-            <span class="proof-num tnum">137/137</span>
+            <span class="proof-num tnum" data-count="137" data-suffix="/137">137/137</span>
             <span class="proof-label">Automated unit tests passing</span>
           </div>
           <div class="proof-cell">
-            <span class="proof-num tnum">5s</span>
+            <span class="proof-num tnum" data-count="5" data-suffix="s">5s</span>
             <span class="proof-label">TWINS countdown &amp; NTP sync</span>
           </div>
           <div class="proof-cell">
@@ -345,14 +345,27 @@
           </div>
         </div>
 
-        <div class="gallery-tabs" role="tablist" aria-label="Filter screenshots">
-          <button class="tab-btn active" type="button" data-shot-filter="all">All (8)</button>
-          <button class="tab-btn" type="button" data-shot-filter="core">Core UI</button>
-          <button class="tab-btn" type="button" data-shot-filter="settings">Settings &amp; Downloads</button>
-          <button class="tab-btn" type="button" data-shot-filter="social">TWINS &amp; YouTube</button>
+        <div class="shots-toolbar">
+          <div class="gallery-tabs" role="tablist" aria-label="Filter screenshots" style="margin-bottom:0">
+            <button class="tab-btn active" type="button" data-shot-filter="all">All (8)</button>
+            <button class="tab-btn" type="button" data-shot-filter="core">Core UI</button>
+            <button class="tab-btn" type="button" data-shot-filter="settings">Settings &amp; Downloads</button>
+            <button class="tab-btn" type="button" data-shot-filter="social">TWINS &amp; YouTube</button>
+          </div>
+          <div class="shots-controls" aria-label="Carousel controls">
+            <button class="icon-btn" id="shotsPrev" type="button" aria-label="Previous screenshot">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="m15 6-6 6 6 6"/></svg>
+            </button>
+            <button class="icon-btn" id="shotsToggle" type="button" aria-label="Pause auto-slide" aria-pressed="false">
+              <svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1.2"/><rect x="14" y="5" width="4" height="14" rx="1.2"/></svg>
+            </button>
+            <button class="icon-btn" id="shotsNext" type="button" aria-label="Next screenshot">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg>
+            </button>
+          </div>
         </div>
 
-        <div class="shots-rail">
+        <div class="shots-rail" id="shotsRail">
           <button class="shot-card" type="button" data-shot-cat="core">
             <img src="assets/screenshots/home.png" alt="AUNIX Home screen" loading="lazy" />
             <div class="shot-cap"><strong>Home</strong><span>Clean fit above floating nav pill</span></div>
@@ -625,6 +638,6 @@
     <img id="lightboxImg" src="assets/screenshots/home.png" alt="Expanded AUNIX screenshot" />
   </div>
 
-  <script src="assets/site.js?v=20261228e" defer></script>
+  <script src="assets/site.js?v=20261228g" defer></script>
 </body>
 </html>

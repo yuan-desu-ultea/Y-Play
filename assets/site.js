@@ -31,17 +31,44 @@
     });
   }
 
-  // Top scroll progress crimson hairline
+  // Top scroll progress crimson hairline + header elevation + Back-to-Top glass FAB w/ ring
+  const headerEl = document.querySelector(".site-header");
   const prog = document.createElement("div");
   prog.className = "scroll-progress";
   prog.setAttribute("aria-hidden", "true");
   document.body.prepend(prog);
+
+  const toTop = document.createElement("button");
+  toTop.type = "button";
+  toTop.className = "to-top";
+  toTop.setAttribute("aria-label", "Back to top");
+  const RING_C = 141.37; // 2*pi*22.5
+  toTop.innerHTML = `<svg class="ring" viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="22.5" fill="none" stroke="rgba(255,92,114,0.18)" stroke-width="2.5"/><circle class="ring-prog" cx="24" cy="24" r="22.5" fill="none" stroke="#ff4553" stroke-width="2.5" stroke-linecap="round" stroke-dasharray="${RING_C}" stroke-dashoffset="${RING_C}"/></svg><svg class="arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m18 15-6-6-6 6"/></svg>`;
+  document.body.appendChild(toTop);
+  const ringProg = toTop.querySelector(".ring-prog");
+  toTop.addEventListener("click", () => window.scrollTo({ top: 0, behavior: "smooth" }));
+
+  const reducedEarly = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const heroDeckParallax = document.querySelector(".hero-deck");
+  const floatTop = document.querySelector(".hero-float-top");
+  const floatBot = document.querySelector(".hero-float-bot");
   let ticking = false;
   function updateProgress() {
     ticking = false;
+    const sy = window.scrollY || 0;
     const h = document.documentElement.scrollHeight - window.innerHeight;
-    const pct = h > 0 ? Math.min(100, Math.max(0, (window.scrollY / h) * 100)) : 0;
-    prog.style.width = pct.toFixed(2) + "%";
+    const frac = h > 0 ? Math.min(1, Math.max(0, sy / h)) : 0;
+    prog.style.width = (frac * 100).toFixed(2) + "%";
+    if (headerEl) headerEl.classList.toggle("is-scrolled", sy > 24);
+    toTop.classList.toggle("show", sy > 420);
+    if (ringProg) ringProg.style.strokeDashoffset = (RING_C * (1 - frac)).toFixed(2);
+    if (!reducedEarly && sy < 1000 && window.innerWidth > 960) {
+      if (heroDeckParallax) heroDeckParallax.style.transform = `translate3d(0, ${(sy * 0.08).toFixed(1)}px, 0)`;
+      if (floatTop) floatTop.style.marginTop = `${(-sy * 0.06).toFixed(1)}px`;
+      if (floatBot) floatBot.style.marginBottom = `${(sy * 0.05).toFixed(1)}px`;
+    } else if (heroDeckParallax) {
+      heroDeckParallax.style.transform = "";
+    }
   }
   window.addEventListener("scroll", () => {
     if (!ticking) { ticking = true; requestAnimationFrame(updateProgress); }
@@ -115,6 +142,11 @@
     if (sections.length && "IntersectionObserver" in window) {
       const navSpy = new IntersectionObserver(
         (entries) => {
+          if (window.scrollY < 260) {
+            items.forEach((x) => x.classList.remove("is-active"));
+            moveIndicator(getActive());
+            return;
+          }
           const vis = entries.find((en) => en.isIntersecting);
           if (vis) {
             const match = items.find((a) => a.getAttribute("href") === "#" + vis.target.id);
@@ -123,9 +155,6 @@
               match.classList.add("is-active");
               moveIndicator(match);
             }
-          } else if (window.scrollY < 260) {
-            items.forEach((x) => x.classList.remove("is-active"));
-            moveIndicator(getActive());
           }
         },
         { rootMargin: "-30% 0px -55% 0px" }
@@ -218,8 +247,8 @@
       screen.addEventListener("pointerup", finish);
       screen.addEventListener("pointercancel", finish);
     }
-    deck.addEventListener("mouseenter", () => { paused = true; });
-    deck.addEventListener("mouseleave", () => { paused = false; });
+    deck.addEventListener("mouseenter", () => { paused = true; deck.classList.add("is-paused"); });
+    deck.addEventListener("mouseleave", () => { paused = false; deck.classList.remove("is-paused"); });
     if (!reduced) {
       setInterval(() => { if (!paused && !document.hidden) goTo(cur + 1); }, 4500);
     }
@@ -306,9 +335,55 @@
       .catch(() => {});
   }
 
-  // Screenshot category filter + lightbox
+  // Screenshots Auto-Slide Carousel + Category Filter + Lightbox
   const galBtns = document.querySelectorAll("[data-shot-filter]");
   const shotCards = document.querySelectorAll("[data-shot-cat]");
+  const shotsRail = document.getElementById("shotsRail");
+  const shotsPrev = document.getElementById("shotsPrev");
+  const shotsNext = document.getElementById("shotsNext");
+  const shotsToggle = document.getElementById("shotsToggle");
+  let shotsAuto = !reduced;
+  let shotsHover = false;
+
+  const updateToggleIcon = () => {
+    if (!shotsToggle) return;
+    shotsToggle.setAttribute("aria-pressed", String(!shotsAuto));
+    shotsToggle.setAttribute("aria-label", shotsAuto ? "Pause auto-slide" : "Resume auto-slide");
+    shotsToggle.innerHTML = shotsAuto
+      ? '<svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1.2"/><rect x="14" y="5" width="4" height="14" rx="1.2"/></svg>'
+      : '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.8v14.4a1 1 0 0 0 1.5.86l11.6-7.2a1 1 0 0 0 0-1.72L8.5 3.94A1 1 0 0 0 7 4.8z"/></svg>';
+  };
+  const stepShots = (dir = 1) => {
+    if (!shotsRail) return;
+    const firstVis = Array.from(shotCards).find((c) => !c.hidden);
+    const step = firstVis ? firstVis.getBoundingClientRect().width + 16 : 280;
+    const maxScroll = Math.max(0, shotsRail.scrollWidth - shotsRail.clientWidth);
+    if (maxScroll < 8) return;
+    let next = shotsRail.scrollLeft + dir * step;
+    if (dir > 0 && shotsRail.scrollLeft >= maxScroll - 8) next = 0;
+    if (dir < 0 && shotsRail.scrollLeft <= 8) next = maxScroll;
+    shotsRail.scrollTo({ left: next, behavior: "smooth" });
+  };
+  if (shotsPrev) shotsPrev.addEventListener("click", () => stepShots(-1));
+  if (shotsNext) shotsNext.addEventListener("click", () => stepShots(1));
+  if (shotsToggle) {
+    updateToggleIcon();
+    shotsToggle.addEventListener("click", () => {
+      shotsAuto = !shotsAuto;
+      updateToggleIcon();
+    });
+  }
+  if (shotsRail) {
+    shotsRail.addEventListener("mouseenter", () => { shotsHover = true; });
+    shotsRail.addEventListener("mouseleave", () => { shotsHover = false; });
+    shotsRail.addEventListener("pointerdown", () => { shotsHover = true; });
+    shotsRail.addEventListener("pointerup", () => { setTimeout(() => { shotsHover = false; }, 1200); });
+    if (!reduced) {
+      setInterval(() => {
+        if (shotsAuto && !shotsHover && !document.hidden) stepShots(1);
+      }, 3600);
+    }
+  }
   galBtns.forEach((btn) => {
     btn.addEventListener("click", () => {
       const cat = btn.getAttribute("data-shot-filter");
@@ -316,6 +391,7 @@
       shotCards.forEach((card) => {
         card.hidden = !(cat === "all" || card.getAttribute("data-shot-cat") === cat);
       });
+      if (shotsRail) shotsRail.scrollTo({ left: 0, behavior: "smooth" });
     });
   });
 
@@ -461,9 +537,39 @@
     });
   });
 
-  // Scroll-to-fade reveal (failsafe: immediately reveal anything already inside viewport)
+  // Animated number roll-up counter for Proof Metrics
+  const counterEls = document.querySelectorAll("[data-count]");
+  if (counterEls.length && "IntersectionObserver" in window && !reduced) {
+    const animateNum = (el) => {
+      const target = Number(el.getAttribute("data-count") || 0);
+      const suffix = el.getAttribute("data-suffix") || "";
+      const start = performance.now();
+      const dur = 1100;
+      const tick = (now) => {
+        const p = Math.min(1, (now - start) / dur);
+        const eased = 1 - Math.pow(1 - p, 3);
+        el.textContent = Math.round(target * eased) + suffix;
+        if (p < 1) requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    };
+    const cObs = new IntersectionObserver(
+      (entries, obs) => {
+        entries.forEach((en) => {
+          if (en.isIntersecting) {
+            animateNum(en.target);
+            obs.unobserve(en.target);
+          }
+        });
+      },
+      { threshold: 0.4 }
+    );
+    counterEls.forEach((el) => cObs.observe(el));
+  }
+
+  // Scroll-to-fade reveal (hero elements already use staggered CSS intro)
   const revealTargets = document.querySelectorAll(
-    ".hero-copy > *, .hero-visual, .proof-cell, .section-head, .bento .flip-card, .shot-card, .steps-grid .card, .dl-card, .faq-item, .callout, .faq-group-title"
+    ".proof-cell, .section-head, .bento .flip-card, .steps-grid .card, .dl-card, .faq-item, .callout, .faq-group-title"
   );
   if (revealTargets.length) {
     if (reduced || !("IntersectionObserver" in window)) {
