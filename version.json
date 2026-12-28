@@ -1,48 +1,48 @@
 {
-    "versionCode":  20,
-    "versionName":  "1.7.5-Stable",
-    "channel":  "stable",
-    "prerelease":  false,
-    "minSdk":  29,
-    "minSupportedVersionCode":  1,
-    "mandatory":  false,
-    "publishedAt":  "2026-12-26T18:08:53+05:30",
-    "releasePageUrl":  "https://github.com/yuan-desu-ultea/Y-Play/releases/tag/v1.7.5-Stable",
-    "apkUrl":  "https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.7.5-Stable/yplay-v1.7.5-Stable-universal-release-signed.apk",
-    "sha256":  "14b19629554a3d2d0c9c2a9b5949a3691a69726544ad7ec0c53de55de45bb704",
-    "sizeBytes":  211087858,
-    "abiUrls":  {
-                    "arm64-v8a":  {
-                                      "url":  "https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.7.5-Stable/yplay-v1.7.5-Stable-arm64-v8a-release-signed.apk",
-                                      "sha256":  "b96002017fb68ff421623369f6dcc7ba2a8e092a75d5ef208a5c27f96fb6f3c7",
-                                      "sizeBytes":  65640960
-                                  },
-                    "armeabi-v7a":  {
-                                        "url":  "https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.7.5-Stable/yplay-v1.7.5-Stable-armeabi-v7a-release-signed.apk",
-                                        "sha256":  "2719c5a2ea6217472adfb188ad970cc10c8fec1582aaebc1a632b7f286771223",
-                                        "sizeBytes":  58984978
-                                    },
-                    "x86_64":  {
-                                   "url":  "https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.7.5-Stable/yplay-v1.7.5-Stable-x86_64-release-signed.apk",
-                                   "sha256":  "0b89445de8ac9d33a362ec21ebf112642b587fab64201a56e97887acad7c9b97",
-                                   "sizeBytes":  68643301
-                               },
-                    "x86":  {
-                                "url":  "https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.7.5-Stable/yplay-v1.7.5-Stable-x86-release-signed.apk",
-                                "sha256":  "15a6b9b007b1fac854392626107de882ba7b652328c8891d0841704614245964",
-                                "sizeBytes":  64231882
-                            }
-                },
-    "notes":  [
-                  "Full mockup UI overhaul: clean flat blurred cards across Home, Onboarding, Stream, Settings, Downloads, Library, Playlists, Search, YouTube, XiTrue, Profile & TWINS.",
-                  "Decluttered Home & top bar: removed duplicate search, TWINS pill, and overflow menu so every Home card fits above the nav pill; 34dp symmetric Back circle.",
-                  "YouTube top-bar Search now toggles a pinned inline search bar directly below the header, with cleaner metadata and crisp HD thumbnails.",
-                  "Crisp 1.6dp vector icons across Settings (incl. gold contrast icon on Appearance), opaque Downloads popover (no text bleed), and active TWINS v3 sync backend."
-              ],
-    "changelog":  [
-                      "Full mockup UI overhaul: clean flat blurred cards across Home, Onboarding, Stream, Settings, Downloads, Library, Playlists, Search, YouTube, XiTrue, Profile & TWINS.",
-                      "Decluttered Home & top bar: removed duplicate search, TWINS pill, and overflow menu so every Home card fits above the nav pill; 34dp symmetric Back circle.",
-                      "YouTube top-bar Search now toggles a pinned inline search bar directly below the header, with cleaner metadata and crisp HD thumbnails.",
-                      "Crisp 1.6dp vector icons across Settings (incl. gold contrast icon on Appearance), opaque Downloads popover (no text bleed), and active TWINS v3 sync backend."
-                  ]
+  "versionCode": 21,
+  "versionName": "1.8.0-Stable",
+  "channel": "stable",
+  "prerelease": false,
+  "minSdk": 29,
+  "minSupportedVersionCode": 1,
+  "mandatory": false,
+  "publishedAt": "2026-12-28T16:59:00+05:30",
+  "releasePageUrl": "https://github.com/yuan-desu-ultea/Y-Play/releases/tag/v1.8.0-Stable",
+  "apkUrl": "https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.8.0-Stable/aunix-v1.8.0-Stable-universal-release-signed.apk",
+  "sha256": "9f2b573f0523f78f205cca133f48fb709ef8e607584570fef4aa438f8290a547",
+  "sizeBytes": 211964794,
+  "abiUrls": {
+    "arm64-v8a": {
+      "url": "https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.8.0-Stable/aunix-v1.8.0-Stable-arm64-v8a-release-signed.apk",
+      "sha256": "cdb8970c4fec2b243bfb8d4adb76373aab0c8a94a76a5188aa6cb599cd8e68d4",
+      "sizeBytes": 66517896
+    },
+    "armeabi-v7a": {
+      "url": "https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.8.0-Stable/aunix-v1.8.0-Stable-armeabi-v7a-release-signed.apk",
+      "sha256": "394edfdf068d7ed7496e0a61ace492e51674da93defbdccd5994e3c863af716e",
+      "sizeBytes": 59861914
+    },
+    "x86_64": {
+      "url": "https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.8.0-Stable/aunix-v1.8.0-Stable-x86_64-release-signed.apk",
+      "sha256": "677d55e7705b555cea846bd70ffa9c6ef51c2601347fa7f07fdca8daf7e9e1fd",
+      "sizeBytes": 69516141
+    },
+    "x86": {
+      "url": "https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.8.0-Stable/aunix-v1.8.0-Stable-x86-release-signed.apk",
+      "sha256": "8aca27ba07d609db4412a032e2637d7a50913c89b6a60f84d82e78445c8b9bb6",
+      "sizeBytes": 65108818
+    }
+  },
+  "notes": [
+    "Full AUNIX rebrand: satin crimson A x X adaptive launcher icon, OLED Dark / Light Hero / Mono OLED themes, and bundled Plus Jakarta Sans, Inter & JetBrains Mono fonts.",
+    "5-page full-accent animated onboarding, HomeV3 hero carousel, Library YT-style underline tabs, Playlists source icons, and strictly split Library vs YouTube search.",
+    "Real StatFs 5-segment Storage card in Downloads with MB/s vs Mbps speed toggle, plus inline YouTube-only optional cookie sign-in banner (zero download buttons).",
+    "XiTrue Donut + 7-day bar chart + claimable rewards, Profile & matching Friend Profile hero, TWINS Host/Jump hub, 6-digit numeric codes, Notifications inbox, and upgraded split chat with per-user colors."
+  ],
+  "changelog": [
+    "Full AUNIX rebrand: satin crimson A x X adaptive launcher icon, OLED Dark / Light Hero / Mono OLED themes, and bundled Plus Jakarta Sans, Inter & JetBrains Mono fonts.",
+    "5-page full-accent animated onboarding, HomeV3 hero carousel, Library YT-style underline tabs, Playlists source icons, and strictly split Library vs YouTube search.",
+    "Real StatFs 5-segment Storage card in Downloads with MB/s vs Mbps speed toggle, plus inline YouTube-only optional cookie sign-in banner (zero download buttons).",
+    "XiTrue Donut + 7-day bar chart + claimable rewards, Profile & matching Friend Profile hero, TWINS Host/Jump hub, 6-digit numeric codes, Notifications inbox, and upgraded split chat with per-user colors."
+  ]
 }
