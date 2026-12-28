@@ -1,146 +1,516 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>YPLAY — Free Android Video Player, Downloader &amp; TWINS E2EE Watch Party</title>
-  <meta name="description" content="YPLAY v1.7.5-Stable is a native Android 10–16 video &amp; audio player with simple blurred cards, animated morph SVG icons, low-RAM fast mode, offline MP4/MP3/Opus/M4A downloader, YouTube For You feed, 10-band float EQ, Custom DoH DNS AdBlocker, and TWINS watch parties." />
-  <meta name="keywords" content="YPLAY, Y Play, Android video player, Media3, ExoPlayer, yt-dlp Android, YouTube downloader Android, watch party app, E2EE watch room, 10-band equalizer, DoH DNS, adblock player, Jetpack Compose, Kotlin, open source" />
+  <title>YPLAY — Free Android Video Player, Downloader &amp; TWINS Watch Party</title>
+  <meta name="description" content="YPLAY v1.7.5-Stable is a native Android 10–16 video and audio player with Media3 playback, offline MP4/MP3/Opus/M4A downloader, YouTube feed &amp; search, 10-band float EQ, Custom DoH DNS AdBlocker, and TWINS host-synced watch parties." />
+  <meta name="keywords" content="YPLAY, Y Play, Android video player, Media3, ExoPlayer, yt-dlp Android, YouTube downloader Android, watch party app, TWINS sync, 10-band equalizer, DoH DNS, adblock player, Jetpack Compose, Kotlin" />
   <meta name="robots" content="index, follow" />
+  <meta name="theme-color" content="#0c0b0c" />
   <link rel="canonical" href="https://yuan-desu-ultea.github.io/Y-Play/" />
+  <link rel="icon" type="image/svg+xml" href="assets/yplay-logo.svg" />
+  <link rel="apple-touch-icon" href="assets/yplay-logo.png" />
+
   <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="YPLAY" />
   <meta property="og:title" content="YPLAY v1.7.5-Stable — Android Video Player, Downloader &amp; TWINS Watch Party" />
-  <meta property="og:description" content="Stream, download (MP4/MP3/Opus/M4A), tune a 32-bit float 10-band EQ, block ads with Custom DoH DNS, and watch together privately in TWINS E2EE rooms." />
+  <meta property="og:description" content="Stream, download MP4/MP3/Opus/M4A offline, tune a 32-bit float 10-band EQ, block ads with Custom DoH DNS, and watch together in sync with TWINS." />
   <meta property="og:url" content="https://yuan-desu-ultea.github.io/Y-Play/" />
-  <meta property="og:image" content="https://raw.githubusercontent.com/yuan-desu-ultea/Y-Play/main/docs/yplay-logo.png" />
+  <meta property="og:image" content="https://yuan-desu-ultea.github.io/Y-Play/assets/screenshots/home.png" />
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="YPLAY v1.7.5-Stable for Android" />
-  <meta name="twitter:description" content="Native Android 10–16 video/audio player, offline muxed downloader, For You YT feed &amp; TWINS E2EE watch party." />
+  <meta name="twitter:description" content="Native Android 10–16 player, offline muxed downloader, YouTube feed &amp; search, DoH DNS AdBlock &amp; TWINS watch parties." />
+  <meta name="twitter:image" content="https://yuan-desu-ultea.github.io/Y-Play/assets/screenshots/home.png" />
+
+  <link rel="stylesheet" href="assets/site.css" />
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
     "@type": "SoftwareApplication",
     "name": "YPLAY",
-    "operatingSystem": "Android 10–16 (API 29–36)",
+    "operatingSystem": "Android 10-16 (API 29-36)",
     "applicationCategory": "MultimediaApplication",
     "softwareVersion": "1.7.5-Stable",
     "url": "https://yuan-desu-ultea.github.io/Y-Play/",
     "downloadUrl": "https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.7.5-Stable/yplay-v1.7.5-Stable-arm64-v8a-release-signed.apk",
     "screenshot": [
-      "https://raw.githubusercontent.com/yuan-desu-ultea/Y-Play/main/docs/screenshots/v172_home_light.jpg",
-      "https://raw.githubusercontent.com/yuan-desu-ultea/Y-Play/main/docs/screenshots/v172_settings_light.jpg",
-      "https://raw.githubusercontent.com/yuan-desu-ultea/Y-Play/main/docs/screenshots/v172_twins_hub_light.jpg",
-      "https://raw.githubusercontent.com/yuan-desu-ultea/Y-Play/main/docs/screenshots/v172_twins_create_light.jpg",
-      "https://raw.githubusercontent.com/yuan-desu-ultea/Y-Play/main/docs/screenshots/v172_update_picker_light.jpg"
+      "https://yuan-desu-ultea.github.io/Y-Play/assets/screenshots/home.png",
+      "https://yuan-desu-ultea.github.io/Y-Play/assets/screenshots/stream.png",
+      "https://yuan-desu-ultea.github.io/Y-Play/assets/screenshots/settings.png",
+      "https://yuan-desu-ultea.github.io/Y-Play/assets/screenshots/twins.png",
+      "https://yuan-desu-ultea.github.io/Y-Play/assets/screenshots/youtube_search.png"
     ],
     "author": { "@type": "Person", "name": "Yuan Xieng", "url": "https://github.com/yuan-desu-ultea" },
     "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
-    "description": "Native Android video & audio player, offline MP4/MP3/Opus/M4A muxed downloader, on-device For You YouTube feed, 10-band float equalizer, Custom DoH DNS & AdBlocker, and TWINS AES-256-GCM watch party."
+    "description": "Native Android video and audio player with offline MP4/MP3/Opus/M4A downloader, YouTube feed & pinned search, 10-band float equalizer, Custom DoH DNS AdBlocker, and TWINS host-authoritative watch party sync."
   }
   </script>
-  <style>
-    :root { --bg:#000000; --card:#0e0e13; --border:rgba(255,255,255,.10); --accent:#FE2E4B; --accent-soft:rgba(254,46,75,.18); --text:#f5f6fa; --muted:#9ba2b0; }
-    * { box-sizing:border-box; margin:0; padding:0; }
-    body { background:var(--bg); color:var(--text); font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; line-height:1.5; padding:42px 18px 64px; }
-    .wrap { max-width:980px; margin:0 auto; }
-    .hero { text-align:center; padding:18px 0 36px; }
-    .badge { display:inline-block; padding:5px 12px; border-radius:999px; background:var(--accent-soft); color:#ff7a84; font-size:12px; font-weight:700; border:1px solid rgba(198,24,38,.32); margin-bottom:14px; }
-    h1 { font-size:clamp(30px,6vw,48px); font-weight:900; letter-spacing:-.04em; margin-bottom:12px; }
-    h1 span { color:var(--accent); }
-    .sub { max-width:650px; margin:0 auto 24px; color:var(--muted); font-size:16px; }
-    .btns { display:flex; flex-wrap:wrap; gap:10px; justify-content:center; }
-    .btn { display:inline-flex; align-items:center; justify-content:center; padding:12px 20px; border-radius:14px; font-weight:700; font-size:14px; text-decoration:none; border:1px solid var(--border); color:var(--text); background:var(--card); }
-    .btn.pri { background:var(--accent); color:#fff; border-color:transparent; }
-    .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(260px,1fr)); gap:14px; margin-top:26px; }
-    .card { background:var(--card); border:1px solid var(--border); border-radius:20px; padding:18px; }
-    .card h2 { font-size:15px; font-weight:800; margin-bottom:6px; }
-    .card p { font-size:13.5px; color:var(--muted); }
-    .shots-wrap { margin-top:44px; }
-    .section-title { text-align:center; font-size:22px; font-weight:850; letter-spacing:-.02em; margin-bottom:6px; }
-    .section-sub { text-align:center; font-size:13.5px; color:var(--muted); margin-bottom:20px; }
-    .shots { display:grid; grid-template-columns:repeat(auto-fit,minmax(175px,1fr)); gap:14px; }
-    .shot { background:var(--card); border:1px solid var(--border); border-radius:20px; padding:10px; text-align:center; }
-    .shot img { width:100%; height:auto; display:block; border-radius:13px; border:1px solid rgba(255,255,255,.08); }
-    .shot figcaption { margin-top:10px; font-size:12px; color:var(--muted); line-height:1.35; }
-    .shot figcaption strong { display:block; color:var(--text); font-size:12.5px; margin-bottom:2px; }
-    footer { text-align:center; color:var(--muted); font-size:12.5px; margin-top:42px; padding-top:20px; border-top:1px solid var(--border); }
-    footer a { color:#ff7a84; text-decoration:none; }
-  </style>
 </head>
 <body>
-  <main class="wrap">
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <header class="site-header">
+    <nav class="nav-inner" aria-label="Primary navigation">
+      <a class="brand" href="index.html">
+        <img src="assets/yplay-logo.svg" alt="YPLAY icon" width="28" height="28" />
+        <span><span class="brand-y">Y</span><span class="brand-play">PLAY</span></span>
+      </a>
+
+      <ul class="nav-links" id="navLinks">
+        <li><a href="index.html" aria-current="page">Home</a></li>
+        <li><a href="#features">Features</a></li>
+        <li><a href="#screenshots">Screenshots</a></li>
+        <li><a href="#download">Download</a></li>
+        <li><a href="faq.html">FAQ</a></li>
+      </ul>
+
+      <div class="nav-actions">
+        <button class="icon-btn" id="themeToggle" type="button" aria-label="Toggle color theme"></button>
+        <a class="btn btn-primary btn-sm" href="#download">Get APK</a>
+        <button class="icon-btn menu-toggle" id="menuToggle" type="button" aria-label="Toggle menu" aria-expanded="false" aria-controls="navLinks">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+        </button>
+      </div>
+    </nav>
+  </header>
+
+  <main id="main">
+    <!-- Hero: Z-pattern split (Left value + CTA, Right real v1.7.5-Stable phone UI) -->
     <section class="hero">
-      <div class="badge">v1.7.5-Stable &middot; Build 20 &middot; Android 10&ndash;16</div>
-      <h1><span>Y</span>PLAY</h1>
-      <p class="sub">Native Android video &amp; audio player, offline muxed downloader, personalized For You YouTube feed, 10-band float equalizer, Custom DoH DNS AdBlocker, and TWINS E2EE watch party.</p>
-      <div class="btns">
-        <a class="btn pri" href="https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.7.5-Stable/yplay-v1.7.5-Stable-arm64-v8a-release-signed.apk">Download ARM64 (~62.6 MB)</a>
-        <a class="btn" href="https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.7.5-Stable/yplay-v1.7.5-Stable-universal-release-signed.apk">Universal APK (~201.3 MB)</a>
-        <a class="btn" href="https://github.com/yuan-desu-ultea/Y-Play">Source on GitHub</a>
+      <div class="wrap hero-grid">
+        <div class="hero-copy">
+          <div class="pill pill-accent">
+            <span class="dot"></span>
+            <span data-ver-label>v1.7.5-Stable</span>
+            <span>&middot;</span>
+            <span class="tnum" data-ver-code>Build 20</span>
+            <span>&middot; Live OTA</span>
+          </div>
+
+          <h1 class="h1">Watch, download &amp; sync. Without the clutter.</h1>
+
+          <p class="lead">
+            A fast, native Android 10&ndash;16 video and audio player built with Kotlin, Jetpack Compose, Media3, <code>yt-dlp</code>, FFmpeg, Custom DoH DNS AdBlock, and TWINS host-synced watch parties.
+          </p>
+
+          <div class="hero-cta">
+            <a class="btn btn-primary" data-arm-url href="https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.7.5-Stable/yplay-v1.7.5-Stable-arm64-v8a-release-signed.apk">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0-4.5-4.5M12 15l4.5-4.5M4 19h16"/></svg>
+              Download APK (<span class="tnum" data-arm-size>62.6 MB</span>)
+            </a>
+            <a class="btn" href="faq.html">Read FAQ</a>
+            <a class="btn btn-ghost" href="https://github.com/yuan-desu-ultea/Y-Play">GitHub Source &rarr;</a>
+          </div>
+
+          <div class="hero-trust">
+            <span>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 4 6v6c0 5 3.4 8.5 8 9 4.6-.5 8-4 8-9V6l-8-3z"/><path d="m9 12 2 2 4-4"/></svg>
+              SHA-256 Verified
+            </span>
+            <span>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 4.5 4.5L19 7"/></svg>
+              Zero Ads or Trackers
+            </span>
+            <span>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 4.5 4.5L19 7"/></svg>
+              Android 10&ndash;16
+            </span>
+          </div>
+        </div>
+
+        <div class="hero-visual" aria-label="YPLAY v1.7.5-Stable app preview">
+          <div class="phone-frame phone-main">
+            <img src="assets/screenshots/home.png" alt="YPLAY v1.7.5-Stable Home screen showing XiTrue card, hero carousel, YouTube and TWINS bento tiles, Library, Playlists, and Audio" width="1080" height="2400" />
+          </div>
+          <div class="phone-frame phone-back" aria-hidden="true">
+            <img src="assets/screenshots/youtube_search.png" alt="" width="1080" height="2400" />
+          </div>
+        </div>
       </div>
     </section>
 
-    <section class="grid">
-      <article class="card">
-        <h2>TWINS E2EE Watch Party</h2>
-        <p>Password-locked watch rooms over Wi-Fi LAN or blind AES-256-GCM relay with 10s sync countdown, auto-burn chat, live roster, and friend codes.</p>
-      </article>
-      <article class="card">
-        <h2>Media3 + Offline Downloader</h2>
-        <p>Stream YouTube, HLS/M3U, X, TikTok, Reddit &amp; Instagram, or mux MP4 / MP3 / Opus / M4A offline via yt-dlp and bundled FFmpeg.</p>
-      </article>
-      <article class="card">
-        <h2>Custom DoH DNS &amp; AdBlock</h2>
-        <p>Encrypted Private DNS (AdGuard default, Cloudflare, Quad9, custom host) routed through a local loopback proxy to block ads &amp; popups.</p>
-      </article>
-      <article class="card">
-        <h2>32-Bit Float 10-Band EQ</h2>
-        <p>Persistent Media3 parametric equalizer with 10 RBJ bands, auto-headroom preamp, 8 presets, live waveform audio mode &amp; crossfade.</p>
-      </article>
-      <article class="card">
-        <h2>YPLAY Redesign &amp; Low-RAM Mode</h2>
-        <p>Simple blurred cards, elastic morph nav &amp; SVG icons (zero emojis), solid bouncy switches, auto low-RAM fast mode &amp; neutral Light theme.</p>
-      </article>
-      <article class="card">
-        <h2>On-Device For You &amp; XiTrue</h2>
-        <p>Personalized YouTube feed, 8-rank XiTrue watch stats (Wood &rarr; Crimson), 34&times;7 heatmap &amp; QR cards kept strictly on your phone.</p>
-      </article>
-    </section>
-
-    <section class="shots-wrap" aria-labelledby="shots-heading">
-      <h2 id="shots-heading" class="section-title">v1.7.2-Stable Screenshots</h2>
-      <p class="section-sub">Captured on real hardware running Ice Frost Light theme.</p>
-      <div class="shots">
-        <figure class="shot">
-          <img src="https://raw.githubusercontent.com/yuan-desu-ultea/Y-Play/main/docs/screenshots/v172_home_light.jpg" alt="Y Play v1.7.2-Stable Home Carousel and quick entries" loading="lazy" />
-          <figcaption><strong>Home Carousel</strong>GPU-smooth slider &amp; pill dots</figcaption>
-        </figure>
-        <figure class="shot">
-          <img src="https://raw.githubusercontent.com/yuan-desu-ultea/Y-Play/main/docs/screenshots/v172_settings_light.jpg" alt="Y Play v1.7.2-Stable decluttered Settings with live status pills" loading="lazy" />
-          <figcaption><strong>Settings</strong>Single-line rows &amp; AdGuard pill</figcaption>
-        </figure>
-        <figure class="shot">
-          <img src="https://raw.githubusercontent.com/yuan-desu-ultea/Y-Play/main/docs/screenshots/v172_twins_hub_light.jpg" alt="TWINS by Y Play full-screen hub" loading="lazy" />
-          <figcaption><strong>TWINS Hub</strong>Private ID, Friends &amp; Sessions</figcaption>
-        </figure>
-        <figure class="shot">
-          <img src="https://raw.githubusercontent.com/yuan-desu-ultea/Y-Play/main/docs/screenshots/v172_twins_create_light.jpg" alt="TWINS Create Room with Online E2EE and AES-256 QR" loading="lazy" />
-          <figcaption><strong>Create Room</strong>Online E2EE &amp; AES-256 QR</figcaption>
-        </figure>
-        <figure class="shot">
-          <img src="https://raw.githubusercontent.com/yuan-desu-ultea/Y-Play/main/docs/screenshots/v172_update_picker_light.jpg" alt="In-app Small vs Universal update installer for v1.7.2-Stable" loading="lazy" />
-          <figcaption><strong>Update Picker</strong>Small (62.6 MB) vs Universal</figcaption>
-        </figure>
+    <!-- Proof / Metrics Strip -->
+    <section class="section-tight" aria-label="Release highlights">
+      <div class="wrap">
+        <div class="proof-grid">
+          <div class="proof-cell">
+            <span class="proof-num tnum">262+</span>
+            <span class="proof-label">Release downloads across 16 versions</span>
+          </div>
+          <div class="proof-cell">
+            <span class="proof-num tnum">137/137</span>
+            <span class="proof-label">Automated unit tests passing</span>
+          </div>
+          <div class="proof-cell">
+            <span class="proof-num tnum">5s</span>
+            <span class="proof-label">TWINS countdown &amp; NTP sync</span>
+          </div>
+          <div class="proof-cell">
+            <span class="proof-num tnum">0</span>
+            <span class="proof-label">Ads, popups, or paid tiers</span>
+          </div>
+        </div>
       </div>
     </section>
 
-    <footer>
-      Built by <a href="https://github.com/yuan-desu-ultea">Yuan Xieng</a> &middot;
-      <a href="https://github.com/yuan-desu-ultea/Y-Play/releases">All Releases</a> &middot;
-      <a href="https://github.com/yuan-desu-ultea/Y-Play/blob/main/CHANGELOG.md">Changelog</a> &middot;
-      <a href="https://github.com/yuan-desu-ultea/Y-Play/issues">Report Issue</a> &middot;
-      <a href="version.json">OTA Feed</a>
-    </footer>
+    <!-- Bento Features Grid -->
+    <section class="section section-divider" id="features">
+      <div class="wrap">
+        <div class="section-head">
+          <div>
+            <p class="eyebrow">Built For Everyday Playback</p>
+            <h2 class="h2">Everything you need, zero visual bloat.</h2>
+            <p>Designed around flat translucent cards, 1.6dp vector icons, and automatic low-RAM acceleration so it stays smooth on budget and flagship phones alike.</p>
+          </div>
+          <a class="btn btn-sm" href="faq.html#playback">Technical FAQ &rarr;</a>
+        </div>
+
+        <div class="bento">
+          <article class="card span-6">
+            <div class="card-icon ic-ok">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="12" r="5"/><circle cx="15" cy="12" r="5"/><path d="M11 9.5 14 12l-3 2.5z"/></svg>
+            </div>
+            <h3 class="h3">TWINS Host-Authoritative Watch Parties</h3>
+            <p>Create password-locked rooms over local Wi-Fi LAN or Online Supabase Realtime channels with 5-sample NTP clock offset, 5-second ready countdown, Postgres chat &amp; queue, host moderation, handoff sheet, and 8-second host-silent auto-pause.</p>
+            <div class="card-meta">
+              <span class="tag">Private Realtime</span>
+              <span class="tag">Wi-Fi LAN Offline</span>
+              <span class="tag">Drift Resync</span>
+            </div>
+          </article>
+
+          <article class="card span-6">
+            <div class="card-icon ic-accent">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0-4.5-4.5M12 15l4.5-4.5M4 19h16"/></svg>
+            </div>
+            <h3 class="h3">Media3 Playback + Offline Muxed Downloader</h3>
+            <p>Stream YouTube, HLS/M3U, X, TikTok, Instagram, Reddit, and direct links via NewPipeExtractor, <code>yt-dlp</code>, and MediaSniffer with zero-pause quality switching. Mux MP4, MP3, Opus, or M4A offline through bundled FFmpeg &amp; MediaMuxer.</p>
+            <div class="card-meta">
+              <span class="tag">4K HEVC Seek</span>
+              <span class="tag">MP4 / MP3 / Opus</span>
+              <span class="tag">PiP &amp; BG Audio</span>
+            </div>
+          </article>
+
+          <article class="card span-4">
+            <div class="card-icon ic-ok">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 4 6v6c0 5 3.4 8.5 8 9 4.6-.5 8-4 8-9V6l-8-3z"/></svg>
+            </div>
+            <h3 class="h3">Custom DoH DNS &amp; AdBlock</h3>
+            <p>AdGuard DNS enabled by default, plus Cloudflare, Quad9, and custom DoH hosts routed through an in-app loopback proxy to cut ads and popup redirects.</p>
+          </article>
+
+          <article class="card span-4">
+            <div class="card-icon ic-info">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 17v-5M12 17V7M18 17v-8"/></svg>
+            </div>
+            <h3 class="h3">32-Bit Float 10-Band EQ</h3>
+            <p>Persistent Media3 parametric equalizer covering 31 Hz&ndash;16 kHz with RBJ filters, auto-headroom preamp limiter, 8 presets, and live audio stage.</p>
+          </article>
+
+          <article class="card span-4">
+            <div class="card-icon ic-gold">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l2.6 5.3 5.9.8-4.3 4.2 1 5.9L12 16.4l-5.2 2.8 1-5.9-4.3-4.2 5.9-.8z"/></svg>
+            </div>
+            <h3 class="h3">XiTrue Stats &amp; Low-RAM Mode</h3>
+            <p>Private on-device SQLite watch counters, 8 ranks (Wood to Crimson), 34&times;7 heatmap, expiring QR cards, and auto-opaque surfaces on budget GPUs.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- Screenshots Showcase -->
+    <section class="section section-divider" id="screenshots">
+      <div class="wrap">
+        <div class="section-head">
+          <div>
+            <p class="eyebrow">Real Android 14 Captures</p>
+            <h2 class="h2">See v1.7.5-Stable up close.</h2>
+            <p>Every screenshot below was captured straight from the signed R8 release APK. Tap any screen to enlarge.</p>
+          </div>
+        </div>
+
+        <div class="gallery-tabs" role="tablist" aria-label="Filter screenshots">
+          <button class="tab-btn active" type="button" data-shot-filter="all">All (8)</button>
+          <button class="tab-btn" type="button" data-shot-filter="core">Core UI</button>
+          <button class="tab-btn" type="button" data-shot-filter="settings">Settings &amp; Downloads</button>
+          <button class="tab-btn" type="button" data-shot-filter="social">TWINS &amp; YouTube</button>
+        </div>
+
+        <div class="shots-rail">
+          <button class="shot-card" type="button" data-shot-cat="core">
+            <img src="assets/screenshots/home.png" alt="YPLAY Home screen" loading="lazy" />
+            <div class="shot-cap"><strong>Home</strong><span>Clean fit above floating nav pill</span></div>
+          </button>
+          <button class="shot-card" type="button" data-shot-cat="core">
+            <img src="assets/screenshots/onboarding.png" alt="YPLAY Onboarding slide 1" loading="lazy" />
+            <div class="shot-cap"><strong>Onboarding</strong><span>3-slide welcome &amp; DNS status</span></div>
+          </button>
+          <button class="shot-card" type="button" data-shot-cat="core">
+            <img src="assets/screenshots/stream.png" alt="YPLAY Stream tab" loading="lazy" />
+            <div class="shot-cap"><strong>Stream</strong><span>Paste link, Native or Web mode</span></div>
+          </button>
+          <button class="shot-card" type="button" data-shot-cat="social">
+            <img src="assets/screenshots/youtube_search.png" alt="YPLAY YouTube Feed with pinned inline search bar" loading="lazy" />
+            <div class="shot-cap"><strong>YouTube &amp; Search</strong><span>Pinned top search &amp; HD thumbs</span></div>
+          </button>
+          <button class="shot-card" type="button" data-shot-cat="settings">
+            <img src="assets/screenshots/settings.png" alt="YPLAY Settings top view" loading="lazy" />
+            <div class="shot-cap"><strong>Settings</strong><span>Account cards, Light Mode &amp; DNS pill</span></div>
+          </button>
+          <button class="shot-card" type="button" data-shot-cat="settings">
+            <img src="assets/screenshots/settings_icons.png" alt="YPLAY Settings scrolled with crisp 1.6dp vector icons" loading="lazy" />
+            <div class="shot-cap"><strong>Settings Icons</strong><span>Crisp 1.6dp vector glyphs</span></div>
+          </button>
+          <button class="shot-card" type="button" data-shot-cat="settings">
+            <img src="assets/screenshots/downloads_popover.png" alt="YPLAY Downloads popover" loading="lazy" />
+            <div class="shot-cap"><strong>Downloads Popover</strong><span>97% solid overlay, zero bleed</span></div>
+          </button>
+          <button class="shot-card" type="button" data-shot-cat="social">
+            <img src="assets/screenshots/twins.png" alt="YPLAY TWINS watch party hub" loading="lazy" />
+            <div class="shot-cap"><strong>TWINS Hub</strong><span>Create, Join, Friends &amp; History</span></div>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3-Step Quick Start -->
+    <section class="section section-divider">
+      <div class="wrap">
+        <div class="section-head">
+          <div>
+            <p class="eyebrow">Quick Start</p>
+            <h2 class="h2">Up and running in under a minute.</h2>
+          </div>
+        </div>
+        <div class="steps-grid">
+          <div class="card">
+            <div class="step-num">1</div>
+            <h3 class="h3">Pick your APK build</h3>
+            <p>Almost every Android phone since 2017 uses <strong>Small (arm64-v8a)</strong> at ~62.6 MB. Unsure? Grab Universal for all CPU architectures.</p>
+          </div>
+          <div class="card">
+            <div class="step-num">2</div>
+            <h3 class="h3">Install &amp; verify SHA-256</h3>
+            <p>Allow install from your browser, install YPLAY, and verify the SHA-256 digest below if you want extra peace of mind. Future updates happen inside the app.</p>
+          </div>
+          <div class="card">
+            <div class="step-num">3</div>
+            <h3 class="h3">Stream, save, or sync</h3>
+            <p>Paste a link on <strong>Stream</strong>, browse <strong>YouTube</strong>, tune your <strong>10-band EQ</strong>, or spin up a password-locked <strong>TWINS</strong> room.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Downloads Section -->
+    <section class="section section-divider" id="download">
+      <div class="wrap">
+        <div class="section-head">
+          <div>
+            <p class="eyebrow">Direct Downloads &middot; Signed R8 Releases</p>
+            <h2 class="h2">Download <span data-ver-label>v1.7.5-Stable</span></h2>
+            <p>Synced automatically with <a href="version.json" style="color:var(--accent-text)"><code>version.json</code></a>. Requires Android 10 or newer (API 29&ndash;36). Signer cert SHA-256: <code style="font-size:11.5px;word-break:break-all">b2e3577912185891b625ac09dc24ac7d02121d853cb76511c35da0fba09a624b</code></p>
+          </div>
+        </div>
+
+        <div class="dl-grid">
+          <div class="card dl-card dl-card-featured">
+            <div class="dl-head">
+              <div>
+                <h3 class="h3">Small &mdash; arm64-v8a</h3>
+                <p style="margin-top:2px;font-size:13px">Recommended for modern 64-bit phones</p>
+              </div>
+              <span class="pill pill-ok">Best</span>
+            </div>
+            <div class="dl-size tnum" data-arm-size>62.6 MB</div>
+            <a class="btn btn-primary" data-arm-url href="https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.7.5-Stable/yplay-v1.7.5-Stable-arm64-v8a-release-signed.apk">
+              Download arm64-v8a APK
+            </a>
+            <div class="dl-hash">
+              <span>SHA-256</span>
+              <code data-arm-sha>b96002017fb68ff421623369f6dcc7ba2a8e092a75d5ef208a5c27f96fb6f3c7</code>
+              <button class="copy-btn" type="button" data-arm-sha-copy data-copy="b96002017fb68ff421623369f6dcc7ba2a8e092a75d5ef208a5c27f96fb6f3c7">Copy</button>
+            </div>
+          </div>
+
+          <div class="card dl-card">
+            <div class="dl-head">
+              <div>
+                <h3 class="h3">Universal APK</h3>
+                <p style="margin-top:2px;font-size:13px">Includes all 4 Android CPU ABIs</p>
+              </div>
+              <span class="pill">All Devices</span>
+            </div>
+            <div class="dl-size tnum" data-univ-size>201.3 MB</div>
+            <a class="btn" data-univ-url href="https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.7.5-Stable/yplay-v1.7.5-Stable-universal-release-signed.apk">
+              Download Universal APK
+            </a>
+            <div class="dl-hash">
+              <span>SHA-256</span>
+              <code data-univ-sha>14b19629554a3d2d0c9c2a9b5949a3691a69726544ad7ec0c53de55de45bb704</code>
+              <button class="copy-btn" type="button" data-univ-sha-copy data-copy="14b19629554a3d2d0c9c2a9b5949a3691a69726544ad7ec0c53de55de45bb704">Copy</button>
+            </div>
+          </div>
+        </div>
+
+        <details class="abi-more">
+          <summary>
+            <span>Other CPU builds (armeabi-v7a, x86_64, x86)</span>
+            <span aria-hidden="true">&#9662;</span>
+          </summary>
+          <div class="abi-table-wrap">
+            <table class="abi-table">
+              <thead>
+                <tr><th>ABI</th><th>Size</th><th>SHA-256</th><th>Download</th></tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><code>armeabi-v7a</code> (32-bit ARM)</td>
+                  <td class="tnum">56.3 MB</td>
+                  <td><code style="font-size:11.5px">2719c5a2&hellip;771223</code> <button class="copy-btn" type="button" data-copy="2719c5a2ea6217472adfb188ad970cc10c8fec1582aaebc1a632b7f286771223">Copy</button></td>
+                  <td><a href="https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.7.5-Stable/yplay-v1.7.5-Stable-armeabi-v7a-release-signed.apk">APK &rarr;</a></td>
+                </tr>
+                <tr>
+                  <td><code>x86_64</code> (Emulators / Chromebooks)</td>
+                  <td class="tnum">65.5 MB</td>
+                  <td><code style="font-size:11.5px">0b89445d&hellip;c9b97</code> <button class="copy-btn" type="button" data-copy="0b89445de8ac9d33a362ec21ebf112642b587fab64201a56e97887acad7c9b97">Copy</button></td>
+                  <td><a href="https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.7.5-Stable/yplay-v1.7.5-Stable-x86_64-release-signed.apk">APK &rarr;</a></td>
+                </tr>
+                <tr>
+                  <td><code>x86</code> (32-bit Emulators)</td>
+                  <td class="tnum">61.3 MB</td>
+                  <td><code style="font-size:11.5px">15a6b9b0&hellip;45964</code> <button class="copy-btn" type="button" data-copy="15a6b9b007b1fac854392626107de882ba7b652328c8891d0841704614245964">Copy</button></td>
+                  <td><a href="https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.7.5-Stable/yplay-v1.7.5-Stable-x86-release-signed.apk">APK &rarr;</a></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </details>
+      </div>
+    </section>
+
+    <!-- FAQ Preview Strip -->
+    <section class="section section-divider" aria-labelledby="faq-preview-h">
+      <div class="wrap">
+        <div class="section-head">
+          <div>
+            <p class="eyebrow">Frequently Asked Questions</p>
+            <h2 class="h2" id="faq-preview-h">Quick answers before you install.</h2>
+          </div>
+          <a class="btn btn-sm" href="faq.html">View all 24 FAQs &rarr;</a>
+        </div>
+
+        <div class="faq-list">
+          <details class="faq-item">
+            <summary>
+              <span>Should I download Small (arm64-v8a) or Universal?</span>
+              <span class="faq-chev" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m6 9 6 6 6-6"/></svg></span>
+            </summary>
+            <div class="faq-body">
+              <p>Pick <strong>Small (<code>arm64-v8a</code>, ~62.6 MB)</strong> for almost any Android phone made in the last 7+ years — it saves over 135 MB of storage and installs faster. Pick <strong>Universal (~201.3 MB)</strong> only if you are unsure of your CPU or want one file that installs on older 32-bit devices and emulators too.</p>
+            </div>
+          </details>
+
+          <details class="faq-item">
+            <summary>
+              <span>Is YPLAY free and ad-free? Does it work without an account?</span>
+              <span class="faq-chev" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m6 9 6 6 6-6"/></svg></span>
+            </summary>
+            <div class="faq-body">
+              <p>Yes. YPLAY is completely free with zero ads, subscriptions, or trackers. Streaming, offline downloads, the 10-band EQ, local Library, YouTube Feed, and XiTrue watch stats all work immediately with <strong>no account</strong>. You only need a TWINS account to join online watch rooms or add friends by <code>@username</code>.</p>
+            </div>
+          </details>
+
+          <details class="faq-item">
+            <summary>
+              <span>Why does Google Play Protect warn when sideloading the APK?</span>
+              <span class="faq-chev" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m6 9 6 6 6-6"/></svg></span>
+            </summary>
+            <div class="faq-body">
+              <p>Android shows a standard notice for apps distributed outside the Play Store. You can verify the APK's SHA-256 hash against this page or the GitHub Release, and inspect the source code directly in the public repository.</p>
+            </div>
+          </details>
+
+          <details class="faq-item">
+            <summary>
+              <span>How does TWINS watch-party sync keep everyone together?</span>
+              <span class="faq-chev" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m6 9 6 6 6-6"/></svg></span>
+            </summary>
+            <div class="faq-body">
+              <p>Online rooms use a host-authoritative sync engine backed by a 5-sample NTP clock offset RPC, a 5-second synchronized countdown, gentle playback-rate nudging for small drift, hard-seeking for larger drift, and an automatic pause if the host goes silent for 8 seconds. Offline Wi-Fi LAN rooms also work directly on the same network.</p>
+            </div>
+          </details>
+        </div>
+
+        <div class="callout" style="margin-top:24px">
+          <div>
+            <h3 class="h3">Need help with DNS, downloads, EQ, or TWINS?</h3>
+            <p>Browse the searchable FAQ hub covering 24 real topics, keyboard shortcut search, and direct links to every troubleshooting step.</p>
+          </div>
+          <a class="btn btn-primary" href="faq.html">Open FAQ Hub &rarr;</a>
+        </div>
+      </div>
+    </section>
   </main>
+
+  <footer class="site-footer">
+    <div class="wrap">
+      <div class="footer-grid">
+        <div class="footer-brand">
+          <a class="brand" href="index.html">
+            <img src="assets/yplay-logo.svg" alt="YPLAY icon" width="24" height="24" />
+            <span><span class="brand-y">Y</span><span class="brand-play">PLAY</span></span>
+          </a>
+          <p>Native Android 10&ndash;16 video &amp; audio player, offline muxed downloader, and TWINS watch party app built by Yuan Xieng.</p>
+        </div>
+
+        <div class="footer-col">
+          <h3>Product</h3>
+          <ul>
+            <li><a href="#features">Features</a></li>
+            <li><a href="#screenshots">Screenshots</a></li>
+            <li><a href="#download">Download APK</a></li>
+            <li><a href="https://github.com/yuan-desu-ultea/Y-Play/blob/main/CHANGELOG.md">Changelog</a></li>
+          </ul>
+        </div>
+
+        <div class="footer-col">
+          <h3>Support</h3>
+          <ul>
+            <li><a href="faq.html">FAQ Hub</a></li>
+            <li><a href="faq.html#troubleshooting">Troubleshooting</a></li>
+            <li><a href="https://github.com/yuan-desu-ultea/Y-Play/issues">Report an Issue</a></li>
+            <li><a href="https://github.com/yuan-desu-ultea/Y-Play/blob/main/SECURITY.md">Security Policy</a></li>
+          </ul>
+        </div>
+
+        <div class="footer-col">
+          <h3>Project</h3>
+          <ul>
+            <li><a href="https://github.com/yuan-desu-ultea/Y-Play">GitHub Repo</a></li>
+            <li><a href="https://github.com/yuan-desu-ultea/Y-Play/releases">All Releases</a></li>
+            <li><a href="version.json">OTA version.json</a></li>
+            <li><a href="https://github.com/yuan-desu-ultea">Yuan Xieng</a></li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="footer-bottom">
+        <span>&copy; 2026 YPLAY &middot; Built with Kotlin &amp; Jetpack Compose</span>
+        <span>Current Stable: <strong data-ver-label>v1.7.5-Stable</strong> (<span class="tnum" data-ver-code>Build 20</span>)</span>
+      </div>
+    </div>
+  </footer>
+
+  <div class="lightbox" id="lightbox" hidden role="dialog" aria-modal="true" aria-label="Screenshot preview">
+    <button class="lightbox-close" id="lightboxClose" type="button" aria-label="Close preview">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>
+    </button>
+    <img id="lightboxImg" src="assets/screenshots/home.png" alt="Expanded YPLAY screenshot" />
+  </div>
+
+  <script src="assets/site.js" defer></script>
 </body>
 </html>
