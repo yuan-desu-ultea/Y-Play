@@ -244,4 +244,38 @@
     }
   }
   applyFaqFilter();
+
+  // Scroll-to-fade reveal for texts & images
+  const revealTargets = document.querySelectorAll(
+    ".hero-copy > *, .hero-visual, .proof-cell, .section-head, .bento .card, .shot-card, .steps-grid .card, .dl-card, .faq-item, .callout, .faq-group-title"
+  );
+  if (revealTargets.length) {
+    const reduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (reduced || !("IntersectionObserver" in window)) {
+      revealTargets.forEach((el) => el.classList.add("is-visible"));
+    } else {
+      revealTargets.forEach((el) => {
+        el.classList.add("reveal");
+        const parent = el.parentElement;
+        if (parent) {
+          const idx = Array.from(parent.children).indexOf(el);
+          if (idx > 0 && idx < 8) {
+            el.style.setProperty("--reveal-delay", idx * 55 + "ms");
+          }
+        }
+      });
+      const revealObs = new IntersectionObserver(
+        (entries, obs) => {
+          entries.forEach((en) => {
+            if (en.isIntersecting) {
+              en.target.classList.add("is-visible");
+              obs.unobserve(en.target);
+            }
+          });
+        },
+        { threshold: 0.1, rootMargin: "0px 0px -36px 0px" }
+      );
+      revealTargets.forEach((el) => revealObs.observe(el));
+    }
+  }
 })();
