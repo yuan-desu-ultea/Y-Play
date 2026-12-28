@@ -59,7 +59,7 @@
 
 | Release | Build & Date | Downloads (Live / Synced) | Peak Feature |
 | --- | --- | --- | --- |
-| [`v1.8.0-Stable`](https://github.com/yuan-desu-ultea/Y-Play/releases/tag/v1.8.0-Stable) | Build `21` · Dec 28 | ![v1.8.0-Stable downloads](https://img.shields.io/github/downloads/yuan-desu-ultea/Y-Play/v1.8.0-Stable/total?style=flat-square&color=C61826&labelColor=09090C&label=Live) (`0` on fresh Build 21 assets) | AUNIX  ( |
+| [`v1.8.0-Stable`](https://github.com/yuan-desu-ultea/Y-Play/releases/tag/v1.8.0-Stable) | Build `21` · Dec 28 | ![v1.8.0-Stable downloads](https://img.shields.io/github/downloads/yuan-desu-ultea/Y-Play/v1.8.0-Stable/total?style=flat-square&color=C61826&labelColor=09090C&label=Live) (`12` synced) | AUNIX  ( |
 | [`v1.7.5-Stable`](https://github.com/yuan-desu-ultea/Y-Play/releases/tag/v1.7.5-Stable) | Build `20` · Dec 26 | ![v1.7.5-Stable downloads](https://img.shields.io/github/downloads/yuan-desu-ultea/Y-Play/v1.7.5-Stable/total?style=flat-square&color=1F2937&labelColor=09090C&label=Live) (`48` synced) | Release milestone update |
 | [`v1.7.4-Stable`](https://github.com/yuan-desu-ultea/Y-Play/releases/tag/v1.7.4-Stable) | Build `19` · Dec 26 | ![v1.7.4-Stable downloads](https://img.shields.io/github/downloads/yuan-desu-ultea/Y-Play/v1.7.4-Stable/total?style=flat-square&color=1F2937&labelColor=09090C&label=Live) (`6` synced) | Release milestone update |
 | [`v1.7.3-Stable`](https://github.com/yuan-desu-ultea/Y-Play/releases/tag/v1.7.3-Stable) | Build `18` · Dec 24 | ![v1.7.3-Stable downloads](https://img.shields.io/github/downloads/yuan-desu-ultea/Y-Play/v1.7.3-Stable/total?style=flat-square&color=1F2937&labelColor=09090C&label=Live) (`16` synced) | Release milestone update |
@@ -77,7 +77,7 @@
 | [`v1.2.11-beta`](https://github.com/yuan-desu-ultea/Y-Play/releases/tag/v1.2.11-beta) | Build `4` · Dec 9 | ![v1.2.11-beta downloads](https://img.shields.io/github/downloads/yuan-desu-ultea/Y-Play/v1.2.11-beta/total?style=flat-square&color=1F2937&labelColor=09090C&label=Live) (`14` synced) | Native Media3 `<200ms` cache playback & Social Sniffer |
 | [`v1.2.0`](https://github.com/yuan-desu-ultea/Y-Play/releases/tag/v1.2.0) | Build `3` · Dec 8 | ![v1.2.0 downloads](https://img.shields.io/github/downloads/yuan-desu-ultea/Y-Play/v1.2.0/total?style=flat-square&color=1F2937&labelColor=09090C&label=Live) (`12` synced) | Android 10+ foundation & standalone Web Companion |
 
-> **All-Time GitHub Total:** **`329` downloads** across `17` releases (auto-synced `2026-12-28` via GitHub Actions + live shields).
+> **All-Time GitHub Total:** **`341` downloads** across `17` releases (auto-synced `2026-12-28` via GitHub Actions + live shields).
 <!-- RELEASE_GRAPH_END -->
 
 ---
