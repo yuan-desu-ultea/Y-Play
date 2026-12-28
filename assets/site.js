@@ -1,4 +1,4 @@
-// YPLAY static site helpers: theme toggle, mobile nav, live version.json sync, copy SHA, gallery filter, lightbox & FAQ search.
+// AUNIX static site helpers: glass spotlight, hero 3D tilt, scroll progress, theme toggle, mobile nav, live version.json sync, gallery filter, lightbox & FAQ search.
 (function () {
   "use strict";
 
@@ -31,20 +31,72 @@
     });
   }
 
-  // Mobile nav drawer
+  // Top scroll progress crimson hairline
+  const prog = document.createElement("div");
+  prog.className = "scroll-progress";
+  prog.setAttribute("aria-hidden", "true");
+  document.body.prepend(prog);
+  let ticking = false;
+  function updateProgress() {
+    ticking = false;
+    const h = document.documentElement.scrollHeight - window.innerHeight;
+    const pct = h > 0 ? Math.min(100, Math.max(0, (window.scrollY / h) * 100)) : 0;
+    prog.style.width = pct.toFixed(2) + "%";
+  }
+  window.addEventListener("scroll", () => {
+    if (!ticking) { ticking = true; requestAnimationFrame(updateProgress); }
+  }, { passive: true });
+  updateProgress();
+
+  // Mobile nav drawer + outside-click close
   const menuBtn = document.getElementById("menuToggle");
   const navLinks = document.getElementById("navLinks");
   if (menuBtn && navLinks) {
-    menuBtn.addEventListener("click", () => {
+    const closeMenu = () => {
+      navLinks.classList.remove("open");
+      menuBtn.setAttribute("aria-expanded", "false");
+    };
+    menuBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
       const open = navLinks.classList.toggle("open");
       menuBtn.setAttribute("aria-expanded", String(open));
     });
-    navLinks.querySelectorAll("a").forEach((a) => {
-      a.addEventListener("click", () => {
-        navLinks.classList.remove("open");
-        menuBtn.setAttribute("aria-expanded", "false");
+    navLinks.querySelectorAll("a").forEach((a) => a.addEventListener("click", closeMenu));
+    document.addEventListener("click", (e) => {
+      if (navLinks.classList.contains("open") && !navLinks.contains(e.target) && !menuBtn.contains(e.target)) {
+        closeMenu();
+      }
+    });
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") closeMenu();
+    });
+  }
+
+  // Pointer-tracking glass spotlight sheen on cards + subtle hero phone tilt (fine pointers only)
+  const canHover = window.matchMedia && window.matchMedia("(hover: hover) and (pointer: fine)").matches;
+  const reduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (canHover && !reduced) {
+    document.querySelectorAll(".card, .dl-card").forEach((el) => {
+      el.addEventListener("pointermove", (e) => {
+        const r = el.getBoundingClientRect();
+        el.style.setProperty("--mx", (e.clientX - r.left).toFixed(1) + "px");
+        el.style.setProperty("--my", (e.clientY - r.top).toFixed(1) + "px");
       });
     });
+
+    const heroVisual = document.querySelector(".hero-visual");
+    const phoneMain = document.querySelector(".phone-main");
+    if (heroVisual && phoneMain) {
+      heroVisual.addEventListener("pointermove", (e) => {
+        const r = heroVisual.getBoundingClientRect();
+        const nx = (e.clientX - r.left) / r.width - 0.5;
+        const ny = (e.clientY - r.top) / r.height - 0.5;
+        phoneMain.style.transform = `rotateY(${(nx * 10).toFixed(2)}deg) rotateX(${(-ny * 8).toFixed(2)}deg)`;
+      });
+      heroVisual.addEventListener("pointerleave", () => {
+        phoneMain.style.transform = "";
+      });
+    }
   }
 
   // Copy buttons (SHA-256 & deep links)
@@ -80,8 +132,7 @@
       .then((r) => (r.ok ? r.text() : null))
       .then((txt) => {
         if (!txt) return;
-        const clean = txt.replace(/^\uFEFF/, "");
-        const m = JSON.parse(clean);
+        const m = JSON.parse(txt.replace(/^\uFEFF/, ""));
         if (!m || !m.versionName) return;
         document.querySelectorAll("[data-ver-label]").forEach((el) => { el.textContent = "v" + m.versionName; });
         document.querySelectorAll("[data-ver-code]").forEach((el) => { el.textContent = "Build " + m.versionCode; });
@@ -129,7 +180,7 @@
         const img = card.querySelector("img");
         if (!img) return;
         lightboxImg.src = img.currentSrc || img.src;
-        lightboxImg.alt = img.alt || "YPLAY screenshot";
+        lightboxImg.alt = img.alt || "AUNIX screenshot";
         lightbox.hidden = false;
         document.body.style.overflow = "hidden";
       });
@@ -147,7 +198,6 @@
   // FAQ Live Search + Category Filter + Deep-Link Auto-Open
   const faqInput = document.getElementById("faqSearch");
   const faqGroups = document.querySelectorAll(".faq-group");
-  const faqItems = document.querySelectorAll(".faq-group .faq-item");
   const faqCount = document.getElementById("faqCount");
   const faqEmpty = document.getElementById("faqEmpty");
   const faqPills = document.querySelectorAll("[data-faq-cat]");
@@ -219,7 +269,6 @@
     });
   }
 
-  // Highlight active TOC item while scrolling
   if (tocLinks.length && "IntersectionObserver" in window) {
     const obs = new IntersectionObserver(
       (entries) => {
@@ -235,7 +284,6 @@
     faqGroups.forEach((g) => obs.observe(g));
   }
 
-  // Open targeted FAQ item when landing with #hash
   if (location.hash) {
     const target = document.getElementById(location.hash.slice(1));
     if (target && target.tagName === "DETAILS") {
@@ -260,23 +308,26 @@
     });
   });
 
-  // Scroll-to-fade reveal for texts & images
+  // Scroll-to-fade reveal (failsafe: immediately reveal anything already inside viewport)
   const revealTargets = document.querySelectorAll(
     ".hero-copy > *, .hero-visual, .proof-cell, .section-head, .bento .flip-card, .shot-card, .steps-grid .card, .dl-card, .faq-item, .callout, .faq-group-title"
   );
   if (revealTargets.length) {
-    const reduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     if (reduced || !("IntersectionObserver" in window)) {
       revealTargets.forEach((el) => el.classList.add("is-visible"));
     } else {
+      const vh = window.innerHeight || 900;
       revealTargets.forEach((el) => {
         el.classList.add("reveal");
+        const r = el.getBoundingClientRect();
+        if (r.top < vh * 0.92) {
+          el.classList.add("is-visible");
+          return;
+        }
         const parent = el.parentElement;
         if (parent) {
           const idx = Array.from(parent.children).indexOf(el);
-          if (idx > 0 && idx < 8) {
-            el.style.setProperty("--reveal-delay", idx * 55 + "ms");
-          }
+          if (idx > 0 && idx < 8) el.style.setProperty("--reveal-delay", idx * 55 + "ms");
         }
       });
       const revealObs = new IntersectionObserver(
@@ -288,9 +339,11 @@
             }
           });
         },
-        { threshold: 0.1, rootMargin: "0px 0px -36px 0px" }
+        { threshold: 0.08, rootMargin: "0px 0px -28px 0px" }
       );
-      revealTargets.forEach((el) => revealObs.observe(el));
+      revealTargets.forEach((el) => {
+        if (!el.classList.contains("is-visible")) revealObs.observe(el);
+      });
     }
   }
 })();

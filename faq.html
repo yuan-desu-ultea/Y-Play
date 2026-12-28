@@ -14,14 +14,17 @@
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="AUNIX" />
   <meta property="og:title" content="AUNIX FAQ &amp; Help Hub" />
-  <meta property="og:description" content="Searchable answers for installing, updating, downloading, tuning EQ, configuring DoH DNS, and hosting TWINS watch parties in YPLAY." />
+  <meta property="og:description" content="Searchable answers for installing, updating, downloading, tuning EQ, configuring DoH DNS, and hosting TWINS watch parties in AUNIX." />
   <meta property="og:url" content="https://yuan-desu-ultea.github.io/Y-Play/faq.html" />
   <meta property="og:image" content="https://yuan-desu-ultea.github.io/Y-Play/assets/screenshots/home.png" />
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="AUNIX FAQ &amp; Help Hub" />
   <meta name="twitter:description" content="24 searchable answers covering AUNIX v1.7.5-Stable setup, downloads, DNS, TWINS sync &amp; troubleshooting." />
 
-  <link rel="stylesheet" href="assets/site.css?v=20261228b" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&family=Plus+Jakarta+Sans:wght@700;800&display=swap" />
+  <link rel="stylesheet" href="assets/site.css?v=20261228d" />
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
@@ -36,15 +39,15 @@
       {
         "@type": "FAQPage",
         "mainEntity": [
-          { "@type": "Question", "name": "What is YPLAY?", "acceptedAnswer": { "@type": "Answer", "text": "AUNIX is a native Android 10-16 video and audio player built with Kotlin, Jetpack Compose, Media3 (ExoPlayer), NewPipeExtractor, yt-dlp, and bundled FFmpeg. It combines streaming, offline muxed downloads, a 10-band float equalizer, Custom DoH DNS AdBlock, on-device XiTrue watch stats, and TWINS watch parties." } },
-          { "@type": "Question", "name": "Is YPLAY free and ad-free?", "acceptedAnswer": { "@type": "Answer", "text": "Yes. AUNIX has no ads, popups, subscriptions, or paid tiers." } },
+          { "@type": "Question", "name": "What is AUNIX?", "acceptedAnswer": { "@type": "Answer", "text": "AUNIX is a native Android 10-16 video and audio player built with Kotlin, Jetpack Compose, Media3 (ExoPlayer), NewPipeExtractor, yt-dlp, and bundled FFmpeg. It combines streaming, offline muxed downloads, a 10-band float equalizer, Custom DoH DNS AdBlock, on-device XiTrue watch stats, and TWINS watch parties." } },
+          { "@type": "Question", "name": "Is AUNIX free and ad-free?", "acceptedAnswer": { "@type": "Answer", "text": "Yes. AUNIX has no ads, popups, subscriptions, or paid tiers." } },
           { "@type": "Question", "name": "Which Android versions are supported?", "acceptedAnswer": { "@type": "Answer", "text": "Android 10 through Android 16 (API 29-36). Budget and low-RAM phones automatically switch to opaque liteSurface rendering for smooth scrolling." } },
           { "@type": "Question", "name": "Do I need an account to use AUNIX?", "acceptedAnswer": { "@type": "Answer", "text": "No. Streaming, offline downloads, YouTube Feed, local Library, 10-band EQ, and XiTrue stats work offline without an account. A TWINS account is only needed for online watch rooms or adding friends by @username." } },
           { "@type": "Question", "name": "Should I download Small (arm64-v8a) or Universal?", "acceptedAnswer": { "@type": "Answer", "text": "Choose Small (arm64-v8a, ~62.6 MB) for almost every modern Android phone. Choose Universal (~201.3 MB) only if you are unsure of your CPU ABI or want a single APK for older 32-bit devices and emulators." } },
           { "@type": "Question", "name": "How do I update AUNIX in-app?", "acceptedAnswer": { "@type": "Answer", "text": "Open Settings > Check for updates. AUNIX reads version.json, verifies SHA-256 checksums and the APK signature before installing, and lets you switch between Small and Universal builds via Switch APK package." } },
           { "@type": "Question", "name": "Why does Play Protect warn when installing?", "acceptedAnswer": { "@type": "Answer", "text": "Android shows a generic warning for APKs installed outside Google Play. Verify the SHA-256 digest on the AUNIX website or GitHub Release page before installing." } },
           { "@type": "Question", "name": "Will updating erase my Library, playlists, or XiTrue stats?", "acceptedAnswer": { "@type": "Answer", "text": "No. All release APKs share the same signing certificate so updates install right over your existing version while keeping your local database, playlists, settings, and XiTrue stats intact." } },
-          { "@type": "Question", "name": "What formats can YPLAY download?", "acceptedAnswer": { "@type": "Answer", "text": "Video downloads save as MP4 and audio downloads support MP3, Opus, and M4A via sequential Video -> Audio -> FFmpeg/MediaMuxer muxing. Configure defaults in Settings > Downloads Settings." } },
+          { "@type": "Question", "name": "What formats can AUNIX download?", "acceptedAnswer": { "@type": "Answer", "text": "Video downloads save as MP4 and audio downloads support MP3, Opus, and M4A via sequential Video -> Audio -> FFmpeg/MediaMuxer muxing. Configure defaults in Settings > Downloads Settings." } },
           { "@type": "Question", "name": "Why are there no download buttons on the YouTube tab?", "acceptedAnswer": { "@type": "Answer", "text": "By design, the YouTube Feed tab keeps the top-bar Downloads button hidden and omits download icons on feed cards." } },
           { "@type": "Question", "name": "Where is YouTube search now?", "acceptedAnswer": { "@type": "Answer", "text": "Open Home > YouTube and tap the Search icon in the top bar. It toggles a pinned inline Search YouTube videos bar directly below the header." } },
           { "@type": "Question", "name": "Which streaming engines and sites are supported?", "acceptedAnswer": { "@type": "Answer", "text": "Native on-device extraction uses NewPipeExtractor, yt-dlp, and MediaSniffer, plus optional Piped, Invidious, Cobalt, or custom servers. Direct MP4/HLS/M3U links and major social/video links work." } },
@@ -82,6 +85,7 @@
         <li><a href="index.html#screenshots">Screenshots</a></li>
         <li><a href="index.html#download">Download</a></li>
         <li><a href="faq.html" aria-current="page">FAQ</a></li>
+        <li class="mobile-nav-cta"><a class="btn btn-primary" href="index.html#download">Download APK</a></li>
       </ul>
 
       <div class="nav-actions">
@@ -146,7 +150,7 @@
             <h2 class="faq-group-title">Getting Started</h2>
             <div class="faq-list">
               <details class="faq-item" id="what-is-yplay">
-                <summary><span>What is YPLAY?</span><span class="faq-chev" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m6 9 6 6 6-6"/></svg></span></summary>
+                <summary><span>What is AUNIX?</span><span class="faq-chev" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m6 9 6 6 6-6"/></svg></span></summary>
                 <div class="faq-body">
                   <p>AUNIX is a native Android 10&ndash;16 video and audio player built with Kotlin, Jetpack Compose, Media3 (ExoPlayer), NewPipeExtractor, <code>yt-dlp</code>, and bundled FFmpeg. It combines fast streaming, offline muxed downloads, a 32-bit float 10-band equalizer, Custom DoH DNS AdBlock, on-device XiTrue stats, and TWINS watch parties in one app.</p>
                   <div class="faq-actions"><button class="copy-btn" type="button" data-copy="https://yuan-desu-ultea.github.io/Y-Play/faq.html#what-is-yplay">Copy link</button></div>
@@ -154,7 +158,7 @@
               </details>
 
               <details class="faq-item" id="free-and-adfree">
-                <summary><span>Is YPLAY free and ad-free?</span><span class="faq-chev" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m6 9 6 6 6-6"/></svg></span></summary>
+                <summary><span>Is AUNIX free and ad-free?</span><span class="faq-chev" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m6 9 6 6 6-6"/></svg></span></summary>
                 <div class="faq-body">
                   <p>Yes. AUNIX has zero ads, popups, subscriptions, or paid tiers. All features are unlocked out of the box.</p>
                   <div class="faq-actions"><button class="copy-btn" type="button" data-copy="https://yuan-desu-ultea.github.io/Y-Play/faq.html#free-and-adfree">Copy link</button></div>
@@ -223,7 +227,7 @@
             <h2 class="faq-group-title">Playback &amp; Downloads</h2>
             <div class="faq-list">
               <details class="faq-item" id="download-formats">
-                <summary><span>What formats can YPLAY download?</span><span class="faq-chev" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m6 9 6 6 6-6"/></svg></span></summary>
+                <summary><span>What formats can AUNIX download?</span><span class="faq-chev" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m6 9 6 6 6-6"/></svg></span></summary>
                 <div class="faq-body">
                   <p>Video downloads save as <strong>MP4</strong> and audio downloads support <strong>MP3, Opus, and M4A</strong> using sequential Video &rarr; Audio &rarr; FFmpeg/MediaMuxer muxing. You can toggle Wi-Fi only, format, and concurrent download limits in <strong>Settings &rarr; Downloads Settings</strong>.</p>
                   <div class="faq-actions"><button class="copy-btn" type="button" data-copy="https://yuan-desu-ultea.github.io/Y-Play/faq.html#download-formats">Copy link</button></div>
@@ -452,6 +456,6 @@
     </div>
   </footer>
 
-  <script src="assets/site.js?v=20261228b" defer></script>
+  <script src="assets/site.js?v=20261228d" defer></script>
 </body>
 </html>
