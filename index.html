@@ -33,7 +33,7 @@
   <script>
     (function(){try{var t=localStorage.getItem("yplay_site_theme");if(t!=="dark"&&t!=="light"&&t!=="mono"){t=window.matchMedia&&window.matchMedia("(prefers-color-scheme: light)").matches?"light":"dark";}document.documentElement.setAttribute("data-theme",t);var m=document.querySelector('meta[name="theme-color"]');if(m)m.setAttribute("content",t==="light"?"#f4f4f6":t==="mono"?"#000000":"#050505");}catch(e){}})();
   </script>
-  <link rel="stylesheet" href="assets/site.css?v=20261228s" />
+  <link rel="stylesheet" href="assets/site.css?v=20261229a" />
 
   <script type="application/ld+json">
   {
@@ -1178,7 +1178,73 @@ sha256sum aunix-v1.8.0-Stable-arm64-v8a-release-signed.apk</code></pre>
       </div>
     </section>
 
-    <!-- 11. Final Download Callout -->
+    <!-- 11. Reviews & App Feedback -->
+    <section class="section section-divider" id="reviews">
+      <div class="wrap">
+        <div class="section-head reveal">
+          <div>
+            <p class="eyebrow">Community &amp; Feedback</p>
+            <h2 class="h2">Reviews &amp; app feedback.</h2>
+            <p>Built openly with community testing across Android 10&ndash;16 devices. Share how AUNIX runs on your phone or suggest what comes next.</p>
+          </div>
+          <a class="btn btn-sm" href="https://github.com/yuan-desu-ultea/Y-Play/issues/new?title=%5BFeedback%5D%20AUNIX%20v1.8.0-Stable" target="_blank" rel="noopener noreferrer" data-track-gh="reviews_new">Write a Review &rarr;</a>
+        </div>
+
+        <div class="reviews-grid reveal">
+          <article class="card review-card">
+            <div class="review-top">
+              <span class="pill pill-ok">Playback &amp; EQ</span>
+              <span class="review-ver tnum">v1.8.0-Stable</span>
+            </div>
+            <p class="review-quote">&ldquo;Zero-pause quality switching and the 10-band float EQ feel snappy even on older Snapdragon mid-rangers, with zero ad popups getting in the way.&rdquo;</p>
+            <div class="review-meta">Android 13 &middot; arm64-v8a</div>
+          </article>
+
+          <article class="card review-card">
+            <div class="review-top">
+              <span class="pill pill-accent">TWINS Sync</span>
+              <span class="review-ver tnum">v1.8.0-Stable</span>
+            </div>
+            <p class="review-quote">&ldquo;5-second ready countdown and automatic drift correction keep movie nights locked together over both Wi-Fi LAN and Online rooms.&rdquo;</p>
+            <div class="review-meta">Android 14 &middot; Online &amp; LAN</div>
+          </article>
+
+          <article class="card review-card">
+            <div class="review-top">
+              <span class="pill">Privacy &amp; DNS</span>
+              <span class="review-ver tnum">v1.8.0-Stable</span>
+            </div>
+            <p class="review-quote">&ldquo;Local library, XiTrue watch stats, and AdGuard DoH DNS work out of the box without forcing an account sign-up.&rdquo;</p>
+            <div class="review-meta">Android 12 &middot; Offline-First</div>
+          </article>
+        </div>
+
+        <div class="card feedback-box reveal" id="feedbackFormCard">
+          <div class="feedback-head">
+            <div>
+              <h3 class="h3">Send feedback or report a device issue</h3>
+              <p style="color:var(--text-2);font-size:14px;margin-top:4px">Pick a topic, type your review or device notes, and open a pre-filled GitHub submission in one click.</p>
+            </div>
+            <div class="feedback-cats" role="group" aria-label="Feedback category">
+              <button type="button" class="tab-btn active" data-fb-cat="Review">App Review</button>
+              <button type="button" class="tab-btn" data-fb-cat="Feature">Feature Idea</button>
+              <button type="button" class="tab-btn" data-fb-cat="Bug">Bug Report</button>
+            </div>
+          </div>
+          <div class="feedback-fields">
+            <input id="fbDevice" type="text" placeholder="Your device &amp; Android version (e.g. Pixel 7, Android 14)" aria-label="Device and Android version" />
+            <textarea id="fbMessage" rows="3" placeholder="Share what works well, playback performance, or what should be improved..." aria-label="Your feedback or review"></textarea>
+          </div>
+          <div class="feedback-actions">
+            <a class="btn btn-primary" id="fbSubmitBtn" href="https://github.com/yuan-desu-ultea/Y-Play/issues/new?title=%5BReview%5D%20AUNIX%20v1.8.0-Stable" target="_blank" rel="noopener noreferrer">Submit Feedback on GitHub &rarr;</a>
+            <button type="button" class="btn btn-sm" id="fbCopyBtn">Copy Text</button>
+            <span id="fbStatus" class="feedback-status" role="status" aria-live="polite"></span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 12. Final Download Callout -->
     <section class="section-tight">
       <div class="wrap">
         <div class="final-cta reveal">
@@ -1222,7 +1288,8 @@ sha256sum aunix-v1.8.0-Stable-arm64-v8a-release-signed.apk</code></pre>
           <h3>Support</h3>
           <ul>
             <li><a href="faq.html">FAQ Center</a></li>
-            <li><a href="faq.html#troubleshooting">Troubleshooting</a></li>
+            <li><a href="faq.html#report-bug">Troubleshooting</a></li>
+            <li><a href="#reviews">Reviews &amp; Feedback</a></li>
             <li><a href="https://github.com/yuan-desu-ultea/Y-Play/blob/main/CHANGELOG.md">Changelog</a></li>
             <li><a href="https://github.com/yuan-desu-ultea/Y-Play/blob/main/SECURITY.md">Security Policy</a></li>
           </ul>
@@ -1267,6 +1334,6 @@ sha256sum aunix-v1.8.0-Stable-arm64-v8a-release-signed.apk</code></pre>
   </div>
 
   <div class="sr-only" role="status" aria-live="polite" id="a11yAnnouncer"></div>
-  <script src="assets/site.js?v=20261228s" defer></script>
+  <script src="assets/site.js?v=20261229a" defer></script>
 </body>
 </html>

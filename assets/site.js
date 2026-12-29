@@ -956,4 +956,49 @@
       });
     }
   }
+  /* ------------------------------------------------------------------
+     13. App Feedback & Review Builder
+     ------------------------------------------------------------------ */
+  const fbCatBtns = document.querySelectorAll("[data-fb-cat]");
+  const fbDevice = document.getElementById("fbDevice");
+  const fbMessage = document.getElementById("fbMessage");
+  const fbSubmit = document.getElementById("fbSubmitBtn");
+  const fbCopy = document.getElementById("fbCopyBtn");
+  const fbStatus = document.getElementById("fbStatus");
+  if (fbSubmit && fbDevice && fbMessage) {
+    let fbCat = "Review";
+    const buildFeedbackText = () => {
+      const ver = (document.querySelector("[data-ver-label]") || {}).textContent || "v1.8.0-Stable";
+      const dev = fbDevice.value.trim() || "Not specified";
+      const msg = fbMessage.value.trim() || "(Write your feedback here)";
+      return `Category: ${fbCat}\nApp Version: ${ver}\nDevice / Android: ${dev}\n\nFeedback:\n${msg}`;
+    };
+    const updateFbHref = () => {
+      const ver = (document.querySelector("[data-ver-label]") || {}).textContent || "v1.8.0-Stable";
+      const title = encodeURIComponent(`[${fbCat}] AUNIX ${ver}`);
+      const body = encodeURIComponent(buildFeedbackText());
+      fbSubmit.href = `https://github.com/yuan-desu-ultea/Y-Play/issues/new?title=${title}&body=${body}`;
+    };
+    fbCatBtns.forEach((b) => {
+      b.addEventListener("click", () => {
+        fbCat = b.getAttribute("data-fb-cat") || "Review";
+        fbCatBtns.forEach((x) => x.classList.toggle("active", x === b));
+        updateFbHref();
+      });
+    });
+    fbDevice.addEventListener("input", updateFbHref);
+    fbMessage.addEventListener("input", updateFbHref);
+    updateFbHref();
+    if (fbCopy) {
+      fbCopy.addEventListener("click", async () => {
+        try {
+          await navigator.clipboard.writeText(buildFeedbackText());
+          if (fbStatus) fbStatus.textContent = "Feedback copied to clipboard.";
+        } catch {
+          if (fbStatus) fbStatus.textContent = "Use Submit Feedback on GitHub.";
+        }
+        setTimeout(() => { if (fbStatus) fbStatus.textContent = ""; }, 2200);
+      });
+    }
+  }
 })();
