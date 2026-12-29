@@ -93,7 +93,7 @@ object MediaDownloadHelpers {
 
     const val DEFAULT_RANGE_CHUNK_BYTES: Long = 8L * 1024L * 1024L
 
-    fun sanitizeFileName(rawName: String, fallback: String = "YPlay_Media"): String {
+    fun sanitizeFileName(rawName: String, fallback: String = "AUNIX_Media"): String {
         val cleaned = rawName
             .replace(INVALID_FILENAME_CHARS, " ")
             .replace(Regex("""\s+"""), " ")
@@ -361,7 +361,7 @@ object MediaDownloadEngine {
             }
             val baseName = MediaDownloadHelpers.sanitizeFileName(
                 spec.fileName.substringBeforeLast('.'),
-                fallback = "YPlay_${System.currentTimeMillis()}"
+                fallback = "AUNIX_${System.currentTimeMillis()}"
             )
             val finalFileName = "$baseName.$outExt"
 
@@ -1347,7 +1347,7 @@ object MediaDownloadEngine {
         val (collection, relDir, pendingKey, nameKey, mimeKey, pathKey) = when (saveTarget) {
             "downloads" -> MediaStoreTarget(
                 MediaStore.Downloads.EXTERNAL_CONTENT_URI,
-                "${Environment.DIRECTORY_DOWNLOADS}/YPlay",
+                "${Environment.DIRECTORY_DOWNLOADS}/AUNIX",
                 MediaStore.Downloads.IS_PENDING,
                 MediaStore.Downloads.DISPLAY_NAME,
                 MediaStore.Downloads.MIME_TYPE,
@@ -1356,7 +1356,7 @@ object MediaDownloadEngine {
 
             "movies" -> MediaStoreTarget(
                 MediaStore.Video.Media.EXTERNAL_CONTENT_URI,
-                "${Environment.DIRECTORY_MOVIES}/YPlay",
+                "${Environment.DIRECTORY_MOVIES}/AUNIX",
                 MediaStore.Video.Media.IS_PENDING,
                 MediaStore.Video.Media.DISPLAY_NAME,
                 MediaStore.Video.Media.MIME_TYPE,
@@ -1366,7 +1366,7 @@ object MediaDownloadEngine {
             else -> if (isAudio) {
                 MediaStoreTarget(
                     MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
-                    "${Environment.DIRECTORY_MUSIC}/YPlay",
+                    "${Environment.DIRECTORY_MUSIC}/AUNIX",
                     MediaStore.Audio.Media.IS_PENDING,
                     MediaStore.Audio.Media.DISPLAY_NAME,
                     MediaStore.Audio.Media.MIME_TYPE,
@@ -1375,7 +1375,7 @@ object MediaDownloadEngine {
             } else {
                 MediaStoreTarget(
                     MediaStore.Video.Media.EXTERNAL_CONTENT_URI,
-                    "${Environment.DIRECTORY_MOVIES}/YPlay",
+                    "${Environment.DIRECTORY_MOVIES}/AUNIX",
                     MediaStore.Video.Media.IS_PENDING,
                     MediaStore.Video.Media.DISPLAY_NAME,
                     MediaStore.Video.Media.MIME_TYPE,

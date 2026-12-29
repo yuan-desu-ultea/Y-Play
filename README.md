@@ -1,17 +1,17 @@
 <p align="center">
-  <img src="docs/yplay-logo.svg" alt="YPLAY logo" width="88" height="88" />
+  <img src="docs/aunix-logo.svg" alt="AUNIX logo" width="88" height="88" />
 </p>
 
-<h1 align="center">YPLAY &mdash; Android Media Player &amp; Downloader</h1>
+<h1 align="center">AUNIX &mdash; Android Media Player &amp; Downloader</h1>
 
 <p align="center">
   <strong>Native Android 10&ndash;16 Video &amp; Audio Player, Downloader &amp; Private Watch Party</strong> built with Kotlin, Jetpack Compose, Media3 (ExoPlayer), NewPipeExtractor, <code>yt-dlp</code>, and FFmpeg.<br />
-  Simple Blurred Cards &bull; Elastic Morph Nav &amp; SVG Icons &bull; TWINS Host-Sync &amp; Chat &bull; Low-RAM Fast Mode &bull; 10-Band EQ &bull; Custom DoH DNS &amp; AdBlock
+  OLED Dark / Light Hero / Mono OLED &bull; 5-Page Animated Onboarding &bull; TWINS Host-Sync &amp; Chat &bull; 10-Band Float EQ &bull; Custom DoH DNS &amp; AdBlock
 </p>
 
 <p align="center">
   <a href="CHANGELOG.md">
-    <img src="https://img.shields.io/badge/Stable%20Release-v1.7.5--Stable-FE2E4B?style=for-the-badge" alt="Stable Release v1.7.5-Stable" />
+    <img src="https://img.shields.io/badge/Stable%20Release-v1.8.1--Stable-C61826?style=for-the-badge" alt="Stable Release v1.8.1-Stable" />
   </a>
   <a href="https://github.com/yuan-desu-ultea/Y-Play/releases">
     <img src="https://img.shields.io/github/downloads/yuan-desu-ultea/Y-Play/total?style=for-the-badge&color=1F2937&labelColor=0F172A&label=Downloads" alt="GitHub total downloads" />
@@ -31,9 +31,9 @@
 </p>
 
 <p align="center">
-  <strong>Latest Release:</strong> <a href="https://github.com/yuan-desu-ultea/Y-Play/releases/tag/v1.7.5-Stable"><code>v1.7.5-Stable</code></a> (Build <code>20</code>) &nbsp;&bull;&nbsp;
-  <a href="https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.7.5-Stable/yplay-v1.7.5-Stable-arm64-v8a-release-signed.apk"><strong>Download APK (Small · ARM64)</strong></a> &nbsp;&bull;&nbsp;
-  <a href="https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.7.5-Stable/yplay-v1.7.5-Stable-universal-release-signed.apk"><strong>Universal APK</strong></a> &nbsp;&bull;&nbsp;
+  <strong>Latest Release:</strong> <a href="https://github.com/yuan-desu-ultea/Y-Play/releases/tag/v1.8.1-Stable"><code>v1.8.1-Stable</code></a> (Build <code>22</code>) &nbsp;&bull;&nbsp;
+  <a href="https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.8.1-Stable/aunix-v1.8.1-Stable-arm64-v8a-release-signed.apk"><strong>Download APK (Small · ARM64)</strong></a> &nbsp;&bull;&nbsp;
+  <a href="https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.8.1-Stable/aunix-v1.8.1-Stable-universal-release-signed.apk"><strong>Universal APK</strong></a> &nbsp;&bull;&nbsp;
   <a href="https://github.com/yuan-desu-ultea/Y-Play/releases/latest">Latest Release</a> &nbsp;&bull;&nbsp;
   <a href="https://yuan-desu-ultea.github.io/Y-Play/">Website</a> &nbsp;&bull;&nbsp;
   <a href="CHANGELOG.md">Changelog</a> &nbsp;&bull;&nbsp;
@@ -43,10 +43,10 @@
 </p>
 
 > [!TIP]
-> **Quick Install (`v1.7.5-Stable` · Build `20` · Full Mockup UI Overhaul, Decluttered Top Bar, Pinned YouTube Search, Vector Settings Icons & Live TWINS v3 Sync):**
-> - **Small — ARM64 Phones (`~62.6 MB`):** [**Direct Download (`yplay-v1.7.5-Stable-arm64-v8a-release-signed.apk`)**](https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.7.5-Stable/yplay-v1.7.5-Stable-arm64-v8a-release-signed.apk)
-> - **Universal — All Android Devices (`~201.3 MB`):** [**Direct Download (`yplay-v1.7.5-Stable-universal-release-signed.apk`)**](https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.7.5-Stable/yplay-v1.7.5-Stable-universal-release-signed.apk)
-> - **In-App Updates & Package Switch:** Open **Settings -> Check for updates** or **Switch APK package** to pick **Small** vs **Universal** inside **YPLAY** (OTA endpoint: [`version.json`](https://yuan-desu-ultea.github.io/Y-Play/version.json)).
+> **Quick Install (`v1.8.1-Stable` · Build `22` · Full AUNIX Rebrand, 5-Page Onboarding, Radio-List Settings, Iconized Player HUD, `.zip` Backups & Auto-Synced Website):**
+> - **Small — ARM64 Phones (`~63.4 MB`):** [**Direct Download (`aunix-v1.8.1-Stable-arm64-v8a-release-signed.apk`)**](https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.8.1-Stable/aunix-v1.8.1-Stable-arm64-v8a-release-signed.apk)
+> - **Universal — All Android Devices (`~202.1 MB`):** [**Direct Download (`aunix-v1.8.1-Stable-universal-release-signed.apk`)**](https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.8.1-Stable/aunix-v1.8.1-Stable-universal-release-signed.apk)
+> - **In-App Updates & Package Switch:** Open **Settings -> Check for updates** or **Switch APK package** to pick **Small** vs **Universal** inside **AUNIX** (OTA endpoint: [`version.json`](https://yuan-desu-ultea.github.io/Y-Play/version.json)).
 
 ---
 
@@ -59,13 +59,13 @@
 
 | Release | Build & Date | Downloads (Live / Synced) | Peak Feature |
 | --- | --- | --- | --- |
-| [`v1.7.5-Stable`](https://github.com/yuan-desu-ultea/Y-Play/releases/tag/v1.7.5-Stable) | Build `20` · Dec 26 | ![v1.7.5-Stable downloads](https://img.shields.io/github/downloads/yuan-desu-ultea/Y-Play/v1.7.5-Stable/total?style=flat-square&color=C61826&labelColor=09090C&label=Live) (`48` synced) | Release milestone update |
+| [`v1.7.5-Stable`](https://github.com/yuan-desu-ultea/Y-Play/releases/tag/v1.7.5-Stable) | Build `20` · Dec 26 | ![v1.7.5-Stable downloads](https://img.shields.io/github/downloads/yuan-desu-ultea/Y-Play/v1.7.5-Stable/total?style=flat-square&color=C61826&labelColor=09090C&label=Live) (`10` synced) | Release milestone update |
 | [`v1.7.4-Stable`](https://github.com/yuan-desu-ultea/Y-Play/releases/tag/v1.7.4-Stable) | Build `19` · Dec 26 | ![v1.7.4-Stable downloads](https://img.shields.io/github/downloads/yuan-desu-ultea/Y-Play/v1.7.4-Stable/total?style=flat-square&color=1F2937&labelColor=09090C&label=Live) (`6` synced) | Release milestone update |
 | [`v1.7.3-Stable`](https://github.com/yuan-desu-ultea/Y-Play/releases/tag/v1.7.3-Stable) | Build `18` · Dec 24 | ![v1.7.3-Stable downloads](https://img.shields.io/github/downloads/yuan-desu-ultea/Y-Play/v1.7.3-Stable/total?style=flat-square&color=1F2937&labelColor=09090C&label=Live) (`16` synced) | Release milestone update |
-| [`v1.7.2-Stable`](https://github.com/yuan-desu-ultea/Y-Play/releases/tag/v1.7.2-Stable) | Build `17` · Dec 23 | ![v1.7.2-Stable downloads](https://img.shields.io/github/downloads/yuan-desu-ultea/Y-Play/v1.7.2-Stable/total?style=flat-square&color=1F2937&labelColor=09090C&label=Live) (`28` synced) | GPU-only Home carousel, unified exact-location Back stack, decluttered Settings pills, Player HUD chat & PiP exit scale fix |
+| [`v1.7.2-Stable`](https://github.com/yuan-desu-ultea/Y-Play/releases/tag/v1.7.2-Stable) | Build `17` · Dec 23 | ![v1.7.2-Stable downloads](https://img.shields.io/github/downloads/yuan-desu-ultea/Y-Play/v1.7.2-Stable/total?style=flat-square&color=1F2937&labelColor=09090C&label=Live) (`23` synced) | GPU-only Home carousel, unified exact-location Back stack, decluttered Settings pills, Player HUD chat & PiP exit scale fix |
 | [`v1.7.1-Stable`](https://github.com/yuan-desu-ultea/Y-Play/releases/tag/v1.7.1-Stable) | Build `16` · Dec 22 | ![v1.7.1-Stable downloads](https://img.shields.io/github/downloads/yuan-desu-ultea/Y-Play/v1.7.1-Stable/total?style=flat-square&color=1F2937&labelColor=09090C&label=Live) (`17` synced) | TWINS Online E2EE presence heartbeat, wrong-password detection, LAN roster-in-welcome & Add Friend by `YP-XXXX` code |
 | [`v1.7.0-Stable`](https://github.com/yuan-desu-ultea/Y-Play/releases/tag/v1.7.0-Stable) | Build `15` · Dec 22 | ![v1.7.0-Stable downloads](https://img.shields.io/github/downloads/yuan-desu-ultea/Y-Play/v1.7.0-Stable/total?style=flat-square&color=1F2937&labelColor=09090C&label=Live) (`11` synced) | TWINS E2EE watch rooms, on-device For You YT feed, Mono B&W theme, HEVC 4K seek, BG video data saver, CC/LRC & Stream multi-delete |
-| [`v1.6.0-Stable`](https://github.com/yuan-desu-ultea/Y-Play/releases/tag/v1.6.0-Stable) | Build `14` · Dec 19 | ![v1.6.0-Stable downloads](https://img.shields.io/github/downloads/yuan-desu-ultea/Y-Play/v1.6.0-Stable/total?style=flat-square&color=1F2937&labelColor=09090C&label=Live) (`28` synced) | Minor streaming bugs fixed: proxy deadlock, sniffer probes, IG/social extraction, CandidateFallback & DNS/cookie hardening |
+| [`v1.6.0-Stable`](https://github.com/yuan-desu-ultea/Y-Play/releases/tag/v1.6.0-Stable) | Build `14` · Dec 19 | ![v1.6.0-Stable downloads](https://img.shields.io/github/downloads/yuan-desu-ultea/Y-Play/v1.6.0-Stable/total?style=flat-square&color=1F2937&labelColor=09090C&label=Live) (`27` synced) | Minor streaming bugs fixed: proxy deadlock, sniffer probes, IG/social extraction, CandidateFallback & DNS/cookie hardening |
 | [`v1.5.0-Stable`](https://github.com/yuan-desu-ultea/Y-Play/releases/tag/v1.5.0-Stable) | Build `13` · Dec 18 | ![v1.5.0-Stable downloads](https://img.shields.io/github/downloads/yuan-desu-ultea/Y-Play/v1.5.0-Stable/total?style=flat-square&color=1F2937&labelColor=09090C&label=Live) (`16` synced) | First Stable release: 8-rank XiTrue points/badges, 34x7 heatmap, Custom DoH + Ad/Popup blocker & Video->Audio->Mix downloads |
 | [`v1.4.0-BETA`](https://github.com/yuan-desu-ultea/Y-Play/releases/tag/v1.4.0-BETA) | Build `12` · Dec 17 | ![v1.4.0-BETA downloads](https://img.shields.io/github/downloads/yuan-desu-ultea/Y-Play/v1.4.0-BETA/total?style=flat-square&color=1F2937&labelColor=09090C&label=Live) (`17` synced) | Network Private DNS, 7-tier 3D Material Badges, un-mirrored Seeker spring HUD & orientation lock fixes |
 | [`v1.3.5-BETA`](https://github.com/yuan-desu-ultea/Y-Play/releases/tag/v1.3.5-BETA) | Build `11` · Dec 16 | ![v1.3.5-BETA downloads](https://img.shields.io/github/downloads/yuan-desu-ultea/Y-Play/v1.3.5-BETA/total?style=flat-square&color=1F2937&labelColor=09090C&label=Live) (`24` synced) | 32-bit float 10-band EQ, Small/Universal OTA, Display Size presets & API 29–33 optimization |
@@ -76,7 +76,7 @@
 | [`v1.2.11-beta`](https://github.com/yuan-desu-ultea/Y-Play/releases/tag/v1.2.11-beta) | Build `4` · Dec 9 | ![v1.2.11-beta downloads](https://img.shields.io/github/downloads/yuan-desu-ultea/Y-Play/v1.2.11-beta/total?style=flat-square&color=1F2937&labelColor=09090C&label=Live) (`14` synced) | Native Media3 `<200ms` cache playback & Social Sniffer |
 | [`v1.2.0`](https://github.com/yuan-desu-ultea/Y-Play/releases/tag/v1.2.0) | Build `3` · Dec 8 | ![v1.2.0 downloads](https://img.shields.io/github/downloads/yuan-desu-ultea/Y-Play/v1.2.0/total?style=flat-square&color=1F2937&labelColor=09090C&label=Live) (`12` synced) | Android 10+ foundation & standalone Web Companion |
 
-> **All-Time GitHub Total:** **`329` downloads** across `16` releases (auto-synced `2026-12-28` via GitHub Actions + live shields).
+> **All-Time GitHub Total:** **`285` downloads** across `16` releases (auto-synced `2026-12-28` via GitHub Actions + live shields).
 <!-- RELEASE_GRAPH_END -->
 
 ---
@@ -96,71 +96,76 @@
 
 ## Screenshots
 
-### Fresh `v1.7.2-Stable` Screenshots (Real Device)
+### Fresh `v1.8.1-Stable` Captures (Android 14 R8 Release)
 
 <table>
   <tr>
     <td align="center" width="33%">
-      <img src="docs/screenshots/v172_home_light.jpg" alt="Y Play v1.7.2-Stable Home Carousel and quick entries" width="220" /><br />
-      <sub><strong>Home Carousel (<code>v1.7.2-Stable</code>)</strong><br />GPU-smooth slider, Canvas dots &amp; TWINS pill</sub>
+      <img src="docs/screenshots/home.jpg" alt="AUNIX v1.8.1-Stable Home screen dark OLED" width="220" /><br />
+      <sub><strong>Home (Dark OLED)</strong><br />XiTrue, YouTube, TWINS &amp; Library</sub>
     </td>
     <td align="center" width="33%">
-      <img src="docs/screenshots/v172_settings_light.jpg" alt="Y Play v1.7.2-Stable decluttered Settings with live status pills" width="220" /><br />
-      <sub><strong>Decluttered Settings</strong><br />Single-line rows &amp; live <code>AdGuard DNS</code> pill</sub>
+      <img src="docs/screenshots/onboarding.jpg" alt="AUNIX 5-page animated onboarding" width="220" /><br />
+      <sub><strong>Onboarding (5 Pages)</strong><br />Full-accent animated slides</sub>
     </td>
     <td align="center" width="33%">
-      <img src="docs/screenshots/v172_twins_hub_light.jpg" alt="TWINS by Y Play full-screen hub" width="220" /><br />
-      <sub><strong>TWINS — by Y Play Hub</strong><br />Private ID, Friends by code &amp; Sessions</sub>
-    </td>
-  </tr>
-</table>
-<table>
-  <tr>
-    <td align="center" width="50%">
-      <img src="docs/screenshots/v172_twins_create_light.jpg" alt="TWINS Create Room with Online E2EE and AES-256 QR" width="220" /><br />
-      <sub><strong>Create Room (Online E2EE)</strong><br />AES-256 password lock, auto-burn &amp; QR</sub>
-    </td>
-    <td align="center" width="50%">
-      <img src="docs/screenshots/v172_update_picker_light.jpg" alt="In-app Small vs Universal update installer for v1.7.2-Stable" width="220" /><br />
-      <sub><strong>In-App Update Picker (<code>v1.7.2-Stable</code>)</strong><br />Small (62.4 MB) vs Universal (201.1 MB)</sub>
-    </td>
-  </tr>
-</table>
-
-### Dark Theme &amp; Player Stage
-
-<table>
-  <tr>
-    <td align="center" width="33%">
-      <img src="docs/screenshots/qa_home_dark.png" alt="Home carousel dark theme" width="220" /><br />
-      <sub><strong>Home Carousel (Crimson Dark)</strong><br />Pre-rendered badge deck, spring indicators &amp; Discover</sub>
-    </td>
-    <td align="center" width="33%">
-      <img src="docs/screenshots/qa_stream_dark.png" alt="Stream tab dark theme" width="220" /><br />
-      <sub><strong>Quick Stream</strong><br />Paste banner, flat chip strip &amp; top-right server selector</sub>
-    </td>
-    <td align="center" width="33%">
-      <img src="docs/screenshots/qa_player_dark.png" alt="Hybrid player HUD dark theme" width="220" /><br />
-      <sub><strong>Hybrid Media3 Player</strong><br />SurfaceView scanout, Lock, Speed, EQ, A-B &amp; Fit cycle</sub>
+      <img src="docs/screenshots/settings.jpg" alt="AUNIX v1.8.1-Stable Settings hub" width="220" /><br />
+      <sub><strong>Settings Hub</strong><br /><code>.zip &amp; JSON</code> backup &amp; AdGuard DNS</sub>
     </td>
   </tr>
   <tr>
     <td align="center" width="33%">
-      <img src="docs/screenshots/qa_audio_mode_dark.png" alt="Live Audio Mode dark theme" width="220" /><br />
-      <sub><strong>Audio Now Playing</strong><br />Streamlined cover stage, waveform scrubber &amp; controls</sub>
+      <img src="docs/screenshots/player_portrait.jpg" alt="AUNIX v1.8.1-Stable Player HUD" width="220" /><br />
+      <sub><strong>Player HUD (Portrait)</strong><br />Iconized actions &amp; clean dock</sub>
     </td>
     <td align="center" width="33%">
-      <img src="docs/screenshots/qa_eq_dark.png" alt="32-bit float 10-band equalizer dark theme" width="220" /><br />
-      <sub><strong>10-Band Float Preamp EQ</strong><br />RBJ response curve, Auto headroom &amp; 8 presets</sub>
+      <img src="docs/screenshots/downloads.jpg" alt="AUNIX Downloads with StatFs storage card" width="220" /><br />
+      <sub><strong>Downloads &amp; Storage</strong><br />Real 5-segment StatFs breakdown</sub>
     </td>
     <td align="center" width="33%">
-      <img src="docs/screenshots/qa_xitrue_dark.png" alt="XiTrue XT Card sheet" width="220" /><br />
-      <sub><strong>XiTrue XT Card (8-Rank Offline)</strong><br />Pre-rendered badge, 34&times;7 heatmap &amp; QR app footer</sub>
+      <img src="docs/screenshots/twins.jpg" alt="AUNIX TWINS Watch Party Hub" width="220" /><br />
+      <sub><strong>TWINS Watch Party</strong><br />Host, Jump-in, Friends &amp; Bell</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="33%">
+      <img src="docs/screenshots/xitrue.jpg" alt="AUNIX XiTrue Card with 3D Wood badge" width="220" /><br />
+      <sub><strong>XiTrue Card (8 Ranks)</strong><br />3D badge, stats &amp; heatmap</sub>
+    </td>
+    <td align="center" width="33%">
+      <img src="docs/screenshots/audio_eq.jpg" alt="AUNIX 10-band float EQ with radio list" width="220" /><br />
+      <sub><strong>10-Band Float EQ</strong><br />Auto headroom &amp; radio presets</sub>
+    </td>
+    <td align="center" width="33%">
+      <img src="docs/screenshots/profile.jpg" alt="AUNIX Profile with square hero avatar" width="220" /><br />
+      <sub><strong>Profile &amp; Badges</strong><br />Square hero PFP &amp; tier progress</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="33%">
+      <img src="docs/screenshots/appearance.jpg" alt="AUNIX Appearance radio select lists" width="220" /><br />
+      <sub><strong>Appearance Settings</strong><br />Clean radio lists &amp; 6 accents</sub>
+    </td>
+    <td align="center" width="33%">
+      <img src="docs/screenshots/home_light.jpg" alt="AUNIX Light Hero theme" width="220" /><br />
+      <sub><strong>Light Hero Theme</strong><br />Dark hero into crisp white</sub>
+    </td>
+    <td align="center" width="33%">
+      <img src="docs/screenshots/home_mono.jpg" alt="AUNIX Mono OLED theme" width="220" /><br />
+      <sub><strong>Mono OLED Theme</strong><br />True black &amp; sharp contrast</sub>
     </td>
   </tr>
 </table>
 
 ---
+
+## What's New in `v1.8.1-Stable` (`Build 22` — Full AUNIX Rebrand, Radio-List Settings, Iconized Player HUD & Auto Web Sync)
+
+- **Full AUNIX Rebrand & Themes:** `AUNIX` identity across UI copy, bundled `Plus Jakarta Sans` / `Inter` / `JetBrains Mono` fonts, satin crimson `A × X` adaptive icon, OLED Dark / Light Hero / Mono OLED themes, Dev Card, and PNG share card renderer.
+- **5-Page Onboarding, Profile & XiTrue:** Full-accent animated onboarding with white logo mark only; square-PFP Profile and matching Friend Profile; enlarged left-aligned XiTrue heatmap; simplified Tasks & top-aligned Ranks pager; improved TWINS bell and pull-to-refresh Notifications.
+- **Radio Select Lists & `.zip` Backups:** Converted Settings pill groups (Appearance, Streaming, Network/DNS, Audio & EQ, Gestures, Downloads, Language, Updater) to `YSelectOptionList` radio rows, shortened EQ `"Auto"`, and added `.zip` + JSON Backup & Restore.
+- **Player HUD Polish & Dimension Guard:** Removed stage `CC`/`EQ` clutter and `"Hold video for 2× speed"`, compacted source pill (`YouTube`), iconized single-line scrollable actions, and guarded `videoHeight >= 100` against placeholder `9p`.
+- **Automated Website Sync:** Fixed CI web check (`web/aunix_server.mjs`) and added `.github/workflows/sync-website.yml` + `scripts/sync-website.mjs` so every published/edited GitHub release automatically updates `gh-pages` (`version.json`, `index.html`, `faq.html`, `sitemap.xml`, `assets/site.js`).
 
 ## What's New in `v1.7.2-Stable` (`Build 17` — Smooth Carousel, Exact Back, Clean Settings, HUD Chat & PiP Fix)
 
@@ -200,22 +205,22 @@ Full release history is in [CHANGELOG.md](CHANGELOG.md).
 
 ---
 
-## Downloads (`v1.7.2-Stable` — Latest GitHub Release)
+## Downloads (`v1.8.1-Stable` — Latest GitHub Release)
 
-Signed R8-minified binary packages for **`v1.7.2-Stable`** (`versionCode 17`, Stable release). Click any link below to download directly from [GitHub Releases](https://github.com/yuan-desu-ultea/Y-Play/releases/latest), or update inside Y Play and pick **Small** or **Universal** in the prompt:
+Signed R8-minified binary packages for **`v1.8.1-Stable`** (`versionCode 22`, Stable release). Click any link below to download directly from [GitHub Releases](https://github.com/yuan-desu-ultea/Y-Play/releases/latest), or update inside AUNIX and pick **Small** or **Universal** in the prompt:
 
 | Variant | Direct Download | Size | SHA-256 |
 | --- | --- | --- | --- |
-| **Small — ARM64 (Recommended)** | [yplay-v1.7.2-Stable-arm64-v8a-release-signed.apk](https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.7.2-Stable/yplay-v1.7.2-Stable-arm64-v8a-release-signed.apk) | `65,411,584 B` (`~62.4 MB`) | `5a771a9e252135bb98f9390e4c19265907cd38be423af70890e2df0fdb62b021` |
-| **Small — ARMv7 (32-bit)** | [yplay-v1.7.2-Stable-armeabi-v7a-release-signed.apk](https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.7.2-Stable/yplay-v1.7.2-Stable-armeabi-v7a-release-signed.apk) | `58,755,602 B` (`~56.0 MB`) | `abc2cb8d3d9548114ef5793d9b745eacb0c300a79aeb18defdfffd7b26c38f1e` |
-| **Small — x86_64** | [yplay-v1.7.2-Stable-x86_64-release-signed.apk](https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.7.2-Stable/yplay-v1.7.2-Stable-x86_64-release-signed.apk) | `68,413,925 B` (`~65.2 MB`) | `0ed4ad26f8157e30eebbd88c3cb0e66be093ce8057ef2cf4c38048e6fc565042` |
-| **Small — x86** | [yplay-v1.7.2-Stable-x86-release-signed.apk](https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.7.2-Stable/yplay-v1.7.2-Stable-x86-release-signed.apk) | `64,002,506 B` (`~61.0 MB`) | `14b1042a162cc5c609f2fa769d79656b8012982ad5aaf25a80994454c0f9e568` |
-| **Universal (All ABIs)** | [yplay-v1.7.2-Stable-universal-release-signed.apk](https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.7.2-Stable/yplay-v1.7.2-Stable-universal-release-signed.apk) | `210,858,482 B` (`~201.1 MB`) | `a2fe663a8096d75facf4b485e36e88129f6599a09b1b3de89da3c02724c3763f` |
+| **Small — ARM64 (Recommended)** | [aunix-v1.8.1-Stable-arm64-v8a-release-signed.apk](https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.8.1-Stable/aunix-v1.8.1-Stable-arm64-v8a-release-signed.apk) | `66,499,209 B` (`63.4 MB`) | `a3aece269d798870cc4a510331efc8b0bbe04bdccee7fc45b08640464b046da0` |
+| **Small — ARMv7 (32-bit)** | [aunix-v1.8.1-Stable-armeabi-v7a-release-signed.apk](https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.8.1-Stable/aunix-v1.8.1-Stable-armeabi-v7a-release-signed.apk) | `59,843,227 B` (`57.1 MB`) | `b007d548911798cf233793d0f2c1f847651c822edab3bbd53655fbba1ad3f4ed` |
+| **Small — x86_64** | [aunix-v1.8.1-Stable-x86_64-release-signed.apk](https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.8.1-Stable/aunix-v1.8.1-Stable-x86_64-release-signed.apk) | `69,497,454 B` (`66.3 MB`) | `1aba119d65c0a649ce40394e3b78b9444842378068f16b554849a86cedc316` |
+| **Small — x86** | [aunix-v1.8.1-Stable-x86-release-signed.apk](https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.8.1-Stable/aunix-v1.8.1-Stable-x86-release-signed.apk) | `65,090,131 B` (`62.1 MB`) | `953949c73021d2fadee1792bdaf928c1dc602bd1962aa7a8c9148d78b1005bdb` |
+| **Universal (All ABIs)** | [aunix-v1.8.1-Stable-universal-release-signed.apk](https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.8.1-Stable/aunix-v1.8.1-Stable-universal-release-signed.apk) | `211,946,107 B` (`202.1 MB`) | `4c948846626b41f9637ec4b3849a21dd73ceee61be9e3f1fbe4d24fbac746317` |
 
 **Test Signer Certificate SHA-256:** `b2e3577912185891b625ac09dc24ac7d02121d853cb76511c35da0fba09a624b`
 
 > [!TIP]
-> Most modern Android devices run **ARM64 (`arm64-v8a`)**. Open the downloaded `.apk`, allow installs from your browser/file manager once, and use **Settings -> Check for updates** to choose between Small or Universal builds directly inside Y Play (`v1.7.2-Stable` ships on both Stable and Open Beta update channels).
+> Most modern Android devices run **ARM64 (`arm64-v8a`)**. Open the downloaded `.apk`, allow installs from your browser/file manager once, and use **Settings -> Check for updates** to choose between Small or Universal builds directly inside AUNIX (`v1.8.1-Stable` updates in-place over `v1.7.5-Stable` and earlier releases).
 
 ---
 
@@ -291,7 +296,7 @@ API keys, secret tokens, keystores (`*.jks`, `*.keystore`), and private streamin
 
 <details>
 <summary><strong>Which APK should I download?</strong></summary>
-<p>Most modern Android phones use <strong>Small — ARM64 (<code>arm64-v8a</code>, ~62.4 MB)</strong>. Use <strong>Universal (~201.1 MB)</strong> if you're unsure of your device ABI. Updates work directly inside Y Play via <strong>Settings &rarr; Check for updates</strong>.</p>
+<p>Most modern Android phones use <strong>Small — ARM64 (<code>arm64-v8a</code>, ~63.4 MB)</strong>. Use <strong>Universal (~202.1 MB)</strong> if you're unsure of your device ABI. Updates work directly inside AUNIX via <strong>Settings &rarr; Check for updates</strong>.</p>
 </details>
 
 <details>
@@ -307,8 +312,8 @@ API keys, secret tokens, keystores (`*.jks`, `*.keystore`), and private streamin
 
 - **Focus:** AI-assisted mobile engineering, Kotlin / Jetpack Compose architecture, zero-recomposition GPU draw-phase animations (`360dp` `FixedScale`, cached dot lattices, spring physics), and Media3 playback pipelines.
 - **Media & Offline Systems:** Hardware `SurfaceView`/`TextureView` rendering, 20Hz live FFT audio stage (`Visualizer`), 32-bit float 10-band EQ, Custom DoH `YPlayLocalDnsProxy` + backend popup/ad blocker, sequential Video -> Audio -> Mix FFmpeg downloads, TWINS E2EE watch rooms, and local SQLite `XiTrue` (`8` ranks) + auto Bug Code vaults.
-- **Quality & Release Workflow:** Automated JVM + Compose emulator testing (`111` passing tests across `26` suites), `Choreographer` frame-cadence checks, headless R8 release smoke verification, strict secret hygiene, and signed multi-ABI APK splits.
-- **Quick Links:** [Website & Direct Downloads](https://yuan-desu-ultea.github.io/Y-Play/) &bull; [GitHub Releases & APKs](https://github.com/yuan-desu-ultea/Y-Play/releases) &bull; [`CHANGELOG.md` (`v1.7.2-Stable`)](CHANGELOG.md) &bull; [GitHub Profile (`@yuan-desu-ultea`)](https://github.com/yuan-desu-ultea) &bull; [Instagram (`@yuanxieng`)](https://www.instagram.com/yuanxieng/) &bull; [Report Bug / Issues](https://github.com/yuan-desu-ultea/Y-Play/issues)
+- **Quality & Release Workflow:** Automated JVM + Compose emulator testing (`144` passing tests across `33` suites), `Choreographer` frame-cadence checks, headless R8 release smoke verification, automated GitHub Pages release sync, strict secret hygiene, and signed multi-ABI APK splits.
+- **Quick Links:** [Website & Direct Downloads](https://yuan-desu-ultea.github.io/Y-Play/) &bull; [GitHub Releases & APKs](https://github.com/yuan-desu-ultea/Y-Play/releases) &bull; [`CHANGELOG.md` (`v1.8.1-Stable`)](CHANGELOG.md) &bull; [GitHub Profile (`@yuan-desu-ultea`)](https://github.com/yuan-desu-ultea) &bull; [Instagram (`@yuanxieng`)](https://www.instagram.com/yuanxieng/) &bull; [Report Bug / Issues](https://github.com/yuan-desu-ultea/Y-Play/issues)
 
 <sub><strong>Searchable Topics:</strong> <code>android</code> &bull; <code>kotlin</code> &bull; <code>jetpack-compose</code> &bull; <code>media3</code> &bull; <code>exoplayer</code> &bull; <code>video-player</code> &bull; <code>audio-player</code> &bull; <code>watch-party</code> &bull; <code>e2ee</code> &bull; <code>youtube-client</code> &bull; <code>youtube-downloader</code> &bull; <code>yt-dlp</code> &bull; <code>newpipe-extractor</code> &bull; <code>ffmpeg</code> &bull; <code>adblocker</code> &bull; <code>private-dns</code> &bull; <code>equalizer</code> &bull; <code>picture-in-picture</code> &bull; <code>hls-player</code> &bull; <code>streaming-app</code></sub>
 

@@ -35,6 +35,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
@@ -318,6 +319,18 @@ fun YOnboardingScreen(
         label = "obCheck"
     )
 
+    val view = androidx.compose.ui.platform.LocalView.current
+    androidx.compose.runtime.DisposableEffect(view) {
+        val win = (view.context as? android.app.Activity)?.window
+        val ctrl = win?.let { androidx.core.view.WindowInsetsControllerCompat(it, view) }
+        ctrl?.systemBarsBehavior =
+            androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        ctrl?.hide(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+        onDispose {
+            ctrl?.show(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+        }
+    }
+
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -340,7 +353,8 @@ fun YOnboardingScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 24.dp, vertical = 28.dp),
+                .safeDrawingPadding()
+                .padding(horizontal = 24.dp, vertical = 20.dp),
             verticalArrangement = Arrangement.SpaceBetween
         ) {
             // Top bar: AUNIX tile + Skip
@@ -350,7 +364,7 @@ fun YOnboardingScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-                    YPlayBrandMark(modifier = Modifier.size(28.dp))
+                    YPlayBrandMark(modifier = Modifier.size(28.dp), showBadgeBackdrop = false)
                     Text(
                         text = "AUNIX",
                         color = Color.White,
@@ -574,7 +588,7 @@ fun YOnboardingScreen(
                     )
                 }
                 Text(
-                    text = "${slideIndex + 1} of ${slides.size} · $dnsStatusLabel",
+                    text = "${slideIndex + 1} of ${slides.size}",
                     color = Color.White.copy(alpha = 0.78f),
                     fontSize = 11.5.sp,
                     fontWeight = FontWeight.Medium
@@ -595,6 +609,18 @@ fun YHelpReportsScreen(
     modifier: Modifier = Modifier
 ) {
     val p = LocalYPlayPalette.current
+    val uriHandler = androidx.compose.ui.platform.LocalUriHandler.current
+    var faqQuery by remember { androidx.compose.runtime.mutableStateOf("") }
+    var selectedTopic by remember { androidx.compose.runtime.mutableStateOf("twins") }
+    val faqTopics = remember {
+        listOf(
+            "twins" to "TWINS Watch Party & Sync",
+            "dns" to "AdGuard & Private DNS",
+            "downloads" to "Downloads & MP3 / Opus",
+            "youtube" to "YouTube Feed & Sign-In",
+            "backup" to "Backup .zip & Restore"
+        )
+    }
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -612,7 +638,66 @@ fun YHelpReportsScreen(
                 .padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Text("Diagnostics", color = p.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
+            Text("Website & FAQ", color = p.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(p.input)
+                    .border(1.dp, p.border, RoundedCornerShape(14.dp))
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(modifier = Modifier.weight(1f)) {
+                    if (faqQuery.isEmpty()) {
+                        Text(
+                            text = "Search FAQ query...",
+                            color = p.textMuted,
+                            fontSize = 13.sp,
+                            maxLines = 1
+                        )
+                    }
+                    androidx.compose.foundation.text.BasicTextField(
+                        value = faqQuery,
+                        onValueChange = { faqQuery = it },
+                        singleLine = true,
+                        textStyle = androidx.compose.material3.MaterialTheme.typography.bodyMedium.copy(color = p.textPrimary, fontSize = 13.sp),
+                        cursorBrush = androidx.compose.ui.graphics.SolidColor(p.accent),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
+            YSelectOptionList(
+                options = faqTopics,
+                selectedKey = selectedTopic,
+                onSelect = { key ->
+                    selectedTopic = key
+                    faqQuery = key
+                }
+            )
+            YAccentButton(
+                text = if (faqQuery.isBlank()) "Visit Website" else "Open FAQ on Website",
+                onClick = {
+                    val q = faqQuery.trim()
+                    val url = if (q.isEmpty()) {
+                        "https://yuan-desu-ultea.github.io/Y-Play/"
+                    } else {
+                        "https://yuan-desu-ultea.github.io/Y-Play/?q=${java.net.URLEncoder.encode(q, "UTF-8")}#faq"
+                    }
+                    runCatching { uriHandler.openUri(url) }
+                },
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(20.dp))
+                .background(p.surface)
+                .border(1.dp, p.border, RoundedCornerShape(20.dp))
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text("Version", color = p.textSecondary, fontSize = 12.5.sp)
                 Text(versionLabel, color = p.textPrimary, fontFamily = FontFamily.Monospace, fontSize = 12.sp, fontWeight = FontWeight.Bold)
@@ -621,21 +706,7 @@ fun YHelpReportsScreen(
                 Text("DNS Resolver", color = p.textSecondary, fontSize = 12.5.sp)
                 Text(if (dnsActive) "Active" else "Off", color = if (dnsActive) p.success else p.textMuted, fontSize = 12.sp, fontWeight = FontWeight.Bold)
             }
-            if (diagnosticsSummary.isNotBlank()) {
-                Text(
-                    text = diagnosticsSummary,
-                    color = p.textSecondary,
-                    fontFamily = FontFamily.Monospace,
-                    fontSize = 10.5.sp,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(p.input)
-                        .padding(10.dp)
-                )
-            }
         }
-        Spacer(Modifier.height(2.dp))
         YAccentButton(
             text = "Submit Issue Report",
             onClick = onSubmitReport,

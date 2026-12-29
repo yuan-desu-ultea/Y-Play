@@ -237,25 +237,27 @@ fun NavPillBar(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center
                 ) {
-                    NavTabCanvasIcon(
+                    NavTabMorphIcon(
                         tab = tab,
+                        selectedFraction = prog.coerceIn(0f, 1f),
                         tint = fgColor,
                         modifier = Modifier
-                            .size(19.dp)
+                            .size(22.dp)
                             .graphicsLayer {
                                 scaleX = iconScale
                                 scaleY = iconScale
-                                translationY = -1.5f * prog.coerceIn(0f, 1f)
                             }
                     )
-                    Text(
-                        text = tab.label,
-                        color = fgColor,
-                        fontSize = 10.sp,
-                        fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.SemiBold,
-                        maxLines = 1,
-                        softWrap = false
-                    )
+                    if (isSelected) {
+                        Text(
+                            text = tab.label,
+                            color = fgColor,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
                 }
             }
         }
@@ -263,42 +265,38 @@ fun NavPillBar(
 }
 
 @Composable
-private fun NavTabCanvasIcon(
+private fun NavTabMorphIcon(
     tab: MainNavTab,
+    selectedFraction: Float,
     tint: Color,
     modifier: Modifier = Modifier
 ) {
-    val homePath = remember { Path() }
-    Canvas(modifier = modifier) {
-        val s = size.minDimension / 24f
-        val stroke = Stroke(width = YIconDefaults.StrokeWidthDp * s, cap = StrokeCap.Round, join = StrokeJoin.Round)
-        when (tab) {
-            MainNavTab.HOME -> {
-                homePath.rewind()
-                homePath.moveTo(4f * s, 11f * s)
-                homePath.lineTo(12f * s, 4f * s)
-                homePath.lineTo(20f * s, 11f * s)
-                homePath.lineTo(20f * s, 20f * s)
-                homePath.lineTo(4f * s, 20f * s)
-                homePath.close()
-                drawPath(homePath, color = tint, style = stroke)
-            }
-            MainNavTab.STREAM -> {
-                val c = Offset(12f * s, 12f * s)
-                drawCircle(color = tint, radius = 2.0f * s, center = c)
-                drawArc(tint, -45f, 90f, false, Offset(c.x - 5.2f * s, c.y - 5.2f * s), Size(10.4f * s, 10.4f * s), style = stroke)
-                drawArc(tint, 135f, 90f, false, Offset(c.x - 5.2f * s, c.y - 5.2f * s), Size(10.4f * s, 10.4f * s), style = stroke)
-                drawArc(tint, -45f, 90f, false, Offset(c.x - 8.8f * s, c.y - 8.8f * s), Size(17.6f * s, 17.6f * s), style = stroke)
-                drawArc(tint, 135f, 90f, false, Offset(c.x - 8.8f * s, c.y - 8.8f * s), Size(17.6f * s, 17.6f * s), style = stroke)
-            }
-            MainNavTab.SETTINGS -> {
-                drawLine(tint, Offset(4f * s, 8f * s), Offset(13f * s, 8f * s), stroke.width, StrokeCap.Round)
-                drawLine(tint, Offset(17f * s, 8f * s), Offset(20f * s, 8f * s), stroke.width, StrokeCap.Round)
-                drawCircle(tint, 2f * s, Offset(15f * s, 8f * s), style = stroke)
-                drawLine(tint, Offset(4f * s, 16f * s), Offset(7f * s, 16f * s), stroke.width, StrokeCap.Round)
-                drawLine(tint, Offset(11f * s, 16f * s), Offset(20f * s, 16f * s), stroke.width, StrokeCap.Round)
-                drawCircle(tint, 2f * s, Offset(9f * s, 16f * s), style = stroke)
-            }
+    val outlineRes = when (tab) {
+        MainNavTab.HOME -> com.yplay.player.R.drawable.yp_home
+        MainNavTab.STREAM -> com.yplay.player.R.drawable.yp_stream
+        MainNavTab.SETTINGS -> com.yplay.player.R.drawable.yp_settings
+    }
+    val filledRes = when (tab) {
+        MainNavTab.HOME -> com.yplay.player.R.drawable.yp_home_filled
+        MainNavTab.STREAM -> com.yplay.player.R.drawable.yp_stream_filled
+        MainNavTab.SETTINGS -> com.yplay.player.R.drawable.yp_settings_filled
+    }
+    Box(modifier = modifier, contentAlignment = Alignment.Center) {
+        if (selectedFraction < 0.99f) {
+            androidx.compose.material3.Icon(
+                painter = androidx.compose.ui.res.painterResource(outlineRes),
+                contentDescription = null,
+                tint = tint.copy(alpha = (1f - selectedFraction).coerceIn(0f, 1f)),
+                modifier = Modifier.size(22.dp)
+            )
+        }
+        if (selectedFraction > 0.01f) {
+            androidx.compose.material3.Icon(
+                painter = androidx.compose.ui.res.painterResource(filledRes),
+                contentDescription = null,
+                tint = tint.copy(alpha = selectedFraction.coerceIn(0f, 1f)),
+                modifier = Modifier.size(22.dp)
+            )
         }
     }
 }

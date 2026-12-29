@@ -269,7 +269,7 @@ fun PlayerScreen(
     val qualityBadgeText = remember(ui.selectedQualityId, status.videoHeight, ui.audioOnly) {
         when {
             ui.audioOnly -> "Audio"
-            ui.selectedQualityId == "auto" -> if (status.videoHeight > 0) "Auto · ${status.videoHeight}p" else "Auto"
+            ui.selectedQualityId == "auto" -> if (status.videoHeight >= 100) "Auto · ${status.videoHeight}p" else "Auto"
             else -> {
                 val chosen = ui.availableQualities.firstOrNull { it.id == ui.selectedQualityId }
                 chosen?.label?.substringBefore(' ') ?: ui.selectedQualityId
@@ -340,68 +340,22 @@ fun PlayerScreen(
                 ) {
                     BackArrowIcon(size = 16.dp, tint = p.textPrimary, contentDescription = "Back")
                 }
-                if (isLive) {
-                    Text(
-                        text = "LIVE",
-                        color = p.accentText,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = 0.8.sp,
-                        maxLines = 1,
-                        modifier = Modifier.weight(1f)
+                Spacer(Modifier.weight(1f))
+                Box(
+                    modifier = Modifier
+                        .size(44.dp)
+                        .clip(CircleShape)
+                        .background(p.surfaceSolid)
+                        .border(1.dp, p.border, CircleShape)
+                        .clickable(enabled = ui.isPlayerOpen) { controller.setShowQualitySheet(true) },
+                    contentAlignment = Alignment.Center
+                ) {
+                    androidx.compose.material3.Icon(
+                        painter = androidx.compose.ui.res.painterResource(com.yplay.player.R.drawable.yp_more),
+                        contentDescription = "More options",
+                        tint = p.textPrimary,
+                        modifier = Modifier.size(20.dp)
                     )
-                } else {
-                    YPlayWordmarkText(modifier = Modifier.weight(1f))
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Box(
-                        modifier = Modifier
-                            .height(34.dp)
-                            .clip(CircleShape)
-                            .background(if (ui.audioOnly) p.accentSoft else p.pill)
-                            .border(
-                                1.dp,
-                                if (ui.audioOnly) p.accent.copy(alpha = 0.42f) else p.border,
-                                CircleShape
-                            )
-                            .clickable(enabled = ui.isPlayerOpen) { controller.toggleAudioOnly() }
-                            .padding(horizontal = 10.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(5.dp)
-                        ) {
-                            HeadphonesIcon(
-                                active = ui.audioOnly,
-                                size = 15.dp,
-                                tint = if (ui.audioOnly) p.accentText else p.textPrimary,
-                                contentDescription = null
-                            )
-                            Text(
-                                text = if (ui.audioOnly) "On" else "Audio",
-                                color = if (ui.audioOnly) p.accentText else p.textPrimary,
-                                fontSize = 12.sp,
-                                fontWeight = if (ui.audioOnly) FontWeight.Bold else FontWeight.Medium,
-                                maxLines = 1
-                            )
-                        }
-                    }
-                    Box(
-                        modifier = Modifier
-                            .size(34.dp)
-                            .clip(CircleShape)
-                            .background(p.pill)
-                            .border(1.dp, p.border, CircleShape)
-                            .clickable(enabled = ui.isPlayerOpen) { controller.enterPipMode() },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        PipIcon(
-                            expanded = ui.isPipMode,
-                            tint = p.textPrimary,
-                            onClick = null
-                        )
-                    }
                 }
             }
         }
@@ -422,6 +376,11 @@ fun PlayerScreen(
                 modifier = Modifier.weight(1f)
             )
         } else {
+            val portraitAspect = if (status.videoWidth > 0 && status.videoHeight > 0) {
+                (status.videoWidth.toFloat() / status.videoHeight.toFloat()).coerceIn(0.62f, 2.2f)
+            } else {
+                16f / 9f
+            }
             val stageOuterModifier = when {
                 ui.isFullscreen || ui.isPipMode -> Modifier.fillMaxSize()
                 else -> Modifier.fillMaxWidth()
@@ -435,7 +394,7 @@ fun PlayerScreen(
                     .height((configuration.screenHeightDp * 0.54f).coerceIn(180f, 320f).dp)
                 else -> Modifier
                     .fillMaxWidth()
-                    .aspectRatio(16f / 9f)
+                    .aspectRatio(portraitAspect)
             }.clipToBounds()
 
             Box(modifier = stageOuterModifier.background(Color.Black)) {
@@ -667,7 +626,7 @@ fun PlayerScreen(
                                     }
                                 },
                                 onDoubleTap = { offset ->
-                                    if (!ui.isPlayerOpen) return@detectTapGestures
+                                    if (!ui.isPlayerOpen || !ui.isFullscreen) return@detectTapGestures
                                     if (offset.x < safeMarginPx || offset.x > stageWPx - safeMarginPx) return@detectTapGestures
                                     val forward = offset.x > stageWPx / 2f
                                     val step = settings.doubleTapSkipSec
@@ -686,7 +645,8 @@ fun PlayerScreen(
                                 }
                             )
                         }
-                        .pointerInput(settings, ui.hudLocked, stageWPx, stageHPx) {
+                        .pointerInput(settings, ui.hudLocked, ui.isFullscreen, stageWPx, stageHPx) {
+                            if (!ui.isFullscreen) return@pointerInput
                             if (!settings.edgeGestures && !settings.swipeSeek) return@pointerInput
                             var startPos = Offset.Zero
                             var baseBrightness = liveBrightness
@@ -1010,7 +970,13 @@ fun PlayerScreen(
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .let { if (ui.isFullscreen) it.displayCutoutPadding().navigationBarsPadding() else it }
+                        .let {
+                            if (ui.isFullscreen) {
+                                it.displayCutoutPadding()
+                                    .navigationBarsPadding()
+                                    .padding(start = 48.dp, end = 48.dp, top = 24.dp, bottom = 32.dp)
+                            } else it
+                        }
                 ) {
                     // Top HUD bar (portrait & fullscreen parity)
                     Row(
@@ -1107,52 +1073,7 @@ fun PlayerScreen(
                                     )
                                 }
                             }
-                            if (!isTwinsChatOpen && settings.hudShowCc) {
-                                HudIconButtonContainer {
-                                    CaptionsIcon(
-                                        enabled = settings.subtitlesEnabled,
-                                        tint = if (settings.subtitlesEnabled) hudSkinAccent else Color.White,
-                                        onClick = {
-                                            if (!ui.isPlayerOpen) return@CaptionsIcon
-                                            touchBump()
-                                            haptics.click()
-                                            if (ui.availableSubtitles.size > 1) {
-                                                controller.setShowSubtitlesSheet(true)
-                                            } else {
-                                                val nextEn = !settings.subtitlesEnabled
-                                                controller.settingsStore.update { it.copy(subtitlesEnabled = nextEn) }
-                                                mediaEngine.setEmbeddedCaptionsEnabled(nextEn)
-                                                if (nextEn) {
-                                                    val builtInSub = activeItem.resolvedPayload?.subtitle
-                                                    if (builtInSub != null) {
-                                                        mediaEngine.loadSubtitlesFromUrl(builtInSub.url, builtInSub.headers)
-                                                        controller.showToast("Captions enabled")
-                                                    } else if (mediaEngine.snapshot.value.activeCueText.isNullOrBlank()) {
-                                                        controller.setShowSubtitlesSheet(true)
-                                                    }
-                                                } else {
-                                                    controller.showToast("Captions hidden")
-                                                }
-                                            }
-                                        }
-                                    )
-                                }
-                            }
                             if (!isTwinsChatOpen) {
-                            HudIconButtonContainer {
-                                EqualizerIcon(
-                                    bandLevelsNormalized = YPlaySettings.toSixStemNormalized(settings.eqBandsDb),
-                                    presetLabel = settings.eqPreset,
-                                    tint = if (settings.eqEnabled) hudSkinAccent else Color.White,
-                                    enforceTouchTarget = false,
-                                    onClick = {
-                                        if (!ui.isPlayerOpen) return@EqualizerIcon
-                                        touchBump()
-                                        haptics.click()
-                                        controller.setShowAudioEqSheet(true)
-                                    }
-                                )
-                            }
                             if (settings.hudShowQuality && !activeItem.isLocal) {
                                 QualityBadgeIcon(
                                     displayLabel = qualityBadgeText,
@@ -1200,8 +1121,11 @@ fun PlayerScreen(
 
                     // Center Transport Row (-10s, Prev, Play/Pause, Next, +10s)
                     Row(
-                        modifier = Modifier.align(Alignment.Center),
-                        horizontalArrangement = Arrangement.spacedBy(if (ui.isFullscreen) 18.dp else 10.dp),
+                        modifier = Modifier
+                            .align(Alignment.Center)
+                            .fillMaxWidth()
+                            .padding(horizontal = if (ui.isFullscreen) 16.dp else 8.dp),
+                        horizontalArrangement = Arrangement.SpaceEvenly,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Box(
@@ -1558,7 +1482,7 @@ fun PlayerScreen(
                         }
                         val qualStr = status.activeLabel.ifBlank { qualityBadgeText }.let {
                             if (activeItem.isLocal && it.equals("Local", ignoreCase = true)) {
-                                if (status.videoHeight > 0) "${status.videoHeight}p" else ""
+                                if (status.videoHeight >= 100) "${status.videoHeight}p" else ""
                             } else it
                         }
                         Text(
@@ -1568,19 +1492,28 @@ fun PlayerScreen(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
-                        if ((!twinsState.active || twinsState.isHost) && !activeItem.isLive && !status.isLive) {
-                            Text(
-                                text = "Hold video for 2× speed",
-                                color = p.textMuted,
-                                fontSize = 11.sp
-                            )
-                        }
                     }
                     if (!activeItem.isLocal && status.candidateCount > 1) {
-                        YSecondaryPill(
-                            text = activeItem.subtitle.substringBefore(" •").ifBlank { "Media3" },
-                            onClick = { mediaEngine.control("next_candidate") }
-                        )
+                        val compactSource = activeItem.subtitle.substringBefore(" •")
+                            .replace("NewPipe:", "")
+                            .trim()
+                            .ifBlank { "Media3" }
+                        Box(
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(p.surfaceSolid)
+                                .border(1.dp, p.border, CircleShape)
+                                .clickable { mediaEngine.control("next_candidate") }
+                                .padding(horizontal = 10.dp, vertical = 5.dp)
+                        ) {
+                            Text(
+                                text = compactSource,
+                                color = p.textSecondary,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1
+                            )
+                        }
                     }
                 }
 
@@ -1605,15 +1538,26 @@ fun PlayerScreen(
                     }
                 }
 
-                // Primary Action Pills Row (single-line menu strip)
+                // Primary Action Pills Row (iconized, smooth horizontal scroll)
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    YSecondaryPill(text = "+ Playlist", onClick = { controller.setPlaylistPickerFor(activeItem) })
+                    YSecondaryPill(
+                        text = "Playlist",
+                        leadingIcon = {
+                            androidx.compose.material3.Icon(
+                                painter = androidx.compose.ui.res.painterResource(com.yplay.player.R.drawable.yp_playlist),
+                                contentDescription = null,
+                                tint = p.textPrimary,
+                                modifier = Modifier.size(15.dp)
+                            )
+                        },
+                        onClick = { controller.setPlaylistPickerFor(activeItem) }
+                    )
                     if (!activeItem.isLocal) {
                         val job = downloadJobs.firstOrNull { it.id == activeItem.id }
                         YSecondaryPill(
@@ -1625,7 +1569,7 @@ fun PlayerScreen(
                                     progress = job?.morphFraction ?: 0f,
                                     tint = if (job?.phase == DownloadMorphPhase.DOWNLOADING) p.accentText else p.textPrimary,
                                     enforceTouchTarget = false,
-                                    iconSize = 16.dp
+                                    iconSize = 15.dp
                                 )
                             },
                             onClick = { controller.openDownloadSheet(activeItem) }
@@ -1634,6 +1578,14 @@ fun PlayerScreen(
                     YSecondaryPill(
                         text = if (settings.autoNext) "Autoplay: On" else "Autoplay: Off",
                         selected = settings.autoNext,
+                        leadingIcon = {
+                            androidx.compose.material3.Icon(
+                                painter = androidx.compose.ui.res.painterResource(com.yplay.player.R.drawable.yp_stream),
+                                contentDescription = null,
+                                tint = if (settings.autoNext) p.accentText else p.textPrimary,
+                                modifier = Modifier.size(14.dp)
+                            )
+                        },
                         onClick = { controller.settingsStore.update { it.copy(autoNext = !it.autoNext) } }
                     )
                     YSecondaryPill(
@@ -1643,13 +1595,55 @@ fun PlayerScreen(
                             RepeatMode.ONE -> "Repeat: One"
                         },
                         selected = ui.repeatMode != RepeatMode.OFF,
+                        leadingIcon = {
+                            androidx.compose.material3.Icon(
+                                painter = androidx.compose.ui.res.painterResource(com.yplay.player.R.drawable.yp_set_replay),
+                                contentDescription = null,
+                                tint = if (ui.repeatMode != RepeatMode.OFF) p.accentText else p.textPrimary,
+                                modifier = Modifier.size(14.dp)
+                            )
+                        },
                         onClick = { controller.cycleRepeatMode() }
                     )
-                    YSecondaryPill(text = "Frame Shot", onClick = { controller.captureCurrentFrameToGallery() })
+                    YSecondaryPill(
+                        text = "Frame Shot",
+                        leadingIcon = {
+                            androidx.compose.material3.Icon(
+                                painter = androidx.compose.ui.res.painterResource(com.yplay.player.R.drawable.yp_save),
+                                contentDescription = null,
+                                tint = p.textPrimary,
+                                modifier = Modifier.size(14.dp)
+                            )
+                        },
+                        onClick = { controller.captureCurrentFrameToGallery() }
+                    )
                     if (!activeItem.isLocal) {
-                        YSecondaryPill(text = "Share", onClick = { controller.shareItemLink(activeItem) })
+                        YSecondaryPill(
+                            text = "Share",
+                            leadingIcon = {
+                                androidx.compose.material3.Icon(
+                                    painter = androidx.compose.ui.res.painterResource(com.yplay.player.R.drawable.yp_link),
+                                    contentDescription = null,
+                                    tint = p.textPrimary,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                            },
+                            onClick = { controller.shareItemLink(activeItem) }
+                        )
                     }
-                    YSecondaryPill(text = "Close", destructive = true, onClick = { controller.closePlayerCompletely() })
+                    YSecondaryPill(
+                        text = "Close",
+                        destructive = true,
+                        leadingIcon = {
+                            androidx.compose.material3.Icon(
+                                painter = androidx.compose.ui.res.painterResource(com.yplay.player.R.drawable.yp_close),
+                                contentDescription = null,
+                                tint = p.destructiveText,
+                                modifier = Modifier.size(14.dp)
+                            )
+                        },
+                        onClick = { controller.closePlayerCompletely() }
+                    )
                 }
 
                 // Morphing Toolstrip Card (Speed, EQ, Subtitles, A-B Loop, Sleep Timer, Fit)
@@ -1731,7 +1725,7 @@ fun PlayerScreen(
                                 tint = if (ui.abPhase != com.yplay.player.ui.icons.AbLoopPhase.OFF) p.accentText else p.textPrimary,
                                 onClick = null
                             )
-                            Text("A-B Loop", color = p.textSecondary, fontSize = 11.sp, maxLines = 1)
+                            Text("A-B", color = p.textSecondary, fontSize = 11.sp, maxLines = 1)
                         }
                         Column(
                             modifier = Modifier
@@ -2103,7 +2097,11 @@ private fun PlayerQualityBufferLineLeaf(
 ) {
     val snap by snapshotFlow.collectAsState()
     Text(
-        text = "Buffered ${(snap.bufferedMs / 1000L)}s • Live ${videoHeight}p",
+        text = if (videoHeight >= 100) {
+            "Buffered ${(snap.bufferedMs / 1000L)}s • Live ${videoHeight}p"
+        } else {
+            "Buffered ${(snap.bufferedMs / 1000L)}s • Live"
+        },
         color = color,
         style = style
     )
@@ -2351,7 +2349,8 @@ private fun PlayerTimeAndScrubberBar(
                         )
                     }
                 }
-                // Chat button sits on the hybrid bottom controls row (never beside Audio in top bar)
+                // Chat button sits on the hybrid bottom controls row ONLY when TWINS is active
+                if (twinsActive) {
                 val chatOnAccent = if (accentColor == Color.White) Color.Black else Color.White
                 Row(
                     modifier = Modifier
@@ -2360,7 +2359,7 @@ private fun PlayerTimeAndScrubberBar(
                         .background(if (twinsChatOpen) accentColor else Color.Black.copy(alpha = 0.52f))
                         .border(
                             0.75.dp,
-                            if (twinsChatOpen) Color.Transparent else if (twinsActive) accentColor.copy(alpha = 0.55f) else Color.White.copy(alpha = 0.18f),
+                            if (twinsChatOpen) Color.Transparent else accentColor.copy(alpha = 0.55f),
                             CircleShape
                         )
                         .clickable {
@@ -2372,17 +2371,18 @@ private fun PlayerTimeAndScrubberBar(
                     horizontalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
                     TwinsHeartsIcon(
-                        tint = if (twinsChatOpen) chatOnAccent else if (twinsActive) accentColor else Color.White,
+                        tint = if (twinsChatOpen) chatOnAccent else accentColor,
                         size = 14.dp
                     )
                     Text(
-                        text = if (twinsActive) "Chat · $twinsPeerCount" else "Chat",
+                        text = "Chat · $twinsPeerCount",
                         color = if (twinsChatOpen) chatOnAccent else Color.White,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
                         maxLines = 1,
                         softWrap = false
                     )
+                }
                 }
                 // Hide extra hybrid control buttons while TWINS Chat is open
                 if (!twinsChatOpen) {

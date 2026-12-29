@@ -519,19 +519,21 @@ fun TwinsChatDrawer(
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(7.dp),
-                modifier = Modifier.clickable(onClick = onOpenLobby)
+                modifier = Modifier.weight(1f, fill = false)
             ) {
                 TwinsHeartsIcon(tint = p.accentText, size = if (isSidePanel) 16.dp else 18.dp)
                 Text(
-                    text = if (isSidePanel) "TWINS Chat" else "Room Chat · ${roomState.peerCount} live",
+                    text = "Room chat · ${roomState.peerCount}",
                     color = p.textPrimary,
-                    fontSize = if (isSidePanel) 11.5.sp else 12.5.sp,
+                    fontSize = if (isSidePanel) 12.sp else 13.5.sp,
                     fontWeight = FontWeight.Bold,
-                    maxLines = 1
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
             Row(
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Box {
@@ -540,43 +542,13 @@ fun TwinsChatDrawer(
                             .clip(RoundedCornerShape(999.dp))
                             .background(p.pill)
                             .border(1.dp, p.border, RoundedCornerShape(999.dp))
-                            .clickable(onClick = onManualResync)
-                            .padding(horizontal = 8.dp, vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Text(
-                            text = if (kotlin.math.abs(roomState.driftMs) > 0L) "Sync · ${kotlin.math.abs(roomState.driftMs)}ms" else "Resync",
-                            color = if (roomState.hostSilentPaused || roomState.sourceUnavailable) p.destructiveText else p.textPrimary,
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-                }
-                Box(
-                    modifier = Modifier
-                        .size(26.dp)
-                        .clip(CircleShape)
-                        .background(if (showVideoSearch) p.accentSoft else p.pill)
-                        .border(1.dp, if (showVideoSearch) p.accent.copy(alpha = 0.4f) else p.border, CircleShape)
-                        .clickable { showVideoSearch = !showVideoSearch },
-                    contentAlignment = Alignment.Center
-                ) {
-                    TwinsSearchIcon(tint = if (showVideoSearch) p.accentText else p.textPrimary, size = 12.dp)
-                }
-                Box {
-                    Row(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(999.dp))
-                            .background(p.pill)
-                            .border(1.dp, p.border, RoundedCornerShape(999.dp))
                             .clickable { showQueuePop = true }
-                            .padding(horizontal = 8.dp, vertical = 4.dp),
+                            .padding(horizontal = 9.dp, vertical = 5.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         TwinsQueueNavIcon(tint = p.textPrimary, size = 12.dp)
-                        Text("Queue · ${roomState.queue.size}", color = p.textPrimary, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        Text("Queue · ${roomState.queue.size}", color = p.textPrimary, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
                     }
                     if (showQueuePop) {
                         TwinsQueuePopover(
@@ -587,16 +559,83 @@ fun TwinsChatDrawer(
                         )
                     }
                 }
-                Text(
-                    text = "Lobby",
-                    color = p.accentText,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.clickable(onClick = onOpenLobby)
-                )
+                var showChatMore by remember { mutableStateOf(false) }
+                Box {
+                    Box(
+                        modifier = Modifier
+                            .size(28.dp)
+                            .clip(CircleShape)
+                            .background(p.pill)
+                            .border(1.dp, p.border, CircleShape)
+                            .clickable { showChatMore = true },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        androidx.compose.material3.Icon(
+                            painter = androidx.compose.ui.res.painterResource(com.yplay.player.R.drawable.yp_more),
+                            contentDescription = "Room options",
+                            tint = p.textPrimary,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                    if (showChatMore) {
+                        androidx.compose.ui.window.Popup(
+                            alignment = Alignment.TopEnd,
+                            onDismissRequest = { showChatMore = false },
+                            properties = androidx.compose.ui.window.PopupProperties(focusable = true)
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .padding(top = 34.dp)
+                                    .width(196.dp)
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .background(p.surfaceSolid)
+                                    .border(1.dp, p.border, RoundedCornerShape(16.dp))
+                                    .padding(6.dp),
+                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
+                                Text(
+                                    text = "Room code: ${roomState.roomCode.ifBlank { "—" }}",
+                                    color = p.textSecondary,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                )
+                                Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(p.divider))
+                                Text(
+                                    text = "Open Lobby",
+                                    color = p.textPrimary,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .clickable {
+                                            showChatMore = false
+                                            onOpenLobby()
+                                        }
+                                        .padding(horizontal = 10.dp, vertical = 9.dp)
+                                )
+                                Text(
+                                    text = if (kotlin.math.abs(roomState.driftMs) > 0L) "Resync (${kotlin.math.abs(roomState.driftMs)}ms)" else "Resync",
+                                    color = if (roomState.hostSilentPaused || roomState.sourceUnavailable) p.destructiveText else p.textPrimary,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .clickable {
+                                            showChatMore = false
+                                            onManualResync()
+                                        }
+                                        .padding(horizontal = 10.dp, vertical = 9.dp)
+                                )
+                            }
+                        }
+                    }
+                }
                 Box(
                     modifier = Modifier
-                        .size(24.dp)
+                        .size(28.dp)
                         .clip(CircleShape)
                         .clickable(onClick = onClose),
                     contentAlignment = Alignment.Center

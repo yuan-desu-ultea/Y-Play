@@ -103,6 +103,30 @@ const PEAK_META = {
     svgLines: ['GPU Carousel +', 'Exact Back & UI'],
     tablePeak: 'GPU-only Home carousel, unified exact-location Back stack, decluttered Settings pills, Player HUD chat & PiP exit scale fix',
   },
+  'v1.7.3-Stable': {
+    build: 18,
+    shortDate: 'Dec 24',
+    svgLines: ['Monochrome Fix', '& Nav Spacing'],
+    tablePeak: 'Monochrome visibility overhaul, keyboard-safe chat composer & profile PFP actions',
+  },
+  'v1.7.4-Stable': {
+    build: 19,
+    shortDate: 'Dec 26',
+    svgLines: ['New Glass UI +', 'TWINS Sync Engine'],
+    tablePeak: 'Host-authoritative TWINS sync engine, G2 continuous glass cards & motion overhaul',
+  },
+  'v1.7.5-Stable': {
+    build: 20,
+    shortDate: 'Dec 26',
+    svgLines: ['Live TWINS Sync', '& UI Polish'],
+    tablePeak: 'Activated live TWINS backend sync, top-bar refinements & YouTube search placement',
+  },
+  'v1.8.1-Stable': {
+    build: 22,
+    shortDate: 'Dec 29',
+    svgLines: ['AUNIX Rebrand +', 'Auto Web Sync'],
+    tablePeak: 'Full AUNIX rebrand, 5-page animated onboarding, radio-list Settings, iconized Player HUD, .zip backups & automated website release sync',
+  },
 };
 
 function escapeXml(str) {

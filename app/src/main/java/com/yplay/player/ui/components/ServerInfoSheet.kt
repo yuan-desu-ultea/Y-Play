@@ -50,7 +50,7 @@ object ServerBackendCatalog {
             id = "native",
             label = "Native (Recommended)",
             badge = "On-Device",
-            description = "Resolves streams directly on your phone using NewPipeExtractor, yt-dlp, and YPLAY's MediaSniffer. Fastest start, zero external proxy tracking.",
+            description = "Resolves streams directly on your phone using NewPipeExtractor, yt-dlp, and AUNIX's MediaSniffer. Fastest start, zero external proxy tracking.",
             needsUrl = false,
             urlHint = ""
         ),
@@ -107,7 +107,7 @@ fun ServerBackendSelectorBlock(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        YSegmentedPills(
+        YSelectOptionList(
             options = ServerBackendCatalog.backends.map { it.id to it.label.substringBefore(" (") },
             selectedKey = settings.serverMode,
             onSelect = onSelectMode
@@ -170,7 +170,7 @@ fun DnsSelectorBlock(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        YSegmentedPills(
+        YSelectOptionList(
             options = YPlayDnsCatalog.providers.map { it.id to it.displayName },
             selectedKey = activeInfo.id,
             onSelect = onSelectDns
@@ -281,7 +281,7 @@ fun ServerBackendPickerSheet(
                 style = MaterialTheme.typography.headlineSmall
             )
             Text(
-                text = "Choose how Y Play resolves YouTube & social links. If an external relay is empty or unavailable, Y Play falls back safely to Native.",
+                text = "Choose how AUNIX resolves YouTube & social links. If an external relay is empty or unavailable, AUNIX falls back safely to Native.",
                 color = p.textSecondary,
                 style = MaterialTheme.typography.bodyMedium
             )

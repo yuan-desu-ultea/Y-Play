@@ -364,7 +364,7 @@ object XiTrueEngine {
     val ALL_TASKS: List<XtTaskSpec> = listOf(
         // Wood (0 pts/task — onboarding checklist)
         XtTaskSpec("WOOD_FIRST_VIDEO", XiTrueRank.WOOD, "First video", "Start playing your first video or stream", 0, XtTaskRule.VIDEOS_MIN, 1),
-        XtTaskSpec("WOOD_FIRST_SEARCH", XiTrueRank.WOOD, "First search", "Search media in Y Play", 0, XtTaskRule.SEARCH_USED, 1),
+        XtTaskSpec("WOOD_FIRST_SEARCH", XiTrueRank.WOOD, "First search", "Search media in AUNIX", 0, XtTaskRule.SEARCH_USED, 1),
         XtTaskSpec("WOOD_FIRST_PLAYLIST", XiTrueRank.WOOD, "First playlist", "Create or import a playlist", 0, XtTaskRule.PLAYLISTS_MIN, 1),
         XtTaskSpec("WOOD_SHARE_XT", XiTrueRank.WOOD, "Share XT", "Share your XT Card once at Wood", 0, XtTaskRule.SHARE_XT, 1),
 
@@ -556,10 +556,8 @@ object XiTrueEngine {
             pauses += b.pausesCount.coerceAtLeast(0)
             completed += b.completedCount.coerceAtLeast(0)
             if (b.updatedAt in 1L until earliestEpoch) earliestEpoch = b.updatedAt
-            if (b.watchSeconds > 0L || b.playsCount > 0) {
-                activeDays.add(b.dayKey)
-            }
             if (b.watchSeconds > 0L) {
+                activeDays.add(b.dayKey)
                 perSource[b.sourceCategory] = (perSource[b.sourceCategory] ?: 0L) + b.watchSeconds
                 val hr = b.peakHour.coerceIn(0, 23)
                 perHour[hr] = (perHour[hr] ?: 0L) + b.watchSeconds
@@ -567,8 +565,9 @@ object XiTrueEngine {
             }
         }
 
-        val audibleSec = maxOf(profileState?.lifetimeAudibleSeconds ?: 0L, bucketWatch)
-        val totalWatchSec = maxOf(bucketWatch, audibleSec)
+        // Single source of truth: derive total, today, best day, streak & heatmap from daily watch records
+        val totalWatchSec = perDayWatch.values.sum()
+        val audibleSec = totalWatchSec
         val totalWatchPoints = watchPointsForSeconds(audibleSec)
         val taskPts = profileState?.completedTaskPointsTotal ?: 0
         val points = maxOf(totalWatchPoints + taskPts, profileState?.lifetimePeakPoints ?: 0)
@@ -581,7 +580,7 @@ object XiTrueEngine {
             ((points - rank.minScore).toFloat() / span.toFloat()).coerceIn(0f, 1f)
         }
 
-        val topSource = perSource.entries.maxByOrNull { it.value }?.key ?: "Y Play"
+        val topSource = perSource.entries.maxByOrNull { it.value }?.key ?: "AUNIX"
         val topHour = perHour.entries.maxByOrNull { it.value }?.key ?: 20
         val shares = perSource.entries
             .sortedByDescending { it.value }
@@ -782,14 +781,15 @@ object XiTrueEngine {
     )
 
     /**
-     * Builds a 34-week x 7-day (238 cell) watch activity matrix for the XT Card heatmap.
+     * Builds a watch activity matrix starting from the join date (with a minimum of 5 weeks)
+     * using the exact same daily watch records as total, best day, and streak.
      */
     fun buildHeatmapGrid(
         buckets: List<XiTrueStatBucket>,
         weeks: Int = 34,
-        todayKey: String = dayKeyFromMs()
+        todayKey: String = dayKeyFromMs(),
+        joinDateMs: Long = 0L
     ): XtHeatmapGrid {
-        val safeWeeks = weeks.coerceIn(4, 52)
         val perDaySec = HashMap<String, Long>()
         for (b in buckets) {
             if (b.watchSeconds > 0L) {
@@ -799,13 +799,25 @@ object XiTrueEngine {
         val today = runCatching { LocalDate.parse(todayKey, dayFmt) }.getOrNull() ?: LocalDate.now()
         val endDowIdx = (today.dayOfWeek.value - 1).coerceIn(0, 6) // Mon=0..Sun=6
         val currentWeekMonday = today.minusDays(endDowIdx.toLong())
-        val firstMonday = currentWeekMonday.minusWeeks((safeWeeks - 1).toLong())
+
+        val earliestBucketDay = perDaySec.keys.minOfOrNull { k ->
+            runCatching { LocalDate.parse(k, dayFmt) }.getOrDefault(today)
+        }
+        val joinLocalDate = if (joinDateMs > 0L) {
+            Instant.ofEpochMilli(joinDateMs).atZone(ZoneId.systemDefault()).toLocalDate()
+        } else null
+        val startRef = listOfNotNull(earliestBucketDay, joinLocalDate).minOrNull() ?: today
+        val startDowIdx = (startRef.dayOfWeek.value - 1).coerceIn(0, 6)
+        val joinMonday = startRef.minusDays(startDowIdx.toLong())
+        val weeksFromJoin = (java.time.temporal.ChronoUnit.WEEKS.between(joinMonday, currentWeekMonday).toInt() + 1)
+            .coerceIn(weeks.coerceAtLeast(5), 52)
+        val firstMonday = currentWeekMonday.minusWeeks((weeksFromJoin - 1).toLong())
         val maxMin = perDaySec.values.maxOfOrNull { it / 60L }?.coerceAtLeast(1L) ?: 1L
 
-        val cols = ArrayList<List<XtHeatmapCell>>(safeWeeks)
+        val cols = ArrayList<List<XtHeatmapCell>>(weeksFromJoin)
         val shortFmt = DateTimeFormatter.ofPattern("MMM d, yyyy", Locale.US)
 
-        for (w in 0 until safeWeeks) {
+        for (w in 0 until weeksFromJoin) {
             val rowCells = ArrayList<XtHeatmapCell>(7)
             val weekStart = firstMonday.plusWeeks(w.toLong())
             for (d in 0 until 7) {
@@ -815,7 +827,7 @@ object XiTrueEngine {
                 val min = sec / 60L
                 val isFuture = date.isAfter(today)
                 val level = when {
-                    isFuture || min <= 0L -> 0
+                    isFuture || sec <= 0L -> 0
                     min >= 90L || (maxMin >= 20L && min >= (maxMin * 3L) / 4L) -> 4
                     min >= 45L || (maxMin >= 15L && min >= maxMin / 2L) -> 3
                     min >= 15L || (maxMin >= 8L && min >= maxMin / 4L) -> 2
@@ -854,7 +866,7 @@ object XiTrueEngine {
                 val video = list.sumOf { it.videoSeconds.coerceAtLeast(0L) }
                 val topSrc = list.groupBy { it.sourceCategory }
                     .maxByOrNull { e -> e.value.sumOf { it.watchSeconds } }
-                    ?.key ?: "Y Play"
+                    ?.key ?: "AUNIX"
                 XiTrueDailyRecord(
                     dayKey = day,
                     watchSeconds = watch,

@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -126,8 +127,8 @@ fun HomeScreen(
         state = homeListState,
         modifier = modifier.fillMaxSize().testTag("homeLazyList"),
         contentPadding = PaddingValues(
-            top = 10.dp,
-            bottom = bottomPadding.calculateBottomPadding() + YTokens.Space16
+            top = 0.dp,
+            bottom = bottomPadding.calculateBottomPadding() + 16.dp
         ),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
@@ -137,6 +138,7 @@ fun HomeScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .statusBarsPadding()
                             .padding(horizontal = YTokens.Space16, vertical = YTokens.Space24),
                         horizontalArrangement = Arrangement.Center,
                         verticalAlignment = Alignment.CenterVertically
@@ -155,6 +157,7 @@ fun HomeScreen(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .statusBarsPadding()
                             .padding(horizontal = YTokens.Space16, vertical = YTokens.Space16),
                         verticalArrangement = Arrangement.spacedBy(YTokens.Space8)
                     ) {
@@ -171,7 +174,7 @@ fun HomeScreen(
                         text = "No YouTube videos found for \"${ui.discoverQuery.trim()}\".",
                         color = p.textSecondary,
                         fontSize = YTokens.TextBody,
-                        modifier = Modifier.padding(horizontal = YTokens.Space16, vertical = YTokens.Space16)
+                        modifier = Modifier.statusBarsPadding().padding(horizontal = YTokens.Space16, vertical = YTokens.Space16)
                     )
                 }
             } else {
@@ -214,422 +217,288 @@ fun HomeScreen(
                 }
             }
         } else {
-            // 1. Approved HomeV3 Top Hero Carousel (deep dark crimson-obsidian stage fading cleanly into Light #F5F5F7 or OLED #050505)
-            item("home_hero_carousel") {
-                val twinsState by controller.twinsController.roomState.collectAsState()
-                val pagerState = androidx.compose.foundation.pager.rememberPagerState(pageCount = { 3 })
-                val topWatch = watchProgress.firstOrNull()
-                val isMono = p.accent == Color.White
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    androidx.compose.foundation.pager.HorizontalPager(
-                        state = pagerState,
-                        contentPadding = PaddingValues(horizontal = YTokens.Space14),
-                        pageSpacing = 10.dp,
-                        modifier = Modifier.fillMaxWidth()
-                    ) { page ->
-                        when (page) {
-                            0 -> {
-                                val grad = if (isMono) {
-                                    Brush.verticalGradient(listOf(Color(0xFF1A1A1D), Color(0xFF0A0A0C)))
-                                } else {
-                                    Brush.linearGradient(listOf(p.heroStart, p.heroMid, p.heroEnd))
-                                }
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(148.dp)
-                                        .clip(RoundedCornerShape(24.dp))
-                                        .background(grad)
-                                        .border(1.dp, Color.White.copy(alpha = if (isMono) 0.24f else 0.14f), RoundedCornerShape(24.dp))
-                                        .yPressScaleClickable {
-                                            if (topWatch != null) {
-                                                if (topWatch.isLocal) {
-                                                    val found = videos.firstOrNull { it.id == topWatch.mediaId }
-                                                    if (found != null) controller.playLocalVideo(found)
-                                                    else controller.selectMainTab(MainNavTab.STREAM)
-                                                } else {
-                                                    controller.playStreamUrl(topWatch.sourceUrl, topWatch.title)
-                                                }
-                                            } else {
-                                                controller.selectMainTab(MainNavTab.STREAM)
-                                            }
-                                        }
-                                ) {
-                                    if (topWatch != null && !isMono) {
-                                        YProgressThumbnail(
-                                            sourceUrl = topWatch.sourceUrl,
-                                            thumbUrl = topWatch.thumbUrl,
-                                            isLocal = topWatch.isLocal,
-                                            cornerRadius = 0.dp,
-                                            aspectRatio = 2.2f,
-                                            modifier = Modifier.fillMaxSize()
-                                        )
-                                        Box(
-                                            modifier = Modifier
-                                                .fillMaxSize()
-                                                .background(
-                                                    Brush.verticalGradient(
-                                                        listOf(
-                                                            Color(0x44000000),
-                                                            Color(0xAA0A0608),
-                                                            Color(0xE6080507)
-                                                        )
-                                                    )
-                                                )
-                                        )
-                                    }
-                                    Column(
-                                        modifier = Modifier
-                                            .fillMaxSize()
-                                            .padding(16.dp),
-                                        verticalArrangement = Arrangement.SpaceBetween
-                                    ) {
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.SpaceBetween,
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            Row(
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                            ) {
-                                                YProfileAvatarBadge(
-                                                    displayName = settings.xitrueDisplayName,
-                                                    avatarPath = settings.profileAvatarPath,
-                                                    size = 28.dp
-                                                )
-                                                Text(
-                                                    text = settings.xitrueDisplayName.ifBlank { "AUNIX User" },
-                                                    color = Color.White,
-                                                    fontFamily = AunixDisplayFont,
-                                                    fontSize = 14.sp,
-                                                    fontWeight = FontWeight.ExtraBold,
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis
-                                                )
-                                            }
-                                            Box(
-                                                modifier = Modifier
-                                                    .clip(CircleShape)
-                                                    .background(Color.Black.copy(alpha = 0.36f))
-                                                    .border(1.dp, Color.White.copy(alpha = 0.22f), CircleShape)
-                                                    .padding(horizontal = 9.dp, vertical = 4.dp)
-                                            ) {
-                                                Text("Continue watching", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold)
-                                            }
-                                        }
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.SpaceBetween,
-                                            verticalAlignment = Alignment.Bottom
-                                        ) {
-                                            Column(
-                                                modifier = Modifier.weight(1f).padding(end = 12.dp),
-                                                verticalArrangement = Arrangement.spacedBy(8.dp)
-                                            ) {
-                                                Text(
-                                                    text = topWatch?.title ?: "Paste a link or play local media",
-                                                    color = Color.White,
-                                                    fontFamily = AunixDisplayFont,
-                                                    fontSize = 17.sp,
-                                                    fontWeight = FontWeight.ExtraBold,
-                                                    maxLines = 2,
-                                                    overflow = TextOverflow.Ellipsis
-                                                )
-                                                Box(
-                                                    modifier = Modifier
-                                                        .fillMaxWidth()
-                                                        .height(4.dp)
-                                                        .clip(CircleShape)
-                                                        .background(Color.White.copy(alpha = 0.26f))
-                                                ) {
-                                                    Box(
-                                                        modifier = Modifier
-                                                            .fillMaxWidth((topWatch?.progressFraction ?: 0.08f).coerceIn(0.05f, 1f))
-                                                            .height(4.dp)
-                                                            .clip(CircleShape)
-                                                            .background(Color.White)
-                                                    )
-                                                }
-                                            }
-                                            Box(
-                                                modifier = Modifier
-                                                    .size(44.dp)
-                                                    .clip(CircleShape)
-                                                    .background(if (isMono) Color.White else p.accent),
-                                                contentAlignment = Alignment.Center
-                                            ) {
-                                                PlayTriangleIcon(size = 18.dp, tint = if (isMono) Color.Black else Color.White)
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                            1 -> {
-                                val grad = if (isMono) {
-                                    Brush.verticalGradient(listOf(Color(0xFF1A1A1D), Color(0xFF0A0A0C)))
-                                } else {
-                                    Brush.linearGradient(listOf(Color(0xFF0B2217), Color(0xFF15803D)))
-                                }
-                                Column(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(148.dp)
-                                        .clip(RoundedCornerShape(24.dp))
-                                        .background(grad)
-                                        .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(24.dp))
-                                        .yPressScaleClickable { controller.openSubScreen(SubScreen.TWINS) }
-                                        .padding(16.dp),
-                                    verticalArrangement = Arrangement.SpaceBetween
-                                ) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Row(
-                                            modifier = Modifier
-                                                .clip(CircleShape)
-                                                .background(Color.Black.copy(alpha = 0.34f))
-                                                .border(1.dp, Color.White.copy(alpha = 0.22f), CircleShape)
-                                                .padding(horizontal = 9.dp, vertical = 4.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(5.dp)
-                                        ) {
-                                            YPulseDot(color = if (isMono) Color.White else Color(0xFF4ADE80), size = 6.dp)
-                                            Text("TWINS Live Sync", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold)
-                                        }
-                                        Text(
-                                            text = if (twinsState.active) "${kotlin.math.abs(twinsState.driftMs)} ms" else "Sync Ready",
-                                            color = Color.White,
-                                            fontFamily = AunixMonoFont,
-                                            fontSize = 11.sp,
-                                            fontWeight = FontWeight.Bold
-                                        )
-                                    }
-                                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                        Text(
-                                            text = "Watch together in sync",
-                                            color = Color.White,
-                                            fontFamily = AunixDisplayFont,
-                                            fontSize = 18.sp,
-                                            fontWeight = FontWeight.ExtraBold
-                                        )
-                                        Text(
-                                            text = if (twinsState.active) "${twinsState.peerCount} watching · ${twinsState.roomCode}" else "Password-locked rooms & live text chat",
-                                            color = Color.White.copy(alpha = 0.88f),
-                                            fontSize = 12.sp
-                                        )
-                                    }
-                                }
-                            }
-                            else -> {
-                                val grad = if (isMono) {
-                                    Brush.verticalGradient(listOf(Color(0xFF1A1A1D), Color(0xFF0A0A0C)))
-                                } else {
-                                    Brush.linearGradient(listOf(Color(0xFF2B1A0E), Color(0xFFB77746)))
-                                }
-                                val watchedMin = xitrueSummary.totalMinutes.coerceAtLeast(0L)
-                                val goalMin = 60L
-                                val frac = (watchedMin.toFloat() / goalMin.toFloat()).coerceIn(0.05f, 1f)
-                                Column(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(148.dp)
-                                        .clip(RoundedCornerShape(24.dp))
-                                        .background(grad)
-                                        .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(24.dp))
-                                        .yPressScaleClickable { controller.setShowXiTrueCard(true) }
-                                        .padding(16.dp),
-                                    verticalArrangement = Arrangement.SpaceBetween
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .clip(CircleShape)
-                                            .background(Color.Black.copy(alpha = 0.34f))
-                                            .border(1.dp, Color.White.copy(alpha = 0.22f), CircleShape)
-                                            .padding(horizontal = 9.dp, vertical = 4.dp)
-                                    ) {
-                                        Text("Daily Goal", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold)
-                                    }
-                                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        Text(
-                                            text = "${watchedMin % 1000} / $goalMin min",
-                                            color = Color.White,
-                                            fontFamily = AunixDisplayFont,
-                                            fontSize = 23.sp,
-                                            fontWeight = FontWeight.ExtraBold
-                                        )
-                                        Box(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .height(4.dp)
-                                                .clip(CircleShape)
-                                                .background(Color.White.copy(alpha = 0.26f))
-                                        ) {
-                                            Box(
-                                                modifier = Modifier
-                                                    .fillMaxWidth(frac)
-                                                    .height(4.dp)
-                                                    .clip(CircleShape)
-                                                    .background(Color.White)
-                                            )
-                                        }
-                                    }
-                                }
-                            }
+            val topWatch = watchProgress.firstOrNull()
+            val isMono = p.accent == Color.White
+            val cardSurface = when {
+                isMono -> p.surface
+                p.isDark -> Color(0x9E22181C)
+                else -> p.surface
+            }
+            val cardBorder = when {
+                isMono -> p.border
+                p.isDark -> Color.White.copy(alpha = 0.14f)
+                else -> p.border
+            }
+
+            // 1. Full-bleed Continue Watching Hero (HomeV3.html: 400dp tall, avatar + name, progress + 56dp Play)
+            item("home_hero_fullbleed") {
+                val playAction = {
+                    if (topWatch != null) {
+                        if (topWatch.isLocal) {
+                            val found = videos.firstOrNull { it.id == topWatch.mediaId }
+                            if (found != null) controller.playLocalVideo(found)
+                            else controller.selectMainTab(MainNavTab.STREAM)
+                        } else {
+                            controller.playStreamUrl(topWatch.sourceUrl, topWatch.title)
                         }
+                    } else {
+                        controller.selectMainTab(MainNavTab.STREAM)
                     }
+                }
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(332.dp)
+                        .background(
+                            if (isMono) Brush.verticalGradient(listOf(Color(0xFF1A1A1D), Color(0xFF000000)))
+                            else Brush.verticalGradient(listOf(Color(0xFF28080D), Color(0xFF100407), p.bgHome))
+                        )
+                        .yPressScaleClickable(onClick = playAction)
+                ) {
+                    if (topWatch != null && !isMono) {
+                        YProgressThumbnail(
+                            sourceUrl = topWatch.sourceUrl,
+                            thumbUrl = topWatch.thumbUrl,
+                            isLocal = topWatch.isLocal,
+                            cornerRadius = 0.dp,
+                            aspectRatio = 1.0f,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    }
+                    // Bottom scrim fading into #000000 (or #F5F5F7 in light mode)
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(
+                                Brush.verticalGradient(
+                                    0.0f to Color.Black.copy(alpha = 0.42f),
+                                    0.45f to Color.Transparent,
+                                    1.0f to p.bgHome
+                                )
+                            )
+                    )
+                    // Top-left avatar + user name (tap opens Profile)
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.Center,
-                        verticalAlignment = Alignment.CenterVertically
+                        modifier = Modifier
+                            .align(Alignment.TopStart)
+                            .statusBarsPadding()
+                            .padding(start = 16.dp, end = 16.dp, top = 12.dp)
+                            .clip(CircleShape)
+                            .yPressScaleClickable { controller.openSubScreen(SubScreen.PROFILE) },
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        repeat(3) { i ->
-                            val active = pagerState.currentPage == i
+                        Box(
+                            modifier = Modifier
+                                .size(48.dp)
+                                .clip(CircleShape)
+                                .border(2.dp, if (isMono) Color.White else p.accent, CircleShape)
+                        ) {
+                            YProfileAvatarBadge(
+                                displayName = settings.xitrueDisplayName,
+                                avatarPath = settings.profileAvatarPath,
+                                size = 48.dp
+                            )
+                        }
+                        Text(
+                            text = settings.xitrueDisplayName.ifBlank { "AUNIX" },
+                            color = Color.White,
+                            fontFamily = AunixDisplayFont,
+                            fontSize = 32.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    // Bottom Continue watching + progress bar + 56dp Play circle
+                    Column(
+                        modifier = Modifier
+                            .align(Alignment.BottomStart)
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = "Continue watching",
+                            color = if (p.isDark) Color(0xFFF5F3F5) else Color.White,
+                            fontFamily = AunixDisplayFont,
+                            fontSize = 24.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1
+                        )
+                        val subText = if (topWatch != null) {
+                            if (topWatch.subtitle.isNotBlank()) "${topWatch.title} · ${topWatch.subtitle}" else topWatch.title
+                        } else {
+                            "Paste a link or play local media"
+                        }
+                        Text(
+                            text = subText,
+                            color = if (p.isDark) Color(0xFFF5F3F5).copy(alpha = 0.88f) else Color.White.copy(alpha = 0.9f),
+                            fontSize = 15.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(20.dp)
+                        ) {
                             Box(
                                 modifier = Modifier
-                                    .padding(horizontal = 3.dp)
-                                    .size(width = if (active) 20.dp else 6.dp, height = 6.dp)
+                                    .weight(1f)
+                                    .height(4.dp)
                                     .clip(CircleShape)
-                                    .background(if (active) p.accent else p.border)
-                            )
+                                    .background(Color.White.copy(alpha = 0.25f))
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth((topWatch?.progressFraction ?: 0.0f).coerceIn(0f, 1f))
+                                        .height(4.dp)
+                                        .background(Color.White)
+                                )
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .size(56.dp)
+                                    .clip(CircleShape)
+                                    .background(if (isMono) Color.White else p.accent)
+                                    .yPressScaleClickable(onClick = playAction),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                androidx.compose.material3.Icon(
+                                    painter = androidx.compose.ui.res.painterResource(com.yplay.player.R.drawable.yp_play_filled),
+                                    contentDescription = "Resume",
+                                    tint = if (isMono) Color.Black else Color.White,
+                                    modifier = Modifier.size(28.dp)
+                                )
+                            }
                         }
                     }
                 }
             }
 
-            // 2. XiTrue Rank Summary Card (matches 01_HomeV3.png & 42_LightThemePreview.png)
-            item("home_xitrue_strip") {
-                val isMono = p.accent == Color.White
-                val woodBorder = if (isMono) p.border else Color(0xFFE3A873).copy(alpha = 0.30f)
+            // 2. XiTrue Card (HomeV3.html: radius 24, shield/trophy + tier + pts + real-at-risk streak banner)
+            item("home_xitrue_card") {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = YTokens.Space14)
-                        .clip(RoundedCornerShape(YTokens.RadiusCard))
-                        .background(p.surface)
-                        .border(1.dp, woodBorder, RoundedCornerShape(YTokens.RadiusCard))
+                        .padding(horizontal = 16.dp)
+                        .clip(RoundedCornerShape(24.dp))
+                        .background(cardSurface)
+                        .border(1.dp, cardBorder, RoundedCornerShape(24.dp))
                         .yPressScaleClickable { controller.setShowXiTrueCard(true) }
-                        .padding(horizontal = 13.dp, vertical = 12.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(11.dp)
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(38.dp)
-                                .clip(RoundedCornerShape(11.dp))
-                                .background(p.goldSoft),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            com.yplay.player.ui.icons.TrophyRankIcon(size = 18.dp, tint = p.gold)
-                        }
+                        com.yplay.player.ui.icons.TrophyRankIcon(size = 28.dp, tint = p.gold)
                         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                Text(
-                                    text = "XiTrue · ${xitrueSummary.rank.displayName}",
-                                    color = p.textPrimary,
-                                    fontFamily = AunixDisplayFont,
-                                    fontSize = 14.5.sp,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    maxLines = 1
-                                )
-                                YStatusPill(
-                                    text = "TIER ${xitrueSummary.rank.ordinal + 1}",
-                                    tone = YPillTone.WOOD
-                                )
-                            }
                             Text(
-                                text = "${xitrueSummary.streakDays}d streak · ${xitrueSummary.points} pts",
+                                text = "XiTrue · ${xitrueSummary.rank.displayName}",
+                                color = p.textPrimary,
+                                fontFamily = AunixDisplayFont,
+                                fontSize = 17.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1
+                            )
+                            Text(
+                                text = "Tier ${xitrueSummary.rank.ordinal + 1} badge · ${xitrueSummary.points} pts",
                                 color = p.textSecondary,
-                                fontSize = 11.5.sp,
+                                fontSize = 12.sp,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
                         }
-                        ChevronIcon(tint = p.textMuted, size = 15.dp)
+                        ChevronIcon(tint = p.textSecondary, size = 16.dp)
                     }
-                    if (xitrueSummary.streakDays > 0) {
-                        Row(
+                    // Show streak warning ONLY when the streak is really at risk (active streak > 0 and 0s watched today)
+                    if (xitrueSummary.streakDays > 0 && xitrueSummary.todayWatchSeconds == 0L) {
+                        Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(p.accentSoft)
-                                .border(1.dp, p.accent.copy(alpha = 0.24f), RoundedCornerShape(10.dp))
-                                .padding(horizontal = 10.dp, vertical = 7.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(if (isMono) p.pill else Color(0x47C61826))
+                                .padding(horizontal = 12.dp, vertical = 10.dp)
                         ) {
-                            com.yplay.player.ui.icons.FlameStreakIcon(size = 14.dp, tint = p.accentText)
                             Text(
-                                text = "Keep your ${xitrueSummary.streakDays}-day streak alive today.",
-                                color = p.accentText,
-                                fontSize = 11.5.sp,
+                                text = "Your ${xitrueSummary.streakDays}-day streak dies tonight. Watch now.",
+                                color = if (isMono) Color.White else if (p.isDark) Color(0xFFFFD3D6) else p.destructiveText,
+                                fontSize = 12.sp,
                                 fontWeight = FontWeight.SemiBold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                                maxLines = 2
                             )
                         }
                     }
                 }
             }
 
-            // 3. 2-Column Bento Grid: YouTube (crimson glow) & TWINS (emerald glow)
+            // 3. YouTube & TWINS 2-column Bento Row (HomeV3.html: 96dp tall, 24dp radius, 16dp gap)
             item("home_bento_row") {
                 val twinsState by controller.twinsController.roomState.collectAsState()
-                val isMono = p.accent == Color.White
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = YTokens.Space14),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        .padding(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
+                    val ytBg = if (isMono || !p.isDark) cardSurface else Color(0xFF160E10)
+                    val twinsBg = if (isMono || !p.isDark) cardSurface else Color(0xFF0E1510)
                     Column(
                         modifier = Modifier
                             .weight(1f)
-                            .clip(RoundedCornerShape(YTokens.RadiusCard))
+                            .height(96.dp)
+                            .clip(RoundedCornerShape(24.dp))
                             .background(
-                                if (isMono) Brush.linearGradient(listOf(p.surface, p.surface))
-                                else Brush.linearGradient(listOf(p.accent.copy(alpha = if (p.isDark) 0.14f else 0.08f), p.surface))
+                                if (isMono || !p.isDark) Brush.linearGradient(listOf(ytBg, ytBg))
+                                else Brush.linearGradient(listOf(Color(0x38FF4553), Color(0x08FFFFFF)))
                             )
-                            .border(1.dp, p.border, RoundedCornerShape(YTokens.RadiusCard))
+                            .border(1.dp, cardBorder, RoundedCornerShape(24.dp))
                             .yPressScaleClickable { controller.openSubScreen(SubScreen.YT_FEED) }
-                            .padding(13.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalArrangement = Arrangement.SpaceBetween
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(36.dp)
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(p.accentSoft),
+                                .size(40.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(if (isMono) p.pill else Color(0x38C61826)),
                             contentAlignment = Alignment.Center
                         ) {
-                            PlayTriangleIcon(size = 16.dp, tint = p.accentText)
+                            androidx.compose.material3.Icon(
+                                painter = androidx.compose.ui.res.painterResource(com.yplay.player.R.drawable.yp_play_filled),
+                                contentDescription = null,
+                                tint = if (isMono) Color.White else Color(0xFFFF4553),
+                                modifier = Modifier.size(22.dp)
+                            )
                         }
-                        Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                            Text("YouTube", color = p.textPrimary, fontFamily = AunixDisplayFont, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold)
-                            Text("Feed, subs & mixes", color = p.textSecondary, fontSize = 11.sp, maxLines = 1)
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text("YouTube", color = p.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                            Text("Feed", color = p.textSecondary, fontSize = 12.sp, maxLines = 1)
                         }
                     }
+
                     Column(
                         modifier = Modifier
                             .weight(1f)
-                            .clip(RoundedCornerShape(YTokens.RadiusCard))
+                            .height(96.dp)
+                            .clip(RoundedCornerShape(24.dp))
                             .background(
-                                if (isMono) Brush.linearGradient(listOf(p.surface, p.surface))
-                                else Brush.linearGradient(listOf(p.success.copy(alpha = if (p.isDark) 0.14f else 0.08f), p.surface))
+                                if (isMono || !p.isDark) Brush.linearGradient(listOf(twinsBg, twinsBg))
+                                else Brush.linearGradient(listOf(Color(0x3322C55E), Color(0x08FFFFFF)))
                             )
-                            .border(1.dp, p.border, RoundedCornerShape(YTokens.RadiusCard))
+                            .border(1.dp, cardBorder, RoundedCornerShape(24.dp))
                             .yPressScaleClickable { controller.openSubScreen(SubScreen.TWINS) }
-                            .padding(13.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalArrangement = Arrangement.SpaceBetween
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -638,23 +507,31 @@ fun HomeScreen(
                         ) {
                             Box(
                                 modifier = Modifier
-                                    .size(36.dp)
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(p.success.copy(alpha = 0.16f)),
+                                    .size(40.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(if (isMono) p.pill else Color(0x2E22C55E)),
                                 contentAlignment = Alignment.Center
                             ) {
-                                TwinsHeartsIcon(tint = p.success, size = 18.dp)
+                                androidx.compose.material3.Icon(
+                                    painter = androidx.compose.ui.res.painterResource(com.yplay.player.R.drawable.yp_twins),
+                                    contentDescription = null,
+                                    tint = if (isMono) Color.White else p.success,
+                                    modifier = Modifier.size(22.dp)
+                                )
                             }
                             if (twinsState.active) {
                                 YPulseDot(color = p.success, size = 7.dp)
                             }
                         }
-                        Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                            Text("TWINS", color = p.textPrimary, fontFamily = AunixDisplayFont, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold)
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text("TWINS", color = p.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                             Text(
-                                text = if (twinsState.active) "Room active · ${twinsState.peerCount}" else "Start a party",
+                                text = if (twinsState.active) "${twinsState.peerCount} live" else "Party",
                                 color = p.textSecondary,
-                                fontSize = 11.sp,
+                                fontSize = 12.sp,
                                 maxLines = 1
                             )
                         }
@@ -662,66 +539,89 @@ fun HomeScreen(
                 }
             }
 
-            // 4. Grouped Card Menu: Library, Playlists, Downloads, Audio
+            // 4. Library & Downloads Grouped Card (HomeV3.html: no Playlists or Audio rows)
             item("home_nav_group") {
-                Box(modifier = Modifier.padding(horizontal = YTokens.Space14)) {
-                    YMenuGroupCard {
-                        YMenuRow(
-                            title = "Library",
-                            subtitle = "Saved videos & streams",
-                            badgeBg = p.infoSoft,
-                            badgeContent = { LibraryStackIcon(size = 16.dp, tint = p.info) },
-                            trailing = {
-                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    YStatusPill(text = "${videos.size}")
-                                    ChevronIcon(tint = p.textMuted, size = 14.dp)
-                                }
-                            },
-                            onClick = { controller.openSubScreen(SubScreen.LIBRARY) }
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp)
+                        .clip(RoundedCornerShape(24.dp))
+                        .background(cardSurface)
+                        .border(1.dp, cardBorder, RoundedCornerShape(24.dp))
+                        .padding(vertical = 4.dp)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .defaultMinSize(minHeight = 60.dp)
+                            .yPressScaleClickable { controller.openSubScreen(SubScreen.LIBRARY) }
+                            .padding(horizontal = 16.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(40.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(if (isMono) p.pill else Color(0x2E3B82F6)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            androidx.compose.material3.Icon(
+                                painter = androidx.compose.ui.res.painterResource(com.yplay.player.R.drawable.yp_library),
+                                contentDescription = null,
+                                tint = if (isMono) Color.White else Color(0xFF5B9BFF),
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Library", color = p.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                            Text("Saved videos", color = p.textSecondary, fontSize = 12.sp)
+                        }
+                        Text(
+                            text = "${videos.size} ›",
+                            color = p.textSecondary,
+                            fontSize = 12.sp
                         )
-                        YMenuRow(
-                            title = "Playlists",
-                            subtitle = "YouTube, Spotify & local lists",
-                            badgeBg = p.goldSoft,
-                            badgeContent = { PlaylistQueueIcon(size = 16.dp, tint = p.gold) },
-                            trailing = {
-                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    YStatusPill(text = "${playlists.size}")
-                                    ChevronIcon(tint = p.textMuted, size = 14.dp)
-                                }
-                            },
-                            showTopDivider = true,
-                            onClick = { controller.openSubScreen(SubScreen.PLAYLISTS) }
-                        )
-                        YMenuRow(
-                            title = "Downloads",
-                            subtitle = "Offline videos & audio",
-                            badgeBg = p.accentSoft,
-                            badgeContent = { DownloadBadgeIcon(size = 16.dp, tint = p.accentText) },
-                            trailing = {
-                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    YStatusPill(text = "${downloadJobs.size}")
-                                    ChevronIcon(tint = p.textMuted, size = 14.dp)
-                                }
-                            },
-                            showTopDivider = true,
-                            onClick = { controller.openSubScreen(SubScreen.DOWNLOADS) }
-                        )
-                        YMenuRow(
-                            title = "Audio",
-                            subtitle = "Background EQ player",
-                            badgeBg = p.accentSoft,
-                            badgeContent = { YAnimatedEqBars(active = ui.activeItem != null, tint = p.accentText, size = 16.dp) },
-                            trailing = { ChevronIcon(tint = p.textMuted, size = 14.dp) },
-                            showTopDivider = true,
-                            onClick = {
-                                if (ui.activeItem != null) {
-                                    if (!ui.audioOnly) controller.toggleAudioOnly()
-                                    controller.reopenMinimizedPlayer()
-                                } else {
-                                    controller.openSubScreen(SubScreen.DOWNLOADS)
-                                }
-                            }
+                    }
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 68.dp)
+                            .height(1.dp)
+                            .background(p.divider)
+                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .defaultMinSize(minHeight = 60.dp)
+                            .yPressScaleClickable { controller.openSubScreen(SubScreen.DOWNLOADS) }
+                            .padding(horizontal = 16.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(40.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(if (isMono) p.pill else Color(0x38C61826)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            androidx.compose.material3.Icon(
+                                painter = androidx.compose.ui.res.painterResource(com.yplay.player.R.drawable.yp_download),
+                                contentDescription = null,
+                                tint = if (isMono) Color.White else Color(0xFFFF4553),
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Downloads", color = p.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                            Text("Offline videos", color = p.textSecondary, fontSize = 12.sp)
+                        }
+                        val dlCountLabel = if (downloadJobs.isNotEmpty()) "${downloadJobs.size} ›" else "›"
+                        Text(
+                            text = dlCountLabel,
+                            color = p.textSecondary,
+                            fontSize = 12.sp
                         )
                     }
                 }
@@ -736,14 +636,18 @@ fun LibraryScreen(
     savedStreams: List<MediaItemRecord>,
     controller: YPlayController,
     bottomPadding: PaddingValues,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    playlistsCount: Int = 0,
+    downloadJobs: List<DownloadJobState> = emptyList()
 ) {
     val p = LocalYPlayPalette.current
     val videos = ui.deviceVideos
+    val isMono = p.accent == Color.White
 
     var inlineQuery by remember { mutableStateOf("") }
     var sortMode by remember { mutableStateOf(0) } // 0 = Recent, 1 = Size, 2 = Name
-    var showSavedOnly by remember { mutableStateOf(false) }
+    // hub | saved | local | folders | songs
+    var librarySection by remember { mutableStateOf("hub") }
     val sortLabels = listOf("Date", "Size", "Name")
 
     val baseVideos = remember(videos, inlineQuery, sortMode) {
@@ -761,22 +665,14 @@ fun LibraryScreen(
             .toList()
             .sortedByDescending { it.second.size }
     }
-
-    val displayedVideos = when {
-        showSavedOnly -> emptyList()
-        ui.libraryTab == LibraryFilterTab.ALL -> baseVideos
-        ui.libraryTab == LibraryFilterTab.RECENT -> baseVideos.take(25)
-        ui.libraryTab == LibraryFilterTab.FOLDERS -> if (ui.selectedFolder != null) {
-            folders.firstOrNull { it.first == ui.selectedFolder }?.second.orEmpty()
-        } else emptyList()
-        else -> baseVideos
+    val songs = remember(downloadJobs) {
+        downloadJobs.filter { it.phase == com.yplay.player.ui.icons.DownloadMorphPhase.DONE && it.mode == "audio" }
     }
 
-    val selectedUnderlineIdx = when {
-        showSavedOnly -> 2
-        ui.libraryTab == LibraryFilterTab.FOLDERS -> 1
-        ui.libraryTab == LibraryFilterTab.RECENT -> 3
-        else -> 0
+    val displayedVideos = when {
+        librarySection == "folders" && ui.selectedFolder != null ->
+            folders.firstOrNull { it.first == ui.selectedFolder }?.second.orEmpty()
+        else -> baseVideos
     }
 
     var isRefreshing by remember { mutableStateOf(false) }
@@ -806,182 +702,308 @@ fun LibraryScreen(
                 top = YTokens.Space8,
                 bottom = bottomPadding.calculateBottomPadding() + YTokens.Space16
             ),
-            verticalArrangement = Arrangement.spacedBy(YTokens.Space8)
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-        item("lib_controls") {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                // Approved YT-style glowing crimson underline tabs (22_LibrarySubViews.png)
-                YUnderlineTabs(
-                    options = listOf("Local", "Folders", "Saved", "Recent"),
-                    selectedIndex = selectedUnderlineIdx,
-                    onSelect = { idx ->
-                        showSavedOnly = (idx == 2)
-                        when (idx) {
-                            1 -> controller.setLibraryTab(LibraryFilterTab.FOLDERS)
-                            3 -> controller.setLibraryTab(LibraryFilterTab.RECENT)
-                            else -> controller.setLibraryTab(LibraryFilterTab.ALL)
-                        }
+            if (librarySection == "hub") {
+                // Library.png 5-row overview card with real counts
+                item("lib_hub_card") {
+                    YMenuGroupCard(cornerRadius = 24.dp) {
+                        YMenuRow(
+                            title = "Saved links",
+                            badgeBg = if (isMono) p.pill else Color(0xFF172138),
+                            badgeContent = {
+                                androidx.compose.material3.Icon(
+                                    painter = androidx.compose.ui.res.painterResource(com.yplay.player.R.drawable.yp_link),
+                                    contentDescription = null,
+                                    tint = if (isMono) Color.White else p.info,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            },
+                            trailing = {
+                                Text("${savedStreams.size} ›", color = p.textSecondary, fontSize = 12.sp)
+                            },
+                            onClick = { librarySection = "saved" }
+                        )
+                        YMenuRow(
+                            title = "Local files",
+                            badgeBg = if (isMono) p.pill else Color(0xFF172138),
+                            badgeContent = {
+                                androidx.compose.material3.Icon(
+                                    painter = androidx.compose.ui.res.painterResource(com.yplay.player.R.drawable.yp_library),
+                                    contentDescription = null,
+                                    tint = if (isMono) Color.White else p.info,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            },
+                            trailing = {
+                                Text("${videos.size} ›", color = p.textSecondary, fontSize = 12.sp)
+                            },
+                            showTopDivider = true,
+                            onClick = {
+                                controller.setLibraryTab(LibraryFilterTab.ALL)
+                                librarySection = "local"
+                            }
+                        )
+                        YMenuRow(
+                            title = "Folders",
+                            badgeBg = if (isMono) p.pill else Color(0xFF32241B),
+                            badgeContent = {
+                                androidx.compose.material3.Icon(
+                                    painter = androidx.compose.ui.res.painterResource(com.yplay.player.R.drawable.yp_save),
+                                    contentDescription = null,
+                                    tint = if (isMono) Color.White else p.gold,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            },
+                            trailing = {
+                                Text("${folders.size} ›", color = p.textSecondary, fontSize = 12.sp)
+                            },
+                            showTopDivider = true,
+                            onClick = {
+                                controller.setLibraryTab(LibraryFilterTab.FOLDERS)
+                                controller.setSelectedFolder(null)
+                                librarySection = "folders"
+                            }
+                        )
+                        YMenuRow(
+                            title = "Playlists",
+                            subtitle = "YouTube, Spotify & local",
+                            badgeBg = if (isMono) p.pill else Color(0xFF210A0D),
+                            badgeContent = {
+                                androidx.compose.material3.Icon(
+                                    painter = androidx.compose.ui.res.painterResource(com.yplay.player.R.drawable.yp_playlist),
+                                    contentDescription = null,
+                                    tint = if (isMono) Color.White else p.accent,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            },
+                            trailing = {
+                                Text("$playlistsCount ›", color = p.textSecondary, fontSize = 12.sp)
+                            },
+                            showTopDivider = true,
+                            onClick = { controller.openSubScreen(SubScreen.PLAYLISTS) }
+                        )
+                        YMenuRow(
+                            title = "Songs",
+                            subtitle = "All local audio",
+                            badgeBg = if (isMono) p.pill else Color(0xFF14271B),
+                            badgeContent = {
+                                androidx.compose.material3.Icon(
+                                    painter = androidx.compose.ui.res.painterResource(com.yplay.player.R.drawable.yp_audio),
+                                    contentDescription = null,
+                                    tint = if (isMono) Color.White else p.success,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            },
+                            trailing = {
+                                Text("${songs.size} ›", color = p.textSecondary, fontSize = 12.sp)
+                            },
+                            showTopDivider = true,
+                            onClick = { librarySection = "songs" }
+                        )
                     }
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
+                }
+            } else {
+                // Sub-view header chip to return to Library hub
+                item("lib_sub_back") {
                     Row(
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(42.dp)
-                            .clip(CircleShape)
-                            .background(p.input)
-                            .border(1.dp, p.border, CircleShape)
-                            .padding(horizontal = 14.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Box(modifier = Modifier.weight(1f)) {
-                            if (inlineQuery.isEmpty()) {
+                        YGhostChip(
+                            label = "← All Library",
+                            selected = true,
+                            onClick = {
+                                controller.setSelectedFolder(null)
+                                librarySection = "hub"
+                            }
+                        )
+                        if (librarySection == "local" || librarySection == "folders") {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                YGhostChip(label = "Refresh", onClick = { controller.refreshLocalVideos() })
+                                YAccentButton(text = "+ Add", onClick = { controller.launchVideoPicker() })
+                            }
+                        }
+                    }
+                }
+
+                if (librarySection == "local" || librarySection == "folders") {
+                    item("lib_search_sort") {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(44.dp)
+                                    .clip(CircleShape)
+                                    .background(p.input)
+                                    .border(1.dp, p.border, CircleShape)
+                                    .padding(horizontal = 14.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Box(modifier = Modifier.weight(1f)) {
+                                    if (inlineQuery.isEmpty()) {
+                                        Text(
+                                            text = "Search ${videos.size} local videos",
+                                            color = p.textMuted,
+                                            fontSize = 12.5.sp,
+                                            maxLines = 1
+                                        )
+                                    }
+                                    BasicTextField(
+                                        value = inlineQuery,
+                                        onValueChange = { inlineQuery = it },
+                                        singleLine = true,
+                                        textStyle = MaterialTheme.typography.bodyMedium.copy(color = p.textPrimary, fontSize = 12.5.sp),
+                                        cursorBrush = SolidColor(p.accent),
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+                                }
+                                if (inlineQuery.isNotEmpty()) {
+                                    SearchCloseIcon(isCloseMode = true, tint = p.textSecondary, onClick = { inlineQuery = "" })
+                                }
+                            }
+                            YGhostChip(
+                                label = "${sortLabels[sortMode]} ↓",
+                                onClick = { sortMode = (sortMode + 1) % sortLabels.size }
+                            )
+                        }
+                    }
+                }
+
+                when (librarySection) {
+                    "saved" -> {
+                        if (savedStreams.isEmpty()) {
+                            item("saved_empty") {
                                 Text(
-                                    text = "Search ${videos.size} local videos",
-                                    color = p.textMuted,
-                                    fontSize = 12.5.sp,
-                                    maxLines = 1
+                                    text = "No saved streams yet. Tap Save on any link in Stream.",
+                                    color = p.textSecondary,
+                                    fontSize = YTokens.TextBody,
+                                    modifier = Modifier.padding(vertical = YTokens.Space16)
                                 )
                             }
-                            BasicTextField(
-                                value = inlineQuery,
-                                onValueChange = { inlineQuery = it },
-                                singleLine = true,
-                                textStyle = MaterialTheme.typography.bodyMedium.copy(color = p.textPrimary, fontSize = 12.5.sp),
-                                cursorBrush = SolidColor(p.accent),
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                        }
-                        if (inlineQuery.isNotEmpty()) {
-                            SearchCloseIcon(isCloseMode = true, tint = p.textSecondary, onClick = { inlineQuery = "" })
-                        }
-                    }
-                    YGhostChip(
-                        label = "${sortLabels[sortMode]} ↓",
-                        onClick = { sortMode = (sortMode + 1) % sortLabels.size }
-                    )
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = if (showSavedOnly) "${savedStreams.size} saved streams" else "${displayedVideos.size} items · ${folders.size} folders",
-                        color = p.textSecondary,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Medium
-                    )
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        YGhostChip(label = "Refresh", onClick = { controller.refreshLocalVideos() })
-                        YAccentButton(text = "+ Add", onClick = { controller.launchVideoPicker() })
-                    }
-                }
-            }
-        }
-
-        if (showSavedOnly) {
-            if (savedStreams.isEmpty()) {
-                item("saved_empty") {
-                    Text(
-                        text = "No saved streams yet. Tap Save on any link in Stream.",
-                        color = p.textSecondary,
-                        fontSize = YTokens.TextBody,
-                        modifier = Modifier.padding(vertical = YTokens.Space16)
-                    )
-                }
-            } else {
-                items(savedStreams, key = { "saved_" + it.id }) { sItem ->
-                    val meta = sItem.subtitle.ifBlank { "Stream" }
-                    YFlatListRow(
-                        title = sItem.title,
-                        subtitle = if (sItem.durationSec > 0L) "$meta · ${formatDurationSec(sItem.durationSec)}" else meta,
-                        leading = {
-                            YProgressThumbnail(
-                                sourceUrl = sItem.sourceUrl,
-                                thumbUrl = sItem.thumbUrl,
-                                cornerRadius = YTokens.RadiusChip,
-                                modifier = Modifier.width(100.dp)
-                            )
-                        },
-                        onClick = { controller.playStreamUrl(sItem.sourceUrl, sItem.title) }
-                    )
-                }
-            }
-        } else if (!ui.hasMediaPermission && videos.isEmpty()) {
-            item("lib_perm") { PermissionLibraryCard(controller) }
-        } else if (ui.libraryTab == LibraryFilterTab.FOLDERS && ui.selectedFolder == null) {
-            items(folders, key = { it.first }) { (folderName, list) ->
-                val folderSize = list.sumOf { it.sizeBytes.coerceAtLeast(0L) }
-                YFlatListRow(
-                    title = folderName,
-                    subtitle = buildString {
-                        append("${list.size} videos")
-                        if (folderSize > 0L) append(" · ${StorageBreakdownCalculator.formatBytes(folderSize)}")
-                    },
-                    trailing = { ChevronIcon(tint = p.textMuted) },
-                    onClick = { controller.setSelectedFolder(folderName) }
-                )
-            }
-        } else {
-            if (ui.libraryTab == LibraryFilterTab.FOLDERS && ui.selectedFolder != null) {
-                item("folder_back") {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = YTokens.TouchTargetMin)
-                            .clickable { controller.setSelectedFolder(null) }
-                            .padding(vertical = 4.dp)
-                    ) {
-                        BackArrowIcon(size = 16.dp, tint = p.accentText, contentDescription = null)
-                        Spacer(Modifier.width(6.dp))
-                        Text("All folders / ${ui.selectedFolder}", color = p.accentText, fontSize = YTokens.TextBody, fontWeight = FontWeight.SemiBold)
-                    }
-                }
-            }
-            if (displayedVideos.isEmpty()) {
-                item("lib_empty") {
-                    Column(
-                        modifier = Modifier.fillMaxWidth().padding(vertical = YTokens.Space16),
-                        verticalArrangement = Arrangement.spacedBy(YTokens.Space12)
-                    ) {
-                        Text("No device videos found", color = p.textPrimary, fontSize = YTokens.TextTitle, fontWeight = FontWeight.SemiBold)
-                        Row(horizontalArrangement = Arrangement.spacedBy(YTokens.Space8)) {
-                            YAccentButton(text = "+ Add videos", onClick = { controller.launchVideoPicker() })
-                            YGhostChip(label = "Pick folder", onClick = { controller.launchFolderPicker() })
+                        } else {
+                            items(savedStreams, key = { "saved_" + it.id }) { sItem ->
+                                val meta = sItem.subtitle.ifBlank { "Stream" }
+                                YFlatListRow(
+                                    title = sItem.title,
+                                    subtitle = if (sItem.durationSec > 0L) "$meta · ${formatDurationSec(sItem.durationSec)}" else meta,
+                                    leading = {
+                                        YProgressThumbnail(
+                                            sourceUrl = sItem.sourceUrl,
+                                            thumbUrl = sItem.thumbUrl,
+                                            cornerRadius = YTokens.RadiusChip,
+                                            modifier = Modifier.width(100.dp)
+                                        )
+                                    },
+                                    onClick = { controller.playStreamUrl(sItem.sourceUrl, sItem.title) }
+                                )
+                            }
                         }
                     }
-                }
-            } else {
-                items(displayedVideos, key = { it.id }) { vid ->
-                    LocalVideoRowCard(video = vid, allVideos = displayedVideos, controller = controller)
+                    "songs" -> {
+                        if (songs.isEmpty()) {
+                            item("songs_empty") {
+                                Text(
+                                    text = "No local audio files yet. Download audio in MP3, Opus, or M4A to see your songs here.",
+                                    color = p.textSecondary,
+                                    fontSize = YTokens.TextBody,
+                                    modifier = Modifier.padding(vertical = YTokens.Space16)
+                                )
+                            }
+                        } else {
+                            items(songs, key = { "song_" + it.id }) { job ->
+                                val audioItem = PlayerQueueItem(
+                                    id = job.id,
+                                    title = job.outputName.ifBlank { job.title },
+                                    subtitle = "${job.format.uppercase()} • ${job.outputFolder}",
+                                    sourceUrl = job.savedUri.ifBlank { job.sourceUrl },
+                                    thumbUrl = job.thumbUrl,
+                                    isLocal = job.savedUri.isNotBlank(),
+                                    localUri = job.savedUri.takeIf { it.isNotBlank() }?.let { runCatching { Uri.parse(it) }.getOrNull() }
+                                )
+                                YFlatListRow(
+                                    title = audioItem.title,
+                                    subtitle = audioItem.subtitle,
+                                    leading = {
+                                        YProgressThumbnail(
+                                            sourceUrl = audioItem.sourceUrl,
+                                            thumbUrl = audioItem.thumbUrl,
+                                            cornerRadius = YTokens.RadiusChip,
+                                            modifier = Modifier.width(72.dp)
+                                        )
+                                    },
+                                    onClick = {
+                                        controller.startQueuePlayback(listOf(audioItem), 0)
+                                        if (!ui.audioOnly) controller.toggleAudioOnly()
+                                    }
+                                )
+                            }
+                        }
+                    }
+                    "folders" -> {
+                        if (!ui.hasMediaPermission && videos.isEmpty()) {
+                            item("lib_perm") { PermissionLibraryCard(controller) }
+                        } else if (ui.selectedFolder == null) {
+                            items(folders, key = { it.first }) { (folderName, list) ->
+                                val folderSize = list.sumOf { it.sizeBytes.coerceAtLeast(0L) }
+                                YFlatListRow(
+                                    title = folderName,
+                                    subtitle = buildString {
+                                        append("${list.size} videos")
+                                        if (folderSize > 0L) append(" · ${StorageBreakdownCalculator.formatBytes(folderSize)}")
+                                    },
+                                    trailing = { ChevronIcon(tint = p.textMuted) },
+                                    onClick = { controller.setSelectedFolder(folderName) }
+                                )
+                            }
+                        } else {
+                            item("folder_back") {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = YTokens.TouchTargetMin)
+                                        .clickable { controller.setSelectedFolder(null) }
+                                        .padding(vertical = 4.dp)
+                                ) {
+                                    BackArrowIcon(size = 16.dp, tint = p.accentText, contentDescription = null)
+                                    Spacer(Modifier.width(6.dp))
+                                    Text("All folders / ${ui.selectedFolder}", color = p.accentText, fontSize = YTokens.TextBody, fontWeight = FontWeight.SemiBold)
+                                }
+                            }
+                            items(displayedVideos, key = { it.id }) { vid ->
+                                LocalVideoRowCard(video = vid, allVideos = displayedVideos, controller = controller)
+                            }
+                        }
+                    }
+                    else -> {
+                        if (!ui.hasMediaPermission && videos.isEmpty()) {
+                            item("lib_perm") { PermissionLibraryCard(controller) }
+                        } else if (displayedVideos.isEmpty()) {
+                            item("lib_empty") {
+                                Column(
+                                    modifier = Modifier.fillMaxWidth().padding(vertical = YTokens.Space16),
+                                    verticalArrangement = Arrangement.spacedBy(YTokens.Space12)
+                                ) {
+                                    Text("No device videos found", color = p.textPrimary, fontSize = YTokens.TextTitle, fontWeight = FontWeight.SemiBold)
+                                    Row(horizontalArrangement = Arrangement.spacedBy(YTokens.Space8)) {
+                                        YAccentButton(text = "+ Add videos", onClick = { controller.launchVideoPicker() })
+                                        YGhostChip(label = "Pick folder", onClick = { controller.launchFolderPicker() })
+                                    }
+                                }
+                            }
+                        } else {
+                            items(displayedVideos, key = { it.id }) { vid ->
+                                LocalVideoRowCard(video = vid, allVideos = displayedVideos, controller = controller)
+                            }
+                        }
+                    }
                 }
             }
-        }
-
-        if (!showSavedOnly && savedStreams.isNotEmpty()) {
-            item("saved_streams_hdr") { YSectionLabel("Saved streams") }
-            items(savedStreams, key = { "saved_" + it.id }) { sItem ->
-                val meta = sItem.subtitle.ifBlank { "Stream" }
-                YFlatListRow(
-                    title = sItem.title,
-                    subtitle = if (sItem.durationSec > 0L) "$meta · ${formatDurationSec(sItem.durationSec)}" else meta,
-                    leading = {
-                        YProgressThumbnail(
-                            sourceUrl = sItem.sourceUrl,
-                            thumbUrl = sItem.thumbUrl,
-                            cornerRadius = YTokens.RadiusChip,
-                            modifier = Modifier.width(100.dp)
-                        )
-                    },
-                    onClick = { controller.playStreamUrl(sItem.sourceUrl, sItem.title) }
-                )
-            }
-        }
         }
     }
 }

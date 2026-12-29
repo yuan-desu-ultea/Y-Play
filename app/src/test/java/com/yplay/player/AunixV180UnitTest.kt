@@ -1,6 +1,7 @@
 package com.yplay.player
 
 import com.yplay.player.data.StorageBreakdownCalculator
+import com.yplay.player.data.XiTrueEngine
 import com.yplay.player.twins.TwinsCrypto
 import com.yplay.player.twins.memberAccentColor
 import com.yplay.player.ui.components.PlaylistSourceKind
@@ -92,5 +93,54 @@ class AunixV180UnitTest {
         assertEquals(PlaylistSourceKind.YOUTUBE, detectPlaylistSource("https://youtu.be/abc"))
         assertEquals(PlaylistSourceKind.SPOTIFY, detectPlaylistSource("https://open.spotify.com/playlist/37i9dQZF"))
         assertEquals(PlaylistSourceKind.LOCAL, detectPlaylistSource(""))
+    }
+
+    @Test
+    fun xitrueSummary_midnightAndMissedDayAndEmptyAndConsistency() {
+        // 1. Empty history -> all zeros, >= 5 weeks heatmap with 0 active squares
+        val emptySummary = XiTrueEngine.computeSummary(emptyList(), todayKey = "2026-12-29")
+        assertEquals(0L, emptySummary.totalWatchSeconds)
+        assertEquals(0L, emptySummary.bestDaySeconds)
+        assertEquals(0, emptySummary.streakDays)
+        val emptyGrid = XiTrueEngine.buildHeatmapGrid(emptyList(), weeks = 5, todayKey = "2026-12-29")
+        assertTrue(emptyGrid.columns.size >= 5)
+        assertEquals(0, emptyGrid.columns.flatten().count { it.level > 0 })
+
+        // 2. Midnight boundary: Dec 28 + Dec 29 active -> streak = 2, heatmap = 2 active squares
+        fun bucket(day: String, sec: Long, plays: Int = 1) = com.yplay.player.data.XiTrueStatBucket(
+            dayKey = day,
+            sourceCategory = "YouTube",
+            watchSeconds = sec,
+            audioSeconds = 0L,
+            videoSeconds = sec,
+            bgSeconds = 0L,
+            tapsCount = 1,
+            playsCount = plays,
+            pausesCount = 0,
+            completedCount = 0,
+            peakHour = 23,
+            updatedAt = 1_700_000_000_000L
+        )
+        val midnightBuckets = listOf(bucket("2026-12-28", 120L), bucket("2026-12-29", 300L))
+        val midSum = XiTrueEngine.computeSummary(midnightBuckets, todayKey = "2026-12-29")
+        assertEquals(420L, midSum.totalWatchSeconds)
+        assertEquals(300L, midSum.bestDaySeconds)
+        assertEquals(2, midSum.streakDays)
+        assertTrue(midSum.totalWatchSeconds >= midSum.bestDaySeconds)
+        val midGrid = XiTrueEngine.buildHeatmapGrid(midnightBuckets, weeks = 5, todayKey = "2026-12-29")
+        assertEquals(2, midGrid.columns.flatten().count { it.level > 0 })
+
+        // 3. Missed day: Dec 26 + Dec 27, missed Dec 28, active Dec 29 -> streak = 1, longest = 2
+        val missedBuckets = listOf(bucket("2026-12-26", 60L), bucket("2026-12-27", 90L), bucket("2026-12-29", 45L))
+        val missedSum = XiTrueEngine.computeSummary(missedBuckets, todayKey = "2026-12-29")
+        assertEquals(1, missedSum.streakDays)
+        assertEquals(2, missedSum.longestStreakDays)
+        val missedGrid = XiTrueEngine.buildHeatmapGrid(missedBuckets, weeks = 5, todayKey = "2026-12-29")
+        assertEquals(3, missedGrid.columns.flatten().count { it.level > 0 })
+
+        // 4. Timezone / dayKeyFromMs check: positive vs negative offset around UTC midnight produces local date
+        val utcMidnightMs = java.time.Instant.parse("2026-12-29T00:30:00Z").toEpochMilli()
+        val localKey = XiTrueEngine.dayKeyFromMs(utcMidnightMs)
+        assertTrue(localKey.matches(Regex("\\d{4}-\\d{2}-\\d{2}")))
     }
 }

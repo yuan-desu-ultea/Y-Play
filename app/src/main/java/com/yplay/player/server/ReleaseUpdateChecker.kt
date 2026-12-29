@@ -218,7 +218,7 @@ object ReleaseUpdateChecker {
                 .url(apiUrl)
                 .get()
                 .header("Accept", "application/vnd.github+json")
-                .header("User-Agent", "YPlay-Android/$currentVersion")
+                .header("User-Agent", "AUNIX-Android/$currentVersion")
                 .build()
             val responseBody = runCatching {
                 SharedHttpClient.instance.client.newCall(req).execute().use { resp ->

@@ -1,5 +1,6 @@
 package com.yplay.player.ui.screens
 
+import com.yplay.player.ui.components.YSelectOptionList
 import android.annotation.SuppressLint
 import android.webkit.CookieManager
 import android.webkit.WebView
@@ -129,68 +130,30 @@ fun SettingsScreen(
 
     val p = LocalYPlayPalette.current
     var query by rememberSaveable { mutableStateOf("") }
-    var playbackOpen by rememberSaveable { mutableStateOf(false) }
-    var networkOpen by rememberSaveable { mutableStateOf(false) }
-    var appOpen by rememberSaveable { mutableStateOf(false) }
-    var betaOpen by rememberSaveable { mutableStateOf(controller.settingsStore.isBetaOptIn()) }
-    var packageChoice by rememberSaveable { mutableStateOf(controller.updateManager.getPackageChoice().prefValue) }
+    var searchExpanded by rememberSaveable { mutableStateOf(false) }
 
     val q = query.trim().lowercase()
-    val forceExpand = q.isNotEmpty()
-
     val activeDnsName = YPlayDnsCatalog.infoFor(settings.dnsMode, settings.customDnsHost).displayName
 
-    val playbackRows = listOf(
-        Triple(SettingsSubPage.STREAMING, "Streaming", if (settings.defaultQuality == "auto") "Auto" else "${settings.defaultQuality}p"),
-        Triple(SettingsSubPage.GESTURES, "Gestures", "${settings.safeGestureMarginDp} dp"),
-        Triple(SettingsSubPage.SPEED, "Speed & cache", "${ui.nativeCacheBytes / (1024 * 1024)} MB"),
-        Triple(SettingsSubPage.SUBTITLES, "Subtitles", if (settings.subtitlesEnabled) "On" else "Off"),
-        Triple(SettingsSubPage.AUDIO, "Audio & EQ", settings.eqPreset.replaceFirstChar { it.uppercase() }),
-        Triple(SettingsSubPage.SOURCES, "Sources", "${settings.enabledSitesCount()} on"),
-        Triple(SettingsSubPage.LOGIN, "Cookies & login", cookieStatuses.count { it.isSignedIn }.let { if (it == 0) "None" else "$it on" }),
-        Triple(SettingsSubPage.DOWNLOADS, "Downloads", settings.downloadFormat.uppercase())
-    )
-
-    val appRows = listOf(
-        Triple(SettingsSubPage.APPEARANCE, "Appearance", settings.themeMode.replaceFirstChar { it.uppercase() }),
-        Triple(SettingsSubPage.NOTIFICATIONS, "Notifications", if (settings.notifPlaybackControls) "On" else "Off"),
-        Triple(SettingsSubPage.LANGUAGE, "Language & region", settings.effectiveCountryCode()),
-        Triple(SettingsSubPage.PRIVACY, "Privacy", if (settings.incognitoMode) "Incognito" else "Private"),
-        Triple(SettingsSubPage.BACKUP, "Backup", if (lastBackupMs > 0L) "Saved" else "Never"),
-        Triple(SettingsSubPage.DOCS, "Help & Reports", if (diagnostics.isNotEmpty()) "${diagnostics.size} log" else "Guide"),
-        Triple(SettingsSubPage.DEVELOPER, "Developer", "Diag")
-    )
-
-    // Hidden search keywords so trimming visible filler prose never breaks Settings search
     val rowKeywords = mapOf(
-        SettingsSubPage.STREAMING to "streaming quality resolution codec server backend",
-        SettingsSubPage.GESTURES to "gestures safe margins swipe brightness volume",
-        SettingsSubPage.SPEED to "speed cache buffer ram preload",
-        SettingsSubPage.SUBTITLES to "subtitles captions cc lrc lyrics",
-        SettingsSubPage.AUDIO to "audio equalizer eq bass preamp crossfade",
-        SettingsSubPage.SOURCES to "sources extractors sites extensions repo",
-        SettingsSubPage.LOGIN to "login cookies sign in auth",
-        SettingsSubPage.DOWNLOADS to "downloads mp4 mp3 opus m4a folder",
         SettingsSubPage.APPEARANCE to "appearance theme dark light mono display size scale",
+        SettingsSubPage.STREAMING to "streaming quality resolution codec server backend",
+        SettingsSubPage.NETWORK to "performance network dns adguard cloudflare quad9 speed cache buffer ram",
+        SettingsSubPage.AUDIO to "audio equalizer eq bass preamp crossfade",
+        SettingsSubPage.GESTURES to "gestures safe margins swipe brightness volume",
+        SettingsSubPage.SUBTITLES to "subtitles captions cc lrc lyrics",
+        SettingsSubPage.SOURCES to "sources extractors sites extensions repo",
+        SettingsSubPage.DOWNLOADS to "downloads mp4 mp3 opus m4a folder",
         SettingsSubPage.NOTIFICATIONS to "notifications media controls",
-        SettingsSubPage.LANGUAGE to "language region country feed",
+        SettingsSubPage.LANGUAGE to "language region country youtube feed",
         SettingsSubPage.PRIVACY to "privacy incognito history",
         SettingsSubPage.BACKUP to "backup restore export import",
+        SettingsSubPage.LOGIN to "login cookies sign in auth youtube",
         SettingsSubPage.DOCS to "help bug report guide ig code crash docs",
-        SettingsSubPage.DEVELOPER to "developer diagnostics timings card"
+        SettingsSubPage.DEVELOPER to "about developer diagnostics timings update beta package version"
     )
-    val networkKeywords = listOf("network", "dns", "adguard", "cloudflare", "quad9", "google", "nextdns", "private dns", "mobile", "data saver", "wifi")
-    val filteredPlayback = playbackRows.filter {
-        q.isEmpty() || it.second.lowercase().contains(q) || rowKeywords[it.first].orEmpty().contains(q)
-    }
-    val showNetworkCategory = q.isEmpty() ||
-        "network".contains(q) ||
-        activeDnsName.lowercase().contains(q) ||
-        networkKeywords.any { kw -> kw.contains(q) || q.contains(kw) }
-    val filteredApp = appRows.filter {
-        q.isEmpty() || it.second.lowercase().contains(q) || rowKeywords[it.first].orEmpty().contains(q)
-    }
     val rootListState = rememberLazyListState()
+    val isMono = p.accent == Color.White
 
     LazyColumn(
         state = rootListState,
@@ -203,327 +166,321 @@ fun SettingsScreen(
             top = 8.dp,
             bottom = bottomPadding.calculateBottomPadding() + 24.dp
         ),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        item("settings_search") {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .defaultMinSize(minHeight = 46.dp)
-                    .clip(CircleShape)
-                    .background(p.input)
-                    .border(1.dp, p.border, CircleShape)
-                    .padding(horizontal = 16.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Box(modifier = Modifier.weight(1f)) {
-                    if (query.isEmpty()) {
-                        Text("Search settings", color = p.textMuted, style = MaterialTheme.typography.bodyMedium)
-                    }
-                    BasicTextField(
-                        value = query,
-                        onValueChange = { query = it },
-                        singleLine = true,
-                        textStyle = MaterialTheme.typography.bodyMedium.copy(color = p.textPrimary),
-                        cursorBrush = SolidColor(p.accent),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-                SearchCloseIcon(
-                    isCloseMode = query.isNotEmpty(),
-                    tint = p.textSecondary,
-                    onClick = { if (query.isNotEmpty()) query = "" }
-                )
-            }
-        }
-
-        if (q.isEmpty() || listOf("profile", "avatar", "account", "handle", settings.xitrueDisplayName.lowercase()).any { it.contains(q) }) {
-            item("settings_accounts_group") {
-                val ytCount = cookieStatuses.count { it.isSignedIn }
-                val handle = settings.profileHandle.trim().removePrefix("@")
-                com.yplay.player.ui.components.YMenuGroupCard {
-                    com.yplay.player.ui.components.YMenuRow(
-                        title = "AUNIX Account",
-                        subtitle = buildString {
-                            if (handle.isNotBlank()) append("@$handle · ")
-                            append("Tier #${xithruSummary.rank.ordinal + 1} ${xithruSummary.rank.displayName}")
-                        },
-                        badgeBg = p.goldSoft,
-                        badgeContent = {
-                            YProfileAvatarBadge(
-                                displayName = settings.xitrueDisplayName,
-                                avatarPath = settings.profileAvatarPath,
-                                size = 32.dp
-                            )
-                        },
-                        trailing = {
-                            com.yplay.player.ui.components.YStatusPill(
-                                text = "Active",
-                                tone = com.yplay.player.ui.components.YPillTone.LIVE
-                            )
-                        },
-                        onClick = { controller.openSubScreen(SubScreen.PROFILE) }
-                    )
-                    com.yplay.player.ui.components.YMenuRow(
-                        title = "YouTube Account",
-                        subtitle = "Subs & History sync",
-                        badgeBg = p.accentSoft,
-                        badgeContent = { PlayTriangleIcon(size = 14.dp, tint = p.accentText) },
-                        trailing = {
-                            com.yplay.player.ui.components.YStatusPill(
-                                text = if (ytCount > 0) "Synced" else "Connect",
-                                tone = if (ytCount > 0) com.yplay.player.ui.components.YPillTone.LIVE else com.yplay.player.ui.components.YPillTone.MUTED
-                            )
-                        },
-                        showTopDivider = true,
-                        onClick = { controller.openSettingsSubPage(SettingsSubPage.LOGIN) }
-                    )
-                }
-            }
-        }
-
-        if (q.isEmpty() || "light dark mono theme appearance".contains(q)) {
-            item("settings_quick_theme") {
-                com.yplay.player.ui.components.YSimpleCard(
-                    cornerRadius = YTokens.RadiusCardSm,
-                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)
+        // Header: Settings (28sp) + 48dp circular Search button (Settings.html)
+        item("settings_header") {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().height(48.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                    Text(
+                        text = "Settings",
+                        color = p.textPrimary,
+                        fontFamily = com.yplay.player.ui.theme.AunixDisplayFont,
+                        fontSize = 28.sp,
+                        fontWeight = FontWeight.ExtraBold
+                    )
+                    Box(
+                        modifier = Modifier
+                            .size(48.dp)
+                            .clip(CircleShape)
+                            .background(p.surfaceSolid)
+                            .border(1.dp, p.border, CircleShape)
+                            .clickable {
+                                searchExpanded = !searchExpanded
+                                if (!searchExpanded) query = ""
+                            },
+                        contentAlignment = Alignment.Center
                     ) {
-                        Text("Light Mode", color = p.textPrimary, fontSize = 13.5.sp, fontWeight = FontWeight.Bold)
-                        com.yplay.player.ui.components.YBouncySwitch(
-                            checked = settings.themeMode == "light",
-                            onCheckedChange = { light ->
-                                controller.setThemeMode(if (light) "light" else "dark")
-                            }
+                        androidx.compose.material3.Icon(
+                            painter = androidx.compose.ui.res.painterResource(
+                                if (searchExpanded) com.yplay.player.R.drawable.yp_close
+                                else com.yplay.player.R.drawable.yp_search
+                            ),
+                            contentDescription = if (searchExpanded) "Close search" else "Search settings",
+                            tint = p.textPrimary,
+                            modifier = Modifier.size(22.dp)
                         )
                     }
                 }
-            }
-        }
-
-        if (diagnostics.isNotEmpty()) {
-            item("diag_alert_banner") {
-                val latest = diagnostics.first()
-                com.yplay.player.ui.components.YSimpleCard(
-                    cornerRadius = YTokens.RadiusCardSm,
-                    borderColor = p.accent.copy(alpha = 0.34f),
-                    containerColor = p.accentSoft,
-                    onClick = { controller.openSubScreen(SubScreen.HELP_REPORTS) }
-                ) {
+                AnimatedVisibility(visible = searchExpanded || q.isNotEmpty()) {
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .clip(CircleShape)
+                            .background(p.surfaceSolid)
+                            .border(1.dp, p.navBorder, CircleShape)
+                            .padding(horizontal = 18.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
-                            Text(
-                                text = if (latest.category == "CRASH") "Crash captured" else "${diagnostics.size} issue(s) logged",
-                                color = p.destructiveText,
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.ExtraBold
-                            )
-                            Text(
-                                text = "${latest.featureArea}: ${latest.summary}",
-                                color = p.textSecondary,
-                                fontSize = 11.sp,
-                                maxLines = 1
+                        Box(modifier = Modifier.weight(1f)) {
+                            if (query.isEmpty()) {
+                                Text("Search settings", color = p.textMuted, fontSize = 15.sp)
+                            }
+                            BasicTextField(
+                                value = query,
+                                onValueChange = { query = it },
+                                singleLine = true,
+                                textStyle = MaterialTheme.typography.bodyMedium.copy(color = p.textPrimary),
+                                cursorBrush = SolidColor(p.accent),
+                                modifier = Modifier.fillMaxWidth()
                             )
                         }
-                        com.yplay.player.ui.components.YStatusPill(
-                            text = "Report",
-                            tone = com.yplay.player.ui.components.YPillTone.SOLID_ACCENT
-                        )
+                        if (query.isNotEmpty()) {
+                            SearchCloseIcon(
+                                isCloseMode = true,
+                                tint = p.textSecondary,
+                                onClick = { query = "" }
+                            )
+                        }
                     }
                 }
             }
         }
 
-        // Core Settings Group (exact mockup: expanded cleanly, no hidden accordions!)
-        if (q.isEmpty() || showNetworkCategory || filteredPlayback.isNotEmpty()) {
-            item("grp_core_mockup") {
+        // Group 1: Accounts & management (§6)
+        val showAccountRow = q.isEmpty() || "aunix account profile avatar handle ${settings.xitrueDisplayName.lowercase()}".contains(q)
+        val showPrivacyRow = q.isEmpty() || rowKeywords[SettingsSubPage.PRIVACY].orEmpty().contains(q)
+        val showBackupRow = q.isEmpty() || rowKeywords[SettingsSubPage.BACKUP].orEmpty().contains(q)
+        if (showAccountRow || showPrivacyRow || showBackupRow) {
+            item("grp_accounts_label") {
+                Text(
+                    text = "Accounts & management",
+                    color = p.textSecondary,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(start = 8.dp)
+                )
+            }
+            item("grp_accounts_card") {
+                val ytCount = cookieStatuses.count { it.isSignedIn }
+                val handle = settings.profileHandle.trim().removePrefix("@")
+                var idx = 0
                 com.yplay.player.ui.components.YMenuGroupCard {
-                    var any = false
-                    if (q.isEmpty() || "streaming quality codec server".contains(q)) {
+                    if (showAccountRow) {
                         com.yplay.player.ui.components.YMenuRow(
-                            title = "Streaming & Quality",
-                            subtitle = if (settings.defaultQuality == "auto") "Auto · Hardware decode" else "${settings.defaultQuality}p · Hardware decode",
-                            badgeBg = p.accentSoft,
-                            badgeContent = { PlayTriangleIcon(size = 13.dp, tint = p.accentText) },
-                            onClick = { controller.openSettingsSubPage(SettingsSubPage.STREAMING) }
-                        )
-                        any = true
-                    }
-                    if (showNetworkCategory) {
-                        com.yplay.player.ui.components.YMenuRow(
-                            title = "Network & DNS",
-                            subtitle = "$activeDnsName · ${if (settings.audioOnlyOnMobileData) "Audio only on mobile" else "Private DoH"}",
-                            badgeBg = p.success.copy(alpha = 0.16f),
-                            badgeContent = { com.yplay.player.ui.components.YPulseDot(color = p.success, size = 8.dp) },
-                            trailing = {
-                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    com.yplay.player.ui.components.YStatusPill(text = activeDnsName, tone = com.yplay.player.ui.components.YPillTone.LIVE)
-                                    ChevronIcon(tint = p.textMuted, size = 14.dp)
-                                }
+                            title = settings.xitrueDisplayName.ifBlank { "AUNIX" },
+                            subtitle = buildString {
+                                if (handle.isNotBlank()) append("@$handle · ")
+                                append("${xithruSummary.rank.displayName} · Tier ${xithruSummary.rank.ordinal + 1}")
                             },
-                            showTopDivider = any,
-                            onClick = { controller.openSettingsSubPage(SettingsSubPage.NETWORK) }
-                        )
-                        any = true
-                    }
-                    if (q.isEmpty() || "audio eq equalizer bass".contains(q)) {
-                        com.yplay.player.ui.components.YMenuRow(
-                            title = "Audio & EQ",
-                            subtitle = "${settings.eqPreset.replaceFirstChar { it.uppercase() }} · 10-band float",
-                            badgeBg = p.infoSoft,
-                            badgeContent = { com.yplay.player.ui.icons.YAnimatedEqBars(active = false, tint = p.info, size = 15.dp) },
-                            showTopDivider = any,
-                            onClick = { controller.openSettingsSubPage(SettingsSubPage.AUDIO) }
-                        )
-                        any = true
-                    }
-                    if (q.isEmpty() || "appearance theme accent scale mono".contains(q)) {
-                        com.yplay.player.ui.components.YMenuRow(
-                            title = "Appearance & Scale",
-                            subtitle = "${settings.themeMode.replaceFirstChar { it.uppercase() }} · ${YTokens.presetDisplayLabel(settings.uiScalePreset)}",
                             badgeBg = p.goldSoft,
-                            badgeContent = { SettingsVectorGlyph(kind = "APPEARANCE", tint = p.gold) },
-                            showTopDivider = any,
-                            onClick = { controller.openSettingsSubPage(SettingsSubPage.APPEARANCE) }
+                            badgeContent = {
+                                YProfileAvatarBadge(
+                                    displayName = settings.xitrueDisplayName,
+                                    avatarPath = settings.profileAvatarPath,
+                                    size = 40.dp
+                                )
+                            },
+                            showTopDivider = idx++ > 0,
+                            onClick = { controller.openSubScreen(SubScreen.PROFILE) }
+                        )
+                    }
+                    if (showPrivacyRow) {
+                        com.yplay.player.ui.components.YMenuRow(
+                            title = "Privacy",
+                            subtitle = if (settings.incognitoMode) "Incognito active" else "On-device history",
+                            badgeBg = if (isMono) p.pill else Color(0xFF172138),
+                            badgeContent = {
+                                androidx.compose.material3.Icon(
+                                    painter = androidx.compose.ui.res.painterResource(com.yplay.player.R.drawable.yp_set_privacy),
+                                    contentDescription = null,
+                                    tint = if (isMono) Color.White else p.info,
+                                    modifier = Modifier.size(22.dp)
+                                )
+                            },
+                            showTopDivider = idx++ > 0,
+                            onClick = { controller.openSettingsSubPage(SettingsSubPage.PRIVACY) }
+                        )
+                    }
+                    if (showBackupRow) {
+                        com.yplay.player.ui.components.YMenuRow(
+                            title = "Backup & Restore",
+                            subtitle = if (lastBackupMs > 0L) "Backup saved" else ".zip & JSON export & import",
+                            badgeBg = if (isMono) p.pill else Color(0xFF172138),
+                            badgeContent = {
+                                androidx.compose.material3.Icon(
+                                    painter = androidx.compose.ui.res.painterResource(com.yplay.player.R.drawable.yp_set_backup),
+                                    contentDescription = null,
+                                    tint = if (isMono) Color.White else p.info,
+                                    modifier = Modifier.size(22.dp)
+                                )
+                            },
+                            showTopDivider = idx++ > 0,
+                            onClick = { controller.openSettingsSubPage(SettingsSubPage.BACKUP) }
                         )
                     }
                 }
             }
         }
 
-        // All Remaining Sub-Pages Group Card (zero buried settings — crisp 1.8dp vector icons)
-        val morePages = listOf(
-            Triple(SettingsSubPage.GESTURES, "Gestures & Margins", "${settings.safeGestureMarginDp}dp deadzone"),
-            Triple(SettingsSubPage.SPEED, "Speed & Cache", "${ui.nativeCacheBytes / (1024 * 1024)} MB"),
-            Triple(SettingsSubPage.SUBTITLES, "Subtitles & Lyrics", if (settings.subtitlesEnabled) "CC On" else "CC Off"),
-            Triple(SettingsSubPage.SOURCES, "Sources & Extractors", "${settings.enabledSitesCount()} enabled"),
-            Triple(SettingsSubPage.DOWNLOADS, "Downloads Settings", settings.downloadFormat.uppercase()),
-            Triple(SettingsSubPage.NOTIFICATIONS, "Notifications", if (settings.notifPlaybackControls) "On" else "Off"),
-            Triple(SettingsSubPage.LANGUAGE, "Language & Region", settings.effectiveCountryCode()),
-            Triple(SettingsSubPage.PRIVACY, "Privacy", if (settings.incognitoMode) "Incognito" else "Private"),
-            Triple(SettingsSubPage.BACKUP, "Backup & Restore", if (lastBackupMs > 0L) "Saved" else "Never")
+        // Group 2: Playback & look (§6)
+        val playbackItems = listOf(
+            Triple(SettingsSubPage.APPEARANCE, "Appearance", com.yplay.player.R.drawable.yp_set_appearance),
+            Triple(SettingsSubPage.STREAMING, "Streaming and quality", com.yplay.player.R.drawable.yp_set_streaming),
+            Triple(SettingsSubPage.NETWORK, "Performance", com.yplay.player.R.drawable.yp_set_speed_cache),
+            Triple(SettingsSubPage.AUDIO, "Audio and EQ", com.yplay.player.R.drawable.yp_set_audio_eq),
+            Triple(SettingsSubPage.GESTURES, "Gestures", com.yplay.player.R.drawable.yp_set_gestures),
+            Triple(SettingsSubPage.SUBTITLES, "Subtitles and lyrics", com.yplay.player.R.drawable.yp_set_subtitles)
         ).filter { (page, label, _) ->
             q.isEmpty() || label.lowercase().contains(q) || rowKeywords[page].orEmpty().contains(q)
         }
-        if (morePages.isNotEmpty() || q.isEmpty()) {
-            item("grp_more_mockup") {
+        if (playbackItems.isNotEmpty()) {
+            item("grp_playback_label") {
+                Text(
+                    text = "Playback & look",
+                    color = p.textSecondary,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(start = 8.dp)
+                )
+            }
+            item("grp_playback_card") {
                 com.yplay.player.ui.components.YMenuGroupCard {
-                    morePages.forEachIndexed { idx, (page, label, valTxt) ->
+                    playbackItems.forEachIndexed { idx, (page, label, iconRes) ->
+                        val isAppearance = page == SettingsSubPage.APPEARANCE
+                        val tint = when {
+                            isMono -> Color.White
+                            isAppearance -> p.gold
+                            else -> p.success
+                        }
+                        val bg = when {
+                            isMono -> p.pill
+                            isAppearance -> Color(0xFF32241B)
+                            else -> Color(0xFF14271B)
+                        }
+                        val sub = when (page) {
+                            SettingsSubPage.APPEARANCE -> "${settings.themeMode.replaceFirstChar { it.uppercase() }} · ${YTokens.presetDisplayLabel(settings.uiScalePreset)}"
+                            SettingsSubPage.NETWORK -> "$activeDnsName · ${ui.nativeCacheBytes / (1024 * 1024)} MB"
+                            else -> null
+                        }
                         com.yplay.player.ui.components.YMenuRow(
                             title = label,
-                            subtitle = valTxt,
-                            badgeBg = p.pill,
-                            badgeContent = { SettingsVectorGlyph(kind = page.name, tint = p.textSecondary) },
+                            subtitle = sub,
+                            badgeBg = bg,
+                            badgeContent = {
+                                androidx.compose.material3.Icon(
+                                    painter = androidx.compose.ui.res.painterResource(iconRes),
+                                    contentDescription = null,
+                                    tint = tint,
+                                    modifier = Modifier.size(22.dp)
+                                )
+                            },
                             showTopDivider = idx > 0,
                             onClick = { controller.openSettingsSubPage(page) }
                         )
                     }
-                    if (q.isEmpty() || "help report docs bug crash".contains(q)) {
+                }
+            }
+        }
+
+        // Group 3: App (§6)
+        val appItems = listOf(
+            Triple(SettingsSubPage.DOWNLOADS, "Downloads", com.yplay.player.R.drawable.yp_set_downloads),
+            Triple(SettingsSubPage.NOTIFICATIONS, "Notifications", com.yplay.player.R.drawable.yp_set_notifications),
+            Triple(SettingsSubPage.LANGUAGE, "Language & Region", com.yplay.player.R.drawable.yp_set_language)
+        ).filter { (page, label, _) ->
+            q.isEmpty() || label.lowercase().contains(q) || rowKeywords[page].orEmpty().contains(q)
+        }
+        if (appItems.isNotEmpty()) {
+            item("grp_app_label") {
+                Text(
+                    text = "App",
+                    color = p.textSecondary,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(start = 8.dp)
+                )
+            }
+            item("grp_app_card") {
+                com.yplay.player.ui.components.YMenuGroupCard {
+                    appItems.forEachIndexed { idx, (page, label, iconRes) ->
+                        val sub = when (page) {
+                            SettingsSubPage.SOURCES -> "${settings.enabledSitesCount()} enabled"
+                            SettingsSubPage.DOWNLOADS -> settings.downloadFormat.uppercase()
+                            SettingsSubPage.LANGUAGE -> settings.effectiveCountryCode()
+                            else -> null
+                        }
                         com.yplay.player.ui.components.YMenuRow(
-                            title = "Help & Reports",
-                            subtitle = if (diagnostics.isNotEmpty()) "${diagnostics.size} log" else "FAQ & diagnostics",
-                            badgeBg = p.pill,
-                            badgeContent = { SettingsVectorGlyph(kind = "HELP", tint = p.textSecondary) },
-                            showTopDivider = morePages.isNotEmpty(),
-                            onClick = { controller.openSubScreen(SubScreen.HELP_REPORTS) }
-                        )
-                    }
-                    if (q.isEmpty() || "onboarding welcome replay".contains(q)) {
-                        com.yplay.player.ui.components.YMenuRow(
-                            title = "Replay Onboarding",
-                            subtitle = "5-page accent welcome",
-                            badgeBg = p.accentSoft,
-                            badgeContent = { SettingsVectorGlyph(kind = "REPLAY", tint = p.accentText) },
-                            showTopDivider = true,
-                            onClick = { controller.openSubScreen(SubScreen.ONBOARDING) }
-                        )
-                    }
-                    if (q.isEmpty() || "developer diag timings".contains(q)) {
-                        com.yplay.player.ui.components.YMenuRow(
-                            title = "Developer / Diag",
-                            subtitle = "v${BuildConfig.VERSION_NAME} · Build ${BuildConfig.VERSION_CODE}",
-                            badgeBg = p.pill,
-                            badgeContent = { SettingsVectorGlyph(kind = "INFO", tint = p.textSecondary) },
-                            showTopDivider = true,
-                            onClick = { controller.openSettingsSubPage(SettingsSubPage.DEVELOPER) }
+                            title = label,
+                            subtitle = sub,
+                            badgeBg = if (isMono) p.pill else Color(0xFF172138),
+                            badgeContent = {
+                                androidx.compose.material3.Icon(
+                                    painter = androidx.compose.ui.res.painterResource(iconRes),
+                                    contentDescription = null,
+                                    tint = if (isMono) Color.White else p.info,
+                                    modifier = Modifier.size(22.dp)
+                                )
+                            },
+                            showTopDivider = idx > 0,
+                            onClick = { controller.openSettingsSubPage(page) }
                         )
                     }
                 }
             }
         }
 
-        // Group 3: Open Beta & Updates + About (matching Settings.dc.html)
-        item("grp_updates_about") {
-            YMatteCard(contentPadding = PaddingValues(14.dp)) {
-                YToggleRow(
-                    title = "Open Beta",
-                    checked = betaOpen,
-                    onCheckedChange = { next ->
-                        betaOpen = next
-                        controller.settingsStore.setBetaOptIn(next)
+        // Group 4: Support (§6)
+        val showHelp = q.isEmpty() || rowKeywords[SettingsSubPage.DOCS].orEmpty().contains(q)
+        val showAbout = q.isEmpty() || rowKeywords[SettingsSubPage.DEVELOPER].orEmpty().contains(q)
+        if (showHelp || showAbout) {
+            item("grp_support_label") {
+                Text(
+                    text = "Support",
+                    color = p.textSecondary,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(start = 8.dp)
+                )
+            }
+            item("grp_support_card") {
+                var idx = 0
+                val issueLabel = when (val n = diagnostics.size) {
+                    0 -> "No issues recorded"
+                    1 -> "1 issue to report"
+                    else -> "$n issues to report"
+                }
+                com.yplay.player.ui.components.YMenuGroupCard {
+                    if (showHelp) {
+                        com.yplay.player.ui.components.YMenuRow(
+                            title = "Help & Reports",
+                            subtitle = issueLabel,
+                            badgeBg = if (isMono) p.pill else Color(0xFF172138),
+                            badgeContent = {
+                                androidx.compose.material3.Icon(
+                                    painter = androidx.compose.ui.res.painterResource(com.yplay.player.R.drawable.yp_set_help),
+                                    contentDescription = null,
+                                    tint = if (isMono) Color.White else p.info,
+                                    modifier = Modifier.size(22.dp)
+                                )
+                            },
+                            showTopDivider = idx++ > 0,
+                            onClick = { controller.openSubScreen(SubScreen.HELP_REPORTS) }
+                        )
                     }
-                )
-                YDivider()
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Update package", color = p.textPrimary, style = MaterialTheme.typography.titleMedium)
-                    YSegmentedPills(
-                        options = listOf(
-                            UpdatePackageChoice.ASK.prefValue to "Ask",
-                            UpdatePackageChoice.SMALL.prefValue to "Small",
-                            UpdatePackageChoice.UNIVERSAL.prefValue to "Universal"
-                        ),
-                        selectedKey = packageChoice,
-                        onSelect = { raw ->
-                            packageChoice = raw
-                            controller.updateManager.setPackageChoice(UpdatePackageChoice.fromPref(raw))
-                        }
-                    )
+                    if (showAbout) {
+                        com.yplay.player.ui.components.YMenuRow(
+                            title = "About and diagnostics",
+                            subtitle = "v${BuildConfig.VERSION_NAME} · Build ${BuildConfig.VERSION_CODE}",
+                            badgeBg = if (isMono) p.pill else Color(0xFF172138),
+                            badgeContent = {
+                                androidx.compose.material3.Icon(
+                                    painter = androidx.compose.ui.res.painterResource(com.yplay.player.R.drawable.yp_set_developer),
+                                    contentDescription = null,
+                                    tint = if (isMono) Color.White else p.info,
+                                    modifier = Modifier.size(22.dp)
+                                )
+                            },
+                            showTopDivider = idx++ > 0,
+                            onClick = { controller.openSettingsSubPage(SettingsSubPage.DEVELOPER) }
+                        )
+                    }
                 }
-                YDivider()
-                val updateStatus = when (updateState) {
-                    is UpdateState.Checking -> "Checking..."
-                    is UpdateState.Available -> "v${updateState.manifest.versionName}"
-                    is UpdateState.Downloading -> "${(updateState.progressFraction * 100).roundToInt().coerceAtLeast(0)}%"
-                    is UpdateState.Verifying -> "Verifying"
-                    is UpdateState.Installing -> "Installing"
-                    is UpdateState.NeedsUnknownAppsPermission -> "Allow"
-                    is UpdateState.UpToDate -> "Up to date"
-                    is UpdateState.Failed -> "Failed"
-                    else -> "v${BuildConfig.VERSION_NAME}"
-                }
-                val updateDot = when (updateState) {
-                    is UpdateState.Available -> p.accent
-                    is UpdateState.UpToDate -> p.success
-                    is UpdateState.Failed -> p.destructiveText
-                    else -> null
-                }
-                YSettingsNavRow(
-                    title = "Check for updates",
-                    valueBadge = updateStatus,
-                    statusDotColor = updateDot,
-                    onClick = { controller.updateManager.checkManually() }
-                )
-                YDivider()
-                YSettingsNavRow(
-                    title = "Switch APK package",
-                    valueBadge = Build.SUPPORTED_ABIS.firstOrNull() ?: "APK",
-                    onClick = { controller.updateManager.openPackageSwitcher() }
-                )
-                YDivider()
-                YSettingsNavRow(
-                    title = "About AUNIX",
-                    valueBadge = "v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
-                    onClick = { controller.setShowAboutDialog(true) }
-                )
             }
         }
     }
@@ -575,69 +532,94 @@ private fun SettingsSubPageHost(
             when (sub) {
                 SettingsSubPage.NETWORK -> {
                     val activeInfo = YPlayDnsCatalog.infoFor(settings.dnsMode, settings.customDnsHost)
-                    Column(verticalArrangement = Arrangement.spacedBy(YTokens.Space12)) {
-                        com.yplay.player.ui.components.YUnderlineTabs(
-                            options = listOf("DNS", "Sources", "Subtitles", "Quality"),
-                            selectedIndex = 0,
-                            onSelect = { idx ->
-                                when (idx) {
-                                    1 -> controller.openSettingsSubPage(SettingsSubPage.SOURCES)
-                                    2 -> controller.openSettingsSubPage(SettingsSubPage.SUBTITLES)
-                                    3 -> controller.openSettingsSubPage(SettingsSubPage.STREAMING)
-                                }
-                            }
+                    var perfTab by rememberSaveable { mutableStateOf("dns") }
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        YSegmentedPills(
+                            options = listOf("dns" to "Network & DNS", "cache" to "Speed & Cache"),
+                            selectedKey = perfTab,
+                            onSelect = { perfTab = it }
                         )
-                        YMatteCard {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                YSectionLabel("Private DNS")
+                        if (perfTab == "dns") {
+                            YMatteCard(cornerRadius = 24.dp) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    YSectionLabel("Private DNS")
+                                    Text(
+                                        text = activeInfo.displayName,
+                                        color = p.accentText,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                }
                                 Text(
-                                    text = activeInfo.displayName,
-                                    color = p.accentText,
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.SemiBold
+                                    text = "Choose your encrypted DNS provider or type a custom hostname (e.g. ${YPlayDnsCatalog.CUSTOM_PLACEHOLDER}). Enforced across streams, downloads, and sniffing.",
+                                    color = p.textSecondary,
+                                    style = MaterialTheme.typography.bodyMedium
+                                )
+                                Spacer(Modifier.height(10.dp))
+                                DnsSelectorBlock(
+                                    selectedDnsMode = settings.dnsMode,
+                                    customDnsHost = settings.customDnsHost,
+                                    onSelectDns = { mode ->
+                                        controller.settingsStore.update { it.copy(dnsMode = mode) }
+                                        controller.showToast("DNS switched to ${YPlayDnsCatalog.infoFor(mode, settings.customDnsHost).displayName}")
+                                    },
+                                    onUpdateCustomDnsHost = { host ->
+                                        controller.settingsStore.update { it.copy(customDnsHost = host) }
+                                    }
                                 )
                             }
-                            Text(
-                                text = "Choose your encrypted DNS provider or type a custom hostname (e.g. ${YPlayDnsCatalog.CUSTOM_PLACEHOLDER}). Enforced across streams, downloads, and sniffing.",
-                                color = p.textSecondary,
-                                style = MaterialTheme.typography.bodyMedium
-                            )
-                            Spacer(Modifier.height(10.dp))
-                            DnsSelectorBlock(
-                                selectedDnsMode = settings.dnsMode,
-                                customDnsHost = settings.customDnsHost,
-                                onSelectDns = { mode ->
-                                    controller.settingsStore.update { it.copy(dnsMode = mode) }
-                                    controller.showToast("DNS switched to ${YPlayDnsCatalog.infoFor(mode, settings.customDnsHost).displayName}")
-                                },
-                                onUpdateCustomDnsHost = { host ->
-                                    controller.settingsStore.update { it.copy(customDnsHost = host) }
-                                }
-                            )
-                        }
-                        YMatteCard {
-                            YSectionLabel("Mobile data & routing")
-                            YToggleRow(
-                                title = "Data saver on mobile",
-                                subtitle = "Cap cellular streams to 480p",
-                                checked = settings.dataSaverMax480p,
-                                onCheckedChange = { c -> controller.settingsStore.update { it.copy(dataSaverMax480p = c) } }
-                            )
-                            YToggleRow(
-                                title = "Audio only on mobile data",
-                                checked = settings.audioOnlyOnMobileData,
-                                onCheckedChange = { c -> controller.settingsStore.update { it.copy(audioOnlyOnMobileData = c) } }
-                            )
-                            YDivider()
-                            YSettingsNavRow(
-                                title = "Extractor & stream server",
-                                valueBadge = settings.serverMode.replaceFirstChar { it.uppercase() },
-                                onClick = { controller.openSettingsSubPage(SettingsSubPage.STREAMING) }
-                            )
+                            YMatteCard(cornerRadius = 24.dp) {
+                                YSectionLabel("Mobile data & routing")
+                                YToggleRow(
+                                    title = "Data saver on mobile",
+                                    subtitle = "Cap cellular streams to 480p",
+                                    checked = settings.dataSaverMax480p,
+                                    onCheckedChange = { c -> controller.settingsStore.update { it.copy(dataSaverMax480p = c) } }
+                                )
+                                YToggleRow(
+                                    title = "Audio only on mobile data",
+                                    checked = settings.audioOnlyOnMobileData,
+                                    onCheckedChange = { c -> controller.settingsStore.update { it.copy(audioOnlyOnMobileData = c) } }
+                                )
+                                YDivider()
+                                YSettingsNavRow(
+                                    title = "Extractor & stream server",
+                                    valueBadge = settings.serverMode.replaceFirstChar { it.uppercase() },
+                                    onClick = { controller.openSettingsSubPage(SettingsSubPage.STREAMING) }
+                                )
+                            }
+                        } else {
+                            YMatteCard(cornerRadius = 24.dp) {
+                                YSectionLabel("Pre-resolve next items in queue")
+                                YSegmentedPills(
+                                    options = listOf("0" to "Off", "1" to "1", "2" to "2", "3" to "3"),
+                                    selectedKey = settings.preResolveCount.toString(),
+                                    onSelect = { v -> controller.settingsStore.update { it.copy(preResolveCount = v.toInt()) } }
+                                )
+                                YToggleRow(
+                                    title = "Pre-resolve on Wi-Fi only",
+                                    checked = settings.preResolveWifiOnly,
+                                    onCheckedChange = { c -> controller.settingsStore.update { it.copy(preResolveWifiOnly = c) } }
+                                )
+                                YToggleRow(
+                                    title = "Keep standby warm ExoPlayer",
+                                    subtitle = "Eliminates player startup lag on Up Next transitions",
+                                    checked = settings.warmPlayerEnabled,
+                                    onCheckedChange = { c -> controller.settingsStore.update { it.copy(warmPlayerEnabled = c) } }
+                                )
+                                YDivider()
+                                Text(
+                                    text = "Media disk cache: ${ui.nativeCacheBytes / (1024 * 1024)} MB · Stream cache: ${ui.streamCacheEntries} links",
+                                    color = p.textPrimary,
+                                    style = MaterialTheme.typography.bodyMedium
+                                )
+                                Spacer(Modifier.height(10.dp))
+                                YSecondaryPill(text = "Clear all caches", destructive = true, onClick = { controller.clearAllCaches() })
+                            }
                         }
                     }
                 }
@@ -645,11 +627,11 @@ private fun SettingsSubPageHost(
                 SettingsSubPage.APPEARANCE -> {
                     YMatteCard {
                         YSectionLabel("Theme")
-                        YSegmentedPills(
+                        YSelectOptionList(
                             options = listOf(
                                 "dark" to "Dark",
                                 "light" to "Light",
-                                "mono" to "Mono B&W",
+                                "mono" to "Monochrome (B&W)",
                                 "system" to "System"
                             ),
                             selectedKey = settings.themeMode,
@@ -665,20 +647,16 @@ private fun SettingsSubPageHost(
                             "#7C3AED" to "Plum",
                             "#E11D48" to "Rose"
                         )
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            accents.forEach { (hex, label) ->
-                                YSecondaryPill(
-                                    text = label,
-                                    selected = settings.accentHex.equals(hex, true),
-                                    onClick = { controller.settingsStore.update { it.copy(accentHex = hex) } }
-                                )
-                            }
-                        }
+                        YSelectOptionList(
+                            options = accents,
+                            selectedKey = accents.firstOrNull { (hex, _) -> settings.accentHex.equals(hex, true) }?.first ?: "#E50924",
+                            onSelect = { hex -> controller.settingsStore.update { it.copy(accentHex = hex) } }
+                        )
                         Spacer(Modifier.height(12.dp))
                         YSectionLabel("Display size")
-                        YSegmentedPills(
+                        YSelectOptionList(
                             options = listOf(
-                                "v_small" to "V Small",
+                                "v_small" to "Very Small",
                                 "small" to "Small",
                                 "default" to "Default",
                                 "large" to "Large"
@@ -688,14 +666,14 @@ private fun SettingsSubPageHost(
                         )
                         Spacer(Modifier.height(12.dp))
                         YSectionLabel("Motion & performance")
-                        YSegmentedPills(
+                        YSelectOptionList(
                             options = listOf("smooth" to "Smooth", "snappy" to "Snappy", "off" to "Off"),
                             selectedKey = settings.motionMode,
                             onSelect = { m -> controller.settingsStore.update { it.copy(motionMode = m) } }
                         )
                         Spacer(Modifier.height(10.dp))
                         YSectionLabel("CPU / Thermal profile")
-                        YSegmentedPills(
+                        YSelectOptionList(
                             options = listOf("auto" to "Auto", "balanced" to "Balanced", "lite" to "Lite"),
                             selectedKey = settings.perfMode,
                             onSelect = { m -> controller.settingsStore.update { it.copy(perfMode = m) } }
@@ -719,14 +697,14 @@ private fun SettingsSubPageHost(
                 SettingsSubPage.STREAMING -> {
                     YMatteCard {
                         YSectionLabel("Default quality")
-                        YSegmentedPills(
-                            options = listOf("auto" to "Auto", "2160" to "4K", "1080" to "1080p", "720" to "720p", "480" to "480p", "audio" to "Audio"),
+                        YSelectOptionList(
+                            options = listOf("auto" to "Auto", "2160" to "4K (2160p)", "1080" to "1080p", "720" to "720p", "480" to "480p", "audio" to "Audio only"),
                             selectedKey = settings.defaultQuality,
                             onSelect = { q -> controller.settingsStore.update { it.copy(defaultQuality = q) } }
                         )
                         Spacer(Modifier.height(10.dp))
                         YSectionLabel("Preferred video codec")
-                        YSegmentedPills(
+                        YSelectOptionList(
                             options = listOf("auto" to "Auto", "vp9" to "VP9", "av1" to "AV1", "h264" to "H.264"),
                             selectedKey = settings.preferredCodec,
                             onSelect = { c -> controller.settingsStore.update { it.copy(preferredCodec = c) } }
@@ -764,75 +742,128 @@ private fun SettingsSubPageHost(
                 }
 
                 SettingsSubPage.GESTURES -> {
-                    YMatteCard {
-                        YToggleRow(
-                            title = "Left edge brightness swipe",
-                            checked = settings.brightnessSwipe,
-                            onCheckedChange = { c -> controller.settingsStore.update { it.copy(brightnessSwipe = c, edgeGestures = c || it.volumeSwipe) } }
-                        )
-                        YToggleRow(
-                            title = "Right edge volume swipe",
-                            checked = settings.volumeSwipe,
-                            onCheckedChange = { c -> controller.settingsStore.update { it.copy(volumeSwipe = c, edgeGestures = it.brightnessSwipe || c) } }
-                        )
-                        YToggleRow(
-                            title = "Center horizontal swipe seek",
-                            checked = settings.swipeSeek,
-                            onCheckedChange = { c -> controller.settingsStore.update { it.copy(swipeSeek = c) } }
-                        )
-                        YSectionLabel("HUD auto-hide delay")
-                        YSegmentedPills(
-                            options = listOf("2000" to "2s", "3000" to "3s", "5000" to "5s", "0" to "Never"),
-                            selectedKey = settings.hudHideDelayMs.toString(),
-                            onSelect = { v -> controller.settingsStore.update { it.copy(hudHideDelayMs = v.toLong()) } }
-                        )
-                        Spacer(Modifier.height(10.dp))
-                        YSectionLabel("Default player fit")
-                        YSegmentedPills(
-                            options = listOf("fit" to "Fit", "fill" to "Fill", "stretch" to "Stretch"),
-                            selectedKey = settings.aspectMode,
-                            onSelect = { v -> controller.settingsStore.update { it.copy(aspectMode = v) } }
-                        )
-                        Spacer(Modifier.height(10.dp))
-                        YSectionLabel("Fullscreen orientation")
-                        YSegmentedPills(
-                            options = listOf("auto" to "Auto", "landscape" to "Landscape", "portrait" to "Portrait"),
-                            selectedKey = settings.orientationMode,
-                            onSelect = { v -> controller.settingsStore.update { it.copy(orientationMode = v) } }
-                        )
-                        Spacer(Modifier.height(10.dp))
-                        YSectionLabel("Double-tap skip")
-                        YSegmentedPills(
-                            options = listOf("5" to "5s", "10" to "10s", "15" to "15s", "30" to "30s"),
-                            selectedKey = settings.doubleTapSkipSec.toString(),
-                            onSelect = { v -> controller.settingsStore.update { it.copy(doubleTapSkipSec = v.toInt()) } }
-                        )
-                        Spacer(Modifier.height(10.dp))
-                        YSectionLabel("Safe gesture margin (Android back-swipe guard)")
-                        YSegmentedPills(
-                            options = listOf("0" to "Off", "12" to "12 dp", "20" to "20 dp", "32" to "32 dp"),
-                            selectedKey = settings.safeGestureMarginDp.toString(),
-                            onSelect = { v -> controller.settingsStore.update { it.copy(safeGestureMarginDp = v.toInt()) } }
-                        )
-                        Spacer(Modifier.height(10.dp))
-                        YSectionLabel("Strip width")
-                        YSegmentedPills(
-                            options = listOf("72" to "72 dp", "92" to "92 dp", "116" to "116 dp"),
-                            selectedKey = settings.gestureStripWidthDp.toString(),
-                            onSelect = { v -> controller.settingsStore.update { it.copy(gestureStripWidthDp = v.toInt()) } }
-                        )
-                        YToggleRow(
-                            title = "Show live zone overlay in player",
-                            subtitle = "Highlights safe margins & left/center/right gesture zones",
-                            checked = settings.showGestureOverlay,
-                            onCheckedChange = { c -> controller.settingsStore.update { it.copy(showGestureOverlay = c) } }
-                        )
-                        // Visual Preview Diagram matching PlayerP-safe.dc.html
-                        Spacer(Modifier.height(8.dp))
-                        GesturePreviewDiagram(
-                            safeMarginDp = settings.safeGestureMarginDp,
-                            stripWidthDp = settings.gestureStripWidthDp
-                        )
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        YMatteCard(cornerRadius = 24.dp, contentPadding = PaddingValues(14.dp)) {
+                            GesturePreviewDiagram(
+                                safeMarginDp = settings.safeGestureMarginDp,
+                                stripWidthDp = settings.gestureStripWidthDp,
+                                brightnessEnabled = settings.brightnessSwipe,
+                                seekEnabled = settings.swipeSeek,
+                                volumeEnabled = settings.volumeSwipe
+                            )
+                            Spacer(Modifier.height(8.dp))
+                            Text(
+                                text = "Swipes work in landscape fullscreen only",
+                                color = p.textSecondary,
+                                fontSize = 12.sp,
+                                modifier = Modifier.fillMaxWidth(),
+                                textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                            )
+                        }
+                        YSectionLabel("Swipes")
+                        YMatteCard(cornerRadius = 24.dp) {
+                            YToggleRow(
+                                title = "Brightness",
+                                subtitle = "Swipe up or down, left side",
+                                checked = settings.brightnessSwipe,
+                                onCheckedChange = { c -> controller.settingsStore.update { it.copy(brightnessSwipe = c, edgeGestures = c || it.volumeSwipe) } }
+                            )
+                            YToggleRow(
+                                title = "Volume",
+                                subtitle = "Swipe up or down, right side",
+                                checked = settings.volumeSwipe,
+                                onCheckedChange = { c -> controller.settingsStore.update { it.copy(volumeSwipe = c, edgeGestures = it.brightnessSwipe || c) } }
+                            )
+                            YToggleRow(
+                                title = "Seek",
+                                subtitle = "Swipe sideways in the middle",
+                                checked = settings.swipeSeek,
+                                onCheckedChange = { c -> controller.settingsStore.update { it.copy(swipeSeek = c) } }
+                            )
+                        }
+                        YSectionLabel("Playback")
+                        YMatteCard(cornerRadius = 24.dp) {
+                            YSectionLabel("Hide controls after")
+                            YSelectOptionList(
+                                options = listOf("2000" to "2 seconds", "3000" to "3 seconds", "5000" to "5 seconds", "0" to "Never"),
+                                selectedKey = settings.hudHideDelayMs.toString(),
+                                onSelect = { v -> controller.settingsStore.update { it.copy(hudHideDelayMs = v.toLong()) } }
+                            )
+                            Spacer(Modifier.height(10.dp))
+                            YSectionLabel("Double-tap skips")
+                            YSelectOptionList(
+                                options = listOf("5" to "5 seconds", "10" to "10 seconds", "15" to "15 seconds", "30" to "30 seconds"),
+                                selectedKey = settings.doubleTapSkipSec.toString(),
+                                onSelect = { v -> controller.settingsStore.update { it.copy(doubleTapSkipSec = v.toInt()) } }
+                            )
+                            Spacer(Modifier.height(10.dp))
+                            YSectionLabel("Video fit")
+                            YSelectOptionList(
+                                options = listOf("fit" to "Fit", "fill" to "Fill", "stretch" to "Stretch"),
+                                selectedKey = settings.aspectMode,
+                                onSelect = { v -> controller.settingsStore.update { it.copy(aspectMode = v) } }
+                            )
+                            Spacer(Modifier.height(10.dp))
+                            YSectionLabel("Fullscreen orientation")
+                            YSelectOptionList(
+                                options = listOf("auto" to "Auto", "landscape" to "Landscape", "portrait" to "Portrait"),
+                                selectedKey = settings.orientationMode,
+                                onSelect = { v -> controller.settingsStore.update { it.copy(orientationMode = v) } }
+                            )
+                        }
+                        YSectionLabel("Edges")
+                        YMatteCard(cornerRadius = 24.dp) {
+                            YSectionLabel("Back-swipe margin (dp)")
+                            YSegmentedPills(
+                                options = listOf("0" to "Off", "12" to "12", "20" to "20", "32" to "32"),
+                                selectedKey = settings.safeGestureMarginDp.toString(),
+                                onSelect = { v -> controller.settingsStore.update { it.copy(safeGestureMarginDp = v.toInt()) } }
+                            )
+                            Spacer(Modifier.height(10.dp))
+                            YSectionLabel("Swipe strip width (dp)")
+                            YSegmentedPills(
+                                options = listOf("72" to "72", "92" to "92", "116" to "116"),
+                                selectedKey = settings.gestureStripWidthDp.toString(),
+                                onSelect = { v -> controller.settingsStore.update { it.copy(gestureStripWidthDp = v.toInt()) } }
+                            )
+                            YToggleRow(
+                                title = "Show zones in player",
+                                subtitle = "Outlines the swipe areas",
+                                checked = settings.showGestureOverlay,
+                                onCheckedChange = { c -> controller.settingsStore.update { it.copy(showGestureOverlay = c) } }
+                            )
+                        }
+                        YMatteCard(
+                            cornerRadius = 24.dp,
+                            contentPadding = PaddingValues(14.dp),
+                            onClick = {
+                                controller.settingsStore.update {
+                                    it.copy(
+                                        brightnessSwipe = true,
+                                        volumeSwipe = true,
+                                        edgeGestures = true,
+                                        swipeSeek = true,
+                                        hudHideDelayMs = 3000L,
+                                        aspectMode = "fit",
+                                        orientationMode = "auto",
+                                        doubleTapSkipSec = 10,
+                                        safeGestureMarginDp = 20,
+                                        gestureStripWidthDp = 92,
+                                        showGestureOverlay = false
+                                    )
+                                }
+                                controller.showToast("Gesture settings reset to defaults")
+                            }
+                        ) {
+                            Text(
+                                text = "Reset to defaults",
+                                color = p.destructiveText,
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.fillMaxWidth(),
+                                textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                            )
+                        }
                     }
                 }
 
@@ -940,8 +971,8 @@ private fun SettingsSubPageHost(
                         )
                         Spacer(Modifier.height(8.dp))
                         YSectionLabel("Track crossfade duration")
-                        YSegmentedPills(
-                            options = listOf("0" to "Off", "2" to "2s", "4" to "4s", "6" to "6s"),
+                        YSelectOptionList(
+                            options = listOf("0" to "Off", "2" to "2 seconds", "4" to "4 seconds", "6" to "6 seconds"),
                             selectedKey = settings.audioCrossfadeSec.toString(),
                             onSelect = { sVal -> controller.settingsStore.update { it.copy(audioCrossfadeSec = sVal.toInt()) } }
                         )
@@ -1119,8 +1150,8 @@ private fun SettingsSubPageHost(
                 SettingsSubPage.DOWNLOADS -> {
                     YMatteCard {
                         YSectionLabel("Save location")
-                        YSegmentedPills(
-                            options = listOf("movies" to "Movies", "music" to "Music", "downloads" to "Downloads", "custom" to "Custom"),
+                        YSelectOptionList(
+                            options = listOf("movies" to "Movies", "music" to "Music", "downloads" to "Downloads", "custom" to "Custom folder"),
                             selectedKey = settings.downloadSaveTarget,
                             onSelect = { t ->
                                 if (t == "custom") controller.launchDownloadFolderPicker()
@@ -1132,22 +1163,22 @@ private fun SettingsSubPageHost(
                         }
                         Spacer(Modifier.height(10.dp))
                         YSectionLabel("Format")
-                        YSegmentedPills(
-                            options = listOf("mp4" to "MP4", "mp3" to "MP3", "opus" to "Opus", "m4a" to "M4A"),
+                        YSelectOptionList(
+                            options = listOf("mp4" to "MP4 Video", "mp3" to "MP3 Audio", "opus" to "Opus Audio", "m4a" to "M4A Audio"),
                             selectedKey = settings.downloadFormat,
                             onSelect = { f -> controller.settingsStore.update { it.copy(downloadFormat = f) } }
                         )
                         Spacer(Modifier.height(10.dp))
                         YSectionLabel("Audio bitrate")
-                        YSegmentedPills(
-                            options = listOf("128" to "128k", "192" to "192k", "256" to "256k", "320" to "320k"),
+                        YSelectOptionList(
+                            options = listOf("128" to "128 kbps", "192" to "192 kbps", "256" to "256 kbps", "320" to "320 kbps"),
                             selectedKey = settings.downloadAudioBitrateKbps.toString(),
                             onSelect = { b -> controller.settingsStore.update { it.copy(downloadAudioBitrateKbps = b.toInt()) } }
                         )
                         Spacer(Modifier.height(10.dp))
                         YSectionLabel("Simultaneous active downloads")
-                        YSegmentedPills(
-                            options = listOf("1" to "1", "2" to "2", "3" to "3"),
+                        YSelectOptionList(
+                            options = listOf("1" to "1 download at a time", "2" to "2 downloads", "3" to "3 downloads"),
                             selectedKey = settings.simultaneousDownloads.toString(),
                             onSelect = { n -> controller.settingsStore.update { it.copy(simultaneousDownloads = n.toInt()) } }
                         )
@@ -1181,32 +1212,25 @@ private fun SettingsSubPageHost(
                         )
                         Spacer(Modifier.height(8.dp))
                         YSectionLabel("YouTube & Extractor Region (Active: $activeCode)")
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            listOf(
+                        YSelectOptionList(
+                            options = listOf(
                                 "IN" to "India (IN)",
                                 "US" to "United States (US)",
-                                "GB" to "UK (GB)",
+                                "GB" to "United Kingdom (GB)",
                                 "JP" to "Japan (JP)",
                                 "DE" to "Germany (DE)",
-                                "KR" to "Korea (KR)",
+                                "KR" to "South Korea (KR)",
                                 "CA" to "Canada (CA)",
                                 "BR" to "Brazil (BR)"
-                            ).forEach { (code, label) ->
-                                YSecondaryPill(
-                                    text = label,
-                                    selected = activeCode.equals(code, ignoreCase = true) && !settings.useDeviceRegion,
-                                    onClick = {
-                                        controller.settingsStore.update {
-                                            it.copy(useDeviceRegion = false, youtubeRegion = code)
-                                        }
-                                        controller.showToast("Region set to $code (applies to next resolve)")
-                                    }
-                                )
+                            ),
+                            selectedKey = if (settings.useDeviceRegion) "" else activeCode.uppercase(),
+                            onSelect = { code ->
+                                controller.settingsStore.update {
+                                    it.copy(useDeviceRegion = false, youtubeRegion = code)
+                                }
+                                controller.showToast("Region set to $code (applies to next resolve)")
                             }
-                        }
+                        )
                     }
                 }
 
@@ -1220,27 +1244,6 @@ private fun SettingsSubPageHost(
                                 checked = settings.xitrueCollectionEnabled,
                                 onCheckedChange = { v -> controller.settingsStore.update { it.copy(xitrueCollectionEnabled = v) } }
                             )
-                            Row(
-                                modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                OutlinedTextField(
-                                    value = profileNameDraft,
-                                    onValueChange = { profileNameDraft = it },
-                                    singleLine = true,
-                                    label = { Text("XT Card name") },
-                                    modifier = Modifier.weight(1f)
-                                )
-                                YGhostChip(
-                                    label = "Save",
-                                    selected = true,
-                                    onClick = {
-                                        controller.settingsStore.update { it.copy(xitrueDisplayName = profileNameDraft) }
-                                        controller.showToast("Updated XT Card display name")
-                                    }
-                                )
-                            }
                             YDivider()
                             YToggleRow(
                                 title = "Incognito mode",
@@ -1274,10 +1277,37 @@ private fun SettingsSubPageHost(
                 }
 
                 SettingsSubPage.BACKUP -> {
+                    val ctx = androidx.compose.ui.platform.LocalContext.current
                     var incPlaylists by remember { mutableStateOf(true) }
                     var incHistory by remember { mutableStateOf(true) }
                     var incSettings by remember { mutableStateOf(true) }
-                    var backupJsonBox by remember { mutableStateOf("") }
+                    val importLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+                        contract = androidx.activity.result.contract.ActivityResultContracts.OpenDocument()
+                    ) { uri ->
+                        if (uri != null) {
+                            val ok = runCatching {
+                                val bytes = ctx.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: return@runCatching false
+                                val json = if (bytes.size >= 2 && bytes[0] == 0x50.toByte() && bytes[1] == 0x4B.toByte()) {
+                                    java.util.zip.ZipInputStream(java.io.ByteArrayInputStream(bytes)).use { zis ->
+                                        var entry = zis.nextEntry
+                                        var found: String? = null
+                                        while (entry != null) {
+                                            if (!entry.isDirectory && entry.name.endsWith(".json", ignoreCase = true)) {
+                                                found = zis.readBytes().toString(Charsets.UTF_8)
+                                                break
+                                            }
+                                            entry = zis.nextEntry
+                                        }
+                                        found.orEmpty()
+                                    }
+                                } else {
+                                    bytes.toString(Charsets.UTF_8)
+                                }
+                                json.isNotBlank() && controller.dataRepo.importBackupJson(json, incPlaylists, incHistory, incSettings)
+                            }.getOrDefault(false)
+                            controller.showToast(if (ok) "Backup restored" else "Invalid backup .zip or .json file")
+                        }
+                    }
                     YMatteCard {
                         YToggleRow("Include Playlists", incPlaylists, { incPlaylists = it })
                         YToggleRow("Include Watch History", incHistory, { incHistory = it })
@@ -1285,34 +1315,112 @@ private fun SettingsSubPageHost(
                         Spacer(Modifier.height(10.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             YAccentButton(
-                                text = "Export to Clipboard",
+                                text = "Export .zip",
                                 onClick = {
-                                    val json = controller.dataRepo.exportBackupJson(incPlaylists, incHistory, incSettings)
-                                    backupJsonBox = json
-                                    controller.copyText("YPLAY Backup JSON", json)
-                                }
+                                    runCatching {
+                                        val json = controller.dataRepo.exportBackupJson(incPlaylists, incHistory, incSettings)
+                                        val dir = java.io.File(ctx.cacheDir, "backups").apply { mkdirs() }
+                                        val zipFile = java.io.File(dir, "aunix_backup_${System.currentTimeMillis()}.zip")
+                                        java.util.zip.ZipOutputStream(java.io.FileOutputStream(zipFile)).use { zos ->
+                                            zos.putNextEntry(java.util.zip.ZipEntry("aunix_backup.json"))
+                                            zos.write(json.toByteArray(Charsets.UTF_8))
+                                            zos.closeEntry()
+                                        }
+                                        val uri = androidx.core.content.FileProvider.getUriForFile(ctx, "${ctx.packageName}.fileprovider", zipFile)
+                                        val send = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+                                            type = "application/zip"
+                                            putExtra(android.content.Intent.EXTRA_STREAM, uri)
+                                            addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                        }
+                                        ctx.startActivity(android.content.Intent.createChooser(send, "Export AUNIX Backup (.zip)"))
+                                    }.onFailure {
+                                        controller.showToast("Export failed: ${it.message}")
+                                    }
+                                },
+                                modifier = Modifier.weight(1f)
                             )
                             YSecondaryPill(
-                                text = "Paste & Import",
+                                text = "Import .zip",
                                 onClick = {
-                                    val pasted = @Suppress("DEPRECATION") clipboard.getText()?.text.orEmpty()
-                                    val ok = pasted.isNotBlank() && controller.dataRepo.importBackupJson(pasted, incPlaylists, incHistory, incSettings)
-                                    controller.showToast(if (ok) "Backup restored" else "Clipboard does not contain valid backup JSON")
-                                }
+                                    importLauncher.launch(arrayOf("application/zip", "application/json", "*/*"))
+                                },
+                                modifier = Modifier.weight(1f)
                             )
                         }
                     }
                 }
 
                 SettingsSubPage.DEVELOPER -> {
-                    DeveloperProfileAndDiagScreen(
-                        ui = ui,
-                        settings = settings,
-                        status = snap,
-                        xithru = xithruSummary,
-                        diagnostics = diagnostics,
-                        controller = controller
-                    )
+                    val updateState by controller.updateState.collectAsState()
+                    var betaOpen by rememberSaveable { mutableStateOf(controller.settingsStore.isBetaOptIn()) }
+                    var packageChoice by rememberSaveable { mutableStateOf(controller.updateManager.getPackageChoice().prefValue) }
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        YMatteCard(cornerRadius = 24.dp) {
+                            YSectionLabel("Updates & Release")
+                            YToggleRow(
+                                title = "Open Beta",
+                                subtitle = "Receive pre-release builds",
+                                checked = betaOpen,
+                                onCheckedChange = { next ->
+                                    betaOpen = next
+                                    controller.settingsStore.setBetaOptIn(next)
+                                }
+                            )
+                            YDivider()
+                            Spacer(Modifier.height(6.dp))
+                            YSectionLabel("Update package")
+                            YSelectOptionList(
+                                options = listOf(
+                                    UpdatePackageChoice.ASK.prefValue to "Ask every time",
+                                    UpdatePackageChoice.SMALL.prefValue to "Small (ABI split APK)",
+                                    UpdatePackageChoice.UNIVERSAL.prefValue to "Universal APK"
+                                ),
+                                selectedKey = packageChoice,
+                                onSelect = { raw ->
+                                    packageChoice = raw
+                                    controller.updateManager.setPackageChoice(UpdatePackageChoice.fromPref(raw))
+                                }
+                            )
+                            Spacer(Modifier.height(8.dp))
+                            YDivider()
+                            val updateStatus = when (updateState) {
+                                is UpdateState.Checking -> "Checking..."
+                                is UpdateState.Available -> "v${(updateState as UpdateState.Available).manifest.versionName}"
+                                is UpdateState.Downloading -> "${((updateState as UpdateState.Downloading).progressFraction * 100).roundToInt().coerceAtLeast(0)}%"
+                                is UpdateState.Verifying -> "Verifying"
+                                is UpdateState.Installing -> "Installing"
+                                is UpdateState.NeedsUnknownAppsPermission -> "Allow"
+                                is UpdateState.UpToDate -> "Up to date"
+                                is UpdateState.Failed -> "Failed"
+                                else -> "v${BuildConfig.VERSION_NAME}"
+                            }
+                            YSettingsNavRow(
+                                title = "Check for updates",
+                                valueBadge = updateStatus,
+                                onClick = { controller.updateManager.checkManually() }
+                            )
+                            YDivider()
+                            YSettingsNavRow(
+                                title = "Switch APK package",
+                                valueBadge = Build.SUPPORTED_ABIS.firstOrNull() ?: "APK",
+                                onClick = { controller.updateManager.openPackageSwitcher() }
+                            )
+                            YDivider()
+                            YSettingsNavRow(
+                                title = "About AUNIX",
+                                valueBadge = "v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
+                                onClick = { controller.setShowAboutDialog(true) }
+                            )
+                        }
+                        DeveloperProfileAndDiagScreen(
+                            ui = ui,
+                            settings = settings,
+                            status = snap,
+                            xithru = xithruSummary,
+                            diagnostics = diagnostics,
+                            controller = controller
+                        )
+                    }
                 }
 
                 SettingsSubPage.DOCS -> {
@@ -1330,38 +1438,85 @@ private fun SettingsSubPageHost(
 }
 
 @Composable
-private fun GesturePreviewDiagram(safeMarginDp: Int, stripWidthDp: Int) {
+private fun GesturePreviewDiagram(
+    safeMarginDp: Int,
+    stripWidthDp: Int,
+    brightnessEnabled: Boolean = true,
+    seekEnabled: Boolean = true,
+    volumeEnabled: Boolean = true
+) {
     val p = LocalYPlayPalette.current
+    val isMono = p.accent == Color.White
+    val marginFrac = (safeMarginDp / 390f).coerceIn(0f, 0.12f)
+    val stripWeight = (stripWidthDp / 92f).coerceIn(0.75f, 1.35f)
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .height(120.dp)
+            .height(126.dp)
             .clip(RoundedCornerShape(16.dp))
             .background(Color(0xFF0A0A0E))
             .border(1.dp, p.border, RoundedCornerShape(16.dp))
+            .padding(horizontal = (12 + safeMarginDp / 3).dp, vertical = 12.dp)
     ) {
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            val scaleX = size.width / 390f
-            val safePx = safeMarginDp * scaleX
-            val stripPx = stripWidthDp * scaleX
-            val hudH = size.height * 0.2f
-            drawRect(Color(0x44C61826), Offset.Zero, Size(safePx, size.height))
-            drawRect(Color(0x44C61826), Offset(size.width - safePx, 0f), Size(safePx, size.height))
-            drawRect(Color(0x332FB882), Offset(safePx, hudH), Size(stripPx, size.height - 2 * hudH))
-            drawRect(Color(0x333B82F6), Offset(size.width - safePx - stripPx, hudH), Size(stripPx, size.height - 2 * hudH))
-        }
-        Column(
-            modifier = Modifier.fillMaxSize().padding(8.dp),
-            verticalArrangement = Arrangement.SpaceBetween,
-            horizontalAlignment = Alignment.CenterHorizontally
+        Row(
+            modifier = Modifier.fillMaxSize(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Text("HUD only top strip", color = Color.White.copy(alpha = 0.7f), fontSize = 10.sp)
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                Text("Brightness", color = Color(0xFF6EE7B7), fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                Text("Seek drag", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                Text("Volume", color = Color(0xFF93C5FD), fontSize = 10.sp, fontWeight = FontWeight.Bold)
+            Box(
+                modifier = Modifier
+                    .weight(stripWeight)
+                    .fillMaxSize()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(if (!brightnessEnabled) Color.White.copy(alpha = 0.04f) else if (isMono) p.pill else Color(0xFF32241B))
+                    .border(1.dp, if (brightnessEnabled && !isMono) Color(0xFFD39660).copy(alpha = 0.35f) else Color.White.copy(alpha = 0.10f), RoundedCornerShape(12.dp)),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = "Light",
+                    color = if (brightnessEnabled) Color.White else Color.White.copy(alpha = 0.35f),
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
             }
-            Text("Safe edge $safeMarginDp dp (system back gesture)", color = p.accentText, fontSize = 10.sp)
+            Box(
+                modifier = Modifier
+                    .weight(1.7f)
+                    .fillMaxSize()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(if (!seekEnabled) Color.White.copy(alpha = 0.04f) else if (isMono) p.pill else Color(0xFF210A0D))
+                    .border(1.dp, if (seekEnabled && !isMono) p.accent.copy(alpha = 0.35f) else Color.White.copy(alpha = 0.10f), RoundedCornerShape(12.dp)),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = "Seek ↔",
+                    color = if (seekEnabled) Color.White else Color.White.copy(alpha = 0.35f),
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .weight(stripWeight)
+                    .fillMaxSize()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(if (!volumeEnabled) Color.White.copy(alpha = 0.04f) else if (isMono) p.pill else Color(0xFF172138))
+                    .border(1.dp, if (volumeEnabled && !isMono) Color(0xFF3B82F6).copy(alpha = 0.35f) else Color.White.copy(alpha = 0.10f), RoundedCornerShape(12.dp)),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = "Volume",
+                    color = if (volumeEnabled) Color.White else Color.White.copy(alpha = 0.35f),
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+        }
+        if (marginFrac > 0f) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = 2.dp)
+            ) { }
         }
     }
 }

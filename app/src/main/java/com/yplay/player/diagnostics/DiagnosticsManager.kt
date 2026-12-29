@@ -118,7 +118,7 @@ class DiagnosticsManager private constructor(private val appContext: Context) {
 
     fun sanitizedDeviceSummary(): String {
         val abi = Build.SUPPORTED_ABIS.firstOrNull().orEmpty().ifBlank { "arm" }
-        return "Y Play v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}) • Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT}) • $abi • BugCode=${getDeviceBugCode()}"
+        return "AUNIX v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}) • Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT}) • $abi • BugCode=${getDeviceBugCode()}"
     }
 
     fun buildInstagramDmMessage(
@@ -138,7 +138,7 @@ class DiagnosticsManager private constructor(private val appContext: Context) {
         latestDiag: DiagnosticEntry?
     ): String {
         val code = getDeviceBugCode()
-        val cleanTitle = "[${queryType}] ($code): ${userText.lineSequence().firstOrNull()?.take(56)?.ifBlank { "Y Play report" } ?: "Y Play report"}"
+        val cleanTitle = "[${queryType}] ($code): ${userText.lineSequence().firstOrNull()?.take(56)?.ifBlank { "AUNIX report" } ?: "AUNIX report"}"
         val body = buildStructuredTemplate(
             header = "### Device Bug Code: `$code`",
             queryType = queryType,
@@ -156,9 +156,9 @@ class DiagnosticsManager private constructor(private val appContext: Context) {
         latestDiag: DiagnosticEntry?
     ): String {
         val code = getDeviceBugCode()
-        val subject = "Y Play [$queryType] - Bug Code $code"
+        val subject = "AUNIX [$queryType] - Bug Code $code"
         val body = buildStructuredTemplate(
-            header = "Y Play Support Template (Code: $code)",
+            header = "AUNIX Support Template (Code: $code)",
             queryType = queryType,
             userText = userText,
             latestDiag = latestDiag
@@ -175,7 +175,7 @@ class DiagnosticsManager private constructor(private val appContext: Context) {
         xitrue: XiTrueSummary?
     ): File {
         val exportsDir = File(appContext.cacheDir, "exports").apply { mkdirs() }
-        val file = File(exportsDir, "yplay_diag_${getDeviceBugCode()}.json")
+        val file = File(exportsDir, "aunix_diag_${getDeviceBugCode()}.json")
         val root = JSONObject().apply {
             put("bugCode", getDeviceBugCode())
             put("device", deviceInfoJson())

@@ -122,9 +122,117 @@ fun DownloadsScreen(
         ),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // Real StatFs 5-segment Storage card matching 04_Downloads.png
+        // Header: Back (48dp) + "Downloads" (28sp) + Options button (48dp, Downloads.html)
+        item("dl_header") {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(bottom = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(48.dp)
+                        .clip(CircleShape)
+                        .background(p.surfaceSolid)
+                        .border(1.dp, p.border, CircleShape)
+                        .yPressScaleClickable { controller.handleBackPressed() },
+                    contentAlignment = Alignment.Center
+                ) {
+                    androidx.compose.material3.Icon(
+                        painter = androidx.compose.ui.res.painterResource(com.yplay.player.R.drawable.yp_back),
+                        contentDescription = "Back",
+                        tint = p.textPrimary,
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
+                Text(
+                    text = "Downloads",
+                    color = p.textPrimary,
+                    fontFamily = AunixDisplayFont,
+                    fontSize = 28.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    modifier = Modifier.weight(1f)
+                )
+                Box {
+                    Box(
+                        modifier = Modifier
+                            .size(48.dp)
+                            .clip(CircleShape)
+                            .background(p.surfaceSolid)
+                            .border(1.dp, p.border, CircleShape)
+                            .yPressScaleClickable { showGearPopover = !showGearPopover },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        androidx.compose.material3.Icon(
+                            painter = androidx.compose.ui.res.painterResource(com.yplay.player.R.drawable.yp_settings),
+                            contentDescription = "Download options",
+                            tint = p.textPrimary,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
+                    if (showGearPopover) {
+                        Popup(
+                            alignment = Alignment.TopEnd,
+                            onDismissRequest = { showGearPopover = false },
+                            properties = PopupProperties(focusable = true)
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .padding(top = 54.dp)
+                                    .width(248.dp)
+                                    .clip(RoundedCornerShape(20.dp))
+                                    .background(p.surfaceSolid)
+                                    .border(1.dp, p.navBorder, RoundedCornerShape(20.dp))
+                                    .padding(14.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Text("Download options", color = p.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold)
+                                Text("Speed unit", color = p.textSecondary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    listOf("MB/s", "Mbps").forEach { unit ->
+                                        YGhostChip(
+                                            label = unit,
+                                            selected = settings.downloadSpeedUnit.equals(unit, true),
+                                            onClick = {
+                                                controller.settingsStore.update { it.copy(downloadSpeedUnit = unit) }
+                                            }
+                                        )
+                                    }
+                                }
+                                Text(
+                                    text = "Location: $savePathLabel",
+                                    color = p.textSecondary,
+                                    fontSize = 12.sp,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                YSecondaryPill(
+                                    text = "Change location",
+                                    selected = true,
+                                    onClick = {
+                                        showGearPopover = false
+                                        controller.launchDownloadFolderPicker()
+                                    },
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                                YSecondaryPill(
+                                    text = "Download Rules",
+                                    onClick = {
+                                        showGearPopover = false
+                                        controller.openSettingsSubPage(SettingsSubPage.DOWNLOADS)
+                                    },
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Real StatFs 5-segment Storage card matching Downloads.png
         item("dl_storage_hero") {
-            YSimpleCard(cornerRadius = 22.dp, contentPadding = PaddingValues(15.dp)) {
+            YSimpleCard(cornerRadius = 24.dp, contentPadding = PaddingValues(16.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -134,95 +242,19 @@ fun DownloadsScreen(
                         text = "Storage",
                         color = p.textPrimary,
                         fontFamily = AunixDisplayFont,
-                        fontSize = 15.5.sp,
+                        fontSize = 16.sp,
                         fontWeight = FontWeight.ExtraBold
                     )
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        val s = storage
-                        Text(
-                            text = if (s != null && s.totalBytes > 0L) {
-                                "${StorageBreakdownCalculator.formatBytesShortGb(s.usedBytes)} of ${StorageBreakdownCalculator.formatBytesShortGb(s.totalBytes)} used"
-                            } else "Measuring...",
-                            color = p.textSecondary,
-                            fontFamily = AunixMonoFont,
-                            fontSize = 11.5.sp,
-                            fontWeight = FontWeight.Medium
-                        )
-                        Box {
-                            Box(
-                                modifier = Modifier
-                                    .size(30.dp)
-                                    .clip(CircleShape)
-                                    .background(p.pill)
-                                    .border(1.dp, p.border, CircleShape)
-                                    .clickable { showGearPopover = !showGearPopover },
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text("≡", color = p.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                            }
-                            if (showGearPopover) {
-                                Popup(
-                                    alignment = Alignment.TopEnd,
-                                    onDismissRequest = { showGearPopover = false },
-                                    properties = PopupProperties(focusable = true)
-                                ) {
-                                    Column(
-                                        modifier = Modifier
-                                            .padding(top = 36.dp)
-                                            .width(236.dp)
-                                            .clip(RoundedCornerShape(18.dp))
-                                            .background(p.surfaceSolid)
-                                            .border(1.dp, p.navBorder, RoundedCornerShape(18.dp))
-                                            .padding(14.dp),
-                                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                                    ) {
-                                        Text("Download options", color = p.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold)
-                                        Text("Speed unit", color = p.textSecondary, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-                                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                            listOf("MB/s", "Mbps").forEach { unit ->
-                                                YGhostChip(
-                                                    label = unit,
-                                                    selected = settings.downloadSpeedUnit.equals(unit, true),
-                                                    onClick = {
-                                                        controller.settingsStore.update { it.copy(downloadSpeedUnit = unit) }
-                                                    }
-                                                )
-                                            }
-                                        }
-                                        Text(
-                                            text = "Location: $savePathLabel",
-                                            color = p.textSecondary,
-                                            fontSize = 11.sp,
-                                            maxLines = 2,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                            YSecondaryPill(
-                                                text = "Change location",
-                                                selected = true,
-                                                onClick = {
-                                                    showGearPopover = false
-                                                    controller.launchDownloadFolderPicker()
-                                                },
-                                                modifier = Modifier.weight(1f)
-                                            )
-                                        }
-                                        YSecondaryPill(
-                                            text = "Download Rules",
-                                            onClick = {
-                                                showGearPopover = false
-                                                controller.openSettingsSubPage(SettingsSubPage.DOWNLOADS)
-                                            },
-                                            modifier = Modifier.fillMaxWidth()
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
+                    val s = storage
+                    Text(
+                        text = if (s != null && s.totalBytes > 0L) {
+                            "${StorageBreakdownCalculator.formatBytesShortGb(s.usedBytes)} of ${StorageBreakdownCalculator.formatBytesShortGb(s.totalBytes)} used"
+                        } else "Measuring...",
+                        color = p.textSecondary,
+                        fontFamily = AunixMonoFont,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium
+                    )
                 }
 
                 // 5-segment horizontal stacked bar
@@ -360,64 +392,27 @@ fun DownloadsScreen(
             }
         } else {
             items(filtered, key = { it.id }) { job ->
-                YMatteCard(contentPadding = PaddingValues(12.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                YMatteCard(cornerRadius = 24.dp, contentPadding = PaddingValues(14.dp)) {
+                    if (job.phase == DownloadMorphPhase.DOWNLOADING) {
+                        // Downloads.png Ongoing layout: full-width thumbnail, title below, 4dp bar, % + speed
                         YProgressThumbnail(
                             sourceUrl = job.sourceUrl,
                             thumbUrl = job.thumbUrl,
                             isLocal = false,
-                            progress = if (job.phase == DownloadMorphPhase.DOWNLOADING) {
-                                (job.progressPct / 100f).coerceIn(0f, 1f)
-                            } else 0f,
+                            progress = (job.progressPct / 100f).coerceIn(0f, 1f),
                             isLive = false,
-                            modifier = Modifier.width(100.dp)
+                            cornerRadius = 14.dp,
+                            modifier = Modifier.fillMaxWidth()
                         )
-                        Spacer(Modifier.width(12.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = job.outputName.ifBlank { job.title },
-                                color = p.textPrimary,
-                                style = MaterialTheme.typography.titleMedium,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            val meta = buildString {
-                                append(job.format.uppercase())
-                                if (job.bitrateKbps > 0 && job.mode == "audio") {
-                                    append(" • ${job.bitrateKbps} kbps")
-                                }
-                                if (job.fileSizeBytes > 0L) {
-                                    append(" • ${StorageBreakdownCalculator.formatBytes(job.fileSizeBytes)}")
-                                }
-                            }
-                            if (meta.isNotBlank()) {
-                                Text(
-                                    text = meta,
-                                    color = p.accentText,
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                            Text(
-                                text = job.errorText.ifBlank { job.statusText },
-                                color = if (job.errorText.isNotBlank()) p.destructiveText else p.textSecondary,
-                                style = MaterialTheme.typography.bodyMedium,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                        Spacer(Modifier.width(6.dp))
-                        DownloadIcon(
-                            phase = job.phase,
-                            progress = job.morphFraction,
-                            tint = p.textPrimary,
-                            modifier = Modifier.size(36.dp)
+                        Spacer(Modifier.height(10.dp))
+                        Text(
+                            text = job.outputName.ifBlank { job.title },
+                            color = p.textPrimary,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
                         )
-                    }
-
-                    if (job.phase == DownloadMorphPhase.DOWNLOADING) {
                         Spacer(Modifier.height(8.dp))
                         Box(
                             modifier = Modifier
@@ -434,13 +429,68 @@ fun DownloadsScreen(
                                     .background(p.accent)
                             )
                         }
-                        Spacer(Modifier.height(4.dp))
+                        Spacer(Modifier.height(6.dp))
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text("${job.progressPct.coerceAtLeast(0)}%", color = p.textSecondary, fontFamily = AunixMonoFont, fontSize = 11.sp)
-                            Text(settings.downloadSpeedUnit, color = p.textMuted, fontFamily = AunixMonoFont, fontSize = 11.sp)
+                            Text("${job.progressPct.coerceAtLeast(0)}%", color = p.textSecondary, fontFamily = AunixMonoFont, fontSize = 12.sp)
+                            Text(settings.downloadSpeedUnit, color = p.textSecondary, fontFamily = AunixMonoFont, fontSize = 12.sp)
+                        }
+                    } else {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            YProgressThumbnail(
+                                sourceUrl = job.sourceUrl,
+                                thumbUrl = job.thumbUrl,
+                                isLocal = false,
+                                progress = 0f,
+                                isLive = false,
+                                modifier = Modifier.width(100.dp)
+                            )
+                            Spacer(Modifier.width(12.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = job.outputName.ifBlank { job.title },
+                                    color = p.textPrimary,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                val meta = buildString {
+                                    append(job.format.uppercase())
+                                    if (job.bitrateKbps > 0 && job.mode == "audio") {
+                                        append(" • ${job.bitrateKbps} kbps")
+                                    }
+                                    if (job.fileSizeBytes > 0L) {
+                                        append(" • ${StorageBreakdownCalculator.formatBytes(job.fileSizeBytes)}")
+                                    }
+                                }
+                                if (meta.isNotBlank()) {
+                                    Text(
+                                        text = meta,
+                                        color = p.accentText,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                Text(
+                                    text = job.errorText.ifBlank { job.statusText },
+                                    color = if (job.errorText.isNotBlank()) p.destructiveText else p.textSecondary,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            Spacer(Modifier.width(6.dp))
+                            DownloadIcon(
+                                phase = job.phase,
+                                progress = job.morphFraction,
+                                tint = p.textPrimary,
+                                modifier = Modifier.size(36.dp)
+                            )
                         }
                     }
 

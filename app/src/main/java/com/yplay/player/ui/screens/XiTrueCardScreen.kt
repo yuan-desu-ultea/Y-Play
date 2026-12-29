@@ -152,8 +152,8 @@ internal fun XtSwipeableMorphDeck(
     }
     val pagerState = rememberPagerState(initialPage = 0, pageCount = { effectiveTabLabels.size })
     val xitrueBuckets by controller.xitrueBuckets.collectAsState()
-    val heatmap = remember(xitrueBuckets) {
-        XiTrueEngine.buildHeatmapGrid(xitrueBuckets, weeks = 34)
+    val heatmap = remember(xitrueBuckets, summary.memberSinceMs) {
+        XiTrueEngine.buildHeatmapGrid(xitrueBuckets, weeks = 5, joinDateMs = summary.memberSinceMs)
     }
 
     val claimPrefs = remember(context) { context.getSharedPreferences("aunix_xt_claims", android.content.Context.MODE_PRIVATE) }
@@ -215,7 +215,8 @@ internal fun XtSwipeableMorphDeck(
             state = pagerState,
             modifier = pagerModifier,
             beyondViewportPageCount = 2,
-            pageSpacing = 12.dp
+            pageSpacing = 12.dp,
+            verticalAlignment = Alignment.Top
         ) { pageIdx ->
             val innerPageScroll = if (hasOverride) Modifier.fillMaxSize().verticalScroll(rememberScrollState()) else Modifier.fillMaxWidth()
             val showInfographic = firstPageOverride == null
@@ -417,12 +418,6 @@ private fun XtOfficialCardPage(
                         allowCrimsonEmbers = true
                     )
                     Text(
-                        text = "${summary.streakDays}d streak",
-                        color = p.textPrimary,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text(
                         text = "${summary.currentRankBadgesCompleted} / ${summary.currentRankTasksTotal} badges",
                         color = rankPalette.accentText,
                         fontSize = 12.sp,
@@ -444,7 +439,7 @@ private fun XtOfficialCardPage(
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     Text(
-                        text = "Highest time watched",
+                        text = "Total watched",
                         color = p.textMuted,
                         fontSize = 12.sp,
                         maxLines = 1,
@@ -561,9 +556,10 @@ private fun XtOfficialCardPage(
                 XtWatchHeatmapCanvas(
                     heatmap = heatmap,
                     palette = rankPalette,
-                    height = 68.dp,
+                    height = 128.dp,
                     playRipple = isActivePage,
-                    rippleKey = heatmap.maxDayMinutes
+                    rippleKey = heatmap.maxDayMinutes,
+                    alignStart = true
                 )
             }
         }
@@ -900,7 +896,6 @@ private fun XtTasksAndAchievementsPage(
                         fontWeight = FontWeight.Medium
                     )
                 }
-                YGhostChip(label = "Share XT", onClick = onShareXt)
             }
 
             summary.nextRankTasks.forEach { prog ->
@@ -920,11 +915,6 @@ private fun XtTasksAndAchievementsPage(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    if (done) {
-                        TrophyRankIcon(size = 18.dp, tint = rankPalette.accentText)
-                    } else {
-                        SmallLockIcon(size = 16.dp, tint = p.textMuted)
-                    }
                     Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
                         Text(
                             text = prog.spec.title,
@@ -1229,16 +1219,11 @@ fun XiTrueCardSheetHost(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = buildAnnotatedString {
-                            withStyle(SpanStyle(color = Color(0xFFC61826), fontWeight = FontWeight.ExtraBold)) {
-                                append("Y")
-                            }
-                            withStyle(SpanStyle(color = p.textPrimary, fontWeight = FontWeight.Bold)) {
-                                append(" PLAY")
-                            }
-                        },
-                        fontSize = 19.sp,
-                        letterSpacing = 0.8.sp
+                        text = "XiTrue card",
+                        color = p.textPrimary,
+                        fontFamily = com.yplay.player.ui.theme.AunixDisplayFont,
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.ExtraBold
                     )
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -1419,7 +1404,9 @@ internal fun XiTrueSharePictureSheet(
     }
 
     val xitrueBuckets by controller.xitrueBuckets.collectAsState()
-    val heatmap = remember(xitrueBuckets) { XiTrueEngine.buildHeatmapGrid(xitrueBuckets, weeks = 34) }
+    val heatmap = remember(xitrueBuckets, summary.memberSinceMs) {
+        XiTrueEngine.buildHeatmapGrid(xitrueBuckets, weeks = 5, joinDateMs = summary.memberSinceMs)
+    }
 
     val config = remember(
         aspect,

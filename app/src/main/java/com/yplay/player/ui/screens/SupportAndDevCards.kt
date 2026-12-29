@@ -545,16 +545,16 @@ fun HoloDevCardOverlayHost(
                                 drawRect(
                                     brush = Brush.verticalGradient(
                                         listOf(
-                                            Color(0xFF16161C).copy(alpha = sAlpha),
-                                            Color(0xFF101016).copy(alpha = sAlpha)
+                                            Color(0xFF19171B).copy(alpha = sAlpha),
+                                            Color(0xFF0C0B0D).copy(alpha = sAlpha)
                                         )
                                     )
                                 )
                                 drawCircle(
                                     brush = Brush.radialGradient(
                                         colors = listOf(
-                                            Color(0xFFEB223E).copy(alpha = 0.78f * sAlpha),
-                                            Color(0xFFA41026).copy(alpha = 0.36f * sAlpha),
+                                            Color(0xFFC61826).copy(alpha = 0.78f * sAlpha),
+                                            Color(0xFF880E1A).copy(alpha = 0.36f * sAlpha),
                                             Color.Transparent
                                         ),
                                         center = Offset(size.width * 0.74f, size.height * 0.94f),
@@ -742,8 +742,8 @@ fun HoloDevCardOverlayHost(
                                 label = "holoHeroFade"
                             ) { idx ->
                                 val (head, sub) = when (idx) {
-                                    1 -> "v${BuildConfig.VERSION_NAME}\nCore Upgrade." to "Hybrid SurfaceView + Spring UI + Haptics"
-                                    2 -> "Android 10–16\n120Hz Player." to "XiTrue XT Card + Live Audio & Auto Bug Code"
+                                    1 -> "v${BuildConfig.VERSION_NAME}\nAUNIX Engine." to "Hybrid SurfaceView · TWINS Sync · Haptics"
+                                    2 -> "Android 12–16\n120Hz Player." to "XiTrue XT Card + Live Audio & Auto Bug ID"
                                     else -> "Hello, I'm\nYuan Xieng." to "Tap card or Flip for GitHub PFP & notes"
                                 }
                                 Column {
@@ -761,8 +761,8 @@ fun HoloDevCardOverlayHost(
 
                             // Staggered Feature & v1.2.0 Update Tiles
                             val features = listOf(
-                                "Hybrid 120Hz Stage" to Color(0xFFFB7185),
-                                "2x Hold · Pinch Zoom" to Color(0xFF38BDF8),
+                                "Hybrid 120Hz Stage" to Color(0xFFC61826),
+                                "TWINS Watch Party" to Color(0xFF38BDF8),
                                 "YHaptics Engine" to Color(0xFF34D399),
                                 "XiTrue XT Card" to Color(0xFFFBBF24),
                                 "Auto Crash + Bug ID" to Color(0xFFA78BFA),
@@ -913,9 +913,9 @@ fun HoloDevCardOverlayHost(
                                     Text("What's New · v${BuildConfig.VERSION_NAME}", color = fgColor, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                                     Text("code ${BuildConfig.VERSION_CODE}", color = mutedColor, fontSize = 12.sp, fontFamily = FontFamily.Monospace)
                                 }
-                                Text("· GPU-Smooth Carousel & Exact-Location Back Stack", color = fgColor.copy(alpha = 0.88f), fontSize = 12.sp)
-                                Text("· TWINS E2EE Watch Party, Presence & Friend Codes", color = fgColor.copy(alpha = 0.88f), fontSize = 12.sp)
-                                Text("· Clean Settings, HUD Chat Layout & PiP Scale Fix", color = fgColor.copy(alpha = 0.88f), fontSize = 12.sp)
+                                Text("· AUNIX Design System, G2 Corners & Morph Icons", color = fgColor.copy(alpha = 0.88f), fontSize = 12.sp)
+                                Text("· TWINS Real-time Watch Party & Text Chat", color = fgColor.copy(alpha = 0.88f), fontSize = 12.sp)
+                                Text("· XiTrue Stats, Heatmap & Offline Share PNG", color = fgColor.copy(alpha = 0.88f), fontSize = 12.sp)
                             }
 
                             // 3-Column Metrics Strip
@@ -934,8 +934,8 @@ fun HoloDevCardOverlayHost(
                                     Text("Channel", color = mutedColor, fontSize = 11.sp)
                                 }
                                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                    Text("A10–16", color = fgColor, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                                    Text("API 29–36", color = mutedColor, fontSize = 11.sp)
+                                    Text("A12–16", color = fgColor, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                                    Text("API 31–36", color = mutedColor, fontSize = 11.sp)
                                 }
                                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                     Text(bugCode.take(9), color = fgColor, fontSize = 13.sp, fontWeight = FontWeight.Bold)
@@ -1113,7 +1113,7 @@ fun DeveloperProfileAndDiagScreen(
                     .clip(RoundedCornerShape(14.dp))
                     .clickable {
                         haptics.click()
-                        controller.openSettingsSubPage(SettingsSubPage.DOCS)
+                        controller.openSubScreen(com.yplay.player.ui.state.SubScreen.HELP_REPORTS)
                     }
                     .padding(horizontal = 4.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -1209,19 +1209,7 @@ fun DeveloperProfileAndDiagScreen(
                         checked = settings.showHudTimings,
                         onCheckedChange = { v -> controller.settingsStore.update { it.copy(showHudTimings = v) } }
                     )
-                    OutlinedTextField(
-                        value = testUrl,
-                        onValueChange = { testUrl = it },
-                        singleLine = true,
-                        label = { Text("Test Stream URL") },
-                        modifier = Modifier.fillMaxWidth()
-                    )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        YAccentButton(
-                            text = if (ui.extractorTesting) "Running..." else "Run Test",
-                            enabled = !ui.extractorTesting,
-                            onClick = { controller.runDeveloperExtractorTest(testUrl) }
-                        )
                         YSecondaryPill(
                             text = "Export debug log",
                             onClick = {

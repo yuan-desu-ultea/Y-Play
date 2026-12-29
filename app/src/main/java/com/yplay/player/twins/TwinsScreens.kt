@@ -158,6 +158,7 @@ fun TwinsHubScreen(
                     unreadCount = notifications.size +
                         friends.count { it.status == TwinsFriendStatus.PENDING && it.isIncoming } +
                         roomState.pendingRequests.size,
+                    onBack = { /* handled via system back or header back */ },
                     onCreate = { twins.navigateTo(TwinsScreenStep.CREATE) },
                     onJoin = { twins.navigateTo(TwinsScreenStep.JOIN) },
                     onLobby = { twins.navigateTo(TwinsScreenStep.LOBBY) },
@@ -355,6 +356,7 @@ private fun TwinsMenuView(
     authSession: TwinsAuthSession,
     friends: List<TwinsFriend>,
     unreadCount: Int,
+    onBack: () -> Unit = {},
     onCreate: () -> Unit,
     onJoin: () -> Unit,
     onLobby: () -> Unit,
@@ -370,68 +372,120 @@ private fun TwinsMenuView(
     val memberNames = remember(roomState.members) {
         roomState.members.map { it.displayName.lowercase() }.toSet()
     }
+    val backDispatcher = androidx.activity.compose.LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
 
-    // Header actions: + Add friend & Notifications bell with unread count (08_Twins.png)
+    // Header: Back (48dp) + "TWINS" (28sp) + Add friend (48dp) + Notification bell (48dp) (Twins.png)
     Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
+        modifier = Modifier.fillMaxWidth().padding(bottom = 2.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
+        Box(
+            modifier = Modifier
+                .size(48.dp)
+                .clip(CircleShape)
+                .background(p.surfaceSolid)
+                .border(1.dp, p.border, CircleShape)
+                .clickable { backDispatcher?.onBackPressed() ?: onBack() },
+            contentAlignment = Alignment.Center
+        ) {
+            androidx.compose.material3.Icon(
+                painter = androidx.compose.ui.res.painterResource(com.yplay.player.R.drawable.yp_back),
+                contentDescription = "Back",
+                tint = p.textPrimary,
+                modifier = Modifier.size(22.dp)
+            )
+        }
         Text(
-            text = "TWINS · by AUNIX",
-            color = p.textSecondary,
-            fontSize = 12.sp,
-            fontWeight = FontWeight.Bold,
-            letterSpacing = 0.4.sp
+            text = "TWINS",
+            color = p.textPrimary,
+            fontFamily = com.yplay.player.ui.theme.AunixDisplayFont,
+            fontSize = 28.sp,
+            fontWeight = FontWeight.ExtraBold,
+            modifier = Modifier.weight(1f)
         )
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(
                 modifier = Modifier
+                    .size(48.dp)
                     .clip(CircleShape)
-                    .background(p.pill)
+                    .background(p.surfaceSolid)
                     .border(1.dp, p.border, CircleShape)
-                    .clickable(onClick = onFriends)
-                    .padding(horizontal = 12.dp, vertical = 7.dp)
+                    .clickable(onClick = onFriends),
+                contentAlignment = Alignment.Center
             ) {
-                Text("+ Add friend", color = p.textPrimary, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                androidx.compose.foundation.Canvas(modifier = Modifier.size(20.dp)) {
+                    val w = size.width
+                    val h = size.height
+                    val sw = 1.7.dp.toPx()
+                    val stroke = androidx.compose.ui.graphics.drawscope.Stroke(width = sw, cap = androidx.compose.ui.graphics.StrokeCap.Round)
+                    drawCircle(p.textPrimary, radius = w * 0.16f, center = androidx.compose.ui.geometry.Offset(w * 0.38f, h * 0.32f), style = stroke)
+                    drawArc(
+                        color = p.textPrimary,
+                        startAngle = 190f,
+                        sweepAngle = 160f,
+                        useCenter = false,
+                        topLeft = androidx.compose.ui.geometry.Offset(w * 0.12f, h * 0.54f),
+                        size = androidx.compose.ui.geometry.Size(w * 0.52f, h * 0.44f),
+                        style = stroke
+                    )
+                    drawLine(p.textPrimary, androidx.compose.ui.geometry.Offset(w * 0.78f, h * 0.36f), androidx.compose.ui.geometry.Offset(w * 0.78f, h * 0.62f), sw, androidx.compose.ui.graphics.StrokeCap.Round)
+                    drawLine(p.textPrimary, androidx.compose.ui.geometry.Offset(w * 0.65f, h * 0.49f), androidx.compose.ui.geometry.Offset(w * 0.91f, h * 0.49f), sw, androidx.compose.ui.graphics.StrokeCap.Round)
+                }
             }
             Box(
                 modifier = Modifier
-                    .size(38.dp)
+                    .size(48.dp)
                     .clip(CircleShape)
-                    .background(p.pill)
+                    .background(p.surfaceSolid)
                     .border(1.dp, p.border, CircleShape)
                     .clickable(onClick = onNotifications),
                 contentAlignment = Alignment.Center
             ) {
-                // Crisp vector notification bell (matches 08_Twins.png)
-                androidx.compose.foundation.Canvas(modifier = Modifier.size(16.dp)) {
+                androidx.compose.foundation.Canvas(modifier = Modifier.size(20.dp)) {
                     val w = size.width
                     val h = size.height
-                    val sw = 1.6.dp.toPx()
+                    val sw = 1.8.dp.toPx()
                     val stroke = androidx.compose.ui.graphics.drawscope.Stroke(
                         width = sw,
                         cap = androidx.compose.ui.graphics.StrokeCap.Round,
                         join = androidx.compose.ui.graphics.StrokeJoin.Round
                     )
+                    // Top handle nub
+                    drawLine(
+                        color = p.textPrimary,
+                        start = androidx.compose.ui.geometry.Offset(w * 0.50f, h * 0.11f),
+                        end = androidx.compose.ui.geometry.Offset(w * 0.50f, h * 0.17f),
+                        strokeWidth = sw,
+                        cap = androidx.compose.ui.graphics.StrokeCap.Round
+                    )
+                    // Smooth flared bell silhouette
+                    val bell = androidx.compose.ui.graphics.Path().apply {
+                        moveTo(w * 0.17f, h * 0.72f)
+                        lineTo(w * 0.83f, h * 0.72f)
+                        cubicTo(w * 0.76f, h * 0.64f, w * 0.74f, h * 0.54f, w * 0.74f, h * 0.42f)
+                        cubicTo(w * 0.74f, h * 0.25f, w * 0.64f, h * 0.17f, w * 0.50f, h * 0.17f)
+                        cubicTo(w * 0.36f, h * 0.17f, w * 0.26f, h * 0.25f, w * 0.26f, h * 0.42f)
+                        cubicTo(w * 0.26f, h * 0.54f, w * 0.24f, h * 0.64f, w * 0.17f, h * 0.72f)
+                        close()
+                    }
+                    drawPath(bell, color = p.textPrimary, style = stroke)
+                    // Clapper arc at bottom
                     drawArc(
                         color = p.textPrimary,
-                        startAngle = 180f,
-                        sweepAngle = 180f,
+                        startAngle = 15f,
+                        sweepAngle = 150f,
                         useCenter = false,
-                        topLeft = androidx.compose.ui.geometry.Offset(w * 0.22f, h * 0.14f),
-                        size = androidx.compose.ui.geometry.Size(w * 0.56f, h * 0.56f),
+                        topLeft = androidx.compose.ui.geometry.Offset(w * 0.39f, h * 0.75f),
+                        size = androidx.compose.ui.geometry.Size(w * 0.22f, h * 0.14f),
                         style = stroke
                     )
-                    drawLine(p.textPrimary, androidx.compose.ui.geometry.Offset(w * 0.22f, h * 0.42f), androidx.compose.ui.geometry.Offset(w * 0.17f, h * 0.70f), sw, androidx.compose.ui.graphics.StrokeCap.Round)
-                    drawLine(p.textPrimary, androidx.compose.ui.geometry.Offset(w * 0.78f, h * 0.42f), androidx.compose.ui.geometry.Offset(w * 0.83f, h * 0.70f), sw, androidx.compose.ui.graphics.StrokeCap.Round)
-                    drawLine(p.textPrimary, androidx.compose.ui.geometry.Offset(w * 0.14f, h * 0.70f), androidx.compose.ui.geometry.Offset(w * 0.86f, h * 0.70f), sw, androidx.compose.ui.graphics.StrokeCap.Round)
-                    drawCircle(p.textPrimary, radius = w * 0.09f, center = androidx.compose.ui.geometry.Offset(w * 0.50f, h * 0.84f))
                 }
                 if (unreadCount > 0) {
                     Box(
                         modifier = Modifier
                             .align(Alignment.TopEnd)
+                            .padding(6.dp)
                             .size(16.dp)
                             .clip(CircleShape)
                             .background(p.accent),
@@ -611,30 +665,40 @@ private fun TwinsAuthView(
     var showPw by remember { mutableStateOf(false) }
     var showResetDialog by remember { mutableStateOf(false) }
 
-    TwinsStepHeader(
-        title = if (isSignUp) "Create Account" else "Sign In",
-        badge = ""
-    )
+    // §7 Sign-in: Back button only (no TWINS header, no large Sign In title, no empty red pill)
+    Row(modifier = Modifier.fillMaxWidth()) {
+        Box(
+            modifier = Modifier
+                .size(48.dp)
+                .clip(CircleShape)
+                .background(p.surfaceSolid)
+                .border(1.dp, p.border, CircleShape)
+                .clickable(onClick = onBack),
+            contentAlignment = Alignment.Center
+        ) {
+            androidx.compose.material3.Icon(
+                painter = androidx.compose.ui.res.painterResource(com.yplay.player.R.drawable.yp_back),
+                contentDescription = "Back",
+                tint = p.textPrimary,
+                modifier = Modifier.size(22.dp)
+            )
+        }
+    }
 
+    // One brand: AUNIX logo and name
     Column(
-        modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        Box(
-            modifier = Modifier
-                .size(58.dp)
-                .clip(RoundedCornerShape(18.dp))
-                .background(p.accentSoft)
-                .border(1.dp, p.accent.copy(alpha = 0.42f), RoundedCornerShape(18.dp)),
-            contentAlignment = Alignment.Center
-        ) {
-            TwinsBrandIcon(tint = p.accentText, size = 28.dp)
-        }
-        com.yplay.player.ui.icons.YPlayBrandWordmark(
-            playColor = p.textPrimary,
-            accentColor = p.accent,
-            fontSize = 21.sp
+        com.yplay.player.ui.icons.YPlayBrandMark(modifier = Modifier.size(58.dp))
+        Text(
+            text = "AUNIX",
+            color = p.textPrimary,
+            fontFamily = com.yplay.player.ui.theme.AunixDisplayFont,
+            fontSize = 22.sp,
+            fontWeight = FontWeight.ExtraBold,
+            letterSpacing = 1.2.sp
         )
     }
 
@@ -644,7 +708,15 @@ private fun TwinsAuthView(
         onSelect = { isSignUp = it == 1 }
     )
 
-    YMatteCard {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(24.dp))
+            .background(p.surfaceSolid)
+            .border(1.dp, p.border, RoundedCornerShape(24.dp))
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
         if (isSignUp) {
             TwinsInputField(label = "Name", value = name, placeholder = "Alex", onValueChange = { name = it })
         }
@@ -672,7 +744,7 @@ private fun TwinsAuthView(
                 Text(
                     text = "Forgot password?",
                     color = p.accentText,
-                    fontSize = 11.5.sp,
+                    fontSize = 12.sp,
                     fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.clickable { showResetDialog = true }
                 )
@@ -1019,7 +1091,7 @@ private fun TwinsFriendsView(
 ) {
     val p = LocalYPlayPalette.current
     var targetCode by remember { mutableStateOf("") }
-    TwinsStepHeader(title = "Friends", badge = "Private")
+    TwinsStepHeader(title = "Friends", badge = "")
 
     if (!isSignedIn) {
         YMatteCard {
@@ -1255,8 +1327,7 @@ private fun TwinsCreateRoomView(
 
     TwinsStepHeader(
         title = "Create Room",
-        badge = "AES-256",
-        badgeIcon = { TwinsLockIcon(tint = p.accentText, size = 12.dp) }
+        badge = ""
     )
 
     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -1835,8 +1906,7 @@ private fun TwinsHistoryView(
 
     TwinsStepHeader(
         title = "Sessions",
-        badge = "On-device",
-        badgeIcon = { TwinsLockIcon(tint = p.accentText, size = 12.dp) }
+        badge = ""
     )
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -1915,21 +1985,31 @@ private fun TwinsNotificationsView(
     onBack: () -> Unit
 ) {
     val p = LocalYPlayPalette.current
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text("Notifications", color = p.textPrimary, fontSize = 21.sp, fontWeight = FontWeight.ExtraBold)
-        YSecondaryPill(text = "Refresh", onClick = onRefresh)
+    var isRefreshing by remember { mutableStateOf(false) }
+    LaunchedEffect(notifications.size, incomingFriends.size, roomJoinRequests.size) {
+        isRefreshing = false
     }
+    Text("Notifications", color = p.textPrimary, fontSize = 21.sp, fontWeight = FontWeight.ExtraBold)
 
+    @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+    androidx.compose.material3.pulltorefresh.PullToRefreshBox(
+        isRefreshing = isRefreshing,
+        onRefresh = {
+            isRefreshing = true
+            onRefresh()
+        },
+        modifier = Modifier.fillMaxWidth().height(420.dp)
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
     if (!isSignedIn && roomJoinRequests.isEmpty()) {
         YMatteCard {
             Text("Sign in to receive friend requests and TWINS room invites.", color = p.textSecondary, fontSize = 13.sp)
             YAccentButton(text = "Sign In", onClick = onSignIn, modifier = Modifier.fillMaxWidth())
         }
-        return
+        return@Column
     }
 
     val total = roomJoinRequests.size + incomingFriends.size + notifications.size
@@ -1944,14 +2024,14 @@ private fun TwinsNotificationsView(
                 modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
             )
             Text(
-                text = "Room join requests, invites, and friend requests appear here.",
+                text = "Pull down to refresh · Room join requests, invites, and friend requests appear here.",
                 color = p.textSecondary,
                 fontSize = 12.sp,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)
             )
         }
-        return
+        return@Column
     }
 
     roomJoinRequests.forEach { req ->
@@ -2021,6 +2101,8 @@ private fun TwinsNotificationsView(
             }
         }
     }
+    }
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -2041,18 +2123,22 @@ private fun TwinsStepHeader(
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(title, color = p.textPrimary, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Row(
-            modifier = Modifier
-                .clip(RoundedCornerShape(12.dp))
-                .background(p.accentSoft)
-                .border(1.dp, p.accent.copy(alpha = 0.28f), RoundedCornerShape(12.dp))
-                .let { if (onBadgeClick != null) it.clickable(onClick = onBadgeClick) else it }
-                .padding(horizontal = 10.dp, vertical = 5.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(5.dp)
-        ) {
-            if (badgeIcon != null) badgeIcon()
-            Text(badge, color = p.accentText, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+        if (badge.isNotBlank() || badgeIcon != null) {
+            Row(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(p.accentSoft)
+                    .border(1.dp, p.accent.copy(alpha = 0.28f), RoundedCornerShape(12.dp))
+                    .let { if (onBadgeClick != null) it.clickable(onClick = onBadgeClick) else it }
+                    .padding(horizontal = 10.dp, vertical = 5.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
+                if (badgeIcon != null) badgeIcon()
+                if (badge.isNotBlank()) {
+                    Text(badge, color = p.accentText, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                }
+            }
         }
     }
 }

@@ -43,6 +43,7 @@ val AunixMonoFont: FontFamily = FontFamily(
 data class YPlayPalette(
     val isDark: Boolean,
     val bg: Color,
+    val bgHome: Color,
     val surface: Color,
     val surfaceSolid: Color,
     val pill: Color,
@@ -71,48 +72,49 @@ data class YPlayPalette(
     val destructiveText: Color
 ) {
     companion object {
-        /** Official AUNIX brand crimson matching https://yuan-desu-ultea.github.io/Y-Play/ */
-        val DefaultCarmine = Color(0xFFE50924)
+        /** Official AUNIX brand crimson matching AUNIX_UI_SPEC.md */
+        val DefaultCarmine = Color(0xFFC61826)
 
         fun dark(accent: Color = DefaultCarmine, liteSurface: Boolean = false): YPlayPalette {
-            val softAccent = accent.copy(alpha = 0.14f)
-            val lighterAccentText = lerp(accent, Color(0xFFFF6B7C), 0.58f)
+            val softAccent = accent.copy(alpha = 0.22f)
+            val lighterAccentText = lerp(accent, Color(0xFFFF6B75), 0.58f)
             return YPlayPalette(
                 isDark = true,
-                bg = Color(0xFF050505),
-                surface = if (liteSurface) Color(0xFF151518) else Color(0xD9151518),
-                surfaceSolid = Color(0xFF151518),
-                pill = Color(0xFF1E1E22),
-                input = Color(0xFF09090B),
+                bg = Color(0xFF0C0B0D),
+                bgHome = Color(0xFF000000),
+                surface = if (liteSurface) Color(0xFF19171B) else Color(0xF019171B),
+                surfaceSolid = Color(0xFF19171B),
+                pill = Color(0xFF232026),
+                input = Color(0xFF141216),
                 border = Color.White.copy(alpha = 0.09f),
-                divider = Color.White.copy(alpha = 0.08f),
+                divider = Color.White.copy(alpha = 0.09f),
                 accent = accent,
                 accentText = lighterAccentText,
                 accentSoft = softAccent,
                 success = Color(0xFF22C55E),
-                gold = Color(0xFFE3A873),
-                goldSoft = Color(0x2EE3A873),
+                gold = Color(0xFFD39660),
+                goldSoft = Color(0x2ED39660),
                 warn = Color(0xFFF59E0B),
                 warnSoft = Color(0x29F59E0B),
-                info = Color(0xFF5B9BFF),
-                infoSoft = Color(0x295B9BFF),
-                textPrimary = Color(0xFFF5F5F5),
-                textSecondary = Color(0xFFA1A1AA),
-                // #8E8E98 ensures >=5.4:1 contrast on #151518 (WCAG 2.2 AA)
-                textMuted = Color(0xFF8E8E98),
-                navOuter = Color(0xEE0D0D10),
-                navInner = Color(0xFF1B1B20),
-                navBorder = Color.White.copy(alpha = 0.16f),
+                info = Color(0xFF3B82F6),
+                infoSoft = Color(0x293B82F6),
+                textPrimary = Color(0xFFF5F3F5),
+                textSecondary = Color(0xFFB8B2BB),
+                textMuted = Color(0xFF938D96),
+                navOuter = Color(0xF2171518),
+                navInner = Color(0xFF2E1116),
+                navBorder = Color(0xFF2C292E),
                 heroStart = lerp(accent, Color(0xFF24060B), 0.62f),
                 heroMid = accent,
-                heroEnd = lerp(accent, Color(0xFFFF334B), 0.45f),
-                destructiveText = Color(0xFFFF6B7C)
+                heroEnd = lerp(accent, Color(0xFFFF4553), 0.45f),
+                destructiveText = Color(0xFFFF6B75)
             )
         }
 
         fun monochrome(liteSurface: Boolean = false): YPlayPalette = YPlayPalette(
             isDark = true,
             bg = Color(0xFF000000),
+            bgHome = Color(0xFF000000),
             surface = if (liteSurface) Color(0xFF121212) else Color(0xE6121212),
             surfaceSolid = Color(0xFF121212),
             pill = Color(0xFF1E1E20),
@@ -146,29 +148,29 @@ data class YPlayPalette(
             return YPlayPalette(
                 isDark = false,
                 bg = Color(0xFFF5F5F7),
-                surface = if (liteSurface) Color(0xFFFFFFFF) else Color(0xECFFFFFF),
+                bgHome = Color(0xFFF5F5F7),
+                surface = if (liteSurface) Color(0xFFFFFFFF) else Color(0xF2FFFFFF),
                 surfaceSolid = Color(0xFFFFFFFF),
                 pill = Color(0xFFEBEBF0),
                 input = Color(0xFFEFEFF3),
-                border = Color(0xFF0F0F13).copy(alpha = 0.09f),
-                divider = Color(0xFF0F0F13).copy(alpha = 0.07f),
+                border = Color(0xFF111113).copy(alpha = 0.09f),
+                divider = Color(0xFF111113).copy(alpha = 0.07f),
                 accent = accent,
                 accentText = darkerAccent,
-                accentSoft = accent.copy(alpha = 0.10f),
+                accentSoft = accent.copy(alpha = 0.12f),
                 success = Color(0xFF15803D),
                 gold = Color(0xFFB77746),
-                goldSoft = Color(0x29D89A6A),
+                goldSoft = Color(0x29D39660),
                 warn = Color(0xFFB45309),
                 warnSoft = Color(0x24F59E0B),
                 info = Color(0xFF1D4ED8),
                 infoSoft = Color(0x1F3B82F6),
-                textPrimary = Color(0xFF0F0F13),
-                textSecondary = Color(0xFF4E4F5B),
-                textMuted = Color(0xFF656674),
+                textPrimary = Color(0xFF111113),
+                textSecondary = Color(0xFF55525A),
+                textMuted = Color(0xFF6B6770),
                 navOuter = Color(0xF5FFFFFF),
                 navInner = Color(0xFFEBEBF0),
-                navBorder = Color(0xFF0F0F13).copy(alpha = 0.11f),
-                // Approved Light Hero: deep dark crimson-obsidian top fading cleanly into #F5F5F7
+                navBorder = Color(0xFF111113).copy(alpha = 0.11f),
                 heroStart = lerp(accent, Color(0xFF180509), 0.72f),
                 heroMid = Color(0xFF1C0C10),
                 heroEnd = Color(0xFF0E0B0E),
@@ -184,16 +186,16 @@ private val YPlayTypography = Typography(
     displaySmall = TextStyle(
         fontFamily = AunixDisplayFont,
         fontWeight = FontWeight.ExtraBold,
-        fontSize = 32.sp,
-        lineHeight = 35.sp,
-        letterSpacing = (-0.035).em
+        fontSize = 28.sp,
+        lineHeight = 32.sp,
+        letterSpacing = (-0.03).em
     ),
     headlineSmall = TextStyle(
         fontFamily = AunixDisplayFont,
         fontWeight = FontWeight.Bold,
-        fontSize = 19.sp,
-        lineHeight = 23.sp,
-        letterSpacing = (-0.025).em
+        fontSize = 17.sp,
+        lineHeight = 22.sp,
+        letterSpacing = (-0.02).em
     ),
     titleMedium = TextStyle(
         fontFamily = AunixDisplayFont,
@@ -204,8 +206,8 @@ private val YPlayTypography = Typography(
     ),
     bodyMedium = TextStyle(
         fontFamily = AunixBodyFont,
-        fontWeight = FontWeight.Medium,
-        fontSize = 14.sp,
+        fontWeight = FontWeight.Normal,
+        fontSize = 15.sp,
         lineHeight = 20.sp
     ),
     bodySmall = TextStyle(
@@ -223,8 +225,8 @@ private val YPlayTypography = Typography(
     labelSmall = TextStyle(
         fontFamily = AunixBodyFont,
         fontWeight = FontWeight.SemiBold,
-        fontSize = 10.sp,
-        lineHeight = 12.sp
+        fontSize = 12.sp,
+        lineHeight = 14.sp
     )
 )
 

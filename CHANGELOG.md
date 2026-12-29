@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.8.1-Stable] — 2026-12-29 (`versionCode 22` — Full AUNIX Rebrand, Radio-List Settings, Iconized Player HUD, .zip Backups & Automated Website Sync)
+
+### Added & Changed
+- **Full AUNIX Rebrand & Themes:** Applied `AUNIX` identity across UI copy (including `ServerInfoSheet`), bundled `Plus Jakarta Sans` / `Inter` / `JetBrains Mono` fonts, satin crimson `A × X` adaptive icon, OLED Dark / Light Hero / Mono OLED themes, Dev Card (`SupportAndDevCards`), and PNG share card renderer (`XiTrueSharePictureRenderer`).
+- **Profile, XiTrue, TWINS & Onboarding Polish:** 5-page full-accent animated onboarding with white logo mark only; square hero PFP Profile (YouTube row removed) and matching Friend Profile; enlarged left-aligned `128.dp` XiTrue heatmap; simplified Tasks & top-aligned Ranks pager; improved TWINS notification bell, removed duplicate badges, and `PullToRefreshBox` on Notifications; YouTube top-bar `Sign in` pill + Search toggle.
+- **Settings Radio Lists & `.zip` Backups:** Converted pill selectors across Appearance, Streaming & Quality, Network/DNS, Audio & EQ presets/crossfade, Gestures, Downloads, Language & Region, and Updater to shared `YSelectOptionList` radio rows; upgraded Backup & Restore to `.zip` + `.json` export/import (including subtitle copy); shortened EQ `"Auto headroom"` → `"Auto"`.
+- **Player HUD Polish & Nav Gradient (`PlayerScreen`, `MainComposeRoot`):** Removed stage top-bar `CC`/`EQ` clutter, hid bottom `Chat` pill when `!twinsActive`, removed `"Hold video for 2× speed"`, compacted source pill (`YouTube`), shortened `"A-B Loop"` → `"A-B"`, iconized single-line horizontally scrolling action buttons, extended the bottom fade gradient behind the full `navigationBars` inset down to solid `palette.bg` (zero bleed behind system buttons), and guarded `videoHeight >= 100` so placeholder `9` never displays as `"Auto · 9p"` or `"Live 9p"`.
+- **Debloat & Website Automation:** Deleted 63 unused `yp_*.xml` drawables, removed redundant Settings rows (`YouTube`, `Sources & Extractors`, `Replay Onboarding`), added `Website & FAQ` topic select list in `YHelpReportsScreen`, fixed `.github/workflows/ci.yml` (`web/aunix_server.mjs`), and added `scripts/sync-website.mjs` + `.github/workflows/sync-website.yml` to auto-sync `gh-pages` (`version.json`, `index.html`, `faq.html`, `sitemap.xml`, `assets/site.js`) on every published/edited GitHub release.
+
+### Verification
+- `33` unit test suites, `144` tests (`0` failures, `0` errors, `0` skipped); `lintDebug`: `0` errors (`121` warnings); `lintVitalRelease` & R8 `minifyReleaseWithR8` passed.
+- Signed all 5 ABIs with existing cert (`b2e3577912185891b625ac09dc24ac7d02121d853cb76511c35da0fba09a624b`) for seamless in-place OTA upgrades and smoke-tested `x86_64` on headless Android 14 (`YPlay_QA_34`).
+
 ## [1.7.5-Stable] — 2026-12-26 (`versionCode 20` — Full Mockup UI Overhaul, Decluttered Top Bar, Pinned YouTube Search & Vector Settings Icons)
 
 ### Added & Changed

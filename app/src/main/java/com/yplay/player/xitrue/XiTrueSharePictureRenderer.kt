@@ -78,7 +78,7 @@ data class XiTrueShareConfig(
  */
 object XiTrueSharePictureRenderer {
     const val GET_YPLAY_URL = "https://github.com/yuan-desu-ultea/Y-Play/releases?utm_source=xt_card"
-    private const val CARMINE_RED = 0xFFE50924.toInt()
+    private const val CARMINE_RED = 0xFFC61826.toInt()
 
     fun buildStatPairs(summary: XiTrueSummary, config: XiTrueShareConfig): List<Pair<String, String>> {
         return config.normalizedStats().map { opt ->
@@ -125,12 +125,12 @@ object XiTrueSharePictureRenderer {
         val barFillColor = rankPal.progressFill.toArgb()
         val barTrackColor = rankPal.progressTrack.toArgb()
 
-        val outerBgTop = if (light) Color.parseColor("#EEF0F4") else Color.parseColor("#040406")
-        val outerBgBot = if (light) Color.parseColor("#E3E6EE") else Color.parseColor("#020203")
+        val outerBgTop = if (light) Color.parseColor("#EEF0F4") else Color.parseColor("#0C0B0D")
+        val outerBgBot = if (light) Color.parseColor("#E3E6EE") else Color.parseColor("#060507")
         val textPrimary = if (light) Color.parseColor("#111318") else Color.parseColor("#F5F7FA")
         val textMuted = if (light) Color.parseColor("#5C6474") else Color.parseColor("#8D95A5")
         val dividerColor = if (light) Color.argb(28, 17, 19, 24) else Color.argb(32, 255, 255, 255)
-        val footerBg = if (light) Color.parseColor("#FFFFFF") else Color.parseColor("#0D0F13")
+        val footerBg = if (light) Color.parseColor("#FFFFFF") else Color.parseColor("#19171B")
 
         val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(out)
@@ -200,11 +200,12 @@ object XiTrueSharePictureRenderer {
         val avatarSize = 82f
         val avatarCenterX = contentLeft + avatarSize / 2f
         val avatarCenterY = y + avatarSize / 2f
-        drawAvatarCircle(
+        drawAvatarSquare(
             canvas = canvas,
-            cx = avatarCenterX,
-            cy = avatarCenterY,
-            radius = avatarSize / 2f,
+            left = contentLeft,
+            top = y,
+            size = avatarSize,
+            cornerRadius = 22f,
             name = displayName,
             avatarBitmap = avatarBitmap,
             accentColor = mainColor,
@@ -318,7 +319,7 @@ object XiTrueSharePictureRenderer {
             textSize = 24f
             color = textMuted
         }
-        canvas.drawText("Highest time watched", rightX, y + 40f, capPaint)
+        canvas.drawText("Total watched", rightX, y + 40f, capPaint)
 
         val heroWatchText = if (summary.totalMinutes >= 120L) summary.formattedTotalTime() else "${intFmt.format(summary.totalMinutes)} mins"
         val bigStatPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -403,7 +404,8 @@ object XiTrueSharePictureRenderer {
                 textSize = 23f
                 color = textMuted
             }
-            canvas.drawText("Watch activity (34 weeks)", contentLeft, y, hmTitlePaint)
+            val weeksCount = heatmapGrid.columns.size.coerceAtLeast(1)
+            canvas.drawText("Watch activity ($weeksCount weeks)", contentLeft, y, hmTitlePaint)
 
             val hmTodayPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 textSize = 23f
@@ -551,11 +553,12 @@ object XiTrueSharePictureRenderer {
         p.shader = null
     }
 
-    private fun drawAvatarCircle(
+    private fun drawAvatarSquare(
         canvas: Canvas,
-        cx: Float,
-        cy: Float,
-        radius: Float,
+        left: Float,
+        top: Float,
+        size: Float,
+        cornerRadius: Float,
         name: String,
         avatarBitmap: Bitmap?,
         accentColor: Int,
@@ -563,42 +566,48 @@ object XiTrueSharePictureRenderer {
         textColor: Int
     ) {
         val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+        val rect = RectF(left, top, left + size, top + size)
         if (avatarBitmap != null) {
-            val size = (radius * 2f).toInt().coerceAtLeast(1)
-            val crop = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+            val sz = size.toInt().coerceAtLeast(1)
+            val crop = Bitmap.createBitmap(sz, sz, Bitmap.Config.ARGB_8888)
             val cc = Canvas(crop)
             val clipPaint = Paint(Paint.ANTI_ALIAS_FLAG)
-            cc.drawCircle(radius, radius, radius, clipPaint)
+            cc.drawRoundRect(RectF(0f, 0f, sz.toFloat(), sz.toFloat()), cornerRadius, cornerRadius, clipPaint)
             clipPaint.xfermode = PorterDuffXfermode(PorterDuff.Mode.SRC_IN)
-            val scale = max(size.toFloat() / avatarBitmap.width, size.toFloat() / avatarBitmap.height)
+            val scale = max(sz.toFloat() / avatarBitmap.width, sz.toFloat() / avatarBitmap.height)
             val sw = avatarBitmap.width * scale
             val sh = avatarBitmap.height * scale
-            val dx = (size - sw) / 2f
-            val dy = (size - sh) / 2f
+            val dx = (sz - sw) / 2f
+            val dy = (sz - sh) / 2f
             cc.drawBitmap(avatarBitmap, null, RectF(dx, dy, dx + sw, dy + sh), clipPaint)
-            canvas.drawBitmap(crop, cx - radius, cy - radius, paint)
+            canvas.drawBitmap(crop, left, top, paint)
             crop.recycle()
         } else {
             paint.color = bgColor
-            canvas.drawCircle(cx, cy, radius, paint)
+            canvas.drawRoundRect(rect, cornerRadius, cornerRadius, paint)
             val initials = name.trim().split(" ").filter { it.isNotBlank() }.take(2)
-                .joinToString("") { it.first().uppercaseChar().toString() }.ifBlank { "YP" }
+                .joinToString("") { it.first().uppercaseChar().toString() }.ifBlank { "AU" }
             val tp = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                textSize = radius * 0.72f
+                textSize = size * 0.36f
                 typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
                 color = textColor
                 textAlign = Paint.Align.CENTER
             }
             val bounds = Rect()
             tp.getTextBounds(initials, 0, initials.length, bounds)
-            canvas.drawText(initials, cx, cy - bounds.exactCenterY(), tp)
+            canvas.drawText(initials, rect.centerX(), rect.centerY() - bounds.exactCenterY(), tp)
         }
         val ring = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
-            strokeWidth = 3.5f
+            strokeWidth = 3f
             color = accentColor
         }
-        canvas.drawCircle(cx, cy, radius - 1.5f, ring)
+        canvas.drawRoundRect(
+            RectF(rect.left + 1.5f, rect.top + 1.5f, rect.right - 1.5f, rect.bottom - 1.5f),
+            cornerRadius,
+            cornerRadius,
+            ring
+        )
     }
 
     private fun ellipsizeText(text: String, paint: Paint, maxWidthPx: Float): String {
@@ -621,7 +630,7 @@ object XiTrueSharePictureRenderer {
 
     fun writePngToShareCache(context: Context, bmp: Bitmap): File {
         val dir = File(context.cacheDir, "xitrue_share").apply { mkdirs() }
-        val file = File(dir, "yplay_xitrue_${System.currentTimeMillis()}.png")
+        val file = File(dir, "aunix_xitrue_${System.currentTimeMillis()}.png")
         FileOutputStream(file).use { out ->
             bmp.compress(Bitmap.CompressFormat.PNG, 100, out)
             out.flush()

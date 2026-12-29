@@ -212,7 +212,7 @@ fun YPlayTenBandEqPanel(
                 )
             }
             YGhostChip(
-                label = "Auto headroom",
+                label = "Auto",
                 selected = settings.eqAutoHeadroom,
                 onClick = {
                     haptics.click()
@@ -277,30 +277,18 @@ fun YPlayTenBandEqPanel(
             }
         }
 
-        // 8 Named Presets + Custom
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            YPlaySettings.EQ_PRESET_BANDS.forEach { (key, presetBands) ->
-                YGhostChip(
-                    label = key.replaceFirstChar { it.uppercase() },
-                    selected = settings.eqPreset == key,
-                    onClick = {
-                        haptics.click()
-                        for (i in 0 until minOf(bandSliders.size, presetBands.size)) {
-                            bandSliders[i] = presetBands[i].toFloat()
-                        }
-                        onCommitSettings { copy(eqPreset = key, eqBandsDb = presetBands) }
-                        onApplyLive(settings.eqEnabled, preampSlider, settings.eqAutoHeadroom, presetBands)
-                    }
-                )
-            }
-            YGhostChip(
-                label = if (settings.eqPreset == "custom") "Custom" else "+ Custom",
-                selected = settings.eqPreset == "custom",
-                onClick = {
-                    haptics.click()
+        // 8 Named Presets + Custom (select list)
+        val eqOptions = remember(settings.eqPreset) {
+            YPlaySettings.EQ_PRESET_BANDS.keys.map { k ->
+                k to k.replaceFirstChar { it.uppercase() }
+            } + ("custom" to if (settings.eqPreset == "custom") "Custom" else "+ Custom")
+        }
+        YSelectOptionList(
+            options = eqOptions,
+            selectedKey = settings.eqPreset,
+            onSelect = { chosen ->
+                haptics.click()
+                if (chosen == "custom") {
                     if (settings.eqPreset == "custom") {
                         onSaveCustomPreset(preampSlider, currentBandsInt)
                     } else {
@@ -313,9 +301,16 @@ fun YPlayTenBandEqPanel(
                         onCommitSettings { copy(eqPreset = "custom", eqPreampDb = savedPre, eqBandsDb = savedBands) }
                         onApplyLive(settings.eqEnabled, savedPre, settings.eqAutoHeadroom, savedBands)
                     }
+                } else {
+                    val presetBands = YPlaySettings.EQ_PRESET_BANDS[chosen] ?: return@YSelectOptionList
+                    for (i in 0 until minOf(bandSliders.size, presetBands.size)) {
+                        bandSliders[i] = presetBands[i].toFloat()
+                    }
+                    onCommitSettings { copy(eqPreset = chosen, eqBandsDb = presetBands) }
+                    onApplyLive(settings.eqEnabled, preampSlider, settings.eqAutoHeadroom, presetBands)
                 }
-            )
-        }
+            }
+        )
     }
 }
 

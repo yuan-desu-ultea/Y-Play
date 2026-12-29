@@ -32,9 +32,10 @@ fun XtWatchHeatmapCanvas(
     heatmap: XiTrueEngine.XtHeatmapGrid,
     palette: XiTrueRankVisualPalette,
     modifier: Modifier = Modifier,
-    height: Dp = 68.dp,
+    height: Dp = 112.dp,
     playRipple: Boolean = false,
-    rippleKey: Any = heatmap.maxDayMinutes
+    rippleKey: Any = heatmap.maxDayMinutes,
+    alignStart: Boolean = true
 ) {
     val context = LocalContext.current
     val reducedMotion = rememberReducedMotion()
@@ -62,14 +63,14 @@ fun XtWatchHeatmapCanvas(
         if (cols.isEmpty()) return@Canvas
         val colCount = cols.size
         val rowCount = 7
-        val gap = max(2f, this.size.width * 0.0055f)
+        val gap = max(4f, this.size.width * 0.009f)
         val cellW = (this.size.width - gap * (colCount - 1)) / colCount.toFloat()
         val cellH = (this.size.height - gap * (rowCount - 1)) / rowCount.toFloat()
-        val cellSize = max(3f, minOf(cellW, cellH))
+        val cellSize = max(4f, minOf(cellW, cellH))
         val corner = cellSize * 0.28f
         val totalGridW = colCount * cellSize + (colCount - 1) * gap
         val totalGridH = rowCount * cellSize + (rowCount - 1) * gap
-        val startX = ((this.size.width - totalGridW) * 0.5f).coerceAtLeast(0f)
+        val startX = if (alignStart) 0f else ((this.size.width - totalGridW) * 0.5f).coerceAtLeast(0f)
         val startY = ((this.size.height - totalGridH) * 0.5f).coerceAtLeast(0f)
 
         // Locate Today cell coordinates for radial ripple origin

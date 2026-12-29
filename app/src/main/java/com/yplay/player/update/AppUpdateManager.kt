@@ -493,7 +493,7 @@ class AppUpdateManager private constructor(private val appContext: Context) {
                 .url(url)
                 .get()
                 .header("Accept", "application/json")
-                .header("User-Agent", "YPlay-Android/${BuildConfig.VERSION_NAME}")
+                .header("User-Agent", "AUNIX-Android/${BuildConfig.VERSION_NAME}")
             if (useConditionalHeaders) {
                 prefs.getString(KEY_ETAG, null)?.takeIf { it.isNotBlank() }?.let {
                     reqBuilder.header("If-None-Match", it)
@@ -519,7 +519,7 @@ class AppUpdateManager private constructor(private val appContext: Context) {
                 .url(apiUrl)
                 .get()
                 .header("Accept", "application/vnd.github+json")
-                .header("User-Agent", "YPlay-Android/${BuildConfig.VERSION_NAME}")
+                .header("User-Agent", "AUNIX-Android/${BuildConfig.VERSION_NAME}")
                 .build()
             val manifest = runCatching {
                 SharedHttpClient.instance.client.newCall(req).execute().use { resp ->

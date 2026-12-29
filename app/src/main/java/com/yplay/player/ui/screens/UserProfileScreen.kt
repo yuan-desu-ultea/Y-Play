@@ -12,11 +12,13 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -128,55 +130,91 @@ fun UserProfileScreen(
         modifier = modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 14.dp)
-            .padding(top = 8.dp, bottom = bottomPadding.calculateBottomPadding() + 40.dp),
+            .statusBarsPadding()
+            .padding(horizontal = 16.dp)
+            .padding(top = 8.dp, bottom = bottomPadding.calculateBottomPadding() + 24.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // Full-bleed 32dp-radius Profile Hero
+        // Square photo card with 16dp margins, Back + "Profile" + single Edit icon on top,
+        // Name + @username bottom-left over black gradient, Tier badge bottom-right (Profile.png)
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(228.dp)
-                .clip(RoundedCornerShape(32.dp))
+                .aspectRatio(1f)
+                .clip(RoundedCornerShape(28.dp))
                 .background(heroBg)
-                .border(1.dp, Color.White.copy(alpha = if (isMono) 0.24f else 0.14f), RoundedCornerShape(32.dp))
+                .border(1.dp, Color.White.copy(alpha = if (isMono) 0.24f else 0.14f), RoundedCornerShape(28.dp))
+                .yPressScaleClickable { showPhotoSheet = true }
         ) {
-            // Centered oversized avatar / monogram
+            YProfileAvatarBadge(
+                displayName = displayName,
+                avatarPath = settings.profileAvatarPath,
+                size = 360.dp,
+                modifier = Modifier.fillMaxSize(),
+                shape = RoundedCornerShape(28.dp),
+                showBorder = false,
+                bgColor = Color.Transparent
+            )
+            // Top scrim for Back + Profile + Edit legibility
             Box(
                 modifier = Modifier
-                    .align(Alignment.Center)
-                    .padding(bottom = 26.dp)
-                    .yPressScaleClickable { showPhotoSheet = true }
+                    .align(Alignment.TopCenter)
+                    .fillMaxWidth()
+                    .height(84.dp)
+                    .background(Brush.verticalGradient(listOf(Color(0xAA000000), Color.Transparent)))
+            )
+            // Top overlay row: Back + "Profile" + single Edit icon
+            Row(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .fillMaxWidth()
+                    .padding(14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                YProfileAvatarBadge(
-                    displayName = displayName,
-                    avatarPath = settings.profileAvatarPath,
-                    size = 104.dp,
-                    modifier = Modifier.border(2.dp, Color.White.copy(alpha = 0.24f), CircleShape)
+                Box(
+                    modifier = Modifier
+                        .size(44.dp)
+                        .clip(CircleShape)
+                        .background(Color.Black.copy(alpha = 0.44f))
+                        .border(1.dp, Color.White.copy(alpha = 0.20f), CircleShape)
+                        .yPressScaleClickable { controller.handleBackPressed() },
+                    contentAlignment = Alignment.Center
+                ) {
+                    androidx.compose.material3.Icon(
+                        painter = androidx.compose.ui.res.painterResource(com.yplay.player.R.drawable.yp_back),
+                        contentDescription = "Back",
+                        tint = Color.White,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+                Text(
+                    text = "Profile",
+                    color = Color.White,
+                    fontFamily = AunixDisplayFont,
+                    fontSize = 20.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    modifier = Modifier.weight(1f)
                 )
+                Box(
+                    modifier = Modifier
+                        .size(44.dp)
+                        .clip(CircleShape)
+                        .background(Color.Black.copy(alpha = 0.44f))
+                        .border(1.dp, Color.White.copy(alpha = 0.20f), CircleShape)
+                        .yPressScaleClickable { showPhotoSheet = true },
+                    contentAlignment = Alignment.Center
+                ) {
+                    EditPencilIcon(size = 17.dp, tint = Color.White)
+                }
             }
 
-            // Top-right edit pencil icon button
-            Box(
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(14.dp)
-                    .size(38.dp)
-                    .clip(CircleShape)
-                    .background(Color.Black.copy(alpha = 0.36f))
-                    .border(1.dp, Color.White.copy(alpha = 0.18f), CircleShape)
-                    .yPressScaleClickable { showPhotoSheet = true },
-                contentAlignment = Alignment.Center
-            ) {
-                EditPencilIcon(size = 15.dp, tint = Color.White)
-            }
-
-            // Bottom identity row
+            // Bottom gradient + Name & @username bottom-left + Tier badge bottom-right
             Row(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
-                    .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xCC000000))))
+                    .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xCC000000), Color(0xF0000000))))
                     .padding(horizontal = 18.dp, vertical = 16.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.Bottom
@@ -186,15 +224,15 @@ fun UserProfileScreen(
                         text = displayName,
                         color = Color.White,
                         fontFamily = AunixDisplayFont,
-                        fontSize = 23.sp,
+                        fontSize = 24.sp,
                         fontWeight = FontWeight.ExtraBold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
                         text = "@$handle",
-                        color = Color.White.copy(alpha = 0.72f),
-                        fontSize = 12.5.sp,
+                        color = Color.White.copy(alpha = 0.78f),
+                        fontSize = 13.sp,
                         maxLines = 1
                     )
                 }
@@ -216,11 +254,11 @@ fun UserProfileScreen(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(20.dp))
-                .background(p.surface)
-                .border(1.dp, p.border, RoundedCornerShape(20.dp))
+                .clip(RoundedCornerShape(24.dp))
+                .background(p.surfaceSolid)
+                .border(1.dp, p.border, RoundedCornerShape(24.dp))
                 .yPressScaleClickable { controller.setShowXiTrueCard(true) }
-                .padding(horizontal = 15.dp, vertical = 14.dp),
+                .padding(horizontal = 16.dp, vertical = 14.dp),
             verticalArrangement = Arrangement.spacedBy(9.dp)
         ) {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -228,10 +266,10 @@ fun UserProfileScreen(
                     text = if (xitrueSummary.nextRank != null) "Next: $nextRankTitle" else "Top rank unlocked",
                     color = p.textPrimary,
                     fontFamily = AunixDisplayFont,
-                    fontSize = 14.sp,
+                    fontSize = 15.sp,
                     fontWeight = FontWeight.ExtraBold
                 )
-                Text(nextPtsText, color = p.textSecondary, fontFamily = AunixMonoFont, fontSize = 11.5.sp)
+                Text(nextPtsText, color = p.textSecondary, fontFamily = AunixMonoFont, fontSize = 12.sp)
             }
             Box(
                 modifier = Modifier
@@ -250,40 +288,16 @@ fun UserProfileScreen(
             }
         }
 
-        // Badges + Account info ONLY (zero YouTube login row!)
-        YMenuGroupCard {
+        // Badges (Profile.png: Account info removed from card; opened via Edit icon; YouTube removed)
+        YMenuGroupCard(cornerRadius = 24.dp) {
             YMenuRow(
                 title = "Badges",
-                subtitle = "${xitrueSummary.rank.displayName} · Tier ${xitrueSummary.rank.ordinal + 1} · View XiTrue card",
-                badgeBg = p.goldSoft,
-                badgeContent = { TrophyRankIcon(size = 16.dp, tint = p.gold) },
+                subtitle = xitrueSummary.rank.displayName,
+                badgeBg = if (isMono) p.pill else Color(0xFF32241B),
+                badgeContent = { TrophyRankIcon(size = 18.dp, tint = if (isMono) Color.White else p.gold) },
                 onClick = { controller.setShowXiTrueCard(true) }
             )
-            YMenuRow(
-                title = "Account info",
-                subtitle = "Name, username, password & sign out",
-                badgeBg = p.pill,
-                badgeContent = { EditPencilIcon(size = 14.dp, tint = p.textPrimary) },
-                showTopDivider = true,
-                onClick = {
-                    if (authSession.isSignedIn) {
-                        controller.twinsController.navigateTo(TwinsScreenStep.PROFILE)
-                        controller.openSubScreen(SubScreen.TWINS)
-                    } else {
-                        controller.twinsController.navigateTo(TwinsScreenStep.AUTH)
-                        controller.openSubScreen(SubScreen.TWINS)
-                    }
-                }
-            )
         }
-
-        Text(
-            text = "YouTube login moved exclusively to the YouTube tab.",
-            color = p.textMuted,
-            fontSize = 11.5.sp,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.fillMaxWidth().padding(top = 4.dp)
-        )
     }
 
     if (showPhotoSheet) {

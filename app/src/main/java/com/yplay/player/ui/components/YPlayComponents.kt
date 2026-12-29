@@ -190,6 +190,61 @@ fun YHeroCard(
     }
 }
 
+/**
+ * Fix 1 compliant transparent header: sits directly on the continuous screen background
+ * with no solid bar, no divider, and no download button.
+ */
+@Composable
+fun YScreenHeader(
+    title: String,
+    onBack: (() -> Unit)? = null,
+    modifier: Modifier = Modifier,
+    trailing: (@Composable RowScope.() -> Unit)? = null
+) {
+    val p = LocalYPlayPalette.current
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        if (onBack != null) {
+            Box(
+                modifier = Modifier
+                    .size(48.dp)
+                    .clip(CircleShape)
+                    .yPressScaleClickable(onClick = onBack),
+                contentAlignment = Alignment.Center
+            ) {
+                androidx.compose.material3.Icon(
+                    painter = androidx.compose.ui.res.painterResource(com.yplay.player.R.drawable.yp_back),
+                    contentDescription = "Back",
+                    tint = p.textPrimary,
+                    modifier = Modifier.size(22.dp)
+                )
+            }
+        }
+        Text(
+            text = title,
+            color = p.textPrimary,
+            fontFamily = com.yplay.player.ui.theme.AunixDisplayFont,
+            fontSize = if (onBack == null) 28.sp else 17.sp,
+            fontWeight = FontWeight.ExtraBold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f)
+        )
+        if (trailing != null) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                content = trailing
+            )
+        }
+    }
+}
+
 @Composable
 fun YAccentButton(
     text: String,
@@ -520,17 +575,57 @@ fun YSegmentedPills(
     onSelect: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    FlowRow(
+    if (options.isEmpty()) return
+    val p = LocalYPlayPalette.current
+    val isMono = p.accent == Color.White
+    val fontScale = androidx.compose.ui.platform.LocalDensity.current.fontScale
+    val useTwoRows = options.size > 4 || (options.size >= 4 && fontScale >= 1.2f)
+    val rows = remember(options, useTwoRows) {
+        if (!useTwoRows) listOf(options)
+        else {
+            val mid = (options.size + 1) / 2
+            listOf(options.take(mid), options.drop(mid))
+        }
+    }
+    Column(
         modifier = modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+        verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        options.forEach { (key, label) ->
-            YSecondaryPill(
-                text = label,
-                selected = key == selectedKey,
-                onClick = { onSelect(key) }
-            )
+        rows.forEach { rowOpts ->
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(22.dp))
+                    .background(p.input)
+                    .border(1.dp, p.border, RoundedCornerShape(22.dp))
+                    .padding(3.dp),
+                horizontalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                rowOpts.forEach { (key, label) ->
+                    val active = key == selectedKey
+                    val activeBg = if (isMono) Color.White else p.accent
+                    val activeFg = if (isMono) Color.Black else Color.White
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .defaultMinSize(minHeight = 36.dp)
+                            .clip(RoundedCornerShape(19.dp))
+                            .background(if (active) activeBg else Color.Transparent)
+                            .yPressScaleClickable { onSelect(key) }
+                            .padding(horizontal = 8.dp, vertical = 6.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = label,
+                            color = if (active) activeFg else p.textPrimary,
+                            fontSize = 12.5.sp,
+                            fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
         }
     }
 }
@@ -1353,7 +1448,10 @@ fun YProfileAvatarBadge(
     displayName: String,
     avatarPath: String,
     size: Dp,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    shape: androidx.compose.ui.graphics.Shape = CircleShape,
+    showBorder: Boolean = true,
+    bgColor: Color? = null
 ) {
     val p = LocalYPlayPalette.current
     val avatarBmp by produceState<Bitmap?>(initialValue = null, key1 = avatarPath) {
@@ -1376,9 +1474,9 @@ fun YProfileAvatarBadge(
     Box(
         modifier = modifier
             .size(size)
-            .clip(CircleShape)
-            .background(p.accentSoft)
-            .border(1.dp, p.border, CircleShape),
+            .clip(shape)
+            .background(bgColor ?: p.accentSoft)
+            .then(if (showBorder) Modifier.border(1.dp, p.border, shape) else Modifier),
         contentAlignment = Alignment.Center
     ) {
         val avBmp = avatarBmp
@@ -1410,3 +1508,62 @@ fun formatDurationSec(seconds: Long): String {
 }
 
 fun formatDurationMs(ms: Long): String = formatDurationSec((ms / 1000L).coerceAtLeast(0L))
+
+@Composable
+fun YSelectOptionList(
+    options: List<Pair<String, String>>,
+    selectedKey: String,
+    onSelect: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val p = LocalYPlayPalette.current
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(p.input)
+            .border(1.dp, p.border, RoundedCornerShape(16.dp))
+    ) {
+        options.forEachIndexed { idx, (key, label) ->
+            val selected = key == selectedKey
+            if (idx > 0) YDivider()
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .defaultMinSize(minHeight = 46.dp)
+                    .clickable { onSelect(key) }
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = label,
+                    color = if (selected) p.textPrimary else p.textSecondary,
+                    fontSize = 13.5.sp,
+                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                )
+                Box(
+                    modifier = Modifier
+                        .size(18.dp)
+                        .clip(CircleShape)
+                        .background(if (selected) p.accent else Color.Transparent)
+                        .border(
+                            1.5.dp,
+                            if (selected) p.accent else p.border,
+                            CircleShape
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (selected) {
+                        Box(
+                            modifier = Modifier
+                                .size(7.dp)
+                                .clip(CircleShape)
+                                .background(Color.White)
+                        )
+                    }
+                }
+            }
+        }
+    }
+}

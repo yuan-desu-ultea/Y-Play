@@ -19,17 +19,22 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
@@ -306,10 +311,25 @@ fun MainComposeRoot(
                 }
                 val isFullBleedSub = showFirstRunOnboarding ||
                     ui.subScreen == SubScreen.ONBOARDING
-                val hideNavPill = isFullBleedSub ||
-                    (ui.subScreen == SubScreen.TWINS && twinsStep == com.yplay.player.twins.TwinsScreenStep.CREATE)
+                val isHomeRoot = !isFullBleedSub &&
+                    ui.navTab == MainNavTab.HOME &&
+                    ui.subScreen == SubScreen.NONE
+                val showNavPill = !isFullBleedSub &&
+                    !ui.isPlayerOpen &&
+                    !ui.showXiTrueScanner &&
+                    !ui.showXiTrueViewer &&
+                    when (ui.navTab) {
+                        MainNavTab.HOME -> ui.subScreen == SubScreen.NONE ||
+                            ui.subScreen == SubScreen.DOWNLOADS ||
+                            ui.subScreen == SubScreen.LIBRARY
+                        MainNavTab.STREAM -> ui.subScreen == SubScreen.NONE ||
+                            ui.subScreen == SubScreen.DOWNLOADS ||
+                            ui.subScreen == SubScreen.LIBRARY
+                        MainNavTab.SETTINGS -> ui.subScreen == SubScreen.NONE &&
+                            ui.settingsSubPage == SettingsSubPage.ROOT
+                    }
 
-                YPlayAuroraSurface(animated = false, liteBackdrop = liteBackdrop) {
+                YPlayAuroraSurface(isHome = isHomeRoot, animated = false, liteBackdrop = liteBackdrop) {
                     Box(modifier = Modifier.fillMaxSize()) {
                         if (showFirstRunOnboarding) {
                             com.yplay.player.ui.components.YOnboardingScreen(
@@ -322,10 +342,13 @@ fun MainComposeRoot(
                             )
                         } else {
                         // Main tabbed workspace (centered cleanly up to 480dp on tablets & foldables)
+                        val screenUsesFullBleedTop = isFullBleedSub ||
+                            isHomeRoot ||
+                            ui.subScreen == SubScreen.PROFILE
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .statusBarsPadding()
+                                .let { if (screenUsesFullBleedTop) it else it.statusBarsPadding() }
                                 .displayCutoutPadding(),
                             contentAlignment = Alignment.TopCenter
                         ) {
@@ -349,68 +372,52 @@ fun MainComposeRoot(
                                     ui.subScreen == SubScreen.DOWNLOADS -> "Downloads"
                                     ui.subScreen == SubScreen.SEARCH -> "Search"
                                     ui.subScreen == SubScreen.YT_FEED -> "YouTube"
-                                    ui.subScreen == SubScreen.PROFILE -> "My Profile"
+                                    ui.subScreen == SubScreen.PROFILE -> "Profile"
                                     ui.subScreen == SubScreen.TWINS -> "TWINS"
-                                    ui.subScreen == SubScreen.ONBOARDING -> "Welcome"
                                     ui.subScreen == SubScreen.HELP_REPORTS -> "Help & Reports"
                                     ui.navTab == MainNavTab.SETTINGS && ui.settingsSubPage != SettingsSubPage.ROOT -> ui.settingsSubPage.title
                                     isSettingsRoot -> "Settings"
-                                    else -> "AUNIX"
+                                    ui.navTab == MainNavTab.STREAM && ui.subScreen == SubScreen.NONE -> "Stream"
+                                    else -> ""
                                 }
-                                val twinsState by controller.twinsController.roomState.collectAsState()
-                                if (!isFullBleedSub) {
-                                YTopChromeBar(
-                                    title = chromeTitle,
-                                    isDarkTheme = isDark,
-                                    onToggleTheme = {
-                                        val nextMode = when (settings.themeMode) {
-                                            "dark" -> "light"
-                                            "light" -> "mono"
-                                            else -> "dark"
-                                        }
-                                        controller.setThemeMode(nextMode)
-                                    },
-                                    onOpenSearch = {
-                                        if (ui.subScreen == SubScreen.YT_FEED) {
-                                            ytSearchOpen = !ytSearchOpen
-                                            if (!ytSearchOpen) controller.clearDiscoverSearch()
-                                        } else {
-                                            controller.openSubScreen(SubScreen.SEARCH)
-                                        }
-                                    },
-                                    onOpenDownloads = { showDownloadsPopover = !showDownloadsPopover },
-                                    onOpenDocs = { controller.openSettingsSubPage(SettingsSubPage.DOCS) },
-                                    onOpenSettingsDeveloper = { controller.openSettingsSubPage(SettingsSubPage.DEVELOPER) },
-                                    onOpenInfo = { controller.setShowHoloDevOverlay(true) },
-                                    onCheckUpdates = { controller.updateManager.checkManually() },
-                                    onOpenProfile = { controller.openSubScreen(SubScreen.PROFILE) },
-                                    onOpenTwins = { controller.openSubScreen(SubScreen.TWINS) },
-                                    twinsActiveCount = if (twinsState.active) twinsState.peerCount else 0,
-                                    showTwinsButton = false,
-                                    profileDisplayName = settings.xitrueDisplayName,
-                                    profileAvatarPath = settings.profileAvatarPath,
-                                    showProfileButton = false,
-                                    showInfoButton = ui.navTab == MainNavTab.SETTINGS,
-                                    showDownloadsButton = ui.subScreen != SubScreen.YT_FEED,
-                                    downloadProgressFraction = avgDlFraction,
-                                    hasActiveDownloads = activeDlJobs.isNotEmpty(),
-                                    showSearch = false,
-                                    showSearchOnSub = ui.subScreen == SubScreen.YT_FEED,
-                                    showMoreButton = false,
-                                    showLogoWhenRoot = !isSettingsRoot && ui.subScreen == SubScreen.NONE,
-                                    onBack = chromeBack
-                                )
-                                com.yplay.player.ui.components.YDownloadsPopover(
-                                    visible = showDownloadsPopover,
-                                    jobs = downloadJobs,
-                                    onOpenAll = { controller.openSubScreen(SubScreen.DOWNLOADS) },
-                                    onDismiss = { showDownloadsPopover = false }
-                                )
+                                val hideSharedHeader = isFullBleedSub ||
+                                    isHomeRoot ||
+                                    isSettingsRoot ||
+                                    ui.subScreen == SubScreen.DOWNLOADS ||
+                                    ui.subScreen == SubScreen.PROFILE ||
+                                    ui.subScreen == SubScreen.TWINS ||
+                                    ui.subScreen == SubScreen.YT_FEED
+                                if (!hideSharedHeader && chromeTitle.isNotEmpty()) {
+                                    val isStreamRoot = ui.navTab == MainNavTab.STREAM && ui.subScreen == SubScreen.NONE
+                                    com.yplay.player.ui.components.YScreenHeader(
+                                        title = chromeTitle,
+                                        onBack = chromeBack,
+                                        trailing = if (isStreamRoot) {
+                                            {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .size(48.dp)
+                                                        .clip(CircleShape)
+                                                        .background(palette.surfaceSolid)
+                                                        .border(1.dp, palette.border, CircleShape)
+                                                        .clickable { controller.openSubScreen(SubScreen.DOWNLOADS) },
+                                                    contentAlignment = Alignment.Center
+                                                ) {
+                                                    androidx.compose.material3.Icon(
+                                                        painter = androidx.compose.ui.res.painterResource(com.yplay.player.R.drawable.yp_download),
+                                                        contentDescription = "Downloads",
+                                                        tint = palette.textPrimary,
+                                                        modifier = Modifier.size(22.dp)
+                                                    )
+                                                }
+                                            }
+                                        } else null
+                                    )
                                 }
 
                                 // Bottom clearance = nav overlay height (108dp) + 16dp gap (+ mini player when docked)
                                 val bottomPad = PaddingValues(
-                                    bottom = if (ui.activeItem != null && !ui.isPlayerOpen) 188.dp else 124.dp
+                                    bottom = if (ui.activeItem != null && !ui.isPlayerOpen) 188.dp else if (showNavPill) 124.dp else 24.dp
                                 )
 
                                 val saveableStateHolder = rememberSaveableStateHolder()
@@ -457,6 +464,8 @@ fun MainComposeRoot(
                                                     SubScreen.LIBRARY -> LibraryScreen(
                                                         ui = ui,
                                                         savedStreams = savedStreams,
+                                                        playlistsCount = playlists.size,
+                                                        downloadJobs = downloadJobs,
                                                         controller = controller,
                                                         bottomPadding = bottomPad
                                                     )
@@ -472,15 +481,7 @@ fun MainComposeRoot(
                                                         controller = controller,
                                                         bottomPadding = bottomPad
                                                     )
-                                                    SubScreen.SEARCH -> SearchScreen(
-                                                        ui = ui,
-                                                        recentStreams = recentStreams,
-                                                        playlists = playlists,
-                                                        searchHistory = searchHistory,
-                                                        controller = controller,
-                                                        bottomPadding = bottomPad
-                                                    )
-                                                    SubScreen.YT_FEED -> YouTubeFeedScreen(
+                                                    SubScreen.SEARCH, SubScreen.YT_FEED -> YouTubeFeedScreen(
                                                         ui = ui,
                                                         settings = settings,
                                                         controller = controller,
@@ -551,6 +552,8 @@ fun MainComposeRoot(
                                                     SubScreen.LIBRARY -> LibraryScreen(
                                                         ui = ui,
                                                         savedStreams = savedStreams,
+                                                        playlistsCount = playlists.size,
+                                                        downloadJobs = downloadJobs,
                                                         controller = controller,
                                                         bottomPadding = bottomPad
                                                     )
@@ -566,15 +569,7 @@ fun MainComposeRoot(
                                                         controller = controller,
                                                         bottomPadding = bottomPad
                                                     )
-                                                    SubScreen.SEARCH -> SearchScreen(
-                                                        ui = ui,
-                                                        recentStreams = recentStreams,
-                                                        playlists = playlists,
-                                                        searchHistory = searchHistory,
-                                                        controller = controller,
-                                                        bottomPadding = bottomPad
-                                                    )
-                                                    SubScreen.YT_FEED -> YouTubeFeedScreen(
+                                                    SubScreen.SEARCH, SubScreen.YT_FEED -> YouTubeFeedScreen(
                                                         ui = ui,
                                                         settings = settings,
                                                         controller = controller,
@@ -654,20 +649,19 @@ fun MainComposeRoot(
                         }
 
                         // Docked Mini Player + Floating Nav Pill
-                        if (!ui.isPlayerOpen && !ui.showXiTrueScanner && !ui.showXiTrueViewer && !hideNavPill) {
+                        if (showNavPill) {
+                            val sysNavBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
                             Box(
                                 modifier = Modifier
                                     .align(Alignment.BottomCenter)
                                     .fillMaxWidth()
-                                    .navigationBarsPadding()
-                                    .height(if (ui.activeItem != null) 168.dp else 108.dp)
+                                    .height((if (ui.activeItem != null) 184.dp else 124.dp) + sysNavBottom)
                                     .background(
                                         Brush.verticalGradient(
-                                            colors = listOf(
-                                                Color.Transparent,
-                                                palette.bg.copy(alpha = 0.78f),
-                                                palette.bg.copy(alpha = 0.96f)
-                                            )
+                                            0.0f to Color.Transparent,
+                                            0.38f to palette.bg.copy(alpha = 0.72f),
+                                            0.68f to palette.bg.copy(alpha = 0.94f),
+                                            1.0f to palette.bg
                                         )
                                     )
                             )

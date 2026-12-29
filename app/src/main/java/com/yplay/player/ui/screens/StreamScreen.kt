@@ -109,133 +109,38 @@ fun StreamScreen(
         ),
         verticalArrangement = Arrangement.spacedBy(YTokens.Space12)
     ) {
-        // Clipboard detection banner ("Play copied link?")
-        val clipUrl = ui.detectedClipboardUrl
-        if (!clipUrl.isNullOrBlank()) {
-            item("clipboard_banner") {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(YTokens.RadiusInner))
-                        .background(p.accentSoft)
-                        .border(1.dp, p.accent.copy(alpha = 0.32f), RoundedCornerShape(YTokens.RadiusInner))
-                        .padding(horizontal = YTokens.Space12, vertical = YTokens.Space8),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(YTokens.Space8)
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .weight(1f)
-                            .clickable {
-                                controller.dismissClipboardBanner()
-                                controller.playStreamUrl(clipUrl)
-                            }
-                    ) {
-                        Text(
-                            text = "Play copied link?",
-                            color = p.accentText,
-                            fontSize = YTokens.TextCaption,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                        Text(
-                            text = clipUrl,
-                            color = p.textPrimary,
-                            fontSize = YTokens.TextCaption,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                    YGhostChip(
-                        label = "Play",
-                        selected = true,
-                        onClick = {
-                            controller.dismissClipboardBanner()
-                            controller.playStreamUrl(clipUrl)
-                        }
-                    )
-                    Box(
-                        modifier = Modifier
-                            .defaultMinSize(minWidth = YTokens.TouchTargetMin, minHeight = YTokens.TouchTargetMin)
-                            .yPressScaleClickable { controller.dismissClipboardBanner() },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        CloseIcon(size = 16.dp, tint = p.textSecondary, contentDescription = "Dismiss link banner")
-                    }
-                }
-            }
-        }
-
-        // Stream input card (exact mockup: clean blurred card, pill URL + Paste, Native/Web tabs, crimson Play)
+        // Link input card (Stream.html: #19171B, radius 24, pad 14; inner 52dp pill #0C0B0D + 44dp circular action)
         item("stream_input_section") {
-            com.yplay.player.ui.components.YSimpleCard {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "Paste a link",
-                        color = p.textPrimary,
-                        fontSize = 19.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false).padding(end = 8.dp)
-                    )
-                    Box {
-                        YGhostChip(
-                            label = serverBadgeLabel(settings.serverMode),
-                            leadingIcon = { ChevronIcon(down = true, size = 12.dp, tint = p.textSecondary) },
-                            onClick = { showServerMenu = true }
-                        )
-                        DropdownMenu(
-                            expanded = showServerMenu,
-                            onDismissRequest = { showServerMenu = false }
-                        ) {
-                            listOf(
-                                "native" to "Native (Fastest)",
-                                "piped" to "Piped",
-                                "invidious" to "Invidious",
-                                "cobalt" to "Cobalt",
-                                "custom" to "Custom Server"
-                            ).forEach { (key, title) ->
-                                DropdownMenuItem(
-                                    text = { Text(title) },
-                                    onClick = {
-                                        showServerMenu = false
-                                        if (key == "custom") {
-                                            controller.setShowServerPickerSheet(true)
-                                        } else {
-                                            controller.settingsStore.update { it.copy(serverMode = key) }
-                                        }
-                                    }
-                                )
-                            }
-                        }
-                    }
-                }
-
-                // Pill URL input + inline Paste chip
+            val isMono = p.accent == Color.White
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(24.dp))
+                    .background(p.surfaceSolid)
+                    .border(1.dp, p.border, RoundedCornerShape(24.dp))
+                    .padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(44.dp)
-                        .clip(androidx.compose.foundation.shape.CircleShape)
-                        .background(p.input)
+                        .height(52.dp)
+                        .clip(RoundedCornerShape(26.dp))
+                        .background(p.bg)
                         .border(
                             width = 1.dp,
-                            color = if (ui.linkPhase == LinkStatusPhase.FAILED) p.destructiveText.copy(alpha = 0.7f) else p.border,
-                            shape = androidx.compose.foundation.shape.CircleShape
+                            color = if (ui.linkPhase == LinkStatusPhase.FAILED) p.destructiveText.copy(alpha = 0.7f) else Color.Transparent,
+                            shape = RoundedCornerShape(26.dp)
                         )
-                        .padding(start = 14.dp, end = 6.dp),
+                        .padding(start = 18.dp, end = 4.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Box(modifier = Modifier.weight(1f)) {
                         if (ui.linkInput.isEmpty()) {
                             Text(
                                 text = "Paste video or playlist link",
-                                color = p.textMuted,
-                                fontSize = 13.sp,
+                                color = p.textSecondary,
+                                fontSize = 15.sp,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -244,161 +149,183 @@ fun StreamScreen(
                             value = ui.linkInput,
                             onValueChange = { controller.onLinkTextEdited(it) },
                             singleLine = true,
-                            textStyle = MaterialTheme.typography.bodyMedium.copy(color = p.textPrimary, fontSize = 13.sp),
+                            textStyle = MaterialTheme.typography.bodyMedium.copy(color = p.textPrimary, fontSize = 15.sp),
                             cursorBrush = SolidColor(p.accent),
                             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
                             keyboardActions = KeyboardActions(onGo = { controller.analyzeAndOptionallyPlay(autoPlay = true) }),
                             modifier = Modifier.fillMaxWidth().testTag("streamLinkInput")
                         )
                     }
-                    Box(
-                        modifier = Modifier
-                            .clip(androidx.compose.foundation.shape.CircleShape)
-                            .background(p.accentSoft)
-                            .yPressScaleClickable {
-                                val txt = clipboard.getText()?.text?.trim().orEmpty()
-                                if (txt.isNotEmpty()) {
-                                    controller.onLinkTextEdited(txt)
-                                    controller.analyzeAndOptionallyPlay(autoPlay = false)
-                                } else {
-                                    controller.showToast("Clipboard is empty")
+                    if (ui.linkInput.isNotEmpty()) {
+                        Box(
+                            modifier = Modifier
+                                .size(44.dp)
+                                .clip(RoundedCornerShape(22.dp))
+                                .background(p.pill)
+                                .yPressScaleClickable { controller.onLinkTextEdited("") },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            CloseIcon(size = 16.dp, tint = p.textPrimary, contentDescription = "Clear link")
+                        }
+                    } else {
+                        Box(
+                            modifier = Modifier
+                                .height(44.dp)
+                                .clip(RoundedCornerShape(22.dp))
+                                .background(p.pill)
+                                .yPressScaleClickable {
+                                    val txt = clipboard.getText()?.text?.trim().orEmpty()
+                                    if (txt.isNotEmpty()) {
+                                        controller.onLinkTextEdited(txt)
+                                        controller.analyzeAndOptionallyPlay(autoPlay = false)
+                                    } else {
+                                        controller.showToast("Clipboard is empty")
+                                    }
                                 }
-                            }
-                            .padding(horizontal = 11.dp, vertical = 6.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text("Paste", color = p.accentText, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold)
+                                .padding(horizontal = 16.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text("Paste", color = p.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                        }
                     }
                 }
+            }
+        }
 
-                // Segmented Native / Web quick switch
-                com.yplay.player.ui.components.YSegmentedTabs(
-                    options = listOf("Native", "Web"),
-                    selectedIndex = if (settings.serverMode == "custom") 1 else 0,
-                    onSelect = { idx ->
-                        if (idx == 0) controller.settingsStore.update { it.copy(serverMode = "native") }
-                        else controller.setShowServerPickerSheet(true)
-                    }
-                )
-
-                YAccentButton(
-                    text = if (ui.linkPhase == LinkStatusPhase.ANALYZING) "Analyzing..." else "Play Stream",
-                    enabled = ui.linkPhase != LinkStatusPhase.ANALYZING,
-                    modifier = Modifier.fillMaxWidth(),
-                    onClick = { controller.analyzeAndOptionallyPlay(autoPlay = true) }
-                )
-
-                // Flat quick chips (Playlists, Downloads, Local)
-                Row(
+        // Result Card (Stream.html: #19171B, radius 24, pad 12; 96x64 thumb + title/meta; 48dp Play stream + Save)
+        if (ui.linkPhase != LinkStatusPhase.IDLE || ui.linkInput.isNotBlank()) {
+            item("stream_result_card") {
+                val isMono = p.accent == Color.White
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(YTokens.Space8)
+                        .clip(RoundedCornerShape(24.dp))
+                        .background(p.surfaceSolid)
+                        .border(1.dp, p.border, RoundedCornerShape(24.dp))
+                        .padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    YGhostChip(label = "Playlists", onClick = { showPlaylistImportDialog = true })
-                    YGhostChip(label = "Downloads", onClick = { controller.openSubScreen(SubScreen.DOWNLOADS) })
-                    YGhostChip(label = "Local", onClick = { controller.openSubScreen(SubScreen.LIBRARY) })
-                }
-
-                // Inline link analyzer state feedback
-                AnimatedVisibility(visible = ui.linkPhase != LinkStatusPhase.IDLE || ui.linkInput.isNotBlank()) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(YTokens.RadiusInner))
-                            .background(p.surfaceSolid)
-                            .border(1.dp, p.border, RoundedCornerShape(YTokens.RadiusInner))
-                            .padding(YTokens.Space12)
-                    ) {
-                        when (ui.linkPhase) {
-                            LinkStatusPhase.IDLE -> {
-                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(YTokens.Space8)) {
-                                    LinkStatusIcon(phase = LinkStatusPhase.IDLE, tint = p.textSecondary)
-                                    Text(
-                                        text = "Tap Play to watch directly or inspect first",
-                                        color = p.textSecondary,
-                                        fontSize = YTokens.TextCaption,
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                    YGhostChip(
-                                        label = "Inspect",
-                                        onClick = { controller.analyzeAndOptionallyPlay(autoPlay = false) }
-                                    )
+                    when (ui.linkPhase) {
+                        LinkStatusPhase.IDLE -> {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                YAccentButton(
+                                    text = "Play stream",
+                                    modifier = Modifier.weight(3f),
+                                    onClick = { controller.analyzeAndOptionallyPlay(autoPlay = true) }
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(48.dp)
+                                        .clip(RoundedCornerShape(24.dp))
+                                        .background(p.pill)
+                                        .yPressScaleClickable { controller.analyzeAndOptionallyPlay(autoPlay = false) },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text("Inspect", color = p.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                                 }
                             }
-                            LinkStatusPhase.ANALYZING -> {
-                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(YTokens.Space8)) {
-                                    LinkStatusIcon(phase = LinkStatusPhase.ANALYZING, tint = p.accentText)
-                                    Text(
-                                        text = ui.linkStageLabel.ifBlank { "Finding stream..." },
-                                        color = p.textPrimary,
-                                        fontSize = YTokens.TextBody,
-                                        fontWeight = FontWeight.Medium
-                                    )
-                                }
+                        }
+                        LinkStatusPhase.ANALYZING -> {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                LinkStatusIcon(phase = LinkStatusPhase.ANALYZING, tint = p.accentText)
+                                Text(
+                                    text = ui.linkStageLabel.ifBlank { "Finding stream..." },
+                                    color = p.textPrimary,
+                                    fontSize = 15.sp,
+                                    fontWeight = FontWeight.Medium
+                                )
                             }
-                            LinkStatusPhase.FOUND -> {
-                                val found = ui.linkPayload
-                                if (found != null) {
-                                    Column(verticalArrangement = Arrangement.spacedBy(YTokens.Space8)) {
-                                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(YTokens.Space8)) {
-                                            LinkStatusIcon(phase = LinkStatusPhase.FOUND, tint = p.success)
-                                            Column(modifier = Modifier.weight(1f)) {
-                                                Text(
-                                                    text = found.title,
-                                                    color = p.textPrimary,
-                                                    fontSize = YTokens.TextBody,
-                                                    fontWeight = FontWeight.SemiBold,
-                                                    maxLines = 2,
-                                                    overflow = TextOverflow.Ellipsis
-                                                )
-                                                val meta = buildString {
-                                                    append(found.extractor)
-                                                    if (found.isLive) append(" · LIVE")
-                                                    else if (found.duration > 0L) append(" · ${formatDurationSec(found.duration)}")
-                                                    if (found.qualities.isNotEmpty()) append(" · ${found.qualities.first().label}")
-                                                }
-                                                Text(text = meta, color = p.success, fontSize = YTokens.TextCaption)
-                                            }
+                        }
+                        LinkStatusPhase.FOUND -> {
+                            val found = ui.linkPayload
+                            if (found != null) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    YProgressThumbnail(
+                                        sourceUrl = found.sourceUrl,
+                                        thumbUrl = found.thumbnail,
+                                        isLive = found.isLive,
+                                        cornerRadius = 14.dp,
+                                        modifier = Modifier.size(width = 96.dp, height = 64.dp)
+                                    )
+                                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                        Text(
+                                            text = found.title,
+                                            color = p.textPrimary,
+                                            fontSize = 15.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        val meta = buildString {
+                                            if (found.isLive) append("LIVE")
+                                            else if (found.duration > 0L) append(formatDurationSec(found.duration))
+                                            else append(found.extractor)
+                                            if (found.qualities.isNotEmpty()) append(" · ${found.qualities.first().label}")
                                         }
-                                        Row(horizontalArrangement = Arrangement.spacedBy(YTokens.Space8)) {
-                                            YGhostChip(label = "Play", selected = true, onClick = { controller.playStreamPayload(found) })
-                                            YGhostChip(label = "Save", onClick = { controller.saveFoundLinkToLibrary() })
-                                            val job = downloadJobs.firstOrNull { it.sourceUrl == found.sourceUrl }
-                                            DownloadIcon(
-                                                phase = job?.phase ?: DownloadMorphPhase.READY,
-                                                progress = job?.morphFraction ?: 0f,
-                                                tint = p.textPrimary,
-                                                onClick = {
-                                                    controller.openDownloadSheet(
-                                                        PlayerQueueItem(
-                                                            id = "st_${found.sourceUrl.hashCode()}",
-                                                            title = found.title,
-                                                            subtitle = found.extractor,
-                                                            sourceUrl = found.sourceUrl,
-                                                            thumbUrl = found.thumbnail,
-                                                            durationSec = found.duration,
-                                                            resolvedPayload = found
-                                                        )
-                                                    )
-                                                }
-                                            )
-                                        }
+                                        Text(text = meta, color = p.textSecondary, fontSize = 12.sp)
+                                    }
+                                }
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    YAccentButton(
+                                        text = "Play stream",
+                                        modifier = Modifier.weight(3f),
+                                        onClick = { controller.playStreamPayload(found) }
+                                    )
+                                    Box(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .height(48.dp)
+                                            .clip(RoundedCornerShape(24.dp))
+                                            .background(p.pill)
+                                            .yPressScaleClickable { controller.saveFoundLinkToLibrary() },
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text("Save", color = p.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                                     }
                                 }
                             }
-                            LinkStatusPhase.FAILED -> {
-                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(YTokens.Space8)) {
-                                    LinkStatusIcon(
-                                        phase = LinkStatusPhase.FAILED,
-                                        reasonText = ui.linkErrorReason,
-                                        tint = p.destructiveText
-                                    )
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text("Couldn't find video", color = p.destructiveText, fontSize = YTokens.TextBody, fontWeight = FontWeight.SemiBold)
-                                        Text(ui.linkErrorReason, color = p.textSecondary, fontSize = YTokens.TextCaption)
-                                    }
-                                    YGhostChip(label = "Retry", onClick = { controller.analyzeAndOptionallyPlay(autoPlay = false) })
+                        }
+                        LinkStatusPhase.FAILED -> {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                LinkStatusIcon(
+                                    phase = LinkStatusPhase.FAILED,
+                                    reasonText = ui.linkErrorReason,
+                                    tint = p.destructiveText
+                                )
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text("Couldn't find video", color = p.destructiveText, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                                    Text(ui.linkErrorReason, color = p.textSecondary, fontSize = 12.sp)
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .height(40.dp)
+                                        .clip(RoundedCornerShape(20.dp))
+                                        .background(p.pill)
+                                        .yPressScaleClickable { controller.analyzeAndOptionallyPlay(autoPlay = false) }
+                                        .padding(horizontal = 16.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text("Retry", color = p.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                                 }
                             }
                         }

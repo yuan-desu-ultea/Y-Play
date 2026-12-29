@@ -2,6 +2,7 @@ package com.yplay.player.ui.screens
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -79,9 +81,87 @@ fun YouTubeFeedScreen(
     val ytSignedIn = ytCookieStatus?.isSignedIn == true
     val ytSpec = remember { CookieStore.SUPPORTED_SITES.firstOrNull { it.key == "youtube" } }
     var showYtLoginDialog by remember { mutableStateOf(false) }
+    var showYtAccountDialog by remember { mutableStateOf(false) }
+    var localSearchOpen by remember { mutableStateOf(searchExpanded) }
+    val isSearchVisible = searchExpanded || localSearchOpen || searchingYt
 
     Column(modifier = modifier.fillMaxSize()) {
-        if (searchExpanded || searchingYt) {
+        com.yplay.player.ui.components.YScreenHeader(
+            title = "YouTube",
+            onBack = { controller.handleBackPressed() },
+            trailing = {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    if (ytSpec != null) {
+                        Row(
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 38.dp)
+                                .clip(CircleShape)
+                                .background(if (ytSignedIn) p.success.copy(alpha = 0.14f) else p.surfaceSolid)
+                                .border(
+                                    1.dp,
+                                    if (ytSignedIn) p.success.copy(alpha = 0.45f) else p.border,
+                                    CircleShape
+                                )
+                                .clickable {
+                                    if (ytSignedIn) showYtAccountDialog = true else showYtLoginDialog = true
+                                }
+                                .padding(horizontal = 11.dp, vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(7.dp)
+                                    .clip(CircleShape)
+                                    .background(if (ytSignedIn) p.success else p.accent)
+                            )
+                            Text(
+                                text = if (ytSignedIn) "Signed in" else "Sign in",
+                                color = if (ytSignedIn) p.success else p.textPrimary,
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(CircleShape)
+                            .background(p.surfaceSolid)
+                            .border(1.dp, p.border, CircleShape)
+                            .clickable {
+                                if (isSearchVisible) {
+                                    controller.updateDiscoverQuery("", immediate = true)
+                                    localSearchOpen = false
+                                    onCloseSearch()
+                                } else {
+                                    localSearchOpen = true
+                                }
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        com.yplay.player.ui.icons.SearchCloseIcon(
+                            isCloseMode = isSearchVisible,
+                            tint = p.textPrimary,
+                            onClick = {
+                                if (isSearchVisible) {
+                                    controller.updateDiscoverQuery("", immediate = true)
+                                    localSearchOpen = false
+                                    onCloseSearch()
+                                } else {
+                                    localSearchOpen = true
+                                }
+                            }
+                        )
+                    }
+                }
+            }
+        )
+
+        if (isSearchVisible) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -123,7 +203,11 @@ fun YouTubeFeedScreen(
                 com.yplay.player.ui.icons.SearchCloseIcon(
                     isCloseMode = true,
                     tint = p.textSecondary,
-                    onClick = onCloseSearch
+                    onClick = {
+                        controller.updateDiscoverQuery("", immediate = true)
+                        localSearchOpen = false
+                        onCloseSearch()
+                    }
                 )
             }
         }
@@ -209,48 +293,6 @@ fun YouTubeFeedScreen(
                     }
                 }
             } else {
-            // Approved inline YouTube-only Sign-In banner (separate from AUNIX account; zero DL buttons)
-            item("yt_login_card") {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(18.dp))
-                        .background(if (ytSignedIn) p.surface else p.accentSoft)
-                        .border(1.dp, if (ytSignedIn) p.border else p.accent.copy(alpha = 0.30f), RoundedCornerShape(18.dp))
-                        .padding(horizontal = 13.dp, vertical = 11.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    PlaylistSourceBadgeIcon(kind = PlaylistSourceKind.YOUTUBE, size = 34.dp)
-                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                        Text(
-                            text = if (ytSignedIn) "YouTube connected" else "Sign in to YouTube",
-                            color = p.textPrimary,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.ExtraBold
-                        )
-                        Text(
-                            text = if (ytSignedIn) "Cookies saved for feed & login-gated clips. Region: $region."
-                            else "Separate from AUNIX account. Optional cookie sign-in.",
-                            color = p.textSecondary,
-                            fontSize = 11.sp,
-                            lineHeight = 14.sp
-                        )
-                    }
-                    if (ytSignedIn) {
-                        YGhostChip(
-                            label = "Manage",
-                            onClick = { controller.openSettingsSubPage(SettingsSubPage.LOGIN) }
-                        )
-                    } else if (ytSpec != null) {
-                        YAccentButton(
-                            text = "Sign in",
-                            onClick = { showYtLoginDialog = true }
-                        )
-                    }
-                }
-            }
-
             item("feed_controls") {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -427,6 +469,43 @@ fun YouTubeFeedScreen(
                 showYtLoginDialog = false
             },
             onDismiss = { showYtLoginDialog = false }
+        )
+    }
+
+    if (showYtAccountDialog && ytSpec != null) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { showYtAccountDialog = false },
+            containerColor = p.surfaceSolid,
+            titleContentColor = p.textPrimary,
+            textContentColor = p.textSecondary,
+            title = { Text("YouTube Cookie Session", fontWeight = FontWeight.Bold) },
+            text = {
+                Text(
+                    "Your YouTube session cookies are saved locally so AUNIX can fetch your feed and resolve restricted streams. Separate from your AUNIX account."
+                )
+            },
+            confirmButton = {
+                androidx.compose.material3.TextButton(
+                    onClick = {
+                        showYtAccountDialog = false
+                        showYtLoginDialog = true
+                    }
+                ) {
+                    Text("Re-sign in", color = p.accentText, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                androidx.compose.material3.TextButton(
+                    onClick = {
+                        controller.cookieStore.clearSite(ytSpec.key)
+                        showYtAccountDialog = false
+                        controller.showToast("Signed out of YouTube")
+                        controller.loadYouTubeFeed(ui.ytFeedCategory, forceRefresh = true)
+                    }
+                ) {
+                    Text("Sign out", color = p.destructiveText)
+                }
+            }
         )
     }
 }

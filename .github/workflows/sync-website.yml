@@ -1,0 +1,63 @@
+name: Auto-Sync Website on Release
+
+on:
+  release:
+    types: [published, edited, released]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Optional release tag (defaults to latest stable)"
+        required: false
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: gh-pages-release-sync
+  cancel-in-progress: true
+
+jobs:
+  sync-website:
+    name: Update gh-pages version.json & SEO metadata
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout main (sync script)
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 1
+
+      - name: Checkout gh-pages
+        uses: actions/checkout@v4
+        with:
+          ref: gh-pages
+          path: gh-pages-site
+          fetch-depth: 1
+
+      - name: Setup Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Sync website from GitHub Release
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          if [ -n "$INPUT_TAG" ]; then
+            node scripts/sync-website.mjs --site-dir gh-pages-site --tag "$INPUT_TAG"
+          else
+            node scripts/sync-website.mjs --site-dir gh-pages-site
+          fi
+
+      - name: Commit and push gh-pages if changed
+        working-directory: gh-pages-site
+        run: |
+          git diff --quiet && exit 0
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add version.json index.html faq.html sitemap.xml assets/site.js
+          git commit -m "chore(web): auto-sync website with latest GitHub release [skip ci]"
+          git push origin HEAD:gh-pages
