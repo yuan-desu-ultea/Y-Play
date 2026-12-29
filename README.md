@@ -54,12 +54,12 @@
 
 <!-- RELEASE_GRAPH_START -->
 <p align="center">
-  <img src="docs/release-evolution-dark.svg" alt="Y Play GitHub Releases all-time download counts and peak feature progression chart" width="960" />
+  <img src="docs/release-evolution-dark.svg" alt="AUNIX GitHub Releases all-time download counts and peak feature progression chart" width="960" />
 </p>
 
 | Release | Build & Date | Downloads (Live / Synced) | Peak Feature |
 | --- | --- | --- | --- |
-| [`v1.8.1-Stable`](https://github.com/yuan-desu-ultea/Y-Play/releases/tag/v1.8.1-Stable) | Build `22` · Dec 29 | ![v1.8.1-Stable downloads](https://img.shields.io/github/downloads/yuan-desu-ultea/Y-Play/v1.8.1-Stable/total?style=flat-square&color=C61826&labelColor=09090C&label=Live) (`0` on fresh Build 22 assets) | Full AUNIX rebrand, 5-page animated onboarding, radio-list Settings, iconized Player HUD, .zip backups & automated website release sync |
+| [`v1.8.1-Stable`](https://github.com/yuan-desu-ultea/Y-Play/releases/tag/v1.8.1-Stable) | Build `22` · Dec 29 | ![v1.8.1-Stable downloads](https://img.shields.io/github/downloads/yuan-desu-ultea/Y-Play/v1.8.1-Stable/total?style=flat-square&color=C61826&labelColor=09090C&label=Live) (`6` synced) | Full AUNIX rebrand, 5-page animated onboarding, radio-list Settings, iconized Player HUD, .zip backups & automated website release sync |
 | [`v1.7.5-Stable`](https://github.com/yuan-desu-ultea/Y-Play/releases/tag/v1.7.5-Stable) | Build `20` · Dec 26 | ![v1.7.5-Stable downloads](https://img.shields.io/github/downloads/yuan-desu-ultea/Y-Play/v1.7.5-Stable/total?style=flat-square&color=1F2937&labelColor=09090C&label=Live) (`48` synced) | Activated live TWINS backend sync, top-bar refinements & YouTube search placement |
 | [`v1.7.4-Stable`](https://github.com/yuan-desu-ultea/Y-Play/releases/tag/v1.7.4-Stable) | Build `19` · Dec 26 | ![v1.7.4-Stable downloads](https://img.shields.io/github/downloads/yuan-desu-ultea/Y-Play/v1.7.4-Stable/total?style=flat-square&color=1F2937&labelColor=09090C&label=Live) (`6` synced) | Host-authoritative TWINS sync engine, G2 continuous glass cards & motion overhaul |
 | [`v1.7.3-Stable`](https://github.com/yuan-desu-ultea/Y-Play/releases/tag/v1.7.3-Stable) | Build `18` · Dec 24 | ![v1.7.3-Stable downloads](https://img.shields.io/github/downloads/yuan-desu-ultea/Y-Play/v1.7.3-Stable/total?style=flat-square&color=1F2937&labelColor=09090C&label=Live) (`16` synced) | Monochrome visibility overhaul, keyboard-safe chat composer & profile PFP actions |
@@ -77,7 +77,7 @@
 | [`v1.2.11-beta`](https://github.com/yuan-desu-ultea/Y-Play/releases/tag/v1.2.11-beta) | Build `4` · Dec 9 | ![v1.2.11-beta downloads](https://img.shields.io/github/downloads/yuan-desu-ultea/Y-Play/v1.2.11-beta/total?style=flat-square&color=1F2937&labelColor=09090C&label=Live) (`14` synced) | Native Media3 `<200ms` cache playback & Social Sniffer |
 | [`v1.2.0`](https://github.com/yuan-desu-ultea/Y-Play/releases/tag/v1.2.0) | Build `3` · Dec 8 | ![v1.2.0 downloads](https://img.shields.io/github/downloads/yuan-desu-ultea/Y-Play/v1.2.0/total?style=flat-square&color=1F2937&labelColor=09090C&label=Live) (`12` synced) | Android 10+ foundation & standalone Web Companion |
 
-> **All-Time GitHub Total:** **`329` downloads** across `17` releases (auto-synced `2026-12-29` via GitHub Actions + live shields).
+> **All-Time GitHub Total:** **`335` downloads** across `17` releases (auto-synced `2026-12-29` via GitHub Actions + live shields).
 <!-- RELEASE_GRAPH_END -->
 
 ---
