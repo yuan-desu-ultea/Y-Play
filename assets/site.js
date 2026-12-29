@@ -511,7 +511,7 @@
   }
 
   /* ------------------------------------------------------------------
-     7. Screens Gallery (v2 Mockups vs Live v1.7.5 Toggle + Auto-Slide)
+     7. Screens Gallery (Live v1.8.1 vs Design Mockups Toggle + Auto-Slide)
      ------------------------------------------------------------------ */
   const srcBtns = document.querySelectorAll("[data-gallery-src]");
   const galBtns = document.querySelectorAll("[data-shot-filter]");
@@ -520,7 +520,7 @@
   const shotsPrev = document.getElementById("shotsPrev");
   const shotsNext = document.getElementById("shotsNext");
   const shotsToggle = document.getElementById("shotsToggle");
-  let activeSource = "mockups";
+  let activeSource = "live";
   let activeShotCat = "all";
   let shotsAuto = !reduced;
   let shotsHover = false;
@@ -968,13 +968,13 @@
   if (fbSubmit && fbDevice && fbMessage) {
     let fbCat = "Review";
     const buildFeedbackText = () => {
-      const ver = (document.querySelector("[data-ver-label]") || {}).textContent || "v1.8.0-Stable";
+      const ver = (document.querySelector("[data-ver-label]") || {}).textContent || "v1.8.1-Stable";
       const dev = fbDevice.value.trim() || "Not specified";
       const msg = fbMessage.value.trim() || "(Write your feedback here)";
       return `Category: ${fbCat}\nApp Version: ${ver}\nDevice / Android: ${dev}\n\nFeedback:\n${msg}`;
     };
     const updateFbHref = () => {
-      const ver = (document.querySelector("[data-ver-label]") || {}).textContent || "v1.8.0-Stable";
+      const ver = (document.querySelector("[data-ver-label]") || {}).textContent || "v1.8.1-Stable";
       const title = encodeURIComponent(`[${fbCat}] AUNIX ${ver}`);
       const body = encodeURIComponent(buildFeedbackText());
       fbSubmit.href = `https://github.com/yuan-desu-ultea/Y-Play/issues/new?title=${title}&body=${body}`;

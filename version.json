@@ -1,48 +1,50 @@
 {
-  "versionCode": 21,
-  "versionName": "1.8.0-Stable",
+  "versionCode": 22,
+  "versionName": "1.8.1-Stable",
   "channel": "stable",
   "prerelease": false,
   "minSdk": 29,
   "minSupportedVersionCode": 1,
   "mandatory": false,
-  "publishedAt": "2026-12-28T16:59:00+05:30",
-  "releasePageUrl": "https://github.com/yuan-desu-ultea/Y-Play/releases/tag/v1.8.0-Stable",
-  "apkUrl": "https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.8.0-Stable/aunix-v1.8.0-Stable-universal-release-signed.apk",
-  "sha256": "9f2b573f0523f78f205cca133f48fb709ef8e607584570fef4aa438f8290a547",
-  "sizeBytes": 211964794,
+  "publishedAt": "2026-12-29T10:50:00Z",
+  "releasePageUrl": "https://github.com/yuan-desu-ultea/Y-Play/releases/tag/v1.8.1-Stable",
+  "apkUrl": "https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.8.1-Stable/aunix-v1.8.1-Stable-universal-release-signed.apk",
+  "sha256": "4c948846626b41f9637ec4b3849a21dd73ceee61be9e3f1fbe4d24fbac746317",
+  "sizeBytes": 211946107,
   "abiUrls": {
     "arm64-v8a": {
-      "url": "https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.8.0-Stable/aunix-v1.8.0-Stable-arm64-v8a-release-signed.apk",
-      "sha256": "cdb8970c4fec2b243bfb8d4adb76373aab0c8a94a76a5188aa6cb599cd8e68d4",
-      "sizeBytes": 66517896
+      "url": "https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.8.1-Stable/aunix-v1.8.1-Stable-arm64-v8a-release-signed.apk",
+      "sha256": "a3aece269d798870cc4a510331efc8b0bbe04bdccee7fc45b08640464b046da0",
+      "sizeBytes": 66499209
     },
     "armeabi-v7a": {
-      "url": "https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.8.0-Stable/aunix-v1.8.0-Stable-armeabi-v7a-release-signed.apk",
-      "sha256": "394edfdf068d7ed7496e0a61ace492e51674da93defbdccd5994e3c863af716e",
-      "sizeBytes": 59861914
+      "url": "https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.8.1-Stable/aunix-v1.8.1-Stable-armeabi-v7a-release-signed.apk",
+      "sha256": "b007d548911798cf233793d0f2c1f847651c822edab3bbd53655fbba1ad3f4ed",
+      "sizeBytes": 59843227
     },
     "x86_64": {
-      "url": "https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.8.0-Stable/aunix-v1.8.0-Stable-x86_64-release-signed.apk",
-      "sha256": "677d55e7705b555cea846bd70ffa9c6ef51c2601347fa7f07fdca8daf7e9e1fd",
-      "sizeBytes": 69516141
+      "url": "https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.8.1-Stable/aunix-v1.8.1-Stable-x86_64-release-signed.apk",
+      "sha256": "1aba119d65c0a649ce40394e3b78b9444842378068f16b554849a86cedc316",
+      "sizeBytes": 69497454
     },
     "x86": {
-      "url": "https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.8.0-Stable/aunix-v1.8.0-Stable-x86-release-signed.apk",
-      "sha256": "8aca27ba07d609db4412a032e2637d7a50913c89b6a60f84d82e78445c8b9bb6",
-      "sizeBytes": 65108818
+      "url": "https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.8.1-Stable/aunix-v1.8.1-Stable-x86-release-signed.apk",
+      "sha256": "953949c73021d2fadee1792bdaf928c1dc602bd1962aa7a8c9148d78b1005bdb",
+      "sizeBytes": 65090131
     }
   },
   "notes": [
-    "Full AUNIX rebrand: satin crimson A x X adaptive launcher icon, OLED Dark / Light Hero / Mono OLED themes, and bundled Plus Jakarta Sans, Inter & JetBrains Mono fonts.",
-    "5-page full-accent animated onboarding, HomeV3 hero carousel, Library YT-style underline tabs, Playlists source icons, and strictly split Library vs YouTube search.",
-    "Real StatFs 5-segment Storage card in Downloads with MB/s vs Mbps speed toggle, plus inline YouTube-only optional cookie sign-in banner (zero download buttons).",
-    "XiTrue Donut + 7-day bar chart + claimable rewards, Profile & matching Friend Profile hero, TWINS Host/Jump hub, 6-digit numeric codes, Notifications inbox, and upgraded split chat with per-user colors."
+    "Full AUNIX rebrand across UI, fonts (Plus Jakarta Sans, Inter, JetBrains Mono), satin crimson A x X adaptive launcher icon, OLED Dark / Light Hero / Mono OLED themes, Dev Card, and PNG share card renderer.",
+    "5-page full-accent animated onboarding with clean white logo mark, redesigned square-PFP Profile, matching Friend Profile, enlarged left-aligned XiTrue heatmap, and simplified Tasks & top-aligned Ranks pager.",
+    "Radio select-list overhaul across Settings (Appearance, Streaming & Quality, Network/DNS, Audio & EQ presets, Gestures, Downloads, Language & Region, Updater), shortened EQ Auto label, and .zip + JSON Backup & Restore.",
+    "Iconized single-line scrollable Player HUD actions, compact YouTube source pill, removed stage CC/EQ clutter and 2x hint label, extended bottom fade gradient smoothly behind system nav bars, and guarded placeholder video dimensions so Auto/Live never shows 9p.",
+    "Added automated GitHub Release -> GitHub Pages website sync workflow (version.json, SEO tags, release history snapshot, and sitemap.xml) plus fixed CI web syntax check (web/aunix_server.mjs)."
   ],
   "changelog": [
-    "Full AUNIX rebrand: satin crimson A x X adaptive launcher icon, OLED Dark / Light Hero / Mono OLED themes, and bundled Plus Jakarta Sans, Inter & JetBrains Mono fonts.",
-    "5-page full-accent animated onboarding, HomeV3 hero carousel, Library YT-style underline tabs, Playlists source icons, and strictly split Library vs YouTube search.",
-    "Real StatFs 5-segment Storage card in Downloads with MB/s vs Mbps speed toggle, plus inline YouTube-only optional cookie sign-in banner (zero download buttons).",
-    "XiTrue Donut + 7-day bar chart + claimable rewards, Profile & matching Friend Profile hero, TWINS Host/Jump hub, 6-digit numeric codes, Notifications inbox, and upgraded split chat with per-user colors."
+    "Full AUNIX rebrand across UI, fonts (Plus Jakarta Sans, Inter, JetBrains Mono), satin crimson A x X adaptive launcher icon, OLED Dark / Light Hero / Mono OLED themes, Dev Card, and PNG share card renderer.",
+    "5-page full-accent animated onboarding with clean white logo mark, redesigned square-PFP Profile, matching Friend Profile, enlarged left-aligned XiTrue heatmap, and simplified Tasks & top-aligned Ranks pager.",
+    "Radio select-list overhaul across Settings (Appearance, Streaming & Quality, Network/DNS, Audio & EQ presets, Gestures, Downloads, Language & Region, Updater), shortened EQ Auto label, and .zip + JSON Backup & Restore.",
+    "Iconized single-line scrollable Player HUD actions, compact YouTube source pill, removed stage CC/EQ clutter and 2x hint label, extended bottom fade gradient smoothly behind system nav bars, and guarded placeholder video dimensions so Auto/Live never shows 9p.",
+    "Added automated GitHub Release -> GitHub Pages website sync workflow (version.json, SEO tags, release history snapshot, and sitemap.xml) plus fixed CI web syntax check (web/aunix_server.mjs)."
   ]
 }
