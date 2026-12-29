@@ -33,7 +33,7 @@
   <script>
     (function(){try{var t=localStorage.getItem("yplay_site_theme");if(t!=="dark"&&t!=="light"&&t!=="mono"){t=window.matchMedia&&window.matchMedia("(prefers-color-scheme: light)").matches?"light":"dark";}document.documentElement.setAttribute("data-theme",t);var m=document.querySelector('meta[name="theme-color"]');if(m)m.setAttribute("content",t==="light"?"#f4f4f6":t==="mono"?"#000000":"#050505");}catch(e){}})();
   </script>
-  <link rel="stylesheet" href="assets/site.css?v=20261229b" />
+  <link rel="stylesheet" href="assets/site.css?v=20261229e" />
 
   <script type="application/ld+json">
   {
@@ -112,12 +112,12 @@
           </p>
 
           <div class="hero-cta">
-            <a class="btn btn-primary btn-lg" href="#download" data-track-cta="hero_download">
+            <a class="btn btn-primary btn-lg" href="#download" data-magnetic data-track-cta="hero_download">
               <svg class="ico-dl" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0-4.5-4.5M12 15l4.5-4.5M4 19h16"/></svg>
-              Download AUNIX
+              <span>Download AUNIX</span>
             </a>
-            <a class="btn btn-lg" href="#showcase" data-track-cta="hero_explore">Explore the app</a>
-            <a class="btn btn-ghost" href="https://github.com/yuan-desu-ultea/Y-Play" data-track-gh="hero">GitHub &rarr;</a>
+            <a class="btn btn-lg" href="#showcase" data-magnetic data-track-cta="hero_explore">Explore the app</a>
+            <a class="btn btn-ghost" href="https://github.com/yuan-desu-ultea/Y-Play" data-track-gh="hero"><span>GitHub</span> <span class="ico-arrow" aria-hidden="true">&rarr;</span></a>
           </div>
 
           <div class="hero-meta-row">
@@ -278,7 +278,7 @@
 
           <div class="card showcase-stage" id="showcaseStage" role="tabpanel" aria-labelledby="sc-tab-0" aria-live="polite">
             <div class="sc-phone">
-              <div class="sc-phone-screen">
+              <div class="sc-phone-screen" id="scPhoneScreen">
                 <img id="scImg" src="assets/mockups/home.jpg" alt="Main Media Interface mockup" width="480" height="1081" loading="lazy" decoding="async" />
               </div>
             </div>
@@ -605,11 +605,17 @@
         </div>
 
         <div class="gallery-toolbar">
-          <div class="gallery-tabs" role="tablist" aria-label="Filter screens">
-            <button class="tab-btn active" type="button" data-shot-filter="all">All</button>
-            <button class="tab-btn" type="button" data-shot-filter="core">Core UI</button>
-            <button class="tab-btn" type="button" data-shot-filter="player">Player &amp; Stats</button>
-            <button class="tab-btn" type="button" data-shot-filter="social">TWINS &amp; Themes</button>
+          <div style="display:flex;flex-direction:column;gap:8px;min-width:0;max-width:100%">
+            <div class="gallery-tabs" role="group" aria-label="Filter screens (multi-select supported)">
+              <button class="tab-btn active" type="button" data-shot-filter="all" aria-pressed="true">All</button>
+              <button class="tab-btn" type="button" data-shot-filter="core" aria-pressed="false">Core UI</button>
+              <button class="tab-btn" type="button" data-shot-filter="player" aria-pressed="false">Player &amp; Stats</button>
+              <button class="tab-btn" type="button" data-shot-filter="social" aria-pressed="false">TWINS &amp; Themes</button>
+            </div>
+            <div class="filter-meta">
+              <span class="tnum" id="shotMatchCount">Showing 16 of 16 screens</span>
+              <button class="filter-clear-btn" id="shotClearFilters" type="button" hidden>Clear filters</button>
+            </div>
           </div>
           <div class="shots-controls" aria-label="Gallery controls">
             <button class="icon-btn" id="shotsPrev" type="button" aria-label="Previous screen">
@@ -978,6 +984,7 @@
           <button class="abi-pick" type="button" data-abi-pick="universal">Unsure / Multiple devices</button>
           <button class="abi-pick" type="button" data-abi-pick="armeabi-v7a">Older 32-bit phone</button>
           <button class="abi-pick" type="button" data-abi-pick="x86_64">Emulator / Chromebook</button>
+          <span class="pill" id="abiDetectedNote" hidden></span>
           <span class="abi-advice" id="abiAdvice">Most 64-bit ARM phones built in recent years use <strong>arm64-v8a</strong> for a much smaller download. Check Settings &rarr; About if unsure, or choose Universal.</span>
         </div>
 
@@ -1122,6 +1129,11 @@
             <svg class="chev-rot" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m6 9 6 6 6-6"/></svg>
           </summary>
           <div class="panel-expand-body">
+            <div class="skel-bar" id="relHistorySkel" hidden aria-hidden="true">
+              <span class="skel-line" style="width:120px"></span>
+              <span class="skel-line" style="width:190px"></span>
+              <span>Refreshing from GitHub Releases&hellip;</span>
+            </div>
             <div class="rel-list" id="releaseHistoryList">
               <div class="rel-row"><span class="rel-tag">v1.8.1-Stable</span><span class="rel-date">2026-12-29</span><span class="rel-title">AUNIX v1.8.1-Stable (Build 22)</span><a class="rel-link" href="https://github.com/yuan-desu-ultea/Y-Play/releases/tag/v1.8.1-Stable">Release &rarr;</a></div>
               <div class="rel-row"><span class="rel-tag">v1.7.5-Stable</span><span class="rel-date">2026-12-26</span><span class="rel-title">YPLAY v1.7.5-Stable (Build 20)</span><a class="rel-link" href="https://github.com/yuan-desu-ultea/Y-Play/releases/tag/v1.7.5-Stable">Release &rarr;</a></div>
@@ -1265,12 +1277,28 @@ sha256sum aunix-v1.8.1-Stable-arm64-v8a-release-signed.apk</code></pre>
             </div>
           </div>
           <div class="feedback-fields">
-            <input id="fbDevice" type="text" placeholder="Your device &amp; Android version (e.g. Pixel 7, Android 14)" aria-label="Device and Android version" />
-            <textarea id="fbMessage" rows="3" placeholder="Share what works well, playback performance, or what should be improved..." aria-label="Your feedback or review"></textarea>
+            <div class="field-wrap">
+              <input id="fbDevice" type="text" maxlength="80" placeholder="Your device &amp; Android version (e.g. Pixel 7, Android 14)" aria-label="Device and Android version" aria-describedby="fbDeviceHint" />
+              <div class="field-meta">
+                <span class="field-hint" id="fbDeviceHint">Optional: helpful for reproducing hardware/ABI issues.</span>
+              </div>
+            </div>
+            <div class="field-wrap">
+              <textarea id="fbMessage" rows="3" maxlength="1200" placeholder="Share what works well, playback performance, or what should be improved..." aria-label="Your feedback or review" aria-describedby="fbMsgHint"></textarea>
+              <div class="field-meta">
+                <span class="field-hint" id="fbMsgHint">Write at least 10 characters so your note is clear on GitHub.</span>
+                <span class="field-count tnum" id="fbMsgCount">0 / 1200</span>
+              </div>
+            </div>
           </div>
           <div class="feedback-actions">
-            <a class="btn btn-primary" id="fbSubmitBtn" href="https://github.com/yuan-desu-ultea/Y-Play/issues/new?title=%5BReview%5D%20AUNIX%20v1.8.1-Stable" target="_blank" rel="noopener noreferrer">Submit Feedback on GitHub &rarr;</a>
+            <a class="btn btn-primary" id="fbSubmitBtn" data-magnetic href="https://github.com/yuan-desu-ultea/Y-Play/issues/new?title=%5BReview%5D%20AUNIX%20v1.8.1-Stable" target="_blank" rel="noopener noreferrer">Submit Feedback on GitHub &rarr;</a>
             <button type="button" class="btn btn-sm" id="fbCopyBtn">Copy Text</button>
+            <button type="button" class="btn btn-sm btn-hold" id="fbClearHold" aria-describedby="fbClearHint">
+              <span class="hold-fill" aria-hidden="true"></span>
+              <span>Hold to Clear</span>
+            </button>
+            <span class="sr-only" id="fbClearHint">Press and hold for 0.7 seconds using mouse, touch, or Spacebar to clear draft text.</span>
             <span id="fbStatus" class="feedback-status" role="status" aria-live="polite"></span>
           </div>
         </div>
@@ -1286,7 +1314,7 @@ sha256sum aunix-v1.8.1-Stable-arm64-v8a-release-signed.apk</code></pre>
             <p>Explore a better way to experience your media. Download <span data-ver-label>v1.8.1-Stable</span>, verify its checksum, and update cleanly in Settings.</p>
           </div>
           <div style="display:flex;gap:10px;flex-wrap:wrap">
-            <a class="btn btn-primary btn-lg" href="#download" data-track-cta="final_download">Download AUNIX</a>
+            <a class="btn btn-primary btn-lg" href="#download" data-magnetic data-track-cta="final_download">Download AUNIX</a>
             <a class="btn btn-lg" href="faq.html">Open Help Center</a>
           </div>
         </div>
@@ -1357,16 +1385,25 @@ sha256sum aunix-v1.8.1-Stable-arm64-v8a-release-signed.apk</code></pre>
     <button class="lightbox-close" id="lightboxClose" type="button" aria-label="Close preview">
       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>
     </button>
-    <div class="lightbox-inner">
-      <img id="lightboxImg" src="assets/mockups/home.jpg" alt="Expanded AUNIX screen" width="480" height="1081" />
+    <button class="lightbox-nav lightbox-prev" id="lightboxPrev" type="button" aria-label="Previous screen">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 6-6 6 6 6"/></svg>
+    </button>
+    <div class="lightbox-inner" id="lightboxInner">
+      <div class="lightbox-stage">
+        <img id="lightboxImg" src="assets/mockups/home.jpg" alt="Expanded AUNIX screen" width="480" height="1081" />
+      </div>
       <div class="lightbox-cap" id="lightboxCap" hidden>
         <strong id="lightboxTitle"></strong>
         <span id="lightboxSub"></span>
+        <div class="lightbox-counter" id="lightboxCounter" hidden></div>
       </div>
     </div>
+    <button class="lightbox-nav lightbox-next" id="lightboxNext" type="button" aria-label="Next screen">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg>
+    </button>
   </div>
 
   <div class="sr-only" role="status" aria-live="polite" id="a11yAnnouncer"></div>
-  <script src="assets/site.js?v=20261229c" defer></script>
+  <script src="assets/site.js?v=20261229e" defer></script>
 </body>
 </html>

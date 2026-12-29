@@ -31,7 +31,7 @@
   <script>
     (function(){try{var t=localStorage.getItem("yplay_site_theme");if(t!=="dark"&&t!=="light"&&t!=="mono"){t=window.matchMedia&&window.matchMedia("(prefers-color-scheme: light)").matches?"light":"dark";}document.documentElement.setAttribute("data-theme",t);var m=document.querySelector('meta[name="theme-color"]');if(m)m.setAttribute("content",t==="light"?"#f4f4f6":t==="mono"?"#000000":"#050505");}catch(e){}})();
   </script>
-  <link rel="stylesheet" href="assets/site.css?v=20261229b" />
+  <link rel="stylesheet" href="assets/site.css?v=20261229e" />
 
   <script type="application/ld+json">
   {
@@ -138,18 +138,21 @@
         </div>
 
         <div class="faq-filter-row">
-          <div class="gallery-tabs" style="margin-bottom:0" role="group" aria-label="Filter by category">
-            <button class="tab-btn active" type="button" data-faq-cat="all">All</button>
-            <button class="tab-btn" type="button" data-faq-cat="general">General</button>
-            <button class="tab-btn" type="button" data-faq-cat="installation">Installation</button>
-            <button class="tab-btn" type="button" data-faq-cat="downloads">Downloads</button>
-            <button class="tab-btn" type="button" data-faq-cat="playback">Playback</button>
-            <button class="tab-btn" type="button" data-faq-cat="streaming">Streaming</button>
-            <button class="tab-btn" type="button" data-faq-cat="twins">TWINS</button>
-            <button class="tab-btn" type="button" data-faq-cat="privacy">Privacy</button>
-            <button class="tab-btn" type="button" data-faq-cat="compatibility">Compatibility</button>
+          <div class="gallery-tabs" style="margin-bottom:0" role="group" aria-label="Filter by category (multi-select supported)">
+            <button class="tab-btn active" type="button" data-faq-cat="all" aria-pressed="true">All</button>
+            <button class="tab-btn" type="button" data-faq-cat="general" aria-pressed="false">General</button>
+            <button class="tab-btn" type="button" data-faq-cat="installation" aria-pressed="false">Installation</button>
+            <button class="tab-btn" type="button" data-faq-cat="downloads" aria-pressed="false">Downloads</button>
+            <button class="tab-btn" type="button" data-faq-cat="playback" aria-pressed="false">Playback</button>
+            <button class="tab-btn" type="button" data-faq-cat="streaming" aria-pressed="false">Streaming</button>
+            <button class="tab-btn" type="button" data-faq-cat="twins" aria-pressed="false">TWINS</button>
+            <button class="tab-btn" type="button" data-faq-cat="privacy" aria-pressed="false">Privacy</button>
+            <button class="tab-btn" type="button" data-faq-cat="compatibility" aria-pressed="false">Compatibility</button>
           </div>
-          <span id="faqCount" class="faq-count tnum">24 answers</span>
+          <div class="filter-meta">
+            <button class="filter-clear-btn" id="faqCatClear" type="button" hidden>Clear</button>
+            <span id="faqCount" class="faq-count tnum">24 answers</span>
+          </div>
         </div>
       </div>
     </section>
@@ -437,6 +440,6 @@
   </footer>
 
   <div class="sr-only" role="status" aria-live="polite" id="a11yAnnouncer"></div>
-  <script src="assets/site.js?v=20261229c" defer></script>
+  <script src="assets/site.js?v=20261229e" defer></script>
 </body>
 </html>
