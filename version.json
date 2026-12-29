@@ -6,7 +6,7 @@
   "minSdk": 29,
   "minSupportedVersionCode": 1,
   "mandatory": false,
-  "publishedAt": "2026-12-29T10:50:00Z",
+  "publishedAt": "2026-12-29T10:53:55Z",
   "releasePageUrl": "https://github.com/yuan-desu-ultea/Y-Play/releases/tag/v1.8.1-Stable",
   "apkUrl": "https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.8.1-Stable/aunix-v1.8.1-Stable-universal-release-signed.apk",
   "sha256": "4c948846626b41f9637ec4b3849a21dd73ceee61be9e3f1fbe4d24fbac746317",
@@ -22,15 +22,15 @@
       "sha256": "b007d548911798cf233793d0f2c1f847651c822edab3bbd53655fbba1ad3f4ed",
       "sizeBytes": 59843227
     },
-    "x86_64": {
-      "url": "https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.8.1-Stable/aunix-v1.8.1-Stable-x86_64-release-signed.apk",
-      "sha256": "1aba119d65c0a649ce40394e3b78b9444842378068f16b554849a86cedc316",
-      "sizeBytes": 69497454
-    },
     "x86": {
       "url": "https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.8.1-Stable/aunix-v1.8.1-Stable-x86-release-signed.apk",
       "sha256": "953949c73021d2fadee1792bdaf928c1dc602bd1962aa7a8c9148d78b1005bdb",
       "sizeBytes": 65090131
+    },
+    "x86_64": {
+      "url": "https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.8.1-Stable/aunix-v1.8.1-Stable-x86_64-release-signed.apk",
+      "sha256": "1aba119d65c0a649ce40394e3b78b9444842378068f16b55489493a86cedc316",
+      "sizeBytes": 69497454
     }
   },
   "notes": [
