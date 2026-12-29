@@ -1,6 +1,24 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
-  <rect width="128" height="128" rx="28" fill="#08090B"/>
-  <rect x="2" y="2" width="124" height="124" rx="26" fill="none" stroke="#292D35" stroke-width="2"/>
-  <path d="M64 24L99 96C100.5 99 98.4 102 95 102H83.5C80.5 102 78.2 100.3 77 97.6L64 68L51 97.6C49.8 100.3 47.5 102 44.5 102H33C29.6 102 27.5 99 29 96L64 24Z" fill="#F5F5F6"/>
-  <path d="M56.5 76C56.5 73.2 59.5 71.5 61.9 72.9L76.4 81.4C78.8 82.8 78.8 86.2 76.4 87.6L61.9 96.1C59.5 97.5 56.5 95.8 56.5 93V76Z" fill="#EF3340"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
+  <defs>
+    <linearGradient id="axTile" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#E02436"/>
+      <stop offset="48%" stop-color="#B81523"/>
+      <stop offset="100%" stop-color="#6E0A14"/>
+    </linearGradient>
+    <linearGradient id="axSheen" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="rgba(255,255,255,0.22)"/>
+      <stop offset="100%" stop-color="rgba(255,255,255,0)"/>
+    </linearGradient>
+    <mask id="axCut">
+      <rect x="0" y="0" width="48" height="48" fill="#FFFFFF"/>
+      <path d="M11.5 15 L39.5 43 M36.5 15 L8.5 43" stroke="#000000" stroke-width="3.2" stroke-linecap="butt"/>
+    </mask>
+  </defs>
+  <rect x="4" y="4" width="120" height="120" rx="34" fill="url(#axTile)"/>
+  <rect x="4" y="4" width="120" height="62" rx="34" fill="url(#axSheen)"/>
+  <rect x="5" y="5" width="118" height="118" rx="33" fill="none" stroke="rgba(255,255,255,0.26)" stroke-width="1.5"/>
+  <!-- Exact 1:1 45° parallel chevron A × X monogram centered cleanly inside tile -->
+  <g transform="translate(18, 18) scale(1.92)">
+    <path d="M24 5.5 L6.2 41.5 L15 41.5 L24 32.5 L33 41.5 L41.8 41.5 Z" fill="#FFFFFF" mask="url(#axCut)"/>
+  </g>
 </svg>
