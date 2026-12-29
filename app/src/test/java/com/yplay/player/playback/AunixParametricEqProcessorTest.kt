@@ -15,7 +15,7 @@ import kotlin.math.log10
 import kotlin.math.sin
 import kotlin.math.sqrt
 
-class YPlayParametricEqProcessorTest {
+class AunixParametricEqProcessorTest {
 
     private fun sineWave(freqHz: Double, sampleRate: Int, count: Int, amp: Float): FloatArray {
         return FloatArray(count) { i ->
@@ -41,7 +41,7 @@ class YPlayParametricEqProcessorTest {
         val count = 16_384
 
         // Test +6 dB @ 62 Hz (index 1)
-        val eqBass = YPlayParametricEqProcessor()
+        val eqBass = AunixParametricEqProcessor()
         val bassBands = MutableList(10) { 0 }.apply { this[1] = 6 }
         eqBass.updateParams(enabled = true, preampDb = 0f, autoHeadroom = false, bandsDb = bassBands)
         val in62 = sineWave(62.0, sr, count, 0.25f)
@@ -56,13 +56,13 @@ class YPlayParametricEqProcessorTest {
         assertEquals("Off-band 2 kHz should remain near 0 dB", 0.0, delta2k, 0.5)
 
         // Test +6 dB @ 1 kHz (index 5) and +6 dB @ 8 kHz (index 8)
-        val eqMid = YPlayParametricEqProcessor()
+        val eqMid = AunixParametricEqProcessor()
         eqMid.updateParams(enabled = true, preampDb = 0f, autoHeadroom = false, bandsDb = MutableList(10) { 0 }.apply { this[5] = 6 })
         val in1k = sineWave(1000.0, sr, count, 0.25f)
         val delta1k = rmsDb(eqMid.processMonoFloatForTest(in1k, sr)) - rmsDb(in1k)
         assertEquals("Expected +6dB gain at 1 kHz", 6.0, delta1k, 0.5)
 
-        val eqHigh = YPlayParametricEqProcessor()
+        val eqHigh = AunixParametricEqProcessor()
         eqHigh.updateParams(enabled = true, preampDb = 0f, autoHeadroom = false, bandsDb = MutableList(10) { 0 }.apply { this[8] = 6 })
         val in8k = sineWave(8000.0, sr, count, 0.25f)
         val delta8k = rmsDb(eqHigh.processMonoFloatForTest(in8k, sr)) - rmsDb(in8k)
@@ -75,7 +75,7 @@ class YPlayParametricEqProcessorTest {
         val count = 12_000
         val in62 = sineWave(62.0, sr, count, 0.98f)
 
-        val eqAuto = YPlayParametricEqProcessor()
+        val eqAuto = AunixParametricEqProcessor()
         eqAuto.updateParams(
             enabled = true,
             preampDb = 0f,
@@ -87,7 +87,7 @@ class YPlayParametricEqProcessorTest {
         assertTrue("Auto-headroom peak should remain below 0 dBFS: $peakAuto", peakAuto < 0.999f)
 
         // Even with Auto-Headroom OFF and +12dB manual preamp, soft-knee limiter clamps cleanly < 1.0f
-        val eqHot = YPlayParametricEqProcessor()
+        val eqHot = AunixParametricEqProcessor()
         eqHot.updateParams(
             enabled = true,
             preampDb = 12f,
@@ -102,7 +102,7 @@ class YPlayParametricEqProcessorTest {
     @Test
     fun coefficientSmoothingEliminatesClicksOnLiveChangeAndBypass() {
         val sr = 48_000
-        val eq = YPlayParametricEqProcessor()
+        val eq = AunixParametricEqProcessor()
         eq.updateParams(enabled = true, preampDb = 0f, autoHeadroom = false, bandsDb = List(10) { 0 })
         eq.configure(AudioProcessor.AudioFormat(sr, 1, C.ENCODING_PCM_FLOAT))
         eq.flush()
@@ -136,7 +136,7 @@ class YPlayParametricEqProcessorTest {
     @Test
     fun underrunGuardTripsAfterThreeUnderrunsAndRecoversOnReset() {
         val trips = AtomicInteger(0)
-        val eq = YPlayParametricEqProcessor(onUnderrunBypass = { trips.incrementAndGet() })
+        val eq = AunixParametricEqProcessor(onUnderrunBypass = { trips.incrementAndGet() })
         eq.updateParams(enabled = true, preampDb = 0f, autoHeadroom = false, bandsDb = listOf(12, 0, 0, 0, 0, 0, 0, 0, 0, 0))
 
         eq.recordAudioTrackUnderrun(10_000L)
@@ -165,7 +165,7 @@ class YPlayParametricEqProcessorTest {
     @Test
     fun sampleResponseCurveHonorsAutoHeadroomAndShape() {
         val bassBands = listOf(6, 5, 4, 2, 0, 0, 0, 1, 2, 2)
-        val curve = YPlayParametricEqProcessor.sampleResponseCurve(
+        val curve = AunixParametricEqProcessor.sampleResponseCurve(
             preampDb = 0f,
             autoHeadroom = true,
             bandsDb = bassBands,

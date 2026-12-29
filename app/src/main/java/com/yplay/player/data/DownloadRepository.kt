@@ -11,7 +11,7 @@ import android.util.Log
 import androidx.compose.runtime.Immutable
 import androidx.core.app.NotificationCompat
 import com.yplay.player.R
-import com.yplay.player.YPlayApplication
+import com.yplay.player.AunixApplication
 import com.yplay.player.diagnostics.DiagnosticsManager
 import com.yplay.player.extractor.StreamPicker
 import com.yplay.player.extractor.StreamResolver
@@ -304,7 +304,7 @@ class DownloadRepository private constructor(private val appContext: Context) {
         settings: YPlaySettings
     ): DownloadRequestSpec? {
         return runCatching {
-            val resolver = (appContext.applicationContext as? YPlayApplication)?.streamResolver
+            val resolver = (appContext.applicationContext as? AunixApplication)?.streamResolver
                 ?: StreamResolver(appContext)
             val payload = resolver.resolve(
                 rawUrl = sourceUrl,

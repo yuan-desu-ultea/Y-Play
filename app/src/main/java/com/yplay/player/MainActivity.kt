@@ -46,7 +46,7 @@ import com.yplay.player.diagnostics.DiagnosticsManager
 import com.yplay.player.extract.WebViewNetworkSniffer
 import com.yplay.player.media.DeviceMediaScanner
 import com.yplay.player.playback.NativeMediaEngine
-import com.yplay.player.playback.YPlayPlaybackService
+import com.yplay.player.playback.AunixPlaybackService
 import com.yplay.player.ui.MainComposeRoot
 import com.yplay.player.ui.state.HostActivityCallbacks
 import com.yplay.player.ui.state.OrientationController
@@ -87,8 +87,8 @@ class MainActivity : AppCompatActivity() {
 
     private val commandReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
-            if (intent?.action != YPlayPlaybackService.ACTION_PLAYER_COMMAND) return
-            val cmd = intent.getStringExtra(YPlayPlaybackService.EXTRA_COMMAND) ?: return
+            if (intent?.action != AunixPlaybackService.ACTION_PLAYER_COMMAND) return
+            val cmd = intent.getStringExtra(AunixPlaybackService.EXTRA_COMMAND) ?: return
             runOnUiThread { composeController.handlePlaybackCommand(cmd) }
         }
     }
@@ -251,7 +251,7 @@ class MainActivity : AppCompatActivity() {
             surfaceView = nativeSurfaceView
         ) { }
 
-        val app = application as YPlayApplication
+        val app = application as AunixApplication
         composeController = YPlayController(
             appContext = applicationContext,
             streamResolver = app.streamResolver,
@@ -285,7 +285,7 @@ class MainActivity : AppCompatActivity() {
         ContextCompat.registerReceiver(
             this,
             commandReceiver,
-            IntentFilter(YPlayPlaybackService.ACTION_PLAYER_COMMAND),
+            IntentFilter(AunixPlaybackService.ACTION_PLAYER_COMMAND),
             ContextCompat.RECEIVER_NOT_EXPORTED
         )
 
@@ -366,7 +366,7 @@ class MainActivity : AppCompatActivity() {
         WebViewNetworkSniffer.setHostContainer(null)
         runCatching { unregisterReceiver(commandReceiver) }
         runCatching { nativeMediaEngine.release() }
-        YPlayPlaybackService.stop(this)
+        AunixPlaybackService.stop(this)
         super.onDestroy()
     }
 
@@ -582,9 +582,9 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun pipAction(reqCode: Int, iconRes: Int, title: String, cmd: String): RemoteAction {
-        val intent = Intent(YPlayPlaybackService.ACTION_PLAYER_COMMAND)
+        val intent = Intent(AunixPlaybackService.ACTION_PLAYER_COMMAND)
             .setPackage(packageName)
-            .putExtra(YPlayPlaybackService.EXTRA_COMMAND, cmd)
+            .putExtra(AunixPlaybackService.EXTRA_COMMAND, cmd)
         val pending = PendingIntent.getBroadcast(
             this,
             reqCode,

@@ -31,7 +31,7 @@ import javax.net.ssl.SSLSocketFactory
 
 /**
  * UI-safe DNS provider descriptor. Endpoints for built-in presets are kept internal to
- * [YPlayDnsResolver] so preset UI layers show clean provider names only.
+ * [AunixDnsResolver] so preset UI layers show clean provider names only.
  */
 data class DnsProviderInfo(
     val id: String,
@@ -558,7 +558,7 @@ internal object DnsWireCodec {
  * resolvers (e.g. `dns.adguard.com`), strict sinkhole enforcement without leaking blocked hosts back to
  * [Dns.SYSTEM], singleflight deduplication, and bounded TTL caching.
  */
-class YPlayDnsResolver(
+class AunixDnsResolver(
     initialMode: String = YPlayDnsCatalog.DEFAULT_MODE,
     initialCustomHost: String = ""
 ) : Dns {

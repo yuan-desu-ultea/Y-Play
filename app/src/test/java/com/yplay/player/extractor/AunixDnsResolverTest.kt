@@ -11,7 +11,7 @@ import java.io.ByteArrayOutputStream
 import java.net.Inet4Address
 import java.net.Inet6Address
 
-class YPlayDnsResolverTest {
+class AunixDnsResolverTest {
 
     @Test
     fun defaultSettingIsAdguardAndUiMetadataContainsNoUrls() {
@@ -152,7 +152,7 @@ class YPlayDnsResolverTest {
 
     @Test
     fun evaluateAnswersNeverLeaksBlockedDomainsToSystemFallback() {
-        val resolver = YPlayDnsResolver()
+        val resolver = AunixDnsResolver()
 
         // Mixed IPv4 NXDOMAIN + IPv6 NOERROR NODATA must block, not return null
         val nxV4 = DnsWireAnswer(1, DnsWireCodec.RCODE_NXDOMAIN, false, 0, emptyList(), emptyList(), false, 60)
@@ -182,7 +182,7 @@ class YPlayDnsResolverTest {
 
     @Test
     fun resolverTracksActiveModeCustomHostAndReturnsTrueOnlyOnChange() {
-        val resolver = YPlayDnsResolver()
+        val resolver = AunixDnsResolver()
         assertEquals("adguard", resolver.activeModeId())
         assertEquals("AdGuard DNS", resolver.activeInfo().displayName)
         assertFalse(resolver.setMode("adguard"))

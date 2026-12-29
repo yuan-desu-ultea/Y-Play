@@ -172,7 +172,7 @@ object EqResponseMath {
  * Lives once inside DefaultAudioSink across track switches (never recreated per track).
  */
 @UnstableApi
-class YPlayParametricEqProcessor(
+class AunixParametricEqProcessor(
     private val onUnderrunBypass: () -> Unit = {}
 ) : BaseAudioProcessor() {
 

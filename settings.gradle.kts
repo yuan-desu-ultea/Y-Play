@@ -15,5 +15,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "YPlay"
+rootProject.name = "AUNIX"
 include(":app")

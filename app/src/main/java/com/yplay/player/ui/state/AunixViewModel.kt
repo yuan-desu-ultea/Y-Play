@@ -11,7 +11,7 @@ import android.os.Environment
 import android.os.SystemClock
 import android.provider.MediaStore
 import androidx.compose.runtime.Immutable
-import com.yplay.player.YPlayApplication
+import com.yplay.player.AunixApplication
 import com.yplay.player.data.CookieStore
 import com.yplay.player.data.DiagnosticEntry
 import com.yplay.player.data.DownloadJobState
@@ -61,7 +61,7 @@ import com.yplay.player.playback.NativeMediaCache
 import com.yplay.player.playback.NativeMediaEngine
 import com.yplay.player.playback.NativePlaybackSnapshot
 import com.yplay.player.playback.NativePlaybackStatus
-import com.yplay.player.playback.YPlayPlaybackService
+import com.yplay.player.playback.AunixPlaybackService
 import com.yplay.player.ui.icons.AbLoopPhase
 import com.yplay.player.ui.icons.LinkStatusPhase
 import com.yplay.player.ui.icons.MainNavTab
@@ -450,7 +450,7 @@ class YPlayController(
             },
             onToast = { msg -> showToast(msg) }
         )
-        scope.launch(YPlayApplication.bgDispatcher) {
+        scope.launch(AunixApplication.bgDispatcher) {
             val idInfo = UserIdentityVault.loadOrCreateIdentity(appContext)
             _ui.update {
                 it.copy(
@@ -681,7 +681,7 @@ class YPlayController(
 
     fun refreshLocalVideos() {
         _ui.update { it.copy(loadingLocalVideos = true) }
-        scope.launch(YPlayApplication.bgDispatcher) {
+        scope.launch(AunixApplication.bgDispatcher) {
             val found = runCatching { DeviceMediaScanner.scanAllVideos(appContext) }.getOrDefault(emptyList())
             _ui.update { it.copy(deviceVideos = found, loadingLocalVideos = false) }
         }
@@ -1209,7 +1209,7 @@ class YPlayController(
                 }
                 _ui.update { it.copy(abPhase = AbLoopPhase.LOOP_ACTIVE, abEndMs = curPos) }
                 showToast("A-B loop active")
-                scope.launch(YPlayApplication.bgDispatcher) {
+                scope.launch(AunixApplication.bgDispatcher) {
                     dataRepo.recordXiTrueAction(XiTrueActionType.AB_LOOP)
                 }
             }
@@ -1384,7 +1384,7 @@ class YPlayController(
         saveCurrentWatchProgress()
         sleepTimerJob?.cancel()
         mediaEngine.stopAndParkWarm()
-        YPlayPlaybackService.stop(appContext)
+        AunixPlaybackService.stop(appContext)
         _ui.update { cur ->
             wasFs = cur.isFullscreen
             cur.copy(
@@ -1416,7 +1416,7 @@ class YPlayController(
     fun onPipModeChanged(inPip: Boolean) {
         _ui.update { it.copy(isPipMode = inPip) }
         if (inPip) {
-            scope.launch(YPlayApplication.bgDispatcher) {
+            scope.launch(AunixApplication.bgDispatcher) {
                 dataRepo.recordXiTrueAction(XiTrueActionType.PIP)
             }
         }
@@ -1429,7 +1429,7 @@ class YPlayController(
                 showToast("Play a video frame first to capture")
                 return@captureFrameBitmapAsync
             }
-            scope.launch(YPlayApplication.bgDispatcher) {
+            scope.launch(AunixApplication.bgDispatcher) {
                 val savedPath = saveBitmapToPictures(bmp, title)
                 bmp.recycle()
                 if (savedPath != null) {
@@ -1966,7 +1966,7 @@ class YPlayController(
     }
 
     fun clearAllCaches() {
-        scope.launch(YPlayApplication.bgDispatcher) {
+        scope.launch(AunixApplication.bgDispatcher) {
             streamResolver.clearStreamCaches()
             NativeMediaCache.clear(appContext)
             SharedHttpClient.instance.clearHttpCache()
@@ -1978,7 +1978,7 @@ class YPlayController(
     }
 
     fun refreshResolverAndCacheStats() {
-        scope.launch(YPlayApplication.bgDispatcher) {
+        scope.launch(AunixApplication.bgDispatcher) {
             val health = streamResolver.getHealth()
             val nativeBytes = NativeMediaCache.getStats(appContext).optLong("bytes", 0L)
             val streamEntries = streamResolver.getStreamCacheStats().entryCount
@@ -2112,7 +2112,7 @@ class YPlayController(
 
     fun saveOpenedXtCardToCollection() {
         val payload = _ui.value.openedXtPayload ?: return
-        scope.launch(YPlayApplication.bgDispatcher) {
+        scope.launch(AunixApplication.bgDispatcher) {
             dataRepo.saveXtCardToCollection(
                 XiTrueSavedCard(
                     cardId = payload.cardId,
@@ -2141,7 +2141,7 @@ class YPlayController(
                 openedXtTempPath = null
             )
         }
-        scope.launch(YPlayApplication.bgDispatcher) {
+        scope.launch(AunixApplication.bgDispatcher) {
             if (payload != null) {
                 val now = System.currentTimeMillis()
                 val expiry = payload.expiresAtEpochMs.takeIf { it > 0L } ?: (now + 24L * 3600_000L)
@@ -2177,7 +2177,7 @@ class YPlayController(
     }
 
     fun shareXiTrueCardHtml(summary: XiTrueSummary, expiryMode: XiTrueExpiryMode) {
-        scope.launch(YPlayApplication.bgDispatcher) {
+        scope.launch(AunixApplication.bgDispatcher) {
             val payload = buildXiTruePayload(summary, expiryMode)
             val htmlFile = XiTrueCardHtmlGenerator.writeShareHtmlTempFile(appContext, payload)
             dataRepo.recordXiTrueAction(XiTrueActionType.SHARE_XT)
@@ -2211,7 +2211,7 @@ class YPlayController(
     }
 
     fun shareXiTruePicture(summary: XiTrueSummary, config: XiTrueShareConfig) {
-        scope.launch(YPlayApplication.bgDispatcher) {
+        scope.launch(AunixApplication.bgDispatcher) {
             val bmp = renderXiTruePictureBitmap(summary, config)
             val pngFile = XiTrueSharePictureRenderer.writePngToShareCache(appContext, bmp)
             bmp.recycle()
@@ -2223,7 +2223,7 @@ class YPlayController(
     }
 
     fun saveXiTruePictureToGallery(summary: XiTrueSummary, config: XiTrueShareConfig) {
-        scope.launch(YPlayApplication.bgDispatcher) {
+        scope.launch(AunixApplication.bgDispatcher) {
             val bmp = renderXiTruePictureBitmap(summary, config)
             val relPath = saveBitmapToPictures(bmp, "YPlay_XTCard")
             bmp.recycle()
@@ -2253,7 +2253,7 @@ class YPlayController(
     fun enterPipMode() {
         val snap = playbackSnapshot.value
         host.enterPip(snap.isPlaying, snap.videoWidth, snap.videoHeight)
-        scope.launch(YPlayApplication.bgDispatcher) {
+        scope.launch(AunixApplication.bgDispatcher) {
             dataRepo.recordXiTrueAction(XiTrueActionType.PIP)
         }
     }
@@ -2341,7 +2341,7 @@ class YPlayController(
                                 1
                             } else 0
                             if (sessionInc > 0 && !active.isLocal) {
-                                scope.launch(YPlayApplication.bgDispatcher) {
+                                scope.launch(AunixApplication.bgDispatcher) {
                                     dataRepo.recordXiTrueAction(XiTrueActionType.STREAM_LINK)
                                 }
                             }
@@ -2356,7 +2356,7 @@ class YPlayController(
                                     isLocal = active.isLocal
                                 )
                                 val audioFlag = _ui.value.audioOnly
-                                scope.launch(YPlayApplication.bgDispatcher) {
+                                scope.launch(AunixApplication.bgDispatcher) {
                                     dataRepo.recordXiTrueDelta(
                                         dayKey = XiTrueEngine.dayKeyFromMs(),
                                         sourceCategory = domain,
@@ -2376,7 +2376,7 @@ class YPlayController(
                                     isLocal = active.isLocal
                                 )
                                 val audioFlag = _ui.value.audioOnly
-                                scope.launch(YPlayApplication.bgDispatcher) {
+                                scope.launch(AunixApplication.bgDispatcher) {
                                     dataRepo.recordXiTrueDelta(
                                         dayKey = XiTrueEngine.dayKeyFromMs(),
                                         sourceCategory = domain,
@@ -2410,7 +2410,7 @@ class YPlayController(
                             lastServiceSyncState = svcKey
                             lastServiceSyncElapsedMs = nowElapsed
                             serviceStarted = true
-                            YPlayPlaybackService.update(
+                            AunixPlaybackService.update(
                                 context = appContext,
                                 title = active.title,
                                 subtitle = active.subtitle,
@@ -2450,7 +2450,7 @@ class YPlayController(
                             xtAccumulatedBgMs = 0L
                             xtLastTickElapsedMs = 0L
                             val audioFlag = _ui.value.audioOnly
-                            scope.launch(YPlayApplication.bgDispatcher) {
+                            scope.launch(AunixApplication.bgDispatcher) {
                                 dataRepo.recordXiTrueDelta(
                                     dayKey = XiTrueEngine.dayKeyFromMs(),
                                     sourceCategory = domain,
@@ -2569,7 +2569,7 @@ class YPlayController(
             "App"
         }
         val audioFlag = _ui.value.audioOnly
-        scope.launch(YPlayApplication.bgDispatcher) {
+        scope.launch(AunixApplication.bgDispatcher) {
             dataRepo.recordXiTrueDelta(
                 dayKey = XiTrueEngine.dayKeyFromMs(),
                 sourceCategory = domain,
@@ -2597,7 +2597,7 @@ class YPlayController(
             bandsDb = next.eqBandsDb
         )
         if (next.eqEnabled) {
-            scope.launch(YPlayApplication.bgDispatcher) {
+            scope.launch(AunixApplication.bgDispatcher) {
                 dataRepo.recordXiTrueAction(XiTrueActionType.EQ)
             }
         }
@@ -2634,7 +2634,7 @@ class YPlayController(
     }
 
     fun saveProfileAvatarUri(sourceUri: Uri) {
-        scope.launch(YPlayApplication.bgDispatcher) {
+        scope.launch(AunixApplication.bgDispatcher) {
             val savedPath = runCatching {
                 val resolver = appContext.contentResolver
                 val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }

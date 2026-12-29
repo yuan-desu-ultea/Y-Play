@@ -184,12 +184,12 @@ class NativeMediaEngine(
     private val mainHandler = Handler(Looper.getMainLooper())
     private val cache: SimpleCache = NativeMediaCache.get(context)
 
-    private var primaryEqProcessor: YPlayParametricEqProcessor = createEqProcessor()
-    private var standbyEqProcessor: YPlayParametricEqProcessor = createEqProcessor()
+    private var primaryEqProcessor: AunixParametricEqProcessor = createEqProcessor()
+    private var standbyEqProcessor: AunixParametricEqProcessor = createEqProcessor()
     private var eqEnabled = true
     private var eqPreampDb = 0f
     private var eqAutoHeadroom = true
-    private var eqBandsDb = IntArray(YPlayParametricEqProcessor.BAND_COUNT) { 0 }
+    private var eqBandsDb = IntArray(AunixParametricEqProcessor.BAND_COUNT) { 0 }
 
     private var player: ExoPlayer = buildWarmPlayer(context.applicationContext, primaryEqProcessor)
     private var standbyPlayer: ExoPlayer? = null
@@ -218,15 +218,15 @@ class NativeMediaEngine(
     private var embeddedCueText: String? = null
     private var lastCueText: String? = null
 
-    private fun createEqProcessor(): YPlayParametricEqProcessor =
-        YPlayParametricEqProcessor(
+    private fun createEqProcessor(): AunixParametricEqProcessor =
+        AunixParametricEqProcessor(
             onUnderrunBypass = {
                 DiagnosticsManager.get(context).recordTrace(
                     "eq",
                     "underrun_bypass",
                     "3 AudioTrack underruns within 4s; EQ auto-bypassed to keep audio glitch-free"
                 )
-                Log.w("YPlayPerf", "YPlayParametricEqProcessor bypassed after 3 underruns")
+                Log.w("YPlayPerf", "AunixParametricEqProcessor bypassed after 3 underruns")
             }
         )
 
@@ -350,7 +350,7 @@ class NativeMediaEngine(
         }
     }
 
-    private fun buildWarmPlayer(appCtx: Context, eqProcessor: YPlayParametricEqProcessor): ExoPlayer {
+    private fun buildWarmPlayer(appCtx: Context, eqProcessor: AunixParametricEqProcessor): ExoPlayer {
         val s = SettingsStore.get(appCtx).current
         val isLegacyOrLowRam = s.lowRamBuffer || Build.VERSION.SDK_INT <= Build.VERSION_CODES.TIRAMISU
         val maxBufMs = if (isLegacyOrLowRam) {
@@ -1052,8 +1052,8 @@ class NativeMediaEngine(
             eqEnabled = enabled
             eqPreampDb = preampDb.coerceIn(-12f, 12f)
             eqAutoHeadroom = autoHeadroom
-            val next = IntArray(YPlayParametricEqProcessor.BAND_COUNT)
-            for (i in 0 until YPlayParametricEqProcessor.BAND_COUNT) {
+            val next = IntArray(AunixParametricEqProcessor.BAND_COUNT)
+            for (i in 0 until AunixParametricEqProcessor.BAND_COUNT) {
                 next[i] = bandsDb.getOrElse(i) { 0 }.coerceIn(-12, 12)
             }
             eqBandsDb = next
@@ -1171,8 +1171,8 @@ class NativeMediaEngine(
             eqAutoHeadroom = autoHeadroom
             runCatching {
                 val arr = JSONArray(bandsJson)
-                val next = IntArray(YPlayParametricEqProcessor.BAND_COUNT)
-                for (i in 0 until minOf(YPlayParametricEqProcessor.BAND_COUNT, arr.length())) {
+                val next = IntArray(AunixParametricEqProcessor.BAND_COUNT)
+                for (i in 0 until minOf(AunixParametricEqProcessor.BAND_COUNT, arr.length())) {
                     next[i] = arr.optInt(i, 0).coerceIn(-12, 12)
                 }
                 eqBandsDb = next

@@ -26,7 +26,7 @@ import java.util.concurrent.Executors
  * Foreground mediaPlayback service exposing a native Android MediaSession
  * notification with WebP artwork, Play/Pause, +/-10s, and Queue Next/Prev actions.
  */
-class YPlayPlaybackService : Service() {
+class AunixPlaybackService : Service() {
 
     private var mediaSession: MediaSession? = null
     private var wakeLock: PowerManager.WakeLock? = null
@@ -395,7 +395,7 @@ class YPlayPlaybackService : Service() {
     }
 
     private fun actionPendingIntent(reqCode: Int, action: String): PendingIntent {
-        val intent = Intent(this, YPlayPlaybackService::class.java).setAction(action)
+        val intent = Intent(this, AunixPlaybackService::class.java).setAction(action)
         return PendingIntent.getService(
             this,
             reqCode,
@@ -467,7 +467,7 @@ class YPlayPlaybackService : Service() {
             audioOnly: Boolean = false,
             allowLockScreen: Boolean = true
         ) {
-            val intent = Intent(context, YPlayPlaybackService::class.java).apply {
+            val intent = Intent(context, AunixPlaybackService::class.java).apply {
                 action = ACTION_UPDATE
                 putExtra(EXTRA_TITLE, title)
                 putExtra(EXTRA_SUBTITLE, subtitle)
@@ -489,7 +489,7 @@ class YPlayPlaybackService : Service() {
 
         fun stop(context: Context) {
             runCatching {
-                context.stopService(Intent(context, YPlayPlaybackService::class.java))
+                context.stopService(Intent(context, AunixPlaybackService::class.java))
             }
         }
     }

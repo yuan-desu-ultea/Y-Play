@@ -19,7 +19,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalCoroutinesApi::class)
-class YPlayApplication : Application() {
+class AunixApplication : Application() {
 
     private val appScope = CoroutineScope(SupervisorJob() + bgDispatcher)
 

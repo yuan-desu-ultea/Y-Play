@@ -18,7 +18,7 @@ import com.yausername.ffmpeg.FFmpeg
 import com.yausername.youtubedl_android.YoutubeDL
 import com.yplay.player.extractor.SharedHttpClient
 import com.yplay.player.extractor.StreamPicker
-import com.yplay.player.extractor.YPlayLocalDnsProxy
+import com.yplay.player.extractor.AunixLocalDnsProxy
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.ByteArrayOutputStream
@@ -744,7 +744,7 @@ object MediaDownloadEngine {
         val headerStr = formatFfmpegHeaders(headers)
         var acquiredProxy = false
         val proxyPort = if (SharedHttpClient.instance.dnsResolver.isFilteringOrCustomActive()) {
-            runCatching { YPlayLocalDnsProxy.shared.acquirePort() }.getOrDefault(-1).also {
+            runCatching { AunixLocalDnsProxy.shared.acquirePort() }.getOrDefault(-1).also {
                 if (it > 0) acquiredProxy = true
             }
         } else {
@@ -779,7 +779,7 @@ object MediaDownloadEngine {
             }
         } finally {
             if (acquiredProxy) {
-                YPlayLocalDnsProxy.shared.releaseLease()
+                AunixLocalDnsProxy.shared.releaseLease()
             }
         }
     }

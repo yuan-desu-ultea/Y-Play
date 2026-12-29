@@ -1,4 +1,4 @@
-name: Y Play CI
+name: AUNIX CI
 
 on:
   push:
@@ -42,5 +42,5 @@ jobs:
       - name: Upload release split APKs
         uses: actions/upload-artifact@v4
         with:
-          name: yplay-release-apks
+          name: aunix-release-apks
           path: app/build/outputs/apk/release/*.apk

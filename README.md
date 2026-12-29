@@ -88,7 +88,7 @@
 | --- | --- |
 | **Proportional `360dp` UI + Display Size Presets** | Root `FixedScale` layout scaling (`0.84x` V Small through `1.10x` Large, `480dp` tablet cap), single-owner stacked Back navigation (`tabBackStack` + `settingsPageStack`), Crimson Dark & Ice Frost Light palettes, uniform 3-card swipe carousel, and wrapped pill rows without clipping. |
 | **Android 10–13 Optimization + 3-Page Slider** | `NativePlaybackStatus` isolates `250–500ms` ticks into leaf composables, `HomeCarousel` adds spring rolling counters, `0.3x` parallax drift & `LocalFreezeGlassBlur` while swiping, batched Canvas dots & `drawWithCache` icons, zero-recomposition badge draw loops, and API 29–33 buffer/thermal tuning. |
-| **32-Bit Float 10-Band EQ + Live Audio Mode** | Persistent Media3 `BaseAudioProcessor` (`YPlayParametricEqProcessor`) with 10 RBJ bands (`31 Hz–16 kHz`), manual preamp + auto-headroom limiter, 8 presets, streamlined `LiveAudioStage` (`2.dp` waveform scrubber, cover pulse, crossfade `0–6s`), and live response curve UI. |
+| **32-Bit Float 10-Band EQ + Live Audio Mode** | Persistent Media3 `BaseAudioProcessor` (`AunixParametricEqProcessor`) with 10 RBJ bands (`31 Hz–16 kHz`), manual preamp + auto-headroom limiter, 8 presets, streamlined `LiveAudioStage` (`2.dp` waveform scrubber, cover pulse, crossfade `0–6s`), and live response curve UI. |
 | **8-Rank XiTrue Engine, Badges & 34×7 Heatmap** | Offline SQLite counters (`yplay.db` v4, `allowBackup="false"`), 8 ranks (**Wood -> Silver -> Platinum -> Gold -> Emerald -> Diamond -> Ruby -> Crimson**), `10 pts/audible hr` (muted = `0`), 32 per-title tasks, pre-rendered 1024px bitmaps + SVG sources, GPU spring idle/Crimson ember effects, 34×7 Canvas heatmap, CameraX scanner, and `1080×1350` PNG / expiring `.html` sharing. |
 | **Custom DoH DNS, Ad/Popup Blocker & Muxed Downloads** | Settings **Network** Private DNS selector (`AdGuard DNS` default + Custom DoH host entry), local `127.0.0.1` HTTP/`CONNECT` proxy for Chromium & `yt-dlp`, backend ad/popup redirect blocker while sniffing, sequential Video -> Audio -> FFmpeg/MediaMuxer downloads (`MP4`/`MP3`/`Opus`/`M4A`), YT Feed, Spotify sync & OTA **Small vs Universal** updater. |
 | **Hidden 3D Hologram `(i)` Card & Auto Bug Vault** | Collapsed at rest (`0%` idle CPU) until `(i)` opens a `94%` dark-black overlay with dot-matrix intro, flip changelog & GitHub profile, sanitized `YP-XXXX-XXXX` Bug Code crash/error logs, and searchable Help Docs. |
@@ -286,8 +286,8 @@ API keys, secret tokens, keystores (`*.jks`, `*.keystore`), and private streamin
 ## FAQ
 
 <details>
-<summary><strong>What is Y Play?</strong></summary>
-<p>Y Play is a free, native Android 10–16 (API 29–36) video &amp; audio player, offline muxed downloader (MP4/MP3/Opus/M4A), YouTube &amp; social link streamer, and encrypted watch-party app built with Kotlin, Jetpack Compose, Media3, <code>NewPipeExtractor</code>, <code>yt-dlp</code>, and FFmpeg.</p>
+<summary><strong>What is AUNIX?</strong></summary>
+<p>AUNIX is a free, native Android 10–16 (API 29–36) video &amp; audio player, offline muxed downloader (MP4/MP3/Opus/M4A), YouTube &amp; social link streamer, and encrypted watch-party app built with Kotlin, Jetpack Compose, Media3, <code>NewPipeExtractor</code>, <code>yt-dlp</code>, and FFmpeg.</p>
 </details>
 
 <details>
@@ -301,7 +301,7 @@ API keys, secret tokens, keystores (`*.jks`, `*.keystore`), and private streamin
 </details>
 
 <details>
-<summary><strong>Does Y Play require a Google account or cloud tracking?</strong></summary>
+<summary><strong>Does AUNIX require a Google account or cloud tracking?</strong></summary>
 <p>No. Watch history, the personalized <strong>For You</strong> YouTube feed, playlists, EQ presets, and 8-rank XiTrue stats stay strictly on-device (<code>allowBackup="false"</code>). An email + 6-digit OTP account is only needed if you opt into online TWINS E2EE rooms and friend lists.</p>
 </details>
 
@@ -312,7 +312,7 @@ API keys, secret tokens, keystores (`*.jks`, `*.keystore`), and private streamin
 **Yuan Xieng** — AI-Skilled Android & Systems Developer
 
 - **Focus:** AI-assisted mobile engineering, Kotlin / Jetpack Compose architecture, zero-recomposition GPU draw-phase animations (`360dp` `FixedScale`, cached dot lattices, spring physics), and Media3 playback pipelines.
-- **Media & Offline Systems:** Hardware `SurfaceView`/`TextureView` rendering, 20Hz live FFT audio stage (`Visualizer`), 32-bit float 10-band EQ, Custom DoH `YPlayLocalDnsProxy` + backend popup/ad blocker, sequential Video -> Audio -> Mix FFmpeg downloads, TWINS E2EE watch rooms, and local SQLite `XiTrue` (`8` ranks) + auto Bug Code vaults.
+- **Media & Offline Systems:** Hardware `SurfaceView`/`TextureView` rendering, 20Hz live FFT audio stage (`Visualizer`), 32-bit float 10-band EQ, Custom DoH `AunixLocalDnsProxy` + backend popup/ad blocker, sequential Video -> Audio -> Mix FFmpeg downloads, TWINS E2EE watch rooms, and local SQLite `XiTrue` (`8` ranks) + auto Bug Code vaults.
 - **Quality & Release Workflow:** Automated JVM + Compose emulator testing (`144` passing tests across `33` suites), `Choreographer` frame-cadence checks, headless R8 release smoke verification, automated GitHub Pages release sync, strict secret hygiene, and signed multi-ABI APK splits.
 - **Quick Links:** [Website & Direct Downloads](https://yuan-desu-ultea.github.io/Y-Play/) &bull; [GitHub Releases & APKs](https://github.com/yuan-desu-ultea/Y-Play/releases) &bull; [`CHANGELOG.md` (`v1.8.1-Stable`)](CHANGELOG.md) &bull; [GitHub Profile (`@yuan-desu-ultea`)](https://github.com/yuan-desu-ultea) &bull; [Instagram (`@yuanxieng`)](https://www.instagram.com/yuanxieng/) &bull; [Report Bug / Issues](https://github.com/yuan-desu-ultea/Y-Play/issues)
 

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Automatically fetches Y Play GitHub Releases, computes per-release & cumulative
+ * Automatically fetches AUNIX GitHub Releases, computes per-release & cumulative
  * download counts, and regenerates the dark-mode thin-pillar SVG chart plus the
  * GitHub README download breakdown section.
  *
@@ -474,7 +474,7 @@ function buildSvg({ allReleases, chartReleases, totalDownloads, snapshotPretty, 
     })
     .join('\n\n');
 
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="Y Play all-time GitHub release downloads and peak feature evolution graph">
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="AUNIX all-time GitHub release downloads and peak feature evolution graph">
   <!-- data-hash: ${dataHash} -->
   <defs>
     <linearGradient id="bgDark" x1="0%" y1="0%" x2="100%" y2="100%">
@@ -512,7 +512,7 @@ function buildSvg({ allReleases, chartReleases, totalDownloads, snapshotPretty, 
 
   <!-- Header -->
   <rect x="28" y="24" width="3.5" height="42" rx="1.75" fill="#FB0B18"/>
-  <text x="42" y="42" fill="#F9FAFB" font-family="'Segoe UI', -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif" font-size="19" font-weight="700">Y Play · Release Downloads &amp; Peak Feature Growth</text>
+  <text x="42" y="42" fill="#F9FAFB" font-family="'Segoe UI', -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif" font-size="19" font-weight="700">AUNIX · Release Downloads &amp; Peak Feature Growth</text>
   <text x="42" y="62" fill="#9CA3AF" font-family="'Segoe UI', -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif" font-size="12">GitHub Releases · Chronological ${escapeXml(
     firstBuild,
   )} to ${escapeXml(lastBuild)} (Auto-Updated: ${escapeXml(snapshotPretty)})</text>
@@ -568,7 +568,7 @@ function buildReadmeSection({ allReleases, totalDownloads, isoDay }) {
   return [
     '<!-- RELEASE_GRAPH_START -->',
     '<p align="center">',
-    '  <img src="docs/release-evolution-dark.svg" alt="Y Play GitHub Releases all-time download counts and peak feature progression chart" width="960" />',
+    '  <img src="docs/release-evolution-dark.svg" alt="AUNIX GitHub Releases all-time download counts and peak feature progression chart" width="960" />',
     '</p>',
     '',
     '| Release | Build & Date | Downloads (Live / Synced) | Peak Feature |',

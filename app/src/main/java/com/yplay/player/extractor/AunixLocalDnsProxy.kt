@@ -20,7 +20,7 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
- * Lightweight bounded localhost (`127.0.0.1:0`) HTTP & CONNECT proxy enforcing [YPlayDnsResolver]
+ * Lightweight bounded localhost (`127.0.0.1:0`) HTTP & CONNECT proxy enforcing [AunixDnsResolver]
  * and [BackendPopupAdBlocker] for sockets outside OkHttp (Chromium WebView via `ProxyController`
  * and embedded `yt-dlp` via `--proxy`).
  *
@@ -28,7 +28,7 @@ import java.util.concurrent.atomic.AtomicInteger
  * fingerprints, HTTP/2, cookies, POST bodies, and redirects intact while all hostname lookups and
  * ad/popup socket connections go strictly through Y Play's DNS resolver.
  */
-class YPlayLocalDnsProxy internal constructor(
+class AunixLocalDnsProxy internal constructor(
     private val dnsLookup: (String) -> List<InetAddress>,
     private val blockHostCheck: (String) -> Boolean = { host -> BackendPopupAdBlocker.isBlockedHost(host) }
 ) {
@@ -418,8 +418,8 @@ class YPlayLocalDnsProxy internal constructor(
             Thread(r, "YPlay-ProxyPump").apply { isDaemon = true }
         }
 
-        val shared: YPlayLocalDnsProxy by lazy {
-            YPlayLocalDnsProxy(
+        val shared: AunixLocalDnsProxy by lazy {
+            AunixLocalDnsProxy(
                 dnsLookup = { host -> SharedHttpClient.instance.dnsResolver.lookup(host) },
                 blockHostCheck = { host -> BackendPopupAdBlocker.isBlockedHost(host) }
             )

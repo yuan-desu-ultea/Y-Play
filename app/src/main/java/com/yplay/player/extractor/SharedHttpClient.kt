@@ -30,7 +30,7 @@ class SharedHttpClient private constructor() : Downloader() {
 
     private val warmedHosts = ConcurrentHashMap<String, Long>()
 
-    val dnsResolver: YPlayDnsResolver = YPlayDnsResolver()
+    val dnsResolver: AunixDnsResolver = AunixDnsResolver()
 
     @Volatile
     var client: OkHttpClient = buildClient(null)

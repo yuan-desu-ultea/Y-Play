@@ -23,7 +23,7 @@ import com.yplay.player.data.CookieStore
 import com.yplay.player.data.SettingsStore
 import com.yplay.player.extractor.SharedHttpClient
 import com.yplay.player.extractor.StreamPicker
-import com.yplay.player.extractor.YPlayLocalDnsProxy
+import com.yplay.player.extractor.AunixLocalDnsProxy
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -39,7 +39,7 @@ import java.util.concurrent.atomic.AtomicLong
 
 /**
  * Cross-device hardened WebView network sniffer with integrated backend DNS proxy enforcement
- * (`ProxyController` -> [YPlayLocalDnsProxy] -> [YPlayDnsResolver]) and backend-only Popup, Ad,
+ * (`ProxyController` -> [AunixLocalDnsProxy] -> [AunixDnsResolver]) and backend-only Popup, Ad,
  * Overlay, and Stay-on-Site Navigation blocking ([BackendPopupAdBlocker]).
  */
 class WebViewNetworkSniffer(
@@ -307,7 +307,7 @@ class WebViewNetworkSniffer(
                         if (reqUrl.startsWith("http")) {
                             val isMain = request?.isForMainFrame == true
                             if (!isMain && BackendPopupAdBlocker.isBlockedSubresourceUrl(reqUrl) { host ->
-                                    // Cache-only check avoids stalling Chromium loader threads; YPlayLocalDnsProxy does live lookups.
+                                    // Cache-only check avoids stalling Chromium loader threads; AunixLocalDnsProxy does live lookups.
                                     dnsResolver.isHostKnownBlocked(host)
                                 }
                             ) {
@@ -436,13 +436,13 @@ class WebViewNetworkSniffer(
         }
 
         private fun acquireProxyLeaseLocked(): Int = synchronized(proxyLock) {
-            val port = YPlayLocalDnsProxy.shared.acquirePort()
+            val port = AunixLocalDnsProxy.shared.acquirePort()
             activeProxyUsers.incrementAndGet()
             port
         }
 
         private fun releaseProxyLeaseLocked(mainHandler: Handler) = synchronized(proxyLock) {
-            YPlayLocalDnsProxy.shared.releaseLease()
+            AunixLocalDnsProxy.shared.releaseLease()
             val remaining = activeProxyUsers.decrementAndGet().coerceAtLeast(0)
             if (remaining == 0 && WebViewFeature.isFeatureSupported(WebViewFeature.PROXY_OVERRIDE)) {
                 runCatching {

@@ -39,7 +39,7 @@
     </queries>
 
     <application
-        android:name=".YPlayApplication"
+        android:name=".AunixApplication"
         android:allowBackup="false"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:enableOnBackInvokedCallback="true"
@@ -48,7 +48,7 @@
         android:label="@string/app_name"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
-        android:theme="@style/Theme.YPlay"
+        android:theme="@style/Theme.Aunix"
         android:usesCleartextTraffic="true"
         tools:targetApi="36">
 
@@ -59,7 +59,7 @@
             android:launchMode="singleTask"
             android:resizeableActivity="true"
             android:supportsPictureInPicture="true"
-            android:theme="@style/Theme.YPlay.Splash"
+            android:theme="@style/Theme.Aunix.Splash"
             android:windowSoftInputMode="adjustResize">
 
             <intent-filter>
@@ -67,7 +67,7 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
 
-            <!-- Play local or streamed video links directly in Y Play -->
+            <!-- Play local or streamed video links directly in AUNIX -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
@@ -108,7 +108,7 @@
                 <data android:mimeType="application/dash+xml" />
             </intent-filter>
 
-            <!-- Capture shared/opened web video platform links directly into Y Play in-app player -->
+            <!-- Capture shared/opened web video platform links directly into AUNIX in-app player -->
             <intent-filter android:autoVerify="false">
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
@@ -161,7 +161,7 @@
                 <data android:host="clips.twitch.tv" />
             </intent-filter>
 
-            <!-- Share links from YouTube, Instagram, TikTok, X, or Browser straight into Y Play -->
+            <!-- Share links from YouTube, Instagram, TikTok, X, or Browser straight into AUNIX -->
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />
                 <category android:name="android.intent.category.DEFAULT" />
@@ -170,7 +170,7 @@
         </activity>
 
         <service
-            android:name=".playback.YPlayPlaybackService"
+            android:name=".playback.AunixPlaybackService"
             android:exported="false"
             android:foregroundServiceType="mediaPlayback" />
 

@@ -10,7 +10,7 @@ internal enum class NavigationDecision {
 
 /**
  * Pure backend-only Popup, Ad, Pre-Roll, and Stay-on-Site Navigation shield used by
- * [WebViewNetworkSniffer], [YPlayLocalDnsProxy], and [MediaSniffer].
+ * [WebViewNetworkSniffer], [AunixLocalDnsProxy], and [MediaSniffer].
  */
 internal object BackendPopupAdBlocker {
 

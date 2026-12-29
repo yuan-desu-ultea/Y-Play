@@ -41,7 +41,7 @@ class LocalDnsProxyAndDownloadTest {
             start()
         }
 
-        val proxy = YPlayLocalDnsProxy(
+        val proxy = AunixLocalDnsProxy(
             dnsLookup = { host ->
                 when (host.lowercase()) {
                     "custom-video.test" -> listOf(InetAddress.getByName("127.0.0.1"))
@@ -192,7 +192,7 @@ class LocalDnsProxyAndDownloadTest {
             }
         }.apply { isDaemon = true; start() }
 
-        val proxy = YPlayLocalDnsProxy(
+        val proxy = AunixLocalDnsProxy(
             dnsLookup = { _ -> listOf(InetAddress.getByName("127.0.0.1")) }
         )
         val clientPool = Executors.newFixedThreadPool(totalClients)

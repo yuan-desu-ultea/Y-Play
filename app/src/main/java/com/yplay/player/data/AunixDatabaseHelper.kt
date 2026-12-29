@@ -92,7 +92,7 @@ data class ExtensionRepoRecord(
     fun itemCount(): Int = runCatching { JSONArray(itemsJson).length() }.getOrDefault(0)
 }
 
-class YPlayDatabaseHelper(context: Context) : SQLiteOpenHelper(
+class AunixDatabaseHelper(context: Context) : SQLiteOpenHelper(
     context.applicationContext,
     DATABASE_NAME,
     null,
@@ -379,7 +379,7 @@ class YPlayDatabaseHelper(context: Context) : SQLiteOpenHelper(
 
 class YPlayDataRepository private constructor(private val appContext: Context) {
 
-    private val dbHelper = YPlayDatabaseHelper(appContext)
+    private val dbHelper = AunixDatabaseHelper(appContext)
     private val prefs = appContext.getSharedPreferences("yplay_prefs", Context.MODE_PRIVATE)
 
     private val _watchProgress = MutableStateFlow<List<WatchProgressRecord>>(emptyList())

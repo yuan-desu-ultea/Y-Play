@@ -1102,7 +1102,7 @@ class StreamResolver(private val appContext: Context) {
 
         var acquiredDnsProxy = false
         val localProxyPort = if (SharedHttpClient.instance.dnsResolver.isFilteringOrCustomActive()) {
-            runCatching { YPlayLocalDnsProxy.shared.acquirePort() }.getOrDefault(-1).also {
+            runCatching { AunixLocalDnsProxy.shared.acquirePort() }.getOrDefault(-1).also {
                 if (it > 0) acquiredDnsProxy = true
             }
         } else {
@@ -1250,7 +1250,7 @@ class StreamResolver(private val appContext: Context) {
                 runCatching { tempCookieFile.delete() }
             }
             if (acquiredDnsProxy) {
-                YPlayLocalDnsProxy.shared.releaseLease()
+                AunixLocalDnsProxy.shared.releaseLease()
             }
         }
     }
