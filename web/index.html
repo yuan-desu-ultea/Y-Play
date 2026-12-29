@@ -4,15 +4,15 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <meta name="referrer" content="strict-origin-when-cross-origin" />
-  <meta name="theme-color" content="#000000" id="themeColorMeta" />
+  <meta name="theme-color" content="#08090B" id="themeColorMeta" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <meta name="apple-mobile-web-app-title" content="YPLAY" />
+  <meta name="apple-mobile-web-app-title" content="AUNIX" />
   <meta name="mobile-web-app-capable" content="yes" />
   <link rel="manifest" href="./manifest.webmanifest" />
   <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png" />
   <link rel="icon" type="image/svg+xml" href="./icon.svg" />
-  <title>Y PLAY — Video Player</title>
+  <title>AUNIX — Video Platform</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" />
@@ -23,48 +23,49 @@
   <script src="https://www.youtube.com/iframe_api" async></script>
   <style>
     :root {
-      --bg-outer: #000000;
-      --bg-app: #000000;
-      --bg-surface: #101013;
-      --bg-surface-2: #16161A;
-      --bg-pill-track: #0B0B0E;
-      --bg-pill-raised: #1B1B21;
-      --border-subtle: rgba(255, 255, 255, 0.08);
-      --border-strong: rgba(255, 255, 255, 0.14);
-      --text-primary: #F2F3F6;
-      --text-secondary: #9498A3;
-      --text-muted: #5E626E;
-      --progress-fill: #FFFFFF;
-      --progress-track: #2D2E36;
-      --badge-bg: #000000;
-      --badge-text: #FFFFFF;
-      --primary-accent: #C61826;
-      --secondary-accent: #D92634;
-      --accent-emerald: #2FB882;
-      --btn-primary-bg: #C61826;
+      --bg-outer: #08090B;
+      --bg-app: #08090B;
+      --bg-surface: #101216;
+      --bg-surface-2: #171A20;
+      --bg-pill-track: #101216;
+      --bg-pill-raised: #20242C;
+      --border-subtle: #292D35;
+      --border-strong: #373D48;
+      --text-primary: #F5F5F6;
+      --text-secondary: #A1A5AE;
+      --text-muted: #868D98;
+      --progress-fill: #F5F5F6;
+      --progress-track: #292D35;
+      --badge-bg: #08090B;
+      --badge-text: #F5F5F6;
+      --primary-accent: #EF3340;
+      --secondary-accent: #B91F2B;
+      --accent-emerald: #35B879;
+      --accent-warn: #E8A642;
+      --btn-primary-bg: #C81E2B;
       --btn-primary-text: #FFFFFF;
-      --preview-bar: rgba(255, 255, 255, 0.24);
-      --hud-fade: 300ms;
+      --preview-bar: rgba(245, 245, 246, 0.24);
+      --hud-fade: 240ms;
       --hud-safe-margin: 12px;
       --safe-top: 0px;
       --safe-right: 0px;
       --safe-bottom: 0px;
       --safe-left: 0px;
-      --player-shell-bg: #000000;
-      --player-strip-bg: #08080A;
-      --player-card-bg: #101013;
-      --player-chip-bg: #16161A;
-      --player-border: rgba(255, 255, 255, 0.1);
-      --player-text: #F2F3F6;
-      --player-subtext: #9498A3;
-      --hud-pill-bg: rgba(12, 12, 16, var(--hud-alpha));
-      --hud-pill-border: rgba(255, 255, 255, 0.14);
-      --hud-pill-text: #F2F3F6;
-      --hud-pill-sub: rgba(242, 243, 246, 0.72);
-      --hud-div: rgba(255, 255, 255, 0.14);
-      --nav-glass-bg: rgba(14, 14, 18, 0.84);
+      --player-shell-bg: #08090B;
+      --player-strip-bg: #101216;
+      --player-card-bg: #171A20;
+      --player-chip-bg: #20242C;
+      --player-border: #292D35;
+      --player-text: #F5F5F6;
+      --player-subtext: #A1A5AE;
+      --hud-pill-bg: rgba(16, 18, 22, var(--hud-alpha));
+      --hud-pill-border: rgba(255, 255, 255, 0.16);
+      --hud-pill-text: #F5F5F6;
+      --hud-pill-sub: rgba(245, 245, 246, 0.76);
+      --hud-div: rgba(255, 255, 255, 0.16);
+      --nav-glass-bg: rgba(16, 18, 22, 0.88);
       --nav-metal-rim: rgba(255, 255, 255, 0.14);
-      --nav-glow: rgba(198, 24, 38, 0.24);
+      --nav-glow: rgba(239, 51, 64, 0.22);
     }
 
     body {
@@ -175,39 +176,39 @@
     }
 
     html.light {
-      --bg-outer: #EAECEF;
-      --bg-app: #F3F4F7;
+      --bg-outer: #F5F6F8;
+      --bg-app: #F5F6F8;
       --bg-surface: #FFFFFF;
-      --bg-surface-2: #EAECEF;
+      --bg-surface-2: #ECEEF2;
       --bg-pill-track: #E5E8EE;
       --bg-pill-raised: #FFFFFF;
-      --border-subtle: rgba(16, 18, 24, 0.08);
-      --border-strong: rgba(16, 18, 24, 0.14);
-      --text-primary: #101218;
-      --text-secondary: #5B6172;
-      --text-muted: #7C8294;
-      --progress-fill: #FFFFFF;
+      --border-subtle: #DCE0E8;
+      --border-strong: #C5CBD6;
+      --text-primary: #101216;
+      --text-secondary: #4E5461;
+      --text-muted: #5C6370;
+      --progress-fill: #F5F5F6;
       --progress-track: #4B5060;
-      --badge-bg: #000000;
+      --badge-bg: #101216;
       --badge-text: #FFFFFF;
-      --btn-primary-bg: var(--primary-accent);
+      --btn-primary-bg: #C81E2B;
       --btn-primary-text: #FFFFFF;
-      --preview-bar: rgba(16, 18, 24, 0.18);
-      --player-shell-bg: #F3F4F7;
+      --preview-bar: rgba(16, 18, 22, 0.18);
+      --player-shell-bg: #F5F6F8;
       --player-strip-bg: #FFFFFF;
       --player-card-bg: #FFFFFF;
-      --player-chip-bg: #EAECEF;
-      --player-border: rgba(16, 18, 24, 0.1);
-      --player-text: #101218;
-      --player-subtext: #5B6172;
-      --hud-pill-bg: rgba(255, 255, 255, 0.88);
-      --hud-pill-border: rgba(16, 18, 24, 0.12);
-      --hud-pill-text: #101218;
-      --hud-pill-sub: #4B5563;
-      --hud-div: rgba(16, 18, 24, 0.12);
-      --nav-glass-bg: rgba(255, 255, 255, 0.86);
+      --player-chip-bg: #ECEEF2;
+      --player-border: #DCE0E8;
+      --player-text: #101216;
+      --player-subtext: #4E5461;
+      --hud-pill-bg: rgba(255, 255, 255, 0.90);
+      --hud-pill-border: rgba(16, 18, 22, 0.14);
+      --hud-pill-text: #101216;
+      --hud-pill-sub: #4E5461;
+      --hud-div: rgba(16, 18, 22, 0.14);
+      --nav-glass-bg: rgba(255, 255, 255, 0.88);
       --nav-metal-rim: rgba(255, 255, 255, 0.94);
-      --nav-glow: rgba(198, 24, 38, 0.16);
+      --nav-glow: rgba(200, 30, 43, 0.16);
     }
 
     html.player-open #mainHeader,
@@ -346,7 +347,7 @@
 
     body {
       margin: 0;
-      font-family: 'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'SF Pro Display', system-ui, sans-serif;
       background-color: var(--bg-outer);
       color: var(--text-primary);
       min-height: 100vh;
@@ -355,22 +356,153 @@
       overflow-x: hidden;
     }
 
+    /* WCAG 2.2 AA Skip Link & Global Focus Ring */
+    .skip-link {
+      position: fixed;
+      top: -100px;
+      left: 16px;
+      z-index: 200;
+      background: var(--btn-primary-bg);
+      color: #FFFFFF;
+      padding: 10px 16px;
+      border-radius: 10px;
+      font-size: 13px;
+      font-weight: 600;
+      text-decoration: none;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+      transition: top 160ms ease;
+    }
+    .skip-link:focus {
+      top: 12px;
+      outline: 2px solid #FFFFFF;
+      outline-offset: 2px;
+    }
+    :focus-visible {
+      outline: 2px solid var(--primary-accent);
+      outline-offset: 2px;
+    }
+
     .app-shell {
       width: 100%;
-      max-width: 440px;
+      max-width: 1280px;
       min-height: 100vh;
       background-color: var(--bg-app);
+      color: var(--text-primary);
       position: relative;
       display: flex;
       flex-direction: column;
-      border-left: 1px solid var(--border-subtle);
-      border-right: 1px solid var(--border-subtle);
     }
 
-    @media (max-width: 460px) {
-      .app-shell {
-        border-left: none;
-        border-right: none;
+    /* Desktop & Tablet Responsive Media Grids + Cinema Shell */
+    @media (min-width: 768px) {
+      #mainHeader {
+        padding-left: 32px;
+        padding-right: 32px;
+        padding-top: 20px;
+      }
+      #view-home, #view-playlist, #view-stream, #view-search, #view-settings {
+        padding-left: 32px;
+        padding-right: 32px;
+      }
+      #homeVideoList:not(:has(.text-center)),
+      #recentStreamsList:not(:has(.text-center)),
+      #playlistRows,
+      #playlistDetailItems:not(:has(.text-center)) {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+        gap: 20px;
+      }
+      #homeVideoList > .flex,
+      #recentStreamsList > .flex,
+      #playlistRows > .flex,
+      #playlistDetailItems > .flex {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 10px;
+        background-color: var(--bg-surface);
+        border: 1px solid var(--border-subtle);
+        border-radius: 16px;
+        padding: 12px;
+        position: relative;
+        transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1), border-color 180ms ease, background-color 180ms ease;
+      }
+      #homeVideoList > .flex:hover,
+      #recentStreamsList > .flex:hover,
+      #playlistRows > .flex:hover,
+      #playlistDetailItems > .flex:hover {
+        transform: translateY(-2px);
+        border-color: var(--border-strong);
+        background-color: var(--bg-surface-2);
+      }
+      #homeVideoList > .flex > div:first-child,
+      #recentStreamsList > .flex > div:first-child,
+      #playlistRows > .flex > .playlist-stack,
+      #playlistDetailItems > .flex > div:first-child {
+        width: 100%;
+      }
+      #homeVideoList > .flex > button[aria-label],
+      #recentStreamsList > .flex > button[aria-label],
+      #playlistRows > .flex > button[aria-label],
+      #playlistDetailItems > .flex > button[title] {
+        position: absolute;
+        top: 16px;
+        right: 16px;
+        z-index: 15;
+        background: rgba(8, 9, 11, 0.72);
+        color: #F5F5F6 !important;
+        border-radius: 9999px;
+        width: 32px;
+        height: 32px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+      #homeVideoList > *, #recentStreamsList > *, #playlistRows > *, #playlistDetailItems > * {
+        margin-top: 0 !important;
+      }
+      #continueCarousel > div {
+        width: 268px;
+        transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+      }
+      #continueCarousel > div:hover {
+        transform: translateY(-2px);
+      }
+      #settingsCards {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(360px, 1fr));
+        gap: 16px;
+        align-items: start;
+      }
+      #settingsCards > * {
+        margin-top: 0 !important;
+      }
+      #playerOverlay {
+        padding: 24px;
+        background-color: rgba(8, 9, 11, 0.92) !important;
+        backdrop-filter: blur(12px);
+      }
+      #playerShell {
+        max-width: 1060px !important;
+        max-height: 92vh;
+        border-radius: 20px;
+        border: 1px solid var(--border-subtle);
+        box-shadow: 0 28px 80px rgba(0, 0, 0, 0.65);
+      }
+      #sheetBackdrop, #eqModal, #colorPickerModal {
+        align-items: center !important;
+        padding: 20px;
+      }
+      #sheetPanel, #eqModal > div, #colorPickerModal > div {
+        max-width: 540px !important;
+        border-radius: 22px !important;
+        border: 1px solid var(--border-strong);
+      }
+    }
+
+    @media (min-width: 1024px) {
+      #mainHeader, #view-home, #view-playlist, #view-stream, #view-search, #view-settings {
+        padding-left: 48px;
+        padding-right: 48px;
       }
     }
 
@@ -1319,6 +1451,10 @@
     /* Always-Visible Sticky Animated Settings Header on Scroll */
     #view-settings {
       padding-top: 0 !important;
+      color: var(--text-primary);
+    }
+    .settings-card {
+      color: var(--text-primary);
     }
     #settingsStickyBar {
       position: sticky;
@@ -1358,6 +1494,7 @@
     }
     #settingsTitleText {
       display: inline-block;
+      color: var(--text-primary);
       transform-origin: left center;
       transition: transform 260ms cubic-bezier(0.16, 1, 0.3, 1);
     }
@@ -1367,31 +1504,32 @@
   </style>
 </head>
 <body>
+  <a href="#mainContent" class="skip-link">Skip to main content</a>
   <div id="app" class="app-shell">
     <!-- Lightweight Web Boot / Init Overlay -->
     <div id="appBootLoader" class="fixed inset-0 z-[70] flex flex-col items-center justify-center gap-3 transition-opacity duration-200" style="background-color: var(--bg-app);">
       <div class="w-12 h-12 rounded-2xl flex items-center justify-center border" style="background-color: var(--bg-surface); border-color: var(--border-subtle); box-shadow: 0 8px 24px rgba(0,0,0,0.3);">
-        <svg width="24" height="24" viewBox="0 0 24 24" fill="none"><polygon points="8 6 19 12 8 18 8 6" fill="var(--primary-accent)"/></svg>
+        <img src="./icon.svg" alt="" width="28" height="28" />
       </div>
       <div class="yplay-spinner" style="width:24px;height:24px;border-width:2.5px;"></div>
-      <span class="text-[12px] font-medium tracking-wide" style="color: var(--text-secondary);">Initializing Y Play...</span>
+      <span class="text-[12px] font-medium tracking-wide" style="color: var(--text-secondary);">Initializing AUNIX...</span>
     </div>
 
     <!-- ==================== MAIN HEADER (Home / Playlist / Stream) ==================== -->
     <header id="mainHeader" class="px-5 pt-6 pb-2 shrink-0">
       <div class="flex items-center justify-between mb-5">
-        <h1 class="text-[24px] font-bold tracking-tight flex items-center gap-2" style="color: var(--text-primary);">
-          <span><span style="color: var(--primary-accent);">Y</span> Play</span>
-          <span class="px-2 py-0.5 rounded-full text-[9px] font-bold tracking-wider uppercase" style="background: color-mix(in srgb, var(--primary-accent) 16%, transparent); color: var(--primary-accent); border: 1px solid color-mix(in srgb, var(--primary-accent) 32%, transparent);">Beta</span>
+        <h1 class="text-[22px] md:text-[24px] font-semibold tracking-tight flex items-center gap-2.5" style="color: var(--text-primary);">
+          <img src="./icon.svg" alt="AUNIX logo" width="28" height="28" class="rounded-lg shrink-0" />
+          <span>AU<span style="color: var(--primary-accent);">NIX</span></span>
         </h1>
         <div class="flex items-center gap-2">
           <input id="localVideoInput" type="file" accept="video/*" multiple class="hidden" />
           <input id="localFolderInput" type="file" accept="video/*" webkitdirectory multiple class="hidden" />
           <input id="subtitleFileInput" type="file" accept=".srt,.vtt,.sub,.txt" class="hidden" />
-          <button id="openSearchBtn" aria-label="Open search"
-            class="w-10 h-10 rounded-full flex items-center justify-center transition-colors"
+          <button id="openSearchBtn" type="button" aria-label="Open search"
+            class="w-11 h-11 rounded-full flex items-center justify-center transition-colors hover:bg-white/10"
             style="color: var(--text-primary);">
-            <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <circle cx="11" cy="11" r="7.5"></circle>
               <line x1="20" y1="20" x2="16.35" y2="16.35"></line>
             </svg>
@@ -1400,7 +1538,7 @@
       </div>
 
       <!-- Top Tabs: Home / Playlist / Stream -->
-      <nav id="topTabs" class="relative grid grid-cols-3 border-b" style="border-color: var(--border-subtle);">
+      <nav id="topTabs" role="tablist" aria-label="Primary sections" class="relative grid grid-cols-3 border-b" style="border-color: var(--border-subtle);">
         <div id="topTabIndicator" class="tab-fade-indicator"></div>
         <button data-tab="home" class="top-tab-btn pb-2.5 flex items-center justify-center relative">
           <span class="tab-pill inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[13px] font-medium transition-colors">
@@ -1526,13 +1664,13 @@
             <span class="yp-app-icon" title="GitHub, Direct & HLS"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M3.6 9h16.8M3.6 15h16.8M12 3a13.5 13.5 0 0 1 0 18M12 3a13.5 13.5 0 0 0 0 18"/></svg></span>
           </div>
 
-          <form id="homeHeroForm" class="relative z-10 flex items-center gap-2">
+          <form id="homeHeroForm" class="relative z-10 flex items-center gap-1.5 sm:gap-2">
             <input id="homeHeroUrlInput" type="url" placeholder="Paste stream, playlist, or GitHub link..."
-              class="surface-input flex-1 rounded-full px-4 py-2.5 text-[13px]" />
-            <button id="homeHeroPasteBtn" type="button" class="yp-hero-chip shrink-0" title="Paste clipboard">
+              class="surface-input flex-1 min-w-0 rounded-full px-3.5 sm:px-4 py-2.5 text-[13px]" />
+            <button id="homeHeroPasteBtn" type="button" class="yp-hero-chip shrink-0" title="Paste clipboard" aria-label="Paste from clipboard">
               <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
             </button>
-            <button id="homeHeroPlayBtn" type="submit" class="btn-primary px-5 py-2.5 rounded-full text-[13px] font-semibold shrink-0">Play</button>
+            <button id="homeHeroPlayBtn" type="submit" class="btn-primary px-4 sm:px-5 py-2.5 rounded-full text-[13px] font-semibold shrink-0">Play</button>
           </form>
 
           <div class="relative z-10 flex items-center gap-2">
@@ -2245,7 +2383,7 @@
                     Update
                   </button>
                 </div>
-                <p id="resolverDescText" class="text-[11px]" style="color: var(--text-muted);">Run <span class="font-mono">node yplay_server.mjs</span> for desktop mode, or use built-in Android engine.</p>
+                <p id="resolverDescText" class="text-[11px]" style="color: var(--text-muted);">Run <span class="font-mono">node aunix_server.mjs</span> for desktop mode, or use built-in Android engine.</p>
               </div>
             </div>
           </div>
@@ -2335,7 +2473,7 @@
             <div class="divide-y" style="border-color: var(--border-subtle);">
               <div class="px-4 py-3.5 flex items-center justify-between gap-2">
                 <div>
-                  <span id="aboutAppNameVer" class="text-[14px] font-semibold block">Y Play v1.2.11 BETA</span>
+                  <span id="aboutAppNameVer" class="text-[14px] font-semibold block">AUNIX v1.2.11</span>
                   <span id="aboutDeviceRuntime" class="text-[11px]" style="color: var(--text-secondary);">Android 10+ &amp; Web App • Open Test</span>
                 </div>
                 <span id="aboutChannelBadge" class="px-2.5 py-1 rounded-full text-[11px] font-semibold" style="background-color: var(--bg-pill-track); color: var(--primary-accent);">Beta Test</span>
@@ -2408,7 +2546,7 @@
                   <div class="text-[10px] font-normal mt-0.5" style="color: var(--text-secondary);">Release notes v1.2.0</div>
                 </button>
                 <button type="button" id="openAboutAppBtn" class="py-2.5 px-3 rounded-xl text-[12px] font-semibold border text-left" style="background-color: var(--bg-pill-track); border-color: var(--border-subtle);">
-                  <div style="color: var(--text-primary);">About Y Play</div>
+                  <div style="color: var(--text-primary);">About AUNIX</div>
                   <div class="text-[10px] font-normal mt-0.5" style="color: var(--text-secondary);">Architecture &amp; info</div>
                 </button>
               </div>
@@ -2463,7 +2601,7 @@
     </button>
 
     <!-- ==================== VIDEO PLAYER MODAL (Hold & Slide Seeker) ==================== -->
-    <div id="playerOverlay" class="hidden fixed inset-0 z-50 flex items-center justify-center" style="background-color: var(--player-shell-bg);">
+    <div id="playerOverlay" role="dialog" aria-modal="true" aria-label="Video Player" class="hidden fixed inset-0 z-50 flex items-center justify-center" style="background-color: var(--player-shell-bg);">
       <div id="playerShell" class="w-full max-w-[440px] h-full flex flex-col relative overflow-hidden" style="background-color: var(--player-shell-bg); color: var(--player-text);">
         <!-- Compact Top Player Header (Theme-Aware for Light & Dark Mode) -->
         <div id="playerTopStrip" class="px-3.5 py-2.5 flex items-center justify-between gap-2 border-b shrink-0" style="background-color: var(--player-strip-bg); border-color: var(--player-border);">
@@ -2473,7 +2611,7 @@
           </button>
           <div class="flex items-center gap-1.5 min-w-0">
             <span id="playerTopLiveBadge" class="hidden inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-red-600 text-white text-[10px] font-bold tracking-wider shrink-0"><span class="live-badge-dot" style="background:#fff;box-shadow:none;"></span>LIVE</span>
-            <span class="text-[11px] font-medium tracking-wide uppercase truncate" style="color: var(--player-subtext);">Y Play</span>
+            <span class="text-[11px] font-medium tracking-wide uppercase truncate" style="color: var(--player-subtext);">AUNIX</span>
           </div>
           <div class="flex items-center gap-2 shrink-0">
             <button id="playerAudioOnlyBtn" type="button" aria-label="Toggle Audio Only mode" class="px-3 py-1.5 rounded-full text-[11px] font-medium flex items-center gap-1.5 border" style="background-color: var(--player-chip-bg); border-color: var(--player-border); color: var(--player-text);">
@@ -2503,7 +2641,7 @@
           </div>
           <div id="streamErrorNotice" class="hidden absolute inset-0 flex flex-col items-center justify-center p-5 text-center">
             <p id="streamErrorText" class="text-[13px] text-white font-medium mb-2">Unable to stream this URL directly.</p>
-            <p class="text-[11px] text-[#8C92A3] mb-4 max-w-[290px]">Only video streams can be played in Y Play. Retry native extractor or switch server in Settings.</p>
+            <p class="text-[11px] text-[#A1A5AE] mb-4 max-w-[290px]">Only video streams can be played in AUNIX. Retry native extractor or switch server in Settings.</p>
             <div class="flex flex-wrap items-center justify-center gap-2">
               <button id="streamRetryYtDlpBtn" type="button" class="px-4 py-1.5 rounded-full text-xs font-semibold text-white" style="background-color: var(--primary-accent);">Retry Stream</button>
               <button id="streamErrorCloseBtn" type="button" class="px-4 py-1.5 rounded-full text-xs font-semibold bg-white text-black">Close</button>
@@ -2746,7 +2884,7 @@
     </div>
 
     <!-- ==================== COLOR WHEEL + HSL PICKER MODAL ==================== -->
-    <div id="colorPickerModal" class="hidden fixed inset-0 z-[55] bg-black/80 flex items-end justify-center">
+    <div id="colorPickerModal" role="dialog" aria-modal="true" aria-labelledby="colorPickerTitle" class="hidden fixed inset-0 z-[55] bg-black/80 flex items-end justify-center">
       <div class="w-full max-w-[440px] rounded-t-3xl p-5 pb-7" style="background-color: var(--bg-surface); border-top: 1px solid var(--border-strong);">
         <div class="w-10 h-1 rounded-full mx-auto mb-4" style="background-color: var(--border-strong);"></div>
         <div class="flex items-center justify-between mb-3">
@@ -2818,7 +2956,7 @@
     </div>
 
     <!-- ==================== 6-BAND THIN EQUALIZER MODAL ==================== -->
-    <div id="eqModal" class="hidden fixed inset-0 z-[55] bg-black/80 flex items-end justify-center">
+    <div id="eqModal" role="dialog" aria-modal="true" aria-label="6-Band Equalizer" class="hidden fixed inset-0 z-[55] bg-black/80 flex items-end justify-center">
       <div class="w-full max-w-[440px] rounded-t-3xl p-5 pb-7" style="background-color: var(--bg-surface); border-top: 1px solid var(--border-strong);">
         <div class="w-10 h-1 rounded-full mx-auto mb-4" style="background-color: var(--border-strong);"></div>
         <div class="flex items-center justify-between mb-4">
@@ -2842,7 +2980,7 @@
     </div>
 
     <!-- ==================== ACTION SHEET / MODAL ==================== -->
-    <div id="sheetBackdrop" class="hidden fixed inset-0 z-[55] bg-black/75 flex items-end justify-center">
+    <div id="sheetBackdrop" role="dialog" aria-modal="true" aria-labelledby="sheetTitle" class="hidden fixed inset-0 z-[55] bg-black/75 flex items-end justify-center">
       <div id="sheetPanel" class="w-full max-w-[440px] max-h-[86vh] overflow-y-auto rounded-t-3xl p-5 pb-8" style="background-color: var(--bg-surface); border-top: 1px solid var(--border-strong);">
         <div class="w-10 h-1 rounded-full mx-auto mb-4" style="background-color: var(--border-strong);"></div>
         <h3 id="sheetTitle" class="text-[16px] font-semibold mb-4"></h3>
@@ -3174,7 +3312,7 @@
         try { window.AndroidBridge.setSystemBarTheme(s.theme !== 'light'); } catch (e) {}
       }
       const themeMeta = document.getElementById('themeColorMeta');
-      if (themeMeta) themeMeta.setAttribute('content', s.theme === 'light' ? '#F3F4F7' : '#000000');
+      if (themeMeta) themeMeta.setAttribute('content', s.theme === 'light' ? '#F5F6F8' : '#08090B');
       html.style.setProperty('--primary-accent', s.primaryColor);
       html.style.setProperty('--secondary-accent', s.secondaryColor);
       html.style.setProperty('--btn-primary-bg', s.primaryColor);
@@ -10387,10 +10525,10 @@
 
     document.getElementById('openAboutAppBtn')?.addEventListener('click', () => {
       const info = window.__yplayAppInfo || { versionName: '1.2.11-beta', versionCode: 4 };
-      openSheet('About Y Play', `
+      openSheet('About AUNIX', `
         <div class="space-y-3 text-[12px]" style="color: var(--text-secondary);">
           <div class="p-3.5 rounded-xl border space-y-1.5" style="background-color: var(--bg-pill-track); border-color: var(--border-subtle);">
-            <div class="text-[15px] font-semibold" style="color: var(--text-primary);">Y Play v${escapeHtml(String(info.versionName || '1.2.11-beta'))} <span class="text-[11px] font-semibold" style="color: var(--primary-accent);">(Open Test)</span></div>
+            <div class="text-[15px] font-semibold" style="color: var(--text-primary);">AUNIX v${escapeHtml(String(info.versionName || '1.2.11-beta'))}</div>
             <p>Offline and online video player for Android 10+ and modern web browsers.</p>
           </div>
           <div class="p-3.5 rounded-xl border space-y-2" style="background-color: var(--bg-pill-track); border-color: var(--border-subtle);">

@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 /**
- * Y Play v1.2.11 — Standalone Web App & Companion Streaming Server
+ * AUNIX — Standalone Web App & Companion Streaming Server
  *
- * Serves the static Y Play Web App (PWA) and provides bounded-concurrency
+ * Serves the static AUNIX Web App (PWA) and provides bounded-concurrency
  * stream resolution (YouTube/yt-dlp/Piped/Invidious + X/TikTok/Pinterest/Reddit/Instagram + HTML MediaSniffer),
  * lazy playlist paging, lookahead pre-resolution, HLS/Range media proxying,
  * Extension Repo fetching, disk/metadata cache management, and attachment downloads.
@@ -21,8 +21,8 @@ import { Readable } from 'node:stream';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-const DEFAULT_PORT = Number(process.env.YPLAY_PORT || process.env.PORT || 4173);
-const HOST = process.env.YPLAY_HOST || '127.0.0.1';
+const DEFAULT_PORT = Number(process.env.AUNIX_PORT || process.env.YPLAY_PORT || process.env.PORT || 4173);
+const HOST = process.env.AUNIX_HOST || process.env.YPLAY_HOST || '127.0.0.1';
 const CACHE_DIR = path.join(os.tmpdir(), 'yplay_web_cache');
 const MAX_CONCURRENT_RESOLVES = 4;
 const MAX_CONCURRENT_PROXIES = 12;
@@ -161,12 +161,12 @@ function isHttpUrl(rawUrl) {
 }
 
 function sanitizeFileBase(name) {
-  return String(name || 'YPlay_Media')
+  return String(name || 'AUNIX_Media')
     .replace(/[\\/:*?"<>|\u0000-\u001f]+/g, ' ')
     .replace(/\s+/g, ' ')
     .replace(/^\.+|\.+$/g, '')
     .trim()
-    .slice(0, 72) || 'YPlay_Media';
+    .slice(0, 72) || 'AUNIX_Media';
 }
 
 function sendJson(res, code, data) {
@@ -1227,7 +1227,7 @@ async function handleDownload(req, res, urlObj) {
   const mode = sp.get('mode') === 'audio' ? 'audio' : 'video';
   const format = (sp.get('format') || (mode === 'audio' ? 'm4a' : 'mp4')).toLowerCase().replace(/[^a-z0-9]/g, '') || 'mp4';
   const bitrateKbps = Math.max(64, Math.min(320, Number(sp.get('bitrateKbps') || 192)));
-  const baseName = sanitizeFileBase(sp.get('fileName') || sp.get('title') || 'YPlay_Media');
+  const baseName = sanitizeFileBase(sp.get('fileName') || sp.get('title') || 'AUNIX_Media');
   const fileName = `${baseName}.${format}`;
 
   const resolveProxyTarget = (val) => {
@@ -1487,7 +1487,7 @@ const server = http.createServer(async (req, res) => {
     if (p === '/api/health') {
       sendJson(res, 200, {
         ok: true,
-        app: 'yplay-web',
+        app: 'aunix-web',
         version: '1.2.11-beta',
         channel: 'beta-open-test',
         versionCode: 4,
@@ -1593,6 +1593,6 @@ const server = http.createServer(async (req, res) => {
 });
 
 server.listen(DEFAULT_PORT, HOST, () => {
-  console.log(`Y Play Web v1.2.11 listening at http://${HOST}:${DEFAULT_PORT}`);
+  console.log(`AUNIX Web Server listening at http://${HOST}:${DEFAULT_PORT}`);
   console.log(`Engines: yt-dlp=${YTDLP_BIN || 'none'} (${ytdlpVersion || 'n/a'}), ffmpeg=${FFMPEG_BIN || 'none'}, sniffer=ready`);
 });

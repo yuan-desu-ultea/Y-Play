@@ -1,13 +1,13 @@
 {
-  "name": "Y PLAY — Video Player",
-  "short_name": "YPLAY",
-  "description": "Offline and online video player with local playback, stream extraction, extension repos, and live broadcasts.",
+  "name": "AUNIX — Video Platform",
+  "short_name": "AUNIX",
+  "description": "Cinematic offline and online video platform with local playback, stream extraction, extension repos, and live broadcasts.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "orientation": "any",
-  "background_color": "#000000",
-  "theme_color": "#000000",
+  "background_color": "#08090B",
+  "theme_color": "#08090B",
   "icons": [
     {
       "src": "./icon.svg",
