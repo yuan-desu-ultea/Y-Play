@@ -200,7 +200,17 @@
 }
 
 /* Base Reset */
-*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+*, *::before, *::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  -webkit-tap-highlight-color: transparent;
+}
+button, .btn, .tab-btn, .shot-card, .faq-item summary, .icon-btn, .nav-links a, .abi-more > summary, .flip-card {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
 html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
 body {
   background: var(--bg);
@@ -603,21 +613,61 @@ code, .mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums;
 .btn-lg { min-height: 50px; padding: 0 26px; font-size: 15px; }
 
 .btn-primary {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
   background: linear-gradient(155deg, var(--accent-hi) 0%, var(--accent) 55%, var(--accent-deep) 100%);
   border-color: rgba(255, 130, 148, 0.30);
   color: #ffffff;
   box-shadow: 0 8px 22px var(--accent-glow);
 }
+.btn-primary::before {
+  content: "";
+  position: absolute;
+  inset: -12% -8%;
+  z-index: -1;
+  background: linear-gradient(180deg, #ff546c 0%, #c8071f 58%, #8f0415 100%);
+  border-radius: 44% 44% 0 0;
+  transform: translateY(104%);
+  transition: transform 420ms cubic-bezier(0.22, 1, 0.36, 1), border-radius 420ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.btn-primary::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  opacity: 0;
+  background-image: radial-gradient(rgba(255, 255, 255, 0.24) 1px, transparent 1px);
+  background-size: 6px 6px;
+  transition: opacity 260ms ease;
+}
+.btn-primary:hover::before,
+.btn-primary:focus-visible::before,
+.btn-primary:active::before {
+  transform: translateY(0);
+  border-radius: 0;
+}
+.btn-primary:hover::after,
+.btn-primary:focus-visible::after,
+.btn-primary:active::after {
+  opacity: 0.45;
+}
 .btn-primary:hover {
-  background: linear-gradient(155deg, #ff4d66 0%, var(--accent-hover) 62%, var(--accent-deep) 100%);
-  border-color: rgba(255, 150, 166, 0.42);
+  border-color: rgba(255, 160, 174, 0.52);
   color: #ffffff;
+  box-shadow: 0 12px 28px var(--accent-glow);
 }
 [data-theme="mono"] .btn-primary {
   background: #ffffff;
   border-color: #ffffff;
   color: #000000;
   box-shadow: none;
+}
+[data-theme="mono"] .btn-primary::before {
+  background: linear-gradient(180deg, #e4e4e9 0%, #cfcfd6 100%);
+}
+[data-theme="mono"] .btn-primary::after {
+  background-image: radial-gradient(rgba(0, 0, 0, 0.16) 1px, transparent 1px);
 }
 [data-theme="mono"] .btn-primary:hover { background: #e6e6eb; color: #000000; }
 
