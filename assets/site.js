@@ -271,9 +271,35 @@
     });
     window.addEventListener("resize", () => { if (window.innerWidth > NAV_COLLAPSE_W && navLinks.classList.contains("open")) setMenu(false, false); });
 
-    const navAnchors = Array.from(navLinks.querySelectorAll('a[href^="#"]'));
-    const spyEls = navAnchors.map((a) => document.getElementById(a.getAttribute("href").slice(1))).filter(Boolean);
+    const navAnchors = Array.from(navLinks.querySelectorAll('a:not(.btn)'));
+    const navPill = document.createElement("span");
+    navPill.className = "nav-slide-pill";
+    navPill.setAttribute("aria-hidden", "true");
+    navLinks.prepend(navPill);
+    const moveNavPill = (el) => {
+      if (!el || window.innerWidth <= NAV_COLLAPSE_W) { navPill.style.opacity = "0"; return; }
+      const nr = navLinks.getBoundingClientRect();
+      const r = el.getBoundingClientRect();
+      navPill.style.width = r.width.toFixed(1) + "px";
+      navPill.style.transform = "translate3d(" + (r.left - nr.left).toFixed(1) + "px, 0, 0)";
+      navPill.style.opacity = "1";
+    };
+    const getActiveNav = () =>
+      navAnchors.find((a) => a.classList.contains("is-active")) ||
+      navAnchors.find((a) => a.getAttribute("aria-current") === "page") ||
+      null;
+    requestAnimationFrame(() => moveNavPill(getActiveNav()));
+    window.addEventListener("resize", () => requestAnimationFrame(() => moveNavPill(getActiveNav())));
+    navAnchors.forEach((a) => {
+      a.addEventListener("mouseenter", () => moveNavPill(a));
+      a.addEventListener("focus", () => moveNavPill(a));
+    });
+    navLinks.addEventListener("mouseleave", () => moveNavPill(getActiveNav()));
+
+    const spyAnchors = navAnchors.filter((a) => (a.getAttribute("href") || "").startsWith("#"));
+    const spyEls = spyAnchors.map((a) => document.getElementById(a.getAttribute("href").slice(1))).filter(Boolean);
     if (spyEls.length) {
+      let lastSpyId = "";
       updateScrollSpy = () => {
         const sy = window.scrollY || 0;
         let current = null;
@@ -282,9 +308,62 @@
             if (spyEls[i].getBoundingClientRect().top <= 180) current = spyEls[i];
           }
         }
-        navAnchors.forEach((a) => a.classList.toggle("is-active", Boolean(current && a.getAttribute("href") === "#" + current.id)));
+        const cid = current ? current.id : "";
+        if (cid === lastSpyId) return;
+        lastSpyId = cid;
+        spyAnchors.forEach((a) => a.classList.toggle("is-active", Boolean(current && a.getAttribute("href") === "#" + cid)));
+        moveNavPill(getActiveNav());
       };
     }
+  }
+
+  /* ------------------------------------------------------------------
+     4b. Button Cursor Spotlight, Tap Ripple & Segmented Thumb / Footer Horizon
+     ------------------------------------------------------------------ */
+  document.addEventListener("pointermove", (e) => {
+    if ((e.pointerType && e.pointerType !== "mouse") || !hasAnyFinePointer() || isReduced()) return;
+    const btn = e.target.closest(".btn-primary");
+    if (btn) {
+      const r = btn.getBoundingClientRect();
+      btn.style.setProperty("--sx", (e.clientX - r.left).toFixed(1) + "px");
+      btn.style.setProperty("--sy", (e.clientY - r.top).toFixed(1) + "px");
+    }
+    const hz = e.target.closest(".footer-horizon, .site-footer");
+    if (hz) {
+      const glow = document.querySelector(".footer-horizon-glow");
+      if (glow) {
+        const r = hz.getBoundingClientRect();
+        const px = Math.max(15, Math.min(85, ((e.clientX - r.left) / Math.max(1, r.width)) * 100));
+        glow.style.setProperty("--gx", px.toFixed(1) + "%");
+      }
+    }
+  }, { passive: true });
+
+  document.addEventListener("pointerdown", (e) => {
+    if (isReduced()) return;
+    const btn = e.target.closest(".btn");
+    if (!btn || btn.classList.contains("btn-hold") || btn.classList.contains("btn-ghost")) return;
+    const r = btn.getBoundingClientRect();
+    const size = Math.max(r.width, r.height) * 0.85;
+    const rip = document.createElement("span");
+    rip.className = "tap-ripple";
+    rip.style.width = size + "px";
+    rip.style.height = size + "px";
+    rip.style.left = (e.clientX - r.left) + "px";
+    rip.style.top = (e.clientY - r.top) + "px";
+    btn.appendChild(rip);
+    setTimeout(() => rip.remove(), 560);
+  });
+
+  // Fallback observer for Footer Rising Wordmark (Reel 4)
+  const wordmarkEl = document.querySelector(".footer-wordmark");
+  if (wordmarkEl && !CSS.supports("animation-timeline", "view()") && "IntersectionObserver" in window) {
+    const wObs = new IntersectionObserver((entries) => {
+      entries.forEach((en) => {
+        if (en.isIntersecting) { wordmarkEl.classList.add("is-risen"); wObs.unobserve(wordmarkEl); }
+      });
+    }, { threshold: 0.15 });
+    wObs.observe(wordmarkEl);
   }
 
   /* ------------------------------------------------------------------
@@ -326,6 +405,22 @@
   const scDesc = document.getElementById("scDesc");
   const scPoints = document.getElementById("scPoints");
   const scScreen = document.getElementById("scScreen");
+  const scList = document.querySelector(".showcase-list");
+  let scInd = null;
+  if (scList && scRows.length) {
+    scInd = document.createElement("span");
+    scInd.className = "sc-indicator";
+    scInd.setAttribute("aria-hidden", "true");
+    scList.appendChild(scInd);
+  }
+  const syncScInd = () => {
+    if (!scInd || !scList) return;
+    const active = scRows[scIndex];
+    if (!active || window.innerWidth <= 860) { scInd.style.opacity = "0"; return; }
+    scInd.style.height = Math.max(24, active.offsetHeight - 28) + "px";
+    scInd.style.transform = "translate3d(0, " + (active.offsetTop + 14) + "px, 0)";
+    scInd.style.opacity = "1";
+  };
   const SPACES = [
     {
       title: "Home & Continue Watching",
@@ -374,6 +469,7 @@
       r.classList.toggle("active", act);
       r.setAttribute("aria-selected", String(act));
     });
+    syncScInd();
     if (scScreen) {
       scScreen.classList.add("is-swapping", "is-img-loading");
       const loader = new Image();
@@ -406,6 +502,10 @@
       else if (e.key === "ArrowUp") { e.preventDefault(); const p = (idx - 1 + scRows.length) % scRows.length; scRows[p].focus(); selectSpace(p); }
     });
   });
+  if (scInd) {
+    requestAnimationFrame(syncScInd);
+    window.addEventListener("resize", () => requestAnimationFrame(syncScInd));
+  }
 
   /* ------------------------------------------------------------------
      7. Screens Gallery — Multi-Select Filters & Horizontal Snap Rail
@@ -444,6 +544,25 @@
     syncGallery(true);
   }) : null;
 
+  const segSwitch = document.querySelector(".seg-switch");
+  let segThumb = null;
+  const syncSegThumb = () => {
+    if (!segSwitch || !segThumb) return;
+    const act = Array.from(srcBtns).find((b) => b.classList.contains("active"));
+    if (!act) return;
+    segThumb.style.width = act.offsetWidth + "px";
+    segThumb.style.transform = "translate3d(" + (act.offsetLeft - 3) + "px, 0, 0)";
+  };
+  if (segSwitch && srcBtns.length) {
+    segSwitch.classList.add("has-thumb");
+    segThumb = document.createElement("span");
+    segThumb.className = "seg-thumb";
+    segThumb.setAttribute("aria-hidden", "true");
+    segSwitch.prepend(segThumb);
+    requestAnimationFrame(syncSegThumb);
+    window.addEventListener("resize", () => requestAnimationFrame(syncSegThumb));
+  }
+
   srcBtns.forEach((b) => b.addEventListener("click", () => {
     activeSource = b.getAttribute("data-gallery-src") || "live";
     srcBtns.forEach((x) => {
@@ -451,6 +570,7 @@
       x.classList.toggle("active", act);
       x.setAttribute("aria-pressed", String(act));
     });
+    syncSegThumb();
     if (shotFilterCtrl) shotFilterCtrl.clear();
     else syncGallery(true);
   }));
@@ -992,6 +1112,12 @@
     fbSubmit.addEventListener("click", (e) => {
       if (!validate(true)) {
         e.preventDefault();
+        fbSubmit.classList.remove("is-shake");
+        void fbSubmit.offsetWidth;
+        fbSubmit.classList.add("is-shake");
+        fbMessage.classList.remove("is-shake");
+        void fbMessage.offsetWidth;
+        fbMessage.classList.add("is-shake");
         if (fbStatus) { fbStatus.textContent = "Enter at least 10 characters before submitting."; fbStatus.className = "feedback-status is-warn"; }
         fbMessage.focus();
       }

@@ -17,7 +17,7 @@
   <script>
     (function(){try{var t=localStorage.getItem("yplay_site_theme");if(t!=="dark"&&t!=="light"){t=window.matchMedia&&window.matchMedia("(prefers-color-scheme: light)").matches?"light":"dark";}document.documentElement.setAttribute("data-theme",t);var m=document.querySelector('meta[name="theme-color"]');if(m)m.setAttribute("content",t==="light"?"#ffffff":"#000000");}catch(e){}})();
   </script>
-  <link rel="stylesheet" href="assets/site.css?v=20261230d" />
+  <link rel="stylesheet" href="assets/site.css?v=20261230e" />
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to releases</a>
@@ -146,9 +146,17 @@
         <span>Current Stable: <strong data-ver-label>v1.8.1-Stable</strong> (<span class="tnum" data-ver-code>Build 22</span>)</span>
       </div>
     </div>
+    <div class="footer-horizon" aria-hidden="true">
+      <div class="footer-horizon-glow"></div>
+      <div class="footer-wordmark">AUNIX</div>
+      <svg class="footer-ridge" viewBox="0 0 1440 120" preserveAspectRatio="none">
+        <path class="ridge-fill" d="M0,120 L0,86 Q340,18 720,58 Q1100,98 1440,34 L1440,120 Z"/>
+        <path class="ridge-rim" d="M0,86 Q340,18 720,58 Q1100,98 1440,34"/>
+      </svg>
+    </div>
   </footer>
 
   <div class="sr-only" role="status" aria-live="polite" id="a11yAnnouncer"></div>
-  <script src="assets/site.js?v=20261230d" defer></script>
+  <script src="assets/site.js?v=20261230e" defer></script>
 </body>
 </html>
