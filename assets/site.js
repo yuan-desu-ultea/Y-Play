@@ -249,14 +249,15 @@
   toTop.type = "button";
   toTop.className = "to-top";
   toTop.setAttribute("aria-label", "Back to top");
-  const RING_C = 141.37;
+  const RING_C = 131.95;
   toTop.innerHTML =
     '<svg class="ring" viewBox="0 0 48 48" aria-hidden="true">' +
-      '<circle class="ring-track" cx="24" cy="24" r="22.5" fill="none" stroke-width="2"/>' +
-      '<circle class="ring-prog" cx="24" cy="24" r="22.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-dasharray="' + RING_C + '" stroke-dashoffset="' + RING_C + '"/>' +
+      '<circle class="ring-track" cx="24" cy="24" r="21" fill="none" stroke-width="2"/>' +
+      '<circle class="ring-prog" cx="24" cy="24" r="21" fill="none" stroke-width="2.2" stroke-linecap="round" stroke-dasharray="' + RING_C + '" stroke-dashoffset="' + RING_C + '"/>' +
     "</svg>" +
-    '<svg class="arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m18 15-6-6-6 6"/></svg>';
+    '<svg class="arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5"/><path d="m6 11 6-6 6 6"/></svg>';
   document.body.appendChild(toTop);
+  bindLiquidButton(toTop, 0.16, 4.5, 4.5);
   const ringProg = toTop.querySelector(".ring-prog");
   toTop.addEventListener("click", () => window.scrollTo({ top: 0, behavior: isReduced() ? "auto" : "smooth" }));
 
@@ -282,6 +283,7 @@
   }
 
   let updateScrollSpy = () => {};
+  let update3DScroll = () => {};
   let ticking = false;
   function onScroll() {
     ticking = false;
@@ -293,6 +295,7 @@
     toTop.classList.toggle("show", sy > 520);
     if (ringProg) ringProg.style.strokeDashoffset = (RING_C * (1 - frac)).toFixed(2);
     updateScrollSpy();
+    update3DScroll(sy);
   }
   window.addEventListener("scroll", () => { if (!ticking) { ticking = true; requestAnimationFrame(onScroll); } }, { passive: true });
   onScroll();
@@ -558,16 +561,215 @@
     setTimeout(() => rip.remove(), 560);
   });
 
-  // Fallback observer for Footer Rising Wordmark (Reel 4)
+  // Live 3D Scroll-Driven Depth Engine (Hero Bento, Showcase, Capabilities, TWINS & 3D Footer AUNIX)
+  const clamp01 = (v) => Math.max(0, Math.min(1, v));
+  const easeOutCubic = (t) => 1 - Math.pow(1 - t, 3);
+  const heroBentoFeature = document.querySelector(".bento-card--feature");
+  const heroBentoRight = document.querySelector(".bento-right");
+  const scStageEl = document.querySelector(".showcase-stage");
+  const scPhoneEl = document.querySelector(".sc-phone-screen");
+  const capCards = Array.from(document.querySelectorAll(".ed-grid-4 .ed-card"));
+  const twinsMedias = Array.from(document.querySelectorAll(".twins-visual .ed-media"));
   const wordmarkEl = document.querySelector(".footer-wordmark");
-  if (wordmarkEl && !CSS.supports("animation-timeline", "view()") && "IntersectionObserver" in window) {
-    const wObs = new IntersectionObserver((entries) => {
-      entries.forEach((en) => {
-        if (en.isIntersecting) { wordmarkEl.classList.add("is-risen"); wObs.unobserve(wordmarkEl); }
+  const horizonEl = document.querySelector(".footer-horizon");
+  const horizonGlowEl = document.querySelector(".footer-horizon-glow");
+  const horizonRidgeEl = document.querySelector(".footer-ridge");
+
+  // Sticky 3D Page Tour (#tour)
+  const tourSec = document.getElementById("tour");
+  const tourCards = Array.from(document.querySelectorAll("[data-tour-card]"));
+  const tourDots = Array.from(document.querySelectorAll("[data-tour-dot]"));
+  const tourStepNum = document.getElementById("tourStepNum");
+  const tourTitle = document.getElementById("tourTitle");
+  const tourDesc = document.getElementById("tourDesc");
+  const tourChips = document.getElementById("tourChips");
+  const tourRailFill = document.getElementById("tourRailFill");
+  const TOUR_PAGES = [
+    {
+      title: "Home Hub",
+      desc: "One calm OLED canvas uniting Continue Watching, XiTrue streaks, YouTube, and TWINS rooms — zero ads, zero nested clutter.",
+      chips: ["Zero ads", "Single-tap resume"]
+    },
+    {
+      title: "Universal Stream",
+      desc: "Paste any link and resolve locally via Native, Piped, Invidious, Cobalt, or custom instances with seamless audio fallback.",
+      chips: ["MP4 / HLS / M3U", "Multi-engine"]
+    },
+    {
+      title: "Focused YouTube Feed",
+      desc: "Sign in to browse Home, Shorts, Subscriptions, and History cleanly with inline top-bar search and zero download clutter.",
+      chips: ["Inline search", "Clean feed"]
+    },
+    {
+      title: "Player HUD & 10-Band EQ",
+      desc: "Gesture seek, brightness/volume zones, hold-for-2x, 32-bit float parametric EQ, and live TWINS chat drawer.",
+      chips: ["32-bit float EQ", "Hold-for-2x"]
+    },
+    {
+      title: "TWINS Watch Parties",
+      desc: "Host-authoritative sync with 5-sample NTP clock offset, 80–599 ms rate nudging, and zero-server Wi-Fi LAN mode.",
+      chips: ["NTP clock sync", "Wi-Fi LAN"]
+    }
+  ];
+  let activeTourIdx = -1;
+  const setTourCopy = (idx) => {
+    if (idx === activeTourIdx) return;
+    activeTourIdx = idx;
+    const item = TOUR_PAGES[idx];
+    if (!item) return;
+    if (tourStepNum) tourStepNum.textContent = "0" + (idx + 1) + " / 0" + TOUR_PAGES.length;
+    if (tourTitle) tourTitle.textContent = item.title;
+    if (tourDesc) tourDesc.textContent = item.desc;
+    if (tourChips) {
+      tourChips.textContent = "";
+      item.chips.forEach((c) => {
+        const sp = document.createElement("span");
+        sp.textContent = c;
+        tourChips.appendChild(sp);
       });
-    }, { threshold: 0.15 });
-    wObs.observe(wordmarkEl);
-  }
+    }
+    tourDots.forEach((d, di) => d.classList.toggle("active", di === idx));
+  };
+  tourDots.forEach((dot, idx) => {
+    dot.addEventListener("click", () => {
+      if (!tourSec) return;
+      const top = tourSec.offsetTop;
+      const span = Math.max(1, tourSec.offsetHeight - window.innerHeight);
+      const frac = idx / Math.max(1, TOUR_PAGES.length - 1);
+      window.scrollTo({ top: top + span * frac, behavior: "smooth" });
+    });
+  });
+  setTourCopy(0);
+
+  const viewProg = (el, startFrac = 1.0, endFrac = 0.28) => {
+    const r = el.getBoundingClientRect();
+    const vh = window.innerHeight || 900;
+    return clamp01((vh * startFrac - r.top) / Math.max(1, vh * (startFrac - endFrac)));
+  };
+
+  update3DScroll = (sy) => {
+    const isDesktop = window.innerWidth >= 768;
+    const vh = window.innerHeight || 900;
+
+    // 1. Hero Bento 3D stage flattening & multi-plane Z parallax
+    if (heroBentoFeature) {
+      const hp = clamp01(sy / (vh * 0.72));
+      const tilt = isDesktop ? (6 * (1 - easeOutCubic(hp))) : 0;
+      const sc = isDesktop ? (0.985 + easeOutCubic(hp) * 0.015) : 1;
+      const ty = isDesktop ? (-12 * hp) : 0;
+      heroBentoFeature.style.transform =
+        "translate3d(0," + ty.toFixed(1) + "px,0) rotateX(" + tilt.toFixed(2) + "deg) scale(" + sc.toFixed(4) + ")";
+    }
+    if (heroBentoRight) {
+      const hp = clamp01(sy / (vh * 0.9));
+      const ty = isDesktop ? (16 - hp * 44) : 0;
+      heroBentoRight.style.transform = "translate3d(0," + ty.toFixed(1) + "px,0)";
+    }
+
+    // 2. Showcase 3D stage & proud phone float
+    if (scStageEl) {
+      const sp = easeOutCubic(viewProg(scStageEl, 1.0, 0.35));
+      const rx = isDesktop ? (7.5 * (1 - sp)) : (3 * (1 - sp));
+      const ty = 26 * (1 - sp);
+      const sc = 0.955 + sp * 0.045;
+      scStageEl.style.transform =
+        "translate3d(0," + ty.toFixed(1) + "px,0) rotateX(" + rx.toFixed(2) + "deg) scale(" + sc.toFixed(4) + ")";
+      if (scPhoneEl) {
+        const pp = viewProg(scStageEl, 1.05, 0.05);
+        scPhoneEl.style.transform = "translate3d(0," + ((1 - pp) * 18 - pp * 10).toFixed(1) + "px," + (isDesktop ? 26 : 0) + "px)";
+      }
+    }
+
+    // 3. Capabilities staggered 3D entrance
+    if (capCards.length) {
+      const weights = [1, 1.32, 0.92, 1.24];
+      capCards.forEach((c, idx) => {
+        const p = easeOutCubic(viewProg(c, 1.02, 0.42));
+        const rx = isDesktop ? (6 * (1 - p)) : (2.5 * (1 - p));
+        const ty = (1 - p) * 28 * weights[idx % weights.length];
+        c.style.transform =
+          "translate3d(0," + ty.toFixed(1) + "px,0) rotateX(" + rx.toFixed(2) + "deg)";
+      });
+    }
+
+    // 4. TWINS opposing 3D depth planes
+    if (twinsMedias.length === 2) {
+      const tp = viewProg(twinsMedias[0], 1.05, 0.1);
+      const shift = (tp - 0.5) * (isDesktop ? 34 : 16);
+      const ry = isDesktop ? (5 * (1 - easeOutCubic(clamp01(tp * 1.4)))) : 0;
+      twinsMedias[0].style.transform = "translate3d(0," + (-shift).toFixed(1) + "px,0) rotateY(" + ry.toFixed(2) + "deg)";
+      twinsMedias[1].style.transform = "translate3d(0," + shift.toFixed(1) + "px,0) rotateY(" + (-ry).toFixed(2) + "deg)";
+    }
+
+    // 4b. Sticky 3D Fanned Walkthrough of AUNIX Pages (#tour)
+    if (tourSec && tourCards.length) {
+      const r = tourSec.getBoundingClientRect();
+      const span = Math.max(1, tourSec.offsetHeight - vh);
+      const raw = clamp01((-r.top + 64) / span);
+      const floatIdx = raw * (tourCards.length - 1);
+      const activeIdx = Math.max(0, Math.min(tourCards.length - 1, Math.round(floatIdx)));
+      setTourCopy(activeIdx);
+      if (tourRailFill) tourRailFill.style.width = (raw * 100).toFixed(1) + "%";
+      const spreadX = isDesktop ? 148 : 88;
+      tourCards.forEach((card, i) => {
+        const d = i - floatIdx; // 0 = centered active
+        const ad = Math.abs(d);
+        const tx = d * spreadX;
+        const tz = -ad * (isDesktop ? 135 : 75) + (1 - Math.min(1, ad)) * (isDesktop ? 65 : 25);
+        const ty = d > 0 ? ad * 18 : -ad * 10;
+        const ry = Math.max(-34, Math.min(34, -d * (isDesktop ? 22 : 16)));
+        const sc = Math.max(0.68, 1 - ad * 0.14);
+        const op = Math.max(0, 1 - Math.pow(ad / 2.35, 1.55));
+        card.style.transform =
+          "translate3d(" + tx.toFixed(1) + "px," + ty.toFixed(1) + "px," + tz.toFixed(1) + "px) rotateY(" + ry.toFixed(2) + "deg) scale(" + sc.toFixed(4) + ")";
+        card.style.opacity = op.toFixed(3);
+        card.style.zIndex = String(20 - Math.round(ad * 5));
+      });
+    }
+
+    // 5. Showstopper: 3D Rising AUNIX Footer Wordmark emerging out of horizon ridge
+    if (horizonEl && wordmarkEl) {
+      const r = horizonEl.getBoundingClientRect();
+      const rawP = clamp01((vh - r.top) / Math.max(1, r.height * 0.94));
+      const ep = easeOutCubic(rawP);
+      const tyPct = (1 - ep) * 76;
+      const tz = -(1 - ep) * 180;
+      const rx = (1 - ep) * 56;
+      const sc = 0.84 + ep * 0.16;
+      const ls = (0.07 * (1 - ep) - 0.045);
+      wordmarkEl.style.transform =
+        "translate3d(0," + tyPct.toFixed(2) + "%," + tz.toFixed(1) + "px) rotateX(" + rx.toFixed(2) + "deg) scale(" + sc.toFixed(4) + ")";
+      wordmarkEl.style.opacity = (0.14 + ep * 0.86).toFixed(3);
+      wordmarkEl.style.letterSpacing = ls.toFixed(4) + "em";
+      if (horizonGlowEl) {
+        horizonGlowEl.style.transform = "translate3d(0," + ((1 - ep) * 26).toFixed(1) + "px,0) scale(" + (0.68 + ep * 0.44).toFixed(3) + ")";
+        horizonGlowEl.style.opacity = (0.28 + ep * 0.72).toFixed(3);
+      }
+      if (horizonRidgeEl) {
+        horizonRidgeEl.style.transform = "translate3d(0," + ((1 - ep) * 14).toFixed(1) + "px,0) scaleY(" + (1.14 - ep * 0.14).toFixed(3) + ")";
+      }
+    }
+  };
+  requestAnimationFrame(() => update3DScroll(window.scrollY || 0));
+  window.addEventListener("resize", () => requestAnimationFrame(() => update3DScroll(window.scrollY || 0)), { passive: true });
+
+  // Subtle interactive 3D card tilt on desktop fine-pointer hover
+  document.querySelectorAll(".bento-card, .ed-card").forEach((card) => {
+    card.addEventListener("pointermove", (e) => {
+      if ((e.pointerType && e.pointerType !== "mouse") || !hasAnyFinePointer() || window.innerWidth < 900) return;
+      const r = card.getBoundingClientRect();
+      const nx = ((e.clientX - r.left) / Math.max(1, r.width)) - 0.5;
+      const ny = ((e.clientY - r.top) / Math.max(1, r.height)) - 0.5;
+      card.classList.add("s3d-tilt");
+      card.style.transform =
+        "perspective(900px) rotateY(" + (nx * 6.5).toFixed(2) + "deg) rotateX(" + (-ny * 6.5).toFixed(2) + "deg) translate3d(0,-3px,12px)";
+    });
+    card.addEventListener("pointerleave", () => {
+      card.classList.add("s3d-tilt");
+      card.style.transform = "";
+      setTimeout(() => { card.classList.remove("s3d-tilt"); update3DScroll(window.scrollY || 0); }, 260);
+    });
+  });
 
   /* ------------------------------------------------------------------
      5. Layered Multi-Select Filter Helper

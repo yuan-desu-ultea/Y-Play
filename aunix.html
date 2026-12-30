@@ -1,0 +1,808 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="color-scheme" content="dark light" />
+  <meta name="theme-color" content="#000000" />
+  <title>AUNIX — Your media. Your way.</title>
+  <meta name="description" content="Ad-free Android 10–16 video and audio player with offline MP4/MP3/Opus/M4A downloads, 10-band float EQ, DoH DNS filtering, XiTrue stats, and TWINS watch parties." />
+  <link rel="canonical" href="https://yuan-desu-ultea.github.io/Y-Play/" />
+  <link rel="icon" type="image/svg+xml" href="assets/aunix-logo.svg?v=20261228k" />
+  <link rel="apple-touch-icon" href="assets/aunix-icon-512.png" />
+
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="AUNIX" />
+  <meta property="og:title" content="AUNIX — Your media. Your way." />
+  <meta property="og:description" content="One calm space for playback, streaming, offline downloads, and synced watch parties on Android 10–16." />
+  <meta property="og:url" content="https://yuan-desu-ultea.github.io/Y-Play/" />
+  <meta property="og:image" content="https://yuan-desu-ultea.github.io/Y-Play/assets/screenshots/home.png" />
+  <meta property="og:image:alt" content="AUNIX Android app home screen capture" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="AUNIX v1.8.1-Stable for Android" />
+  <meta name="twitter:description" content="Android 10–16 media player, offline muxed downloader, 10-band EQ, DoH DNS &amp; TWINS watch parties." />
+  <meta name="twitter:image" content="https://yuan-desu-ultea.github.io/Y-Play/assets/screenshots/home.png" />
+
+  <link rel="preload" as="image" href="assets/mockups/player_land.jpg" fetchpriority="high" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@500;600&display=swap" />
+  <script>
+    (function(){try{var t=localStorage.getItem("yplay_site_theme");if(t!=="dark"&&t!=="light"){t=window.matchMedia&&window.matchMedia("(prefers-color-scheme: light)").matches?"light":"dark";}document.documentElement.setAttribute("data-theme",t);var m=document.querySelector('meta[name="theme-color"]');if(m)m.setAttribute("content",t==="light"?"#ffffff":"#000000");}catch(e){}})();
+  </script>
+  <link rel="stylesheet" href="assets/site.css?v=20261230l" />
+
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "SoftwareApplication",
+    "name": "AUNIX",
+    "operatingSystem": "Android 10-16 (API 29-36)",
+    "applicationCategory": "MultimediaApplication",
+    "softwareVersion": "1.8.1-Stable",
+    "url": "https://yuan-desu-ultea.github.io/Y-Play/",
+    "downloadUrl": "https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.8.1-Stable/aunix-v1.8.1-Stable-arm64-v8a-release-signed.apk",
+    "screenshot": [
+      "https://yuan-desu-ultea.github.io/Y-Play/assets/screenshots/home.jpg",
+      "https://yuan-desu-ultea.github.io/Y-Play/assets/screenshots/stream.jpg",
+      "https://yuan-desu-ultea.github.io/Y-Play/assets/screenshots/settings.jpg",
+      "https://yuan-desu-ultea.github.io/Y-Play/assets/screenshots/twins.jpg",
+      "https://yuan-desu-ultea.github.io/Y-Play/assets/screenshots/downloads.jpg"
+    ],
+    "author": { "@type": "Person", "name": "Yuan Xieng", "url": "https://github.com/yuan-desu-ultea" },
+    "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+    "description": "Native Android video and audio player with offline MP4/MP3/Opus/M4A downloader, YouTube feed and search, 10-band float equalizer, Custom DoH DNS filtering, and TWINS host-authoritative watch party sync."
+  }
+  </script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <!-- 1. Calm Solid Top Bar -->
+  <header class="site-header" id="siteHeader">
+    <nav class="nav-inner" aria-label="Primary navigation">
+      <a class="brand" href="index.html">
+        <img src="assets/aunix-logo.svg?v=20261228k" alt="AUNIX logo" width="24" height="24" />
+        <span>AUNIX</span>
+      </a>
+
+      <ul class="nav-links" id="navLinks">
+        <li><a href="#showcase">Overview</a></li>
+        <li><a href="#capabilities">Capabilities</a></li>
+        <li><a href="#twins">TWINS</a></li>
+        <li><a href="#screenshots">Screens</a></li>
+        <li><a href="releases.html">Releases</a></li>
+        <li><a href="faq.html">FAQ</a></li>
+        <li class="mobile-nav-cta"><a class="btn btn-primary" href="#download" data-track-cta="nav_mobile_download">Download AUNIX</a></li>
+      </ul>
+
+      <div class="nav-actions">
+        <a class="icon-btn" href="https://github.com/yuan-desu-ultea/Y-Play" aria-label="AUNIX on GitHub" title="GitHub" data-track-gh="header">
+          <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 0 0-3.16 19.49c.5.09.68-.22.68-.48v-1.7c-2.78.6-3.37-1.18-3.37-1.18-.45-1.15-1.11-1.46-1.11-1.46-.91-.62.07-.61.07-.61 1 .07 1.53 1.03 1.53 1.03.9 1.53 2.35 1.09 2.92.83.09-.65.35-1.09.63-1.34-2.22-.25-4.56-1.11-4.56-4.95 0-1.09.39-1.99 1.03-2.69-.1-.25-.45-1.27.1-2.65 0 0 .84-.27 2.75 1.02a9.6 9.6 0 0 1 5 0c1.91-1.29 2.75-1.02 2.75-1.02.55 1.38.2 2.4.1 2.65.64.7 1.03 1.6 1.03 2.69 0 3.85-2.34 4.7-4.57 4.94.36.31.68.92.68 1.85v2.75c0 .27.18.58.69.48A10 10 0 0 0 12 2Z"/></svg>
+        </a>
+        <button class="icon-btn" id="themeToggle" type="button" aria-label="Switch theme"></button>
+        <a class="btn btn-primary btn-sm" href="#download" data-track-cta="nav_download">Download</a>
+        <button class="icon-btn menu-toggle" id="menuToggle" type="button" aria-label="Toggle menu" aria-expanded="false" aria-controls="navLinks">
+          <span class="morph-menu" aria-hidden="true"><i></i><i></i><i></i></span>
+        </button>
+      </div>
+    </nav>
+  </header>
+
+  <main id="main">
+    <!-- 2. Focused Hero + Asymmetric Fold-Peek Bento -->
+    <section class="hero" id="hero">
+      <div class="wrap">
+        <div class="hero-intro">
+          <a class="hero-status" href="releases.html">
+            <span class="status-dot is-live" aria-hidden="true"></span>
+            <span data-ver-label>v1.8.1-Stable</span>
+            <span class="tnum" data-ver-code>Build 22</span>
+          </a>
+
+          <h1 class="h1">Your media. Your way.</h1>
+
+          <p class="lead">
+            Ad-free Android player, offline downloader, 10-band EQ, and synced watch parties.
+          </p>
+
+          <div class="hero-cta">
+            <a class="btn btn-primary btn-lg" data-magnetic data-dl-btn data-arm-url href="https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.8.1-Stable/aunix-v1.8.1-Stable-arm64-v8a-release-signed.apk" data-track-cta="hero_download">
+              <svg class="ico-dl" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0-4.5-4.5M12 15l4.5-4.5M4 19h16"/></svg>
+              <span>Download arm64 (<span class="tnum" data-arm-size>63.4 MB</span>)</span>
+            </a>
+            <a class="btn btn-ghost btn-lg" href="#download" data-track-cta="hero_builds">
+              <span>Other builds &amp; SHA-256</span>
+              <span class="ico-arrow" aria-hidden="true">&rarr;</span>
+            </a>
+          </div>
+
+          <div class="hero-pills" aria-label="Quick links">
+            <a class="quick-pill" href="#twins">TWINS Sync</a>
+            <a class="quick-pill" href="#capabilities">Offline Mux</a>
+            <a class="quick-pill" href="#capabilities">10-Band EQ</a>
+            <a class="quick-pill" href="#screenshots">Screens</a>
+            <a class="quick-pill" href="faq.html">FAQ</a>
+          </div>
+        </div>
+
+        <!-- Asymmetric Fold-Peek Bento (scroll cue via visual curiosity gap) -->
+        <div class="hero-bento" aria-label="AUNIX visual highlights">
+          <button class="bento-card bento-card--feature" type="button" data-lb-src="assets/mockups/player_land.jpg" data-lb-title="Landscape Player HUD" data-lb-sub="Hold-for-2x, gesture seek/volume, 10-band float EQ &amp; TWINS chat drawer.">
+            <div class="bento-media">
+              <img src="assets/mockups/player_land.jpg" alt="AUNIX landscape video player HUD mockup" width="680" height="314" fetchpriority="high" decoding="async" />
+            </div>
+            <div class="bento-cap">
+              <strong>Landscape Player HUD</strong>
+              <span>Gestures, EQ &amp; live chat <em class="ed-arrow" aria-hidden="true">&#8599;</em></span>
+            </div>
+          </button>
+
+          <div class="bento-right">
+            <button class="bento-card bento-card--tile" type="button" data-lb-src="assets/mockups/twins_lobby.jpg" data-lb-title="TWINS Watch Party Lobby" data-lb-sub="Host-authoritative sync with 5-sample NTP clock offset and 8s stall protection.">
+              <div class="bento-media">
+                <img src="assets/mockups/twins_lobby.jpg" alt="AUNIX TWINS Lobby mockup" width="460" height="995" loading="eager" decoding="async" />
+              </div>
+              <div class="bento-cap">
+                <strong>TWINS Sync</strong>
+                <span class="ed-arrow" aria-hidden="true">&#8599;</span>
+              </div>
+            </button>
+
+            <button class="bento-card bento-card--tile" type="button" data-lb-src="assets/mockups/audio.jpg" data-lb-title="Live Audio &amp; 10-Band EQ" data-lb-sub="Background audio mode drops video tracks; 32-bit float parametric equalizer.">
+              <div class="bento-media">
+                <img src="assets/mockups/audio.jpg" alt="AUNIX Live Audio stage mockup" width="460" height="995" loading="eager" decoding="async" />
+              </div>
+              <div class="bento-cap">
+                <strong>Live Audio</strong>
+                <span class="ed-arrow" aria-hidden="true">&#8599;</span>
+              </div>
+            </button>
+
+            <button class="bento-card bento-card--wide" type="button" data-lb-src="assets/mockups/home.jpg" data-lb-title="Home &amp; XiTrue Analytics" data-lb-sub="Unified OLED Home hub paired with offline XiTrue watch stats and 8 rank tiers.">
+              <div class="bento-media">
+                <img src="assets/mockups/home.jpg" alt="AUNIX Home screen mockup" width="480" height="1081" loading="lazy" decoding="async" />
+                <img src="assets/mockups/xitrue.jpg" alt="AUNIX XiTrue stats mockup" width="460" height="995" loading="lazy" decoding="async" />
+              </div>
+              <div class="bento-cap">
+                <strong>Home &amp; XiTrue Stats</strong>
+                <span>Pure OLED, offline-first <em class="ed-arrow" aria-hidden="true">&#8599;</em></span>
+              </div>
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3. Interactive Product Showcase -->
+    <section class="ed-section" id="showcase">
+      <div class="wrap">
+        <div class="ed-head">
+          <h2 class="section-title">Inside AUNIX</h2>
+          <a class="text-link" href="#screenshots"><span>Explore all screens</span><span class="ico-arrow" aria-hidden="true">&rarr;</span></a>
+        </div>
+
+        <div class="showcase-grid">
+          <div class="showcase-stage">
+            <div class="sc-phone-screen" id="scScreen">
+              <img id="scImg" src="assets/mockups/home.jpg" alt="AUNIX Home screen mockup" width="480" height="1081" loading="lazy" decoding="async" />
+            </div>
+            <div class="sc-copy">
+              <h3 class="h2" id="scTitle" style="font-size:clamp(1.45rem,2.4vw,1.9rem)">Home &amp; Continue Watching</h3>
+              <p id="scDesc">Resume where you stopped, glance at your XiTrue streak, and jump straight into YouTube, Library, or TWINS without nested menus.</p>
+              <ul class="sc-points" id="scPoints">
+                <li>Zero ads, popups, or sponsored feeds</li>
+                <li>Single-tap resume with local progress</li>
+                <li>Clean monochrome OLED styling</li>
+              </ul>
+            </div>
+          </div>
+
+          <div class="showcase-list" role="tablist" aria-label="AUNIX spaces">
+            <button class="sc-row active" type="button" role="tab" aria-selected="true" data-sc-idx="0">
+              <div><strong>Home</strong><span>Resume, YouTube &amp; quick spaces</span></div>
+              <span class="sc-row-idx">01</span>
+            </button>
+            <button class="sc-row" type="button" role="tab" aria-selected="false" data-sc-idx="1">
+              <div><strong>Stream</strong><span>Native, Piped, Invidious &amp; Cobalt</span></div>
+              <span class="sc-row-idx">02</span>
+            </button>
+            <button class="sc-row" type="button" role="tab" aria-selected="false" data-sc-idx="2">
+              <div><strong>YouTube Feed</strong><span>Subscriptions, Shorts &amp; inline search</span></div>
+              <span class="sc-row-idx">03</span>
+            </button>
+            <button class="sc-row" type="button" role="tab" aria-selected="false" data-sc-idx="3">
+              <div><strong>Audio &amp; EQ</strong><span>10-band parametric float processor</span></div>
+              <span class="sc-row-idx">04</span>
+            </button>
+            <button class="sc-row" type="button" role="tab" aria-selected="false" data-sc-idx="4">
+              <div><strong>XiTrue Stats</strong><span>Private offline heatmap &amp; rank tiers</span></div>
+              <span class="sc-row-idx">05</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3b. Scroll-Driven 3D Walkthrough of AUNIX Pages -->
+    <section class="page-tour" id="tour" aria-label="Scroll tour of AUNIX screens">
+      <div class="tour-sticky">
+        <div class="wrap tour-grid">
+          <div class="tour-copy">
+            <span class="tour-eyebrow"><span class="status-dot is-live" aria-hidden="true"></span><span id="tourStepNum" class="tnum">01 / 05</span></span>
+            <h2 class="h2 tour-title" id="tourTitle">Home Hub</h2>
+            <p class="lead tour-desc" id="tourDesc">One calm OLED canvas uniting Continue Watching, XiTrue streaks, YouTube, and TWINS rooms — zero ads, zero nested clutter.</p>
+            <div class="tour-chips" id="tourChips">
+              <span>Zero ads</span>
+              <span>Single-tap resume</span>
+            </div>
+            <div class="tour-rail" aria-hidden="true"><i id="tourRailFill"></i></div>
+            <div class="tour-dots" role="tablist" aria-label="Jump to AUNIX page">
+              <button class="tour-dot active" type="button" data-tour-dot="0" aria-label="Home Hub">01</button>
+              <button class="tour-dot" type="button" data-tour-dot="1" aria-label="Universal Stream">02</button>
+              <button class="tour-dot" type="button" data-tour-dot="2" aria-label="YouTube Feed">03</button>
+              <button class="tour-dot" type="button" data-tour-dot="3" aria-label="Player HUD">04</button>
+              <button class="tour-dot" type="button" data-tour-dot="4" aria-label="TWINS Sync">05</button>
+            </div>
+          </div>
+
+          <div class="tour-stage" id="tourStage">
+            <div class="tour-card" data-tour-card="0"><img src="assets/mockups/home.jpg" alt="AUNIX Home screen" width="480" height="1081" loading="lazy" decoding="async" /></div>
+            <div class="tour-card" data-tour-card="1"><img src="assets/mockups/stream.jpg" alt="AUNIX Stream screen" width="460" height="995" loading="lazy" decoding="async" /></div>
+            <div class="tour-card" data-tour-card="2"><img src="assets/mockups/youtube.jpg" alt="AUNIX YouTube Feed screen" width="460" height="995" loading="lazy" decoding="async" /></div>
+            <div class="tour-card" data-tour-card="3"><img src="assets/mockups/player.jpg" alt="AUNIX Player HUD screen" width="460" height="995" loading="lazy" decoding="async" /></div>
+            <div class="tour-card" data-tour-card="4"><img src="assets/mockups/twins_lobby.jpg" alt="AUNIX TWINS Lobby screen" width="460" height="995" loading="lazy" decoding="async" /></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 4. Featured Capabilities (Flat Visual-First 4-Column Grid) -->
+    <section class="ed-section ed-section--tight" id="capabilities">
+      <div class="wrap">
+        <div class="ed-head">
+          <h2 class="section-title">Core capabilities</h2>
+          <a class="text-link" href="faq.html"><span>Read technical FAQ</span><span class="ico-arrow" aria-hidden="true">&rarr;</span></a>
+        </div>
+
+        <div class="ed-grid-4">
+          <a class="ed-card" href="#download">
+            <div class="ed-media">
+              <img src="assets/mockups/downloads.jpg" alt="AUNIX offline muxed downloads screen" width="460" height="995" loading="lazy" decoding="async" />
+            </div>
+            <div class="ed-body">
+              <div class="ed-meta"><strong>Downloads</strong><span>MP4 · MP3 · Opus · M4A</span></div>
+              <h3 class="ed-title">Sequential offline muxing</h3>
+              <p class="ed-desc">Video, audio, and FFmpeg/MediaMuxer merge reliably into local storage.</p>
+            </div>
+          </a>
+
+          <a class="ed-card" href="#showcase">
+            <div class="ed-media">
+              <img src="assets/mockups/eq.jpg" alt="AUNIX 10-band parametric equalizer screen" width="440" height="952" loading="lazy" decoding="async" />
+            </div>
+            <div class="ed-body">
+              <div class="ed-meta"><strong>Audio</strong><span>32-bit float Media3</span></div>
+              <h3 class="ed-title">10-band parametric EQ</h3>
+              <p class="ed-desc">31 Hz to 16 kHz RBJ bands, manual preamp, and auto-headroom limiter.</p>
+            </div>
+          </a>
+
+          <a class="ed-card" href="faq.html#dns">
+            <div class="ed-media">
+              <img src="assets/mockups/dns.jpg" alt="AUNIX Custom DoH DNS screen" width="440" height="952" loading="lazy" decoding="async" />
+            </div>
+            <div class="ed-body">
+              <div class="ed-meta"><strong>Privacy</strong><span>Local 127.0.0.1 proxy</span></div>
+              <h3 class="ed-title">Custom DoH DNS</h3>
+              <p class="ed-desc">AdGuard DNS default with Cloudflare, Quad9, or custom resolvers.</p>
+            </div>
+          </a>
+
+          <a class="ed-card" href="#screenshots">
+            <div class="ed-media">
+              <img src="assets/mockups/library.jpg" alt="AUNIX local media library screen" width="460" height="995" loading="lazy" decoding="async" />
+            </div>
+            <div class="ed-body">
+              <div class="ed-meta"><strong>Local</strong><span>On-device only</span></div>
+              <h3 class="ed-title">Fast offline library</h3>
+              <p class="ed-desc">Browse folders, playlists, and saved files with zero cloud dependency.</p>
+            </div>
+          </a>
+        </div>
+      </div>
+    </section>
+
+    <!-- 5. TWINS Watch Parties (Clean Editorial Split) -->
+    <section class="ed-section ed-section--tight" id="twins">
+      <div class="wrap">
+        <div class="twins-strip">
+          <div class="twins-copy">
+            <span class="meta-line" style="display:inline-flex;align-items:center;gap:8px"><span class="status-dot is-live" aria-hidden="true"></span>Host-authoritative sync</span>
+            <h2 class="h2">One video.<br />Everyone in lockstep.</h2>
+            <p class="lead">
+              Host online rooms over Supabase Realtime with room chat and roles, or switch to Wi-Fi LAN with zero external server.
+            </p>
+            <div class="hero-cta" style="justify-content:flex-start">
+              <a class="btn btn-secondary" href="faq.html?q=TWINS"><span>How TWINS sync works</span><span class="ico-arrow" aria-hidden="true">&rarr;</span></a>
+            </div>
+            <div class="twins-facts">
+              <div><strong class="tnum">5-sample</strong><span>NTP clock offset</span></div>
+              <div><strong class="tnum">80–599 ms</strong><span>Rate nudge window</span></div>
+              <div><strong class="tnum">8 s</strong><span>Host stall pause</span></div>
+            </div>
+          </div>
+
+          <div class="twins-visual">
+            <div class="ed-media">
+              <img src="assets/mockups/twins_lobby.jpg" alt="AUNIX TWINS Lobby screen" width="460" height="995" loading="lazy" decoding="async" />
+            </div>
+            <div class="ed-media">
+              <img src="assets/mockups/twins.jpg" alt="AUNIX TWINS Rooms hub screen" width="460" height="995" loading="lazy" decoding="async" />
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 6. Screens Gallery — Borderless Horizontal Snap Strip -->
+    <section class="ed-section" id="screenshots">
+      <div class="wrap">
+        <div class="ed-head">
+          <h2 class="section-title">Mockups &amp; live builds</h2>
+          <div class="shots-controls">
+            <button class="icon-btn" id="shotsPrev" type="button" aria-label="Scroll screens left">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 6-6 6 6 6"/></svg>
+            </button>
+            <button class="icon-btn" id="shotsNext" type="button" aria-label="Scroll screens right">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg>
+            </button>
+          </div>
+        </div>
+
+        <div class="gallery-toolbar">
+          <div class="seg-switch" role="group" aria-label="Screenshot source">
+            <button class="seg-btn active" type="button" data-gallery-src="live" aria-pressed="true">Live captures</button>
+            <button class="seg-btn" type="button" data-gallery-src="mockups" aria-pressed="false">Upcoming mockups</button>
+          </div>
+
+          <div class="gallery-filters" role="group" aria-label="Filter screens">
+            <button class="filter-chip active" type="button" data-shot-filter="all" aria-pressed="true">All</button>
+            <button class="filter-chip" type="button" data-shot-filter="core" aria-pressed="false">Core UI</button>
+            <button class="filter-chip" type="button" data-shot-filter="player" aria-pressed="false">Player &amp; Stats</button>
+            <button class="filter-chip" type="button" data-shot-filter="social" aria-pressed="false">TWINS &amp; Themes</button>
+            <button class="filter-chip" type="button" data-shot-filter="settings" aria-pressed="false">Settings</button>
+            <button class="filter-clear-btn" id="shotClearFilters" type="button" hidden>Clear</button>
+          </div>
+        </div>
+
+        <div class="gallery-meta">
+          <span class="meta-line" id="shotMatchCount" aria-live="polite">Showing 11 of 11 screens</span>
+        </div>
+
+        <div class="shots-rail" id="shotsRail">
+          <!-- Live captures -->
+          <button class="shot-card" type="button" data-shot-src="live" data-shot-cat="core">
+            <div class="shot-frame"><img src="assets/screenshots/thumbs/home.jpg" data-full-src="assets/screenshots/home.jpg" alt="AUNIX live Home capture" width="540" height="1200" loading="lazy" decoding="async" /></div>
+            <div class="shot-cap"><strong>Home</strong><span>Live build · Dark OLED</span></div>
+          </button>
+          <button class="shot-card" type="button" data-shot-src="live" data-shot-cat="core">
+            <div class="shot-frame"><img src="assets/screenshots/thumbs/stream.jpg" data-full-src="assets/screenshots/stream.jpg" alt="AUNIX live Stream capture" width="540" height="1200" loading="lazy" decoding="async" /></div>
+            <div class="shot-cap"><strong>Stream</strong><span>Native &amp; proxy engines</span></div>
+          </button>
+          <button class="shot-card" type="button" data-shot-src="live" data-shot-cat="core">
+            <div class="shot-frame"><img src="assets/screenshots/thumbs/library.jpg" data-full-src="assets/screenshots/library.jpg" alt="AUNIX live Library capture" width="540" height="1200" loading="lazy" decoding="async" /></div>
+            <div class="shot-cap"><strong>Library</strong><span>Offline files &amp; folders</span></div>
+          </button>
+          <button class="shot-card" type="button" data-shot-src="live" data-shot-cat="core">
+            <div class="shot-frame"><img src="assets/screenshots/thumbs/downloads.jpg" data-full-src="assets/screenshots/downloads.jpg" alt="AUNIX live Downloads capture" width="540" height="1200" loading="lazy" decoding="async" /></div>
+            <div class="shot-cap"><strong>Downloads</strong><span>Muxed MP4/MP3/Opus</span></div>
+          </button>
+          <button class="shot-card" type="button" data-shot-src="live" data-shot-cat="player">
+            <div class="shot-frame"><img src="assets/screenshots/thumbs/player_portrait.jpg" data-full-src="assets/screenshots/player_portrait.jpg" alt="AUNIX live Portrait Player capture" width="540" height="1200" loading="lazy" decoding="async" /></div>
+            <div class="shot-cap"><strong>Player HUD</strong><span>Portrait controls &amp; sheets</span></div>
+          </button>
+          <button class="shot-card" type="button" data-shot-src="live" data-shot-cat="player">
+            <div class="shot-frame"><img src="assets/screenshots/thumbs/audio_eq.jpg" data-full-src="assets/screenshots/audio_eq.jpg" alt="AUNIX live 10-band EQ capture" width="540" height="1200" loading="lazy" decoding="async" /></div>
+            <div class="shot-cap"><strong>Audio &amp; EQ</strong><span>10-band float equalizer</span></div>
+          </button>
+          <button class="shot-card" type="button" data-shot-src="live" data-shot-cat="player">
+            <div class="shot-frame"><img src="assets/screenshots/thumbs/xitrue.jpg" data-full-src="assets/screenshots/xitrue.jpg" alt="AUNIX live XiTrue capture" width="540" height="1200" loading="lazy" decoding="async" /></div>
+            <div class="shot-cap"><strong>XiTrue Stats</strong><span>Watch heatmap &amp; ranks</span></div>
+          </button>
+          <button class="shot-card" type="button" data-shot-src="live" data-shot-cat="social">
+            <div class="shot-frame"><img src="assets/screenshots/thumbs/twins.jpg" data-full-src="assets/screenshots/twins.jpg" alt="AUNIX live TWINS capture" width="540" height="1200" loading="lazy" decoding="async" /></div>
+            <div class="shot-cap"><strong>TWINS</strong><span>Watch rooms &amp; sync</span></div>
+          </button>
+          <button class="shot-card" type="button" data-shot-src="live" data-shot-cat="social">
+            <div class="shot-frame"><img src="assets/screenshots/thumbs/home_light.jpg" data-full-src="assets/screenshots/home_light.jpg" alt="AUNIX Light Hero theme capture" width="540" height="1200" loading="lazy" decoding="async" /></div>
+            <div class="shot-cap"><strong>Light Hero</strong><span>Crisp daylight theme</span></div>
+          </button>
+          <button class="shot-card" type="button" data-shot-src="live" data-shot-cat="settings">
+            <div class="shot-frame"><img src="assets/screenshots/thumbs/settings.jpg" data-full-src="assets/screenshots/settings.jpg" alt="AUNIX Settings capture" width="540" height="1200" loading="lazy" decoding="async" /></div>
+            <div class="shot-cap"><strong>Settings</strong><span>Grouped OLED preferences</span></div>
+          </button>
+          <button class="shot-card" type="button" data-shot-src="live" data-shot-cat="settings">
+            <div class="shot-frame"><img src="assets/screenshots/thumbs/network_dns.jpg" data-full-src="assets/screenshots/network_dns.jpg" alt="AUNIX Network &amp; DNS capture" width="540" height="1200" loading="lazy" decoding="async" /></div>
+            <div class="shot-cap"><strong>Network &amp; DNS</strong><span>DoH AdGuard filtering</span></div>
+          </button>
+
+          <!-- Mockups -->
+          <button class="shot-card" type="button" hidden data-shot-src="mockups" data-shot-cat="core">
+            <div class="shot-frame"><img src="assets/mockups/home.jpg" alt="AUNIX Home mockup" width="480" height="1081" loading="lazy" decoding="async" /></div>
+            <div class="shot-cap"><strong>Home (Mockup)</strong><span>Upcoming editorial hub</span></div>
+          </button>
+          <button class="shot-card" type="button" hidden data-shot-src="mockups" data-shot-cat="core">
+            <div class="shot-frame"><img src="assets/mockups/youtube.jpg" alt="AUNIX YouTube Feed mockup" width="460" height="995" loading="lazy" decoding="async" /></div>
+            <div class="shot-cap"><strong>YouTube (Mockup)</strong><span>Inline search &amp; clean feed</span></div>
+          </button>
+          <button class="shot-card" type="button" hidden data-shot-src="mockups" data-shot-cat="player">
+            <div class="shot-frame"><img src="assets/mockups/player.jpg" alt="AUNIX Player HUD mockup" width="460" height="995" loading="lazy" decoding="async" /></div>
+            <div class="shot-cap"><strong>Player HUD (Mockup)</strong><span>Hold-for-2x &amp; quick grid</span></div>
+          </button>
+          <button class="shot-card" type="button" hidden data-shot-src="mockups" data-shot-cat="player">
+            <div class="shot-frame"><img src="assets/mockups/audio.jpg" alt="AUNIX Live Audio mockup" width="460" height="995" loading="lazy" decoding="async" /></div>
+            <div class="shot-cap"><strong>Live Audio (Mockup)</strong><span>Focused listening stage</span></div>
+          </button>
+          <button class="shot-card" type="button" hidden data-shot-src="mockups" data-shot-cat="social">
+            <div class="shot-frame"><img src="assets/mockups/twins_lobby.jpg" alt="AUNIX TWINS Lobby mockup" width="460" height="995" loading="lazy" decoding="async" /></div>
+            <div class="shot-cap"><strong>TWINS Lobby (Mockup)</strong><span>Drift readout &amp; Sync now</span></div>
+          </button>
+          <button class="shot-card" type="button" hidden data-shot-src="mockups" data-shot-cat="social">
+            <div class="shot-frame"><img src="assets/mockups/theme_light.jpg" alt="AUNIX Light Hero mockup" width="460" height="995" loading="lazy" decoding="async" /></div>
+            <div class="shot-cap"><strong>Light Hero (Mockup)</strong><span>Daylight high contrast</span></div>
+          </button>
+          <button class="shot-card" type="button" hidden data-shot-src="mockups" data-shot-cat="settings">
+            <div class="shot-frame"><img src="assets/mockups/appearance.jpg" alt="AUNIX Appearance mockup" width="440" height="952" loading="lazy" decoding="async" /></div>
+            <div class="shot-cap"><strong>Appearance (Mockup)</strong><span>Theme &amp; accent list</span></div>
+          </button>
+        </div>
+
+        <div class="theme-bar">
+          <span class="meta-line">Preview site &amp; app appearance</span>
+          <div class="theme-pills" role="group" aria-label="Theme switcher">
+            <button class="theme-tile" type="button" data-set-theme="dark"><i class="t-dot t-dark"></i>Dark</button>
+            <button class="theme-tile" type="button" data-set-theme="light"><i class="t-dot t-light"></i>Light</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 7. Download & Verify (Clean Split + Progressive Disclosure) -->
+    <section class="ed-section ed-section--tight" id="download">
+      <div class="wrap">
+        <div class="dl-header">
+          <div>
+            <h2 class="h2">Download AUNIX</h2>
+            <p class="meta-line" style="margin-top:6px">
+              <span data-ver-label>v1.8.1-Stable</span> &middot;
+              <span class="tnum" data-ver-code>Build 22</span> &middot;
+              <span data-ver-date>29 Dec 2026</span> &middot;
+              Android 10&ndash;16 &middot;
+              <span id="liveReleasesInfo">Published on GitHub Releases &middot; 12 releases tracked openly</span>
+            </p>
+          </div>
+          <a class="text-link" href="releases.html"><span>Full release archive</span><span class="ico-arrow" aria-hidden="true">&rarr;</span></a>
+        </div>
+
+        <div class="abi-bar" role="group" aria-label="Select CPU architecture">
+          <button class="abi-pick active" type="button" data-abi-pick="arm64-v8a">arm64-v8a</button>
+          <button class="abi-pick" type="button" data-abi-pick="universal">Universal</button>
+          <button class="abi-pick" type="button" data-abi-pick="armeabi-v7a">armeabi-v7a</button>
+          <button class="abi-pick" type="button" data-abi-pick="x86_64">x86_64</button>
+          <span class="meta-line" id="abiDetectedNote" hidden></span>
+        </div>
+        <p class="abi-advice" id="abiAdvice">Most modern 64-bit ARM phones use <strong>arm64-v8a</strong> for the smallest download.</p>
+
+        <div class="dl-grid">
+          <article class="dl-card is-highlighted" data-abi-card="arm64-v8a">
+            <div class="dl-top">
+              <div>
+                <span class="dl-tag">Recommended</span>
+                <h3 class="h3" style="margin-top:4px">Small &middot; <code>arm64-v8a</code> (~63.4 MB)</h3>
+              </div>
+              <span class="dl-size tnum" data-arm-size>63.4 MB</span>
+            </div>
+            <p class="dl-desc">Built for most modern 64-bit ARM Android phones. Same signing key updates cleanly over older builds.</p>
+            <div>
+              <a class="btn btn-primary" data-dl-btn data-arm-url href="https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.8.1-Stable/aunix-v1.8.1-Stable-arm64-v8a-release-signed.apk" data-track-cta="dl_arm64">
+                <svg class="ico-dl" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0-4.5-4.5M12 15l4.5-4.5M4 19h16"/></svg>
+                <span>Download arm64-v8a</span>
+              </a>
+            </div>
+            <div class="dl-sha">
+              <code data-arm-sha-short>a3aece26…046da0</code>
+              <button class="copy-btn" type="button" data-arm-sha-copy data-copy="a3aece269d798870cc4a510331efc8b0bbe04bdccee7fc45b08640464b046da0"><span>Copy SHA-256</span></button>
+            </div>
+          </article>
+
+          <article class="dl-card" data-abi-card="universal">
+            <div class="dl-top">
+              <div>
+                <span class="meta-line">All CPU architectures</span>
+                <h3 class="h3" style="margin-top:4px">Universal (~202.1 MB)</h3>
+              </div>
+              <span class="dl-size tnum" data-univ-size>202.1 MB</span>
+            </div>
+            <p class="dl-desc">Bundles <code>arm64-v8a</code>, <code>armeabi-v7a</code>, <code>x86_64</code>, and <code>x86</code> in one signed APK for emulators or sharing.</p>
+            <div>
+              <a class="btn btn-secondary" data-dl-btn data-univ-url href="https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.8.1-Stable/aunix-v1.8.1-Stable-universal-release-signed.apk" data-track-cta="dl_universal">
+                <svg class="ico-dl" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0-4.5-4.5M12 15l4.5-4.5M4 19h16"/></svg>
+                <span>Download Universal</span>
+              </a>
+            </div>
+            <div class="dl-sha">
+              <code data-univ-sha-short>4c948846…746317</code>
+              <button class="copy-btn" type="button" data-univ-sha-copy data-copy="4c948846626b41f9637ec4b3849a21dd73ceee61be9e3f1fbe4d24fbac746317"><span>Copy SHA-256</span></button>
+            </div>
+          </article>
+        </div>
+
+        <p class="meta-line" id="versionFetchNote" hidden style="margin-top:12px">Unable to reach version.json — showing cached values published 29 Dec 2026.</p>
+
+        <!-- Progressive Disclosure Stack -->
+        <div class="disclosure-stack">
+          <details class="panel-expand" id="otherAbis">
+            <summary>
+              <span>Other CPU builds (armeabi-v7a, x86_64, x86)</span>
+              <svg class="chev-rot" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="m6 9 6 6 6-6"/></svg>
+            </summary>
+            <div class="panel-body">
+              <div class="abi-table-wrap">
+                <table class="abi-table">
+                  <thead><tr><th>ABI</th><th>Size</th><th>SHA-256</th><th>Download</th></tr></thead>
+                  <tbody>
+                    <tr data-abi-row="armeabi-v7a">
+                      <td><code>armeabi-v7a</code></td>
+                      <td class="tnum" data-v7a-size>57.1 MB</td>
+                      <td><code data-v7a-sha-short>b007d548…1ad3f4ed</code> <button class="copy-btn" type="button" data-v7a-sha-copy data-copy="b007d548911798cf233793d0f2c1f847651c822edab3bbd53655fbba1ad3f4ed"><span>Copy</span></button></td>
+                      <td><a class="rel-link" data-v7a-url href="https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.8.1-Stable/aunix-v1.8.1-Stable-armeabi-v7a-release-signed.apk">APK &rarr;</a></td>
+                    </tr>
+                    <tr data-abi-row="x86_64">
+                      <td><code>x86_64</code></td>
+                      <td class="tnum" data-x64-size>66.3 MB</td>
+                      <td><code data-x64-sha-short>1aba119d…dc316</code> <button class="copy-btn" type="button" data-x64-sha-copy data-copy="1aba119d65c0a649ce40394e3b78b9444842378068f16b55489493a86cedc316"><span>Copy</span></button></td>
+                      <td><a class="rel-link" data-x64-url href="https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.8.1-Stable/aunix-v1.8.1-Stable-x86_64-release-signed.apk">APK &rarr;</a></td>
+                    </tr>
+                    <tr data-abi-row="x86">
+                      <td><code>x86</code></td>
+                      <td class="tnum" data-x86-size>62.1 MB</td>
+                      <td><code data-x86-sha-short>953949c7…005bdb</code> <button class="copy-btn" type="button" data-x86-sha-copy data-copy="953949c73021d2fadee1792bdaf928c1dc602bd1962aa7a8c9148d78b1005bdb"><span>Copy</span></button></td>
+                      <td><a class="rel-link" data-x86-url href="https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.8.1-Stable/aunix-v1.8.1-Stable-x86-release-signed.apk">APK &rarr;</a></td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </details>
+
+          <details class="panel-expand">
+            <summary>
+              <span>Release notes — <span data-ver-label>v1.8.1-Stable</span></span>
+              <svg class="chev-rot" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="m6 9 6 6 6-6"/></svg>
+            </summary>
+            <div class="panel-body">
+              <ul class="notes-list" id="releaseNotesList">
+                <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 4.5 4.5L19 7"/></svg><span>Full AUNIX rebrand across UI, fonts (Plus Jakarta Sans, Inter, JetBrains Mono), satin crimson A x X adaptive launcher icon, OLED Dark / Light Hero / Mono OLED themes, Dev Card, and PNG share card renderer.</span></li>
+                <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 4.5 4.5L19 7"/></svg><span>5-page full-accent animated onboarding with clean white logo mark, redesigned square-PFP Profile, matching Friend Profile, enlarged left-aligned XiTrue heatmap, and simplified Tasks &amp; top-aligned Ranks pager.</span></li>
+                <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 4.5 4.5L19 7"/></svg><span>Radio select-list overhaul across Settings (Appearance, Streaming &amp; Quality, Network/DNS, Audio &amp; EQ presets, Gestures, Downloads, Language &amp; Region, Updater), shortened EQ Auto label, and .zip + JSON Backup &amp; Restore.</span></li>
+                <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 4.5 4.5L19 7"/></svg><span>Iconized single-line scrollable Player HUD actions, compact YouTube source pill, removed stage CC/EQ clutter and 2x hint label, extended bottom fade gradient smoothly behind system nav bars, and guarded placeholder video dimensions so Auto/Live never shows 9p.</span></li>
+                <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 4.5 4.5L19 7"/></svg><span>Added automated GitHub Release -&gt; GitHub Pages website sync workflow (version.json, SEO tags, release history snapshot, and sitemap.xml) plus fixed CI web syntax check (web/aunix_server.mjs).</span></li>
+              </ul>
+            </div>
+          </details>
+
+          <details class="panel-expand">
+            <summary>
+              <span>Verify SHA-256 checksum</span>
+              <svg class="chev-rot" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="m6 9 6 6 6-6"/></svg>
+            </summary>
+            <div class="panel-body">
+              <p>Compare the output hash against the published digest before installing.</p>
+              <pre class="code-block"><code>certutil -hashfile aunix-v1.8.1-Stable-arm64-v8a-release-signed.apk SHA256</code></pre>
+              <pre class="code-block"><code>sha256sum aunix-v1.8.1-Stable-arm64-v8a-release-signed.apk</code></pre>
+            </div>
+          </details>
+
+          <details class="panel-expand">
+            <summary>
+              <span>Recent releases</span>
+              <svg class="chev-rot" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="m6 9 6 6 6-6"/></svg>
+            </summary>
+            <div class="panel-body">
+              <div class="skel-bar" id="relHistorySkel" hidden aria-hidden="true">
+                <div class="skel-line" style="width:92%"></div>
+                <div class="skel-line" style="width:84%"></div>
+              </div>
+              <div class="rel-list" id="releaseHistoryList">
+                <div class="rel-row"><span class="rel-tag">v1.8.1-Stable</span><span class="rel-date">2026-12-29</span><span class="rel-title">AUNIX v1.8.1-Stable (Build 22)</span><a class="rel-link" href="https://github.com/yuan-desu-ultea/Y-Play/releases/tag/v1.8.1-Stable">Release &rarr;</a></div>
+              </div>
+              <div class="rel-status-note" id="relHistoryStatus">Snapshot verified from GitHub Releases API (2026-12-29). <a href="releases.html">Full archive &rarr;</a></div>
+            </div>
+          </details>
+
+          <details class="panel-expand" id="viewMapDetails">
+            <summary>
+              <span>43-screen architecture map</span>
+              <svg class="chev-rot" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="m6 9 6 6 6-6"/></svg>
+            </summary>
+            <div class="panel-body" id="view-map">
+              <div class="vmap">
+                <div class="vmap-lane">
+                  <span class="vmap-tag">Launch &amp; Auth</span>
+                  <div class="vmap-nodes">
+                    <button class="vmap-node" type="button" data-map-src="assets/mockups/onboarding.jpg" data-map-title="Onboarding (5p)" data-map-sub="Full-accent animated slides.">Onboarding</button>
+                    <button class="vmap-node" type="button" data-map-src="assets/mockups/auth.jpg" data-map-title="Auth &amp; OTP" data-map-sub="Live @username check &amp; 6-digit OTP.">Auth &amp; OTP</button>
+                    <button class="vmap-node" type="button" data-map-src="assets/mockups/home.jpg" data-map-title="Home" data-map-sub="Unified hub &amp; continue watching.">Home</button>
+                  </div>
+                </div>
+                <div class="vmap-lane">
+                  <span class="vmap-tag">Media &amp; Audio</span>
+                  <div class="vmap-nodes">
+                    <button class="vmap-node" type="button" data-map-src="assets/mockups/stream.jpg" data-map-title="Stream" data-map-sub="Native, Piped, Invidious &amp; Cobalt.">Stream</button>
+                    <button class="vmap-node" type="button" data-map-src="assets/mockups/youtube.jpg" data-map-title="YouTube Feed" data-map-sub="Inline search, Shorts &amp; Subs.">YouTube</button>
+                    <button class="vmap-node" type="button" data-map-src="assets/mockups/player_land.jpg" data-map-title="Player HUD" data-map-sub="Gestures, hold-2x &amp; drawers.">Player HUD</button>
+                    <button class="vmap-node" type="button" data-map-src="assets/mockups/eq.jpg" data-map-title="10-Band EQ" data-map-sub="32-bit float parametric audio.">10-Band EQ</button>
+                  </div>
+                </div>
+                <div class="vmap-lane">
+                  <span class="vmap-tag">Social &amp; Settings</span>
+                  <div class="vmap-nodes">
+                    <button class="vmap-node" type="button" data-map-src="assets/mockups/twins_lobby.jpg" data-map-title="TWINS Lobby" data-map-sub="NTP sync &amp; roles.">TWINS Lobby</button>
+                    <button class="vmap-node" type="button" data-map-src="assets/mockups/xitrue.jpg" data-map-title="XiTrue Stats" data-map-sub="Offline watch heatmap &amp; ranks.">XiTrue</button>
+                    <button class="vmap-node" type="button" data-map-src="assets/mockups/dns.jpg" data-map-title="Network &amp; DNS" data-map-sub="DoH loopback proxy.">DoH DNS</button>
+                    <button class="vmap-node" type="button" data-map-src="assets/mockups/settings.jpg" data-map-title="Settings" data-map-sub="Grouped OLED preferences.">Settings</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </details>
+
+          <details class="panel-expand" id="feedback">
+            <summary>
+              <span>Send feedback or report a bug</span>
+              <svg class="chev-rot" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="m6 9 6 6 6-6"/></svg>
+            </summary>
+            <div class="panel-body">
+              <div class="feedback-wrap" style="margin:0">
+                <div class="feedback-cats" role="group" aria-label="Feedback category">
+                  <button class="filter-chip active" type="button" data-fb-cat="Review" aria-pressed="true">Review</button>
+                  <button class="filter-chip" type="button" data-fb-cat="Bug" aria-pressed="false">Bug</button>
+                  <button class="filter-chip" type="button" data-fb-cat="Feature" aria-pressed="false">Feature</button>
+                </div>
+                <div class="feedback-fields">
+                  <div class="field-wrap">
+                    <label class="sr-only" for="fbDevice">Device and Android version</label>
+                    <input id="fbDevice" type="text" placeholder="Device &amp; Android version (e.g., Pixel 8 · Android 15)" maxlength="120" />
+                    <div class="field-meta"><span class="field-hint" id="fbDeviceHint">Optional: device model &amp; Android version.</span></div>
+                  </div>
+                  <div class="field-wrap">
+                    <label class="sr-only" for="fbMessage">Feedback message</label>
+                    <textarea id="fbMessage" rows="3" placeholder="Share what worked well or describe steps to reproduce..." maxlength="1200" aria-invalid="false"></textarea>
+                    <div class="field-meta">
+                      <span class="field-hint" id="fbMsgHint">Write at least 10 characters.</span>
+                      <span class="tnum" id="fbMsgCount">0 / 1200</span>
+                    </div>
+                  </div>
+                  <div class="feedback-actions">
+                    <a class="btn btn-primary btn-sm" id="fbSubmitBtn" href="https://github.com/yuan-desu-ultea/Y-Play/issues/new?title=%5BFeedback%5D%20AUNIX%20v1.8.1-Stable"><span>Submit on GitHub</span></a>
+                    <button class="btn btn-sm" id="fbCopyBtn" type="button"><span>Copy draft</span></button>
+                    <button class="btn btn-sm btn-hold" id="fbClearHold" type="button" aria-label="Hold to clear draft"><i class="hold-fill" aria-hidden="true"></i><span>Hold to clear</span></button>
+                    <span class="feedback-status" id="fbStatus" aria-live="polite"></span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </details>
+        </div>
+      </div>
+    </section>
+
+    <!-- Closing CTA (OpenAI calm finish) -->
+    <section class="wrap closing-cta">
+      <h2 class="h2">Get started with AUNIX</h2>
+      <div class="hero-cta">
+        <a class="btn btn-primary btn-lg" data-magnetic data-dl-btn data-arm-url href="https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.8.1-Stable/aunix-v1.8.1-Stable-arm64-v8a-release-signed.apk" data-track-cta="closing_download">
+          <span>Get v1.8.1-Stable &rarr;</span>
+        </a>
+        <a class="btn btn-secondary btn-lg" href="faq.html"><span>Read FAQ</span></a>
+      </div>
+    </section>
+  </main>
+
+  <!-- 5-Column Sitemap Footer -->
+  <footer class="site-footer" id="siteFooter">
+    <div class="wrap">
+      <div class="footer-grid">
+        <div class="footer-col">
+          <h3>Product</h3>
+          <ul>
+            <li><a href="#showcase">Overview</a></li>
+            <li><a href="#capabilities">Capabilities</a></li>
+            <li><a href="#twins">TWINS Sync</a></li>
+            <li><a href="#screenshots">Screens</a></li>
+          </ul>
+        </div>
+        <div class="footer-col">
+          <h3>Download</h3>
+          <ul>
+            <li><a href="#download">arm64-v8a (Small)</a></li>
+            <li><a href="#download">Universal APK</a></li>
+            <li><a href="releases.html">Release archive</a></li>
+            <li><a href="version.json">OTA version.json</a></li>
+          </ul>
+        </div>
+        <div class="footer-col">
+          <h3>Support</h3>
+          <ul>
+            <li><a href="faq.html">FAQ Center</a></li>
+            <li><a href="faq.html?q=TWINS">TWINS Help</a></li>
+            <li><a href="faq.html?q=DNS">DoH DNS Help</a></li>
+            <li><a href="#feedback">Send feedback</a></li>
+          </ul>
+        </div>
+        <div class="footer-col">
+          <h3>Verify</h3>
+          <ul>
+            <li><a href="#download">SHA-256 checksums</a></li>
+            <li><a href="https://github.com/yuan-desu-ultea/Y-Play/blob/main/SECURITY.md">Security Policy</a></li>
+            <li><a href="https://github.com/yuan-desu-ultea/Y-Play/blob/main/CHANGELOG.md">Changelog</a></li>
+            <li><a href="#view-map">43-screen map</a></li>
+          </ul>
+        </div>
+        <div class="footer-col">
+          <h3>Project</h3>
+          <ul>
+            <li><a href="https://github.com/yuan-desu-ultea/Y-Play">GitHub Repo</a></li>
+            <li><a href="https://github.com/yuan-desu-ultea/Y-Play/releases">All Releases</a></li>
+            <li><a href="https://github.com/yuan-desu-ultea/Y-Play/issues">Issues</a></li>
+            <li><a href="https://github.com/yuan-desu-ultea">Yuan Xieng</a></li>
+          </ul>
+        </div>
+      </div>
+      <div class="footer-bottom">
+        <span>&copy; 2026 AUNIX &middot; Kotlin &amp; Jetpack Compose &middot; Zero ads</span>
+        <span>Current Stable: <strong data-ver-label>v1.8.1-Stable</strong> (<span class="tnum" data-ver-code>Build 22</span>)</span>
+      </div>
+    </div>
+    <div class="footer-horizon" aria-hidden="true">
+      <div class="footer-horizon-glow"></div>
+      <div class="footer-wordmark">AUNIX</div>
+      <svg class="footer-ridge" viewBox="0 0 1440 120" preserveAspectRatio="none">
+        <path class="ridge-fill" d="M0,120 L0,86 Q340,18 720,58 Q1100,98 1440,34 L1440,120 Z"/>
+        <path class="ridge-rim" d="M0,86 Q340,18 720,58 Q1100,98 1440,34"/>
+      </svg>
+    </div>
+  </footer>
+
+  <!-- Sticky Mobile Download Bar -->
+  <div class="sticky-mobile-cta" id="stickyMobileCta" aria-label="Quick download bar">
+    <span>AUNIX <small><span data-ver-label>v1.8.1-Stable</span> &middot; Android 10&ndash;16</small></span>
+    <a class="btn btn-primary btn-sm" href="#download">Download</a>
+  </div>
+
+  <!-- Lightbox Modal -->
+  <div class="lightbox" id="lightbox" hidden role="dialog" aria-modal="true" aria-label="Screen preview">
+    <button class="lightbox-close" id="lightboxClose" type="button" aria-label="Close preview">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>
+    </button>
+    <button class="lightbox-nav lightbox-prev" id="lightboxPrev" type="button" aria-label="Previous screen">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 6-6 6 6 6"/></svg>
+    </button>
+    <div class="lightbox-inner">
+      <img id="lightboxImg" src="assets/mockups/player_land.jpg" alt="Expanded AUNIX screen" />
+      <div class="lightbox-cap" id="lightboxCap" hidden>
+        <strong id="lightboxTitle"></strong>
+        <span id="lightboxSub"></span>
+        <div class="lightbox-counter" id="lightboxCounter" hidden></div>
+      </div>
+    </div>
+    <button class="lightbox-nav lightbox-next" id="lightboxNext" type="button" aria-label="Next screen">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg>
+    </button>
+  </div>
+
+  <div class="sr-only" role="status" aria-live="polite" id="a11yAnnouncer"></div>
+  <script src="assets/site.js?v=20261230l" defer></script>
+</body>
+</html>

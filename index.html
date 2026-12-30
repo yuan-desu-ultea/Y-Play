@@ -30,7 +30,7 @@
   <script>
     (function(){try{var t=localStorage.getItem("yplay_site_theme");if(t!=="dark"&&t!=="light"){t=window.matchMedia&&window.matchMedia("(prefers-color-scheme: light)").matches?"light":"dark";}document.documentElement.setAttribute("data-theme",t);var m=document.querySelector('meta[name="theme-color"]');if(m)m.setAttribute("content",t==="light"?"#ffffff":"#000000");}catch(e){}})();
   </script>
-  <link rel="stylesheet" href="assets/site.css?v=20261230i" />
+  <link rel="stylesheet" href="assets/site.css?v=20261230l" />
 
   <script type="application/ld+json">
   {
@@ -219,6 +219,39 @@
               <div><strong>XiTrue Stats</strong><span>Private offline heatmap &amp; rank tiers</span></div>
               <span class="sc-row-idx">05</span>
             </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3b. Scroll-Driven 3D Walkthrough of AUNIX Pages -->
+    <section class="page-tour" id="tour" aria-label="Scroll tour of AUNIX screens">
+      <div class="tour-sticky">
+        <div class="wrap tour-grid">
+          <div class="tour-copy">
+            <span class="tour-eyebrow"><span class="status-dot is-live" aria-hidden="true"></span><span id="tourStepNum" class="tnum">01 / 05</span></span>
+            <h2 class="h2 tour-title" id="tourTitle">Home Hub</h2>
+            <p class="lead tour-desc" id="tourDesc">One calm OLED canvas uniting Continue Watching, XiTrue streaks, YouTube, and TWINS rooms — zero ads, zero nested clutter.</p>
+            <div class="tour-chips" id="tourChips">
+              <span>Zero ads</span>
+              <span>Single-tap resume</span>
+            </div>
+            <div class="tour-rail" aria-hidden="true"><i id="tourRailFill"></i></div>
+            <div class="tour-dots" role="tablist" aria-label="Jump to AUNIX page">
+              <button class="tour-dot active" type="button" data-tour-dot="0" aria-label="Home Hub">01</button>
+              <button class="tour-dot" type="button" data-tour-dot="1" aria-label="Universal Stream">02</button>
+              <button class="tour-dot" type="button" data-tour-dot="2" aria-label="YouTube Feed">03</button>
+              <button class="tour-dot" type="button" data-tour-dot="3" aria-label="Player HUD">04</button>
+              <button class="tour-dot" type="button" data-tour-dot="4" aria-label="TWINS Sync">05</button>
+            </div>
+          </div>
+
+          <div class="tour-stage" id="tourStage">
+            <div class="tour-card" data-tour-card="0"><img src="assets/mockups/home.jpg" alt="AUNIX Home screen" width="480" height="1081" loading="lazy" decoding="async" /></div>
+            <div class="tour-card" data-tour-card="1"><img src="assets/mockups/stream.jpg" alt="AUNIX Stream screen" width="460" height="995" loading="lazy" decoding="async" /></div>
+            <div class="tour-card" data-tour-card="2"><img src="assets/mockups/youtube.jpg" alt="AUNIX YouTube Feed screen" width="460" height="995" loading="lazy" decoding="async" /></div>
+            <div class="tour-card" data-tour-card="3"><img src="assets/mockups/player.jpg" alt="AUNIX Player HUD screen" width="460" height="995" loading="lazy" decoding="async" /></div>
+            <div class="tour-card" data-tour-card="4"><img src="assets/mockups/twins_lobby.jpg" alt="AUNIX TWINS Lobby screen" width="460" height="995" loading="lazy" decoding="async" /></div>
           </div>
         </div>
       </div>
@@ -770,6 +803,6 @@
   </div>
 
   <div class="sr-only" role="status" aria-live="polite" id="a11yAnnouncer"></div>
-  <script src="assets/site.js?v=20261230i" defer></script>
+  <script src="assets/site.js?v=20261230l" defer></script>
 </body>
 </html>
