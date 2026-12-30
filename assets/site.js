@@ -335,12 +335,78 @@
     });
     window.addEventListener("resize", () => { if (window.innerWidth > NAV_COLLAPSE_W && navLinks.classList.contains("open")) setMenu(false, false); });
 
+    // Procedural SDF diverging rim-refraction displacement map (exact glass-pill.html math)
+    // edge = b * 0.34, t = max(0, 1 - depth/edge), push = -t^3 (diverges outward; center stays 1:1)
+    const buildCapsuleDisplacementUrl = (w, h, edgeFrac) => {
+      const cv = document.createElement("canvas");
+      cv.width = w; cv.height = h;
+      const ctx = cv.getContext("2d");
+      const img = ctx.createImageData(w, h);
+      const data = img.data;
+      const a = w / 2, b = h / 2, edge = b * edgeFrac;
+      for (let j = 0; j < h; j++) {
+        for (let i = 0; i < w; i++) {
+          const dx = i + 0.5 - a;
+          const dy = j + 0.5 - b;
+          const qx = Math.sign(dx) * Math.max(Math.abs(dx) - (a - b), 0);
+          const len = Math.hypot(qx, dy);
+          const depth = b - len;
+          let r = 128, g = 128;
+          if (depth > 0 && len > 0) {
+            const t = Math.max(0, 1 - depth / edge);
+            const push = t * t * t;
+            const nx = qx / len, ny = dy / len;
+            r = Math.max(0, Math.min(255, Math.round(128 - nx * push * 127)));
+            g = Math.max(0, Math.min(255, Math.round(128 - ny * push * 127)));
+          }
+          const idx = (j * w + i) * 4;
+          data[idx] = r; data[idx + 1] = g; data[idx + 2] = 128; data[idx + 3] = 255;
+        }
+      }
+      ctx.putImageData(img, 0, 0);
+      return cv.toDataURL("image/png");
+    };
+    const ensureRefractSvg = () => {
+      if (document.getElementById("lgRefractSvg")) return {
+        navDisp: document.getElementById("lgNavDisp"),
+        segDisp: document.getElementById("lgSegDisp")
+      };
+      const dispUrl = buildCapsuleDisplacementUrl(256, 96, 0.36);
+      const ns = "http://www.w3.org/2000/svg";
+      const svg = document.createElementNS(ns, "svg");
+      svg.id = "lgRefractSvg";
+      svg.setAttribute("class", "lg-svg-defs");
+      svg.setAttribute("aria-hidden", "true");
+      svg.innerHTML =
+        "<defs>" +
+          '<filter id="lg-refract-nav" x="0%" y="0%" width="100%" height="100%" color-interpolation-filters="sRGB">' +
+            '<feImage href="' + dispUrl + '" x="0" y="0" width="100%" height="100%" preserveAspectRatio="none" result="disp"/>' +
+            '<feDisplacementMap id="lgNavDisp" in="SourceGraphic" in2="disp" scale="0" xChannelSelector="R" yChannelSelector="G"/>' +
+          "</filter>" +
+          '<filter id="lg-refract-seg" x="0%" y="0%" width="100%" height="100%" color-interpolation-filters="sRGB">' +
+            '<feImage href="' + dispUrl + '" x="0" y="0" width="100%" height="100%" preserveAspectRatio="none" result="disp"/>' +
+            '<feDisplacementMap id="lgSegDisp" in="SourceGraphic" in2="disp" scale="0" xChannelSelector="R" yChannelSelector="G"/>' +
+          "</filter>" +
+        "</defs>";
+      document.body.appendChild(svg);
+      return {
+        navDisp: document.getElementById("lgNavDisp"),
+        segDisp: document.getElementById("lgSegDisp")
+      };
+    };
+    const lgFilters = ensureRefractSvg();
+
     // Critically-damped Liquid Glass Nav Pill (k=320/36 slide, 600/49 lens swell, 230/21 stretch)
     const navAnchors = Array.from(navLinks.querySelectorAll('a:not(.btn)'));
     const navPill = document.createElement("span");
     navPill.className = "nav-slide-pill";
     navPill.setAttribute("aria-hidden", "true");
     navLinks.prepend(navPill);
+
+    const navLens = document.createElement("span");
+    navLens.className = "nav-lens-glass";
+    navLens.setAttribute("aria-hidden", "true");
+    navLinks.appendChild(navLens);
 
     const npX = { v: 0, s: 0 }, npW = { v: 0, s: 0 }, npP = { v: 0, s: 0 }, npT = { v: 0, s: 0 };
     let npTargetX = 0, npTargetW = 0, npPull = 0, npLens = false, npReady = false, npRaf = 0, npLast = 0;
@@ -349,15 +415,24 @@
       const p = Math.max(0, npP.v);
       const vel = Math.min(Math.abs(npX.s) / 1400, 0.28);
       const over = 20 * Math.tanh(npT.v / 60);
-      const w = Math.max(36, npW.v + p * 8 + Math.abs(over) * 0.65 - vel * 12);
-      const h = 36 + p * 7 - Math.abs(over) * 0.14;
-      const dx = npX.v + over * 0.35 - (w - npW.v) / 2;
+      const w = Math.max(40, npW.v + p * 18 + Math.abs(over) * 0.7 - vel * 12);
+      const h = 36 + p * 14 - Math.abs(over) * 0.16;
+      const dx = npX.v + over * 0.38 - (w - npW.v) / 2;
       const dy = -(h - 36) / 2;
+      const tf = "translate3d(" + dx.toFixed(1) + "px," + dy.toFixed(1) + "px,0)";
       navPill.style.width = w.toFixed(1) + "px";
       navPill.style.height = h.toFixed(1) + "px";
-      navPill.style.transform = "translate3d(" + dx.toFixed(1) + "px," + dy.toFixed(1) + "px,0)";
+      navPill.style.transform = tf;
       navPill.classList.toggle("is-lens", p > 0.12);
       navPill.style.opacity = npTargetW > 0 ? "1" : "0";
+
+      navLens.style.width = w.toFixed(1) + "px";
+      navLens.style.height = h.toFixed(1) + "px";
+      navLens.style.transform = tf;
+      navLens.classList.toggle("is-active", p > 0.06 && npTargetW > 0);
+      if (lgFilters.navDisp) {
+        lgFilters.navDisp.setAttribute("scale", (p * 28).toFixed(1));
+      }
     };
     const tickNavPill = (now) => {
       const dt = Math.min(0.032, Math.max(0.001, (now - npLast) / 1000));
@@ -403,9 +478,9 @@
     });
     navLinks.addEventListener("pointermove", (e) => {
       if (window.innerWidth <= NAV_COLLAPSE_W || !hasAnyFinePointer()) return;
-      const pr = navPill.getBoundingClientRect();
-      navPill.style.setProperty("--lx", (e.clientX - pr.left).toFixed(1) + "px");
-      navPill.style.setProperty("--ly", (e.clientY - pr.top).toFixed(1) + "px");
+      const pr = navLens.getBoundingClientRect();
+      navLens.style.setProperty("--lx", (e.clientX - pr.left).toFixed(1) + "px");
+      navLens.style.setProperty("--ly", (e.clientY - pr.top).toFixed(1) + "px");
     }, { passive: true });
     navLinks.addEventListener("pointerdown", (e) => {
       if (window.innerWidth <= NAV_COLLAPSE_W) return;
@@ -673,20 +748,29 @@
   }) : null;
 
   const segSwitch = document.querySelector(".seg-switch");
-  let segThumb = null;
+  let segThumb = null, segLensEl = null;
   const sgX = { v: 3, s: 0 }, sgW = { v: 100, s: 0 }, sgP = { v: 0, s: 0 };
   let sgTX = 3, sgTW = 100, sgLens = false, sgReady = false, sgRaf = 0, sgLast = 0;
   const renderSeg = () => {
     if (!segThumb) return;
     const p = Math.max(0, sgP.v);
-    const w = sgW.v + p * 6;
-    const h = 32 + p * 4;
+    const w = sgW.v + p * 12;
+    const h = 32 + p * 10;
     const x = sgX.v - (w - sgW.v) / 2;
     const y = -(h - 32) / 2;
+    const tf = "translate3d(" + x.toFixed(1) + "px," + y.toFixed(1) + "px,0)";
     segThumb.style.width = w.toFixed(1) + "px";
     segThumb.style.height = h.toFixed(1) + "px";
-    segThumb.style.transform = "translate3d(" + x.toFixed(1) + "px," + y.toFixed(1) + "px,0)";
+    segThumb.style.transform = tf;
     segThumb.classList.toggle("is-lens", p > 0.15);
+    if (segLensEl) {
+      segLensEl.style.width = w.toFixed(1) + "px";
+      segLensEl.style.height = h.toFixed(1) + "px";
+      segLensEl.style.transform = tf;
+      segLensEl.classList.toggle("is-active", p > 0.08);
+      const sd = document.getElementById("lgSegDisp");
+      if (sd) sd.setAttribute("scale", (p * 24).toFixed(1));
+    }
   };
   const tickSeg = (now) => {
     const dt = Math.min(0.032, Math.max(0.001, (now - sgLast) / 1000));
@@ -717,8 +801,20 @@
     segThumb.className = "seg-thumb";
     segThumb.setAttribute("aria-hidden", "true");
     segSwitch.prepend(segThumb);
+    segLensEl = document.createElement("span");
+    segLensEl.className = "seg-lens-glass";
+    segLensEl.setAttribute("aria-hidden", "true");
+    segSwitch.appendChild(segLensEl);
     requestAnimationFrame(syncSegThumb);
     window.addEventListener("resize", () => requestAnimationFrame(syncSegThumb));
+    segSwitch.addEventListener("pointerenter", () => { if (!hasAnyFinePointer()) return; sgLens = true; if (!sgRaf) { sgLast = performance.now(); sgRaf = requestAnimationFrame(tickSeg); } });
+    segSwitch.addEventListener("pointermove", (e) => {
+      if (!hasAnyFinePointer()) return;
+      const pr = segLensEl.getBoundingClientRect();
+      segLensEl.style.setProperty("--lx", (e.clientX - pr.left).toFixed(1) + "px");
+      segLensEl.style.setProperty("--ly", (e.clientY - pr.top).toFixed(1) + "px");
+    }, { passive: true });
+    segSwitch.addEventListener("pointerleave", () => { sgLens = false; if (!sgRaf) { sgLast = performance.now(); sgRaf = requestAnimationFrame(tickSeg); } });
     segSwitch.addEventListener("pointerdown", () => { sgLens = true; if (!sgRaf) { sgLast = performance.now(); sgRaf = requestAnimationFrame(tickSeg); } });
     window.addEventListener("pointerup", () => { if (sgLens) { sgLens = false; if (!sgRaf) { sgLast = performance.now(); sgRaf = requestAnimationFrame(tickSeg); } } });
   }
