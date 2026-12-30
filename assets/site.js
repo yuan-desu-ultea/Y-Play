@@ -135,30 +135,94 @@
   commitTheme(initialTheme);
 
   /* ------------------------------------------------------------------
-     2. Desktop-Only Restrained Magnetic CTAs & Virtual Keyboard State
+     2. Liquid Glass Critically-Damped Spring Physics (SKILL.md + glass-pill.html)
+        - Press/Hover grow: k=600, d=49 (critically damped, zero bounce)
+        - Nav slide:        k=320, d=36
+        - Pull/Lean/Stretch: k=230, d=21 with 20*tanh(v/60)
      ------------------------------------------------------------------ */
-  document.querySelectorAll("[data-magnetic]").forEach((el) => {
-    let raf = 0;
-    const reset = () => {
-      cancelAnimationFrame(raf);
-      el.style.setProperty("--mx", "0px");
-      el.style.setProperty("--my", "0px");
+  const springStep = (a, to, k, d, h) => {
+    a.s += ((to - a.v) * k - a.s * d) * h;
+    a.v += a.s * h;
+  };
+  const springSettled = (a, to, eps = 0.001) => Math.abs(a.v - to) < eps && Math.abs(a.s) < eps;
+
+  // Bind critically-damped hover + press rubber lean/stretch/glow to buttons
+  function bindLiquidButton(el, growAmount, maxShiftX, maxShiftY) {
+    const Q = { v: 0, s: 0 };
+    const U = { v: 0, s: 0 };
+    const V = { v: 0, s: 0 };
+    let hovered = false, pressed = false, bx = 0, by = 0;
+    let raf = 0, last = 0;
+
+    const tick = (now) => {
+      const dt = Math.min(0.032, Math.max(0.001, (now - last) / 1000));
+      last = now;
+      const toQ = pressed ? 1 : (hovered ? 0.86 : 0);
+      const toU = (pressed || hovered) ? bx : 0;
+      const toV = (pressed || hovered) ? by : 0;
+      for (let i = 0; i < 4; i++) {
+        const h = dt / 4;
+        springStep(Q, toQ, 600, 49, h);
+        springStep(U, toU, 230, 21, h);
+        springStep(V, toV, 230, 21, h);
+      }
+      const q = Math.max(0, Q.v);
+      const kx = Math.tanh(U.v / 70);
+      const ky = Math.tanh(V.v / 45);
+      const sx = 1 + q * growAmount + Math.abs(kx) * 0.055 - Math.abs(ky) * 0.025;
+      const sy = 1 + q * (growAmount * 0.92) + Math.abs(ky) * 0.055 - Math.abs(kx) * 0.025;
+      const tx = kx * maxShiftX;
+      const ty = ky * maxShiftY;
+      el.style.transform = q < 0.001 && Math.abs(tx) < 0.05 && Math.abs(ty) < 0.05
+        ? ""
+        : "translate3d(" + tx.toFixed(2) + "px," + ty.toFixed(2) + "px,0) scale(" + sx.toFixed(4) + "," + sy.toFixed(4) + ")";
+      el.style.setProperty("--lg-q", Math.min(1, q).toFixed(3));
+      if (springSettled(Q, toQ) && springSettled(U, toU, 0.05) && springSettled(V, toV, 0.05)) {
+        raf = 0;
+        if (toQ === 0) el.style.transform = "";
+        return;
+      }
+      raf = requestAnimationFrame(tick);
     };
-    el.addEventListener("pointermove", (e) => {
-      if ((e.pointerType && e.pointerType !== "mouse") || !hasAnyFinePointer() || isReduced() || window.innerWidth < 900) return;
+    const wake = () => {
+      if (!raf) { last = performance.now(); raf = requestAnimationFrame(tick); }
+    };
+    const trackPoint = (e) => {
       const r = el.getBoundingClientRect();
-      const dx = Math.max(-4, Math.min(4, ((e.clientX - (r.left + r.width / 2)) / (r.width / 2)) * 3.5));
-      const dy = Math.max(-3, Math.min(3, ((e.clientY - (r.top + r.height / 2)) / (r.height / 2)) * 2.5));
-      cancelAnimationFrame(raf);
-      raf = requestAnimationFrame(() => {
-        el.style.setProperty("--mx", dx.toFixed(2) + "px");
-        el.style.setProperty("--my", dy.toFixed(2) + "px");
-      });
+      const lx = e.clientX - r.left;
+      const ly = e.clientY - r.top;
+      bx = Math.max(-r.width * 0.6, Math.min(r.width * 0.6, lx - r.width / 2));
+      by = Math.max(-r.height * 0.6, Math.min(r.height * 0.6, ly - r.height / 2));
+      el.style.setProperty("--lg-x", lx.toFixed(1) + "px");
+      el.style.setProperty("--lg-y", ly.toFixed(1) + "px");
+    };
+
+    el.classList.add("lg-active");
+    el.addEventListener("pointerenter", (e) => {
+      if (e.pointerType && e.pointerType !== "mouse") return;
+      if (!hasAnyFinePointer()) return;
+      hovered = true; trackPoint(e); wake();
     });
-    el.addEventListener("pointerleave", reset);
-    el.addEventListener("pointerdown", reset);
-    el.addEventListener("blur", reset);
+    el.addEventListener("pointermove", (e) => {
+      if (e.pointerType && e.pointerType !== "mouse") return;
+      if (!hasAnyFinePointer() || (!hovered && !pressed)) return;
+      trackPoint(e); wake();
+    });
+    el.addEventListener("pointerleave", () => { hovered = false; pressed = false; bx = by = 0; wake(); });
+    el.addEventListener("pointerdown", (e) => {
+      pressed = true; trackPoint(e); wake();
+    });
+    el.addEventListener("pointerup", () => { pressed = false; if (!hovered) bx = by = 0; wake(); });
+    el.addEventListener("pointercancel", () => { hovered = false; pressed = false; bx = by = 0; wake(); });
+    el.addEventListener("blur", () => { hovered = false; pressed = false; bx = by = 0; wake(); });
+  }
+
+  document.querySelectorAll(".icon-btn").forEach((el) => bindLiquidButton(el, 0.17, 6, 4.5));
+  document.querySelectorAll(".btn-primary, .btn-secondary, .btn-sm").forEach((el) => {
+    if (el.classList.contains("btn-hold")) return;
+    bindLiquidButton(el, el.hasAttribute("data-magnetic") ? 0.065 : 0.05, 5.5, 3.5);
   });
+  document.querySelectorAll(".quick-pill, .theme-tile").forEach((el) => bindLiquidButton(el, 0.065, 4, 2.5));
 
   let kbTimer = null;
   const syncKeyboardState = () => {
@@ -271,30 +335,94 @@
     });
     window.addEventListener("resize", () => { if (window.innerWidth > NAV_COLLAPSE_W && navLinks.classList.contains("open")) setMenu(false, false); });
 
+    // Critically-damped Liquid Glass Nav Pill (k=320/36 slide, 600/49 lens swell, 230/21 stretch)
     const navAnchors = Array.from(navLinks.querySelectorAll('a:not(.btn)'));
     const navPill = document.createElement("span");
     navPill.className = "nav-slide-pill";
     navPill.setAttribute("aria-hidden", "true");
     navLinks.prepend(navPill);
-    const moveNavPill = (el) => {
-      if (!el || window.innerWidth <= NAV_COLLAPSE_W) { navPill.style.opacity = "0"; return; }
+
+    const npX = { v: 0, s: 0 }, npW = { v: 0, s: 0 }, npP = { v: 0, s: 0 }, npT = { v: 0, s: 0 };
+    let npTargetX = 0, npTargetW = 0, npPull = 0, npLens = false, npReady = false, npRaf = 0, npLast = 0;
+
+    const renderNavPill = () => {
+      const p = Math.max(0, npP.v);
+      const vel = Math.min(Math.abs(npX.s) / 1400, 0.28);
+      const over = 20 * Math.tanh(npT.v / 60);
+      const w = Math.max(36, npW.v + p * 8 + Math.abs(over) * 0.65 - vel * 12);
+      const h = 36 + p * 7 - Math.abs(over) * 0.14;
+      const dx = npX.v + over * 0.35 - (w - npW.v) / 2;
+      const dy = -(h - 36) / 2;
+      navPill.style.width = w.toFixed(1) + "px";
+      navPill.style.height = h.toFixed(1) + "px";
+      navPill.style.transform = "translate3d(" + dx.toFixed(1) + "px," + dy.toFixed(1) + "px,0)";
+      navPill.classList.toggle("is-lens", p > 0.12);
+      navPill.style.opacity = npTargetW > 0 ? "1" : "0";
+    };
+    const tickNavPill = (now) => {
+      const dt = Math.min(0.032, Math.max(0.001, (now - npLast) / 1000));
+      npLast = now;
+      for (let i = 0; i < 4; i++) {
+        const h = dt / 4;
+        springStep(npX, npTargetX, 320, 36, h);
+        springStep(npW, npTargetW, 320, 36, h);
+        springStep(npP, npLens ? 1 : 0, 600, 49, h);
+        springStep(npT, npPull, 230, 21, h);
+      }
+      renderNavPill();
+      if (springSettled(npX, npTargetX, 0.2) && springSettled(npW, npTargetW, 0.2) && springSettled(npP, npLens ? 1 : 0) && springSettled(npT, npPull, 0.2)) {
+        npRaf = 0; return;
+      }
+      npRaf = requestAnimationFrame(tickNavPill);
+    };
+    const wakeNavPill = () => {
+      if (!npRaf) { npLast = performance.now(); npRaf = requestAnimationFrame(tickNavPill); }
+    };
+    const moveNavPill = (el, isHover) => {
+      if (!el || window.innerWidth <= NAV_COLLAPSE_W) { npTargetW = 0; navPill.style.opacity = "0"; return; }
       const nr = navLinks.getBoundingClientRect();
       const r = el.getBoundingClientRect();
-      navPill.style.width = r.width.toFixed(1) + "px";
-      navPill.style.transform = "translate3d(" + (r.left - nr.left).toFixed(1) + "px, 0, 0)";
-      navPill.style.opacity = "1";
+      const nx = r.left - nr.left;
+      const nw = r.width;
+      npTargetX = nx; npTargetW = nw;
+      if (!npReady) { npX.v = nx; npW.v = nw; npReady = true; }
+      npLens = Boolean(isHover);
+      navAnchors.forEach((a) => a.classList.toggle("is-lens-over", Boolean(isHover && a === el)));
+      wakeNavPill();
     };
     const getActiveNav = () =>
       navAnchors.find((a) => a.classList.contains("is-active")) ||
       navAnchors.find((a) => a.getAttribute("aria-current") === "page") ||
       null;
-    requestAnimationFrame(() => moveNavPill(getActiveNav()));
-    window.addEventListener("resize", () => requestAnimationFrame(() => moveNavPill(getActiveNav())));
+
+    requestAnimationFrame(() => moveNavPill(getActiveNav(), false));
+    window.addEventListener("resize", () => requestAnimationFrame(() => moveNavPill(getActiveNav(), false)));
     navAnchors.forEach((a) => {
-      a.addEventListener("mouseenter", () => moveNavPill(a));
-      a.addEventListener("focus", () => moveNavPill(a));
+      a.addEventListener("mouseenter", () => moveNavPill(a, true));
+      a.addEventListener("focus", () => moveNavPill(a, true));
     });
-    navLinks.addEventListener("mouseleave", () => moveNavPill(getActiveNav()));
+    navLinks.addEventListener("pointermove", (e) => {
+      if (window.innerWidth <= NAV_COLLAPSE_W || !hasAnyFinePointer()) return;
+      const pr = navPill.getBoundingClientRect();
+      navPill.style.setProperty("--lx", (e.clientX - pr.left).toFixed(1) + "px");
+      navPill.style.setProperty("--ly", (e.clientY - pr.top).toFixed(1) + "px");
+    }, { passive: true });
+    navLinks.addEventListener("pointerdown", (e) => {
+      if (window.innerWidth <= NAV_COLLAPSE_W) return;
+      npLens = true;
+      const nr = navLinks.getBoundingClientRect();
+      const px = e.clientX - nr.left;
+      npPull = Math.max(-28, Math.min(28, px - (npTargetX + npTargetW / 2)) * 0.35);
+      wakeNavPill();
+    });
+    window.addEventListener("pointerup", () => {
+      if (npPull !== 0) { npPull = 0; wakeNavPill(); }
+    });
+    navLinks.addEventListener("mouseleave", () => {
+      npPull = 0;
+      navAnchors.forEach((a) => a.classList.remove("is-lens-over"));
+      moveNavPill(getActiveNav(), false);
+    });
 
     const spyAnchors = navAnchors.filter((a) => (a.getAttribute("href") || "").startsWith("#"));
     const spyEls = spyAnchors.map((a) => document.getElementById(a.getAttribute("href").slice(1))).filter(Boolean);
@@ -325,8 +453,8 @@
     const btn = e.target.closest(".btn-primary");
     if (btn) {
       const r = btn.getBoundingClientRect();
-      btn.style.setProperty("--sx", (e.clientX - r.left).toFixed(1) + "px");
-      btn.style.setProperty("--sy", (e.clientY - r.top).toFixed(1) + "px");
+      btn.style.setProperty("--lg-x", (e.clientX - r.left).toFixed(1) + "px");
+      btn.style.setProperty("--lg-y", (e.clientY - r.top).toFixed(1) + "px");
     }
     const hz = e.target.closest(".footer-horizon, .site-footer");
     if (hz) {
@@ -546,12 +674,42 @@
 
   const segSwitch = document.querySelector(".seg-switch");
   let segThumb = null;
+  const sgX = { v: 3, s: 0 }, sgW = { v: 100, s: 0 }, sgP = { v: 0, s: 0 };
+  let sgTX = 3, sgTW = 100, sgLens = false, sgReady = false, sgRaf = 0, sgLast = 0;
+  const renderSeg = () => {
+    if (!segThumb) return;
+    const p = Math.max(0, sgP.v);
+    const w = sgW.v + p * 6;
+    const h = 32 + p * 4;
+    const x = sgX.v - (w - sgW.v) / 2;
+    const y = -(h - 32) / 2;
+    segThumb.style.width = w.toFixed(1) + "px";
+    segThumb.style.height = h.toFixed(1) + "px";
+    segThumb.style.transform = "translate3d(" + x.toFixed(1) + "px," + y.toFixed(1) + "px,0)";
+    segThumb.classList.toggle("is-lens", p > 0.15);
+  };
+  const tickSeg = (now) => {
+    const dt = Math.min(0.032, Math.max(0.001, (now - sgLast) / 1000));
+    sgLast = now;
+    for (let i = 0; i < 4; i++) {
+      const h = dt / 4;
+      springStep(sgX, sgTX, 320, 36, h);
+      springStep(sgW, sgTW, 320, 36, h);
+      springStep(sgP, sgLens ? 1 : 0, 600, 49, h);
+    }
+    renderSeg();
+    if (springSettled(sgX, sgTX, 0.2) && springSettled(sgW, sgTW, 0.2) && springSettled(sgP, sgLens ? 1 : 0)) {
+      sgRaf = 0; return;
+    }
+    sgRaf = requestAnimationFrame(tickSeg);
+  };
   const syncSegThumb = () => {
     if (!segSwitch || !segThumb) return;
     const act = Array.from(srcBtns).find((b) => b.classList.contains("active"));
     if (!act) return;
-    segThumb.style.width = act.offsetWidth + "px";
-    segThumb.style.transform = "translate3d(" + (act.offsetLeft - 3) + "px, 0, 0)";
+    sgTX = act.offsetLeft; sgTW = act.offsetWidth;
+    if (!sgReady) { sgX.v = sgTX; sgW.v = sgTW; sgReady = true; renderSeg(); return; }
+    if (!sgRaf) { sgLast = performance.now(); sgRaf = requestAnimationFrame(tickSeg); }
   };
   if (segSwitch && srcBtns.length) {
     segSwitch.classList.add("has-thumb");
@@ -561,6 +719,8 @@
     segSwitch.prepend(segThumb);
     requestAnimationFrame(syncSegThumb);
     window.addEventListener("resize", () => requestAnimationFrame(syncSegThumb));
+    segSwitch.addEventListener("pointerdown", () => { sgLens = true; if (!sgRaf) { sgLast = performance.now(); sgRaf = requestAnimationFrame(tickSeg); } });
+    window.addEventListener("pointerup", () => { if (sgLens) { sgLens = false; if (!sgRaf) { sgLast = performance.now(); sgRaf = requestAnimationFrame(tickSeg); } } });
   }
 
   srcBtns.forEach((b) => b.addEventListener("click", () => {
