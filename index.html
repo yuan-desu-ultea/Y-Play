@@ -28,9 +28,9 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@500;600&display=swap" />
   <script>
-    (function(){try{var t=localStorage.getItem("yplay_site_theme");if(t!=="dark"&&t!=="light"&&t!=="mono"){t=window.matchMedia&&window.matchMedia("(prefers-color-scheme: light)").matches?"light":"dark";}document.documentElement.setAttribute("data-theme",t);var m=document.querySelector('meta[name="theme-color"]');if(m)m.setAttribute("content",t==="light"?"#ffffff":"#000000");}catch(e){}})();
+    (function(){try{var t=localStorage.getItem("yplay_site_theme");if(t!=="dark"&&t!=="light"){t=window.matchMedia&&window.matchMedia("(prefers-color-scheme: light)").matches?"light":"dark";}document.documentElement.setAttribute("data-theme",t);var m=document.querySelector('meta[name="theme-color"]');if(m)m.setAttribute("content",t==="light"?"#ffffff":"#000000");}catch(e){}})();
   </script>
-  <link rel="stylesheet" href="assets/site.css?v=20261230b" />
+  <link rel="stylesheet" href="assets/site.css?v=20261230d" />
 
   <script type="application/ld+json">
   {
@@ -344,7 +344,7 @@
         </div>
 
         <div class="gallery-meta">
-          <span class="meta-line" id="shotMatchCount" aria-live="polite">Showing 12 of 12 screens</span>
+          <span class="meta-line" id="shotMatchCount" aria-live="polite">Showing 11 of 11 screens</span>
         </div>
 
         <div class="shots-rail" id="shotsRail">
@@ -385,10 +385,6 @@
             <div class="shot-frame"><img src="assets/screenshots/thumbs/home_light.jpg" data-full-src="assets/screenshots/home_light.jpg" alt="AUNIX Light Hero theme capture" width="540" height="1200" loading="lazy" decoding="async" /></div>
             <div class="shot-cap"><strong>Light Hero</strong><span>Crisp daylight theme</span></div>
           </button>
-          <button class="shot-card" type="button" data-shot-src="live" data-shot-cat="social">
-            <div class="shot-frame"><img src="assets/screenshots/thumbs/home_mono.jpg" data-full-src="assets/screenshots/home_mono.jpg" alt="AUNIX Mono OLED theme capture" width="540" height="1200" loading="lazy" decoding="async" /></div>
-            <div class="shot-cap"><strong>Mono OLED</strong><span>High-contrast black &amp; white</span></div>
-          </button>
           <button class="shot-card" type="button" data-shot-src="live" data-shot-cat="settings">
             <div class="shot-frame"><img src="assets/screenshots/thumbs/settings.jpg" data-full-src="assets/screenshots/settings.jpg" alt="AUNIX Settings capture" width="540" height="1200" loading="lazy" decoding="async" /></div>
             <div class="shot-cap"><strong>Settings</strong><span>Grouped OLED preferences</span></div>
@@ -423,10 +419,6 @@
             <div class="shot-frame"><img src="assets/mockups/theme_light.jpg" alt="AUNIX Light Hero mockup" width="460" height="995" loading="lazy" decoding="async" /></div>
             <div class="shot-cap"><strong>Light Hero (Mockup)</strong><span>Daylight high contrast</span></div>
           </button>
-          <button class="shot-card" type="button" hidden data-shot-src="mockups" data-shot-cat="social">
-            <div class="shot-frame"><img src="assets/mockups/theme_mono.jpg" alt="AUNIX Mono OLED mockup" width="460" height="995" loading="lazy" decoding="async" /></div>
-            <div class="shot-cap"><strong>Mono OLED (Mockup)</strong><span>Minimal monochrome</span></div>
-          </button>
           <button class="shot-card" type="button" hidden data-shot-src="mockups" data-shot-cat="settings">
             <div class="shot-frame"><img src="assets/mockups/appearance.jpg" alt="AUNIX Appearance mockup" width="440" height="952" loading="lazy" decoding="async" /></div>
             <div class="shot-cap"><strong>Appearance (Mockup)</strong><span>Theme &amp; accent list</span></div>
@@ -436,9 +428,8 @@
         <div class="theme-bar">
           <span class="meta-line">Preview site &amp; app appearance</span>
           <div class="theme-pills" role="group" aria-label="Theme switcher">
-            <button class="theme-tile" type="button" data-set-theme="dark"><i class="t-dot t-dark"></i>Dark OLED</button>
-            <button class="theme-tile" type="button" data-set-theme="light"><i class="t-dot t-light"></i>Light Hero</button>
-            <button class="theme-tile" type="button" data-set-theme="mono"><i class="t-dot t-mono"></i>Mono OLED</button>
+            <button class="theme-tile" type="button" data-set-theme="dark"><i class="t-dot t-dark"></i>Dark</button>
+            <button class="theme-tile" type="button" data-set-theme="light"><i class="t-dot t-light"></i>Light</button>
           </div>
         </div>
       </div>
@@ -771,6 +762,6 @@
   </div>
 
   <div class="sr-only" role="status" aria-live="polite" id="a11yAnnouncer"></div>
-  <script src="assets/site.js?v=20261230b" defer></script>
+  <script src="assets/site.js?v=20261230d" defer></script>
 </body>
 </html>

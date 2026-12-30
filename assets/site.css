@@ -102,43 +102,6 @@
   --warn-border: rgba(217, 119, 6, 0.30);
 }
 
-[data-theme="mono"] {
-  color-scheme: dark;
-  --bg: #000000;
-  --surface: #0c0c0c;
-  --surface-2: #161616;
-  --surface-well: #1a1a1a;
-  --surface-hover: #262626;
-  --surface-nav: rgba(0, 0, 0, 0.98);
-  --surface-input: #121212;
-  --divider: rgba(255, 255, 255, 0.16);
-  --divider-soft: rgba(255, 255, 255, 0.09);
-  --border-strong: rgba(255, 255, 255, 0.34);
-
-  --text: #ffffff;
-  --text-2: rgba(255, 255, 255, 0.80);
-  --muted: rgba(255, 255, 255, 0.62);
-  --muted-dim: rgba(255, 255, 255, 0.48);
-
-  --cta-bg: #ffffff;
-  --cta-fg: #000000;
-  --cta-hover: #d4d4d4;
-
-  --accent: #ffffff;
-  --accent-text: #ffffff;
-  --accent-soft: rgba(255, 255, 255, 0.12);
-  --accent-border: rgba(255, 255, 255, 0.38);
-
-  --ok: #ffffff;
-  --ok-text: #ffffff;
-  --ok-soft: rgba(255, 255, 255, 0.12);
-  --ok-border: rgba(255, 255, 255, 0.34);
-  --warn: #ffffff;
-  --warn-text: #ffffff;
-  --warn-soft: rgba(255, 255, 255, 0.12);
-  --warn-border: rgba(255, 255, 255, 0.34);
-}
-
 /* ==========================================================================
    Base & Reset
    ========================================================================== */
@@ -235,13 +198,54 @@ a { color: inherit; }
   }
 }
 
-/* View Transitions Radial Theme Wipe */
+/* View Transitions Radial Theme Wipe — exact furthest-corner sweep from tap point */
 ::view-transition-old(root),
 ::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
-::view-transition-new(root) { animation: themeWipe 480ms var(--ease-ed) both; }
+::view-transition-old(root) { z-index: 1; }
+::view-transition-new(root) {
+  z-index: 2;
+  animation: themeWipe 640ms cubic-bezier(0.4, 0, 0.2, 1) both;
+}
 @keyframes themeWipe {
-  from { clip-path: circle(0% at var(--vt-x, 50%) var(--vt-y, 50%)); }
-  to   { clip-path: circle(150% at var(--vt-x, 50%) var(--vt-y, 50%)); }
+  from { clip-path: circle(0px at var(--vt-x, 50%) var(--vt-y, 50%)); }
+  to   { clip-path: circle(var(--vt-r, 150vmax) at var(--vt-x, 50%) var(--vt-y, 50%)); }
+}
+
+/* Expanding ripple ring synced with Dark <-> Light toggle */
+.theme-wave-ring {
+  position: fixed;
+  width: 24px;
+  height: 24px;
+  border-radius: 999px;
+  border: 2px solid var(--accent);
+  pointer-events: none;
+  z-index: 9999;
+  transform: translate(-50%, -50%) scale(0.4);
+  opacity: 0.85;
+  animation: themeRing 620ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+@keyframes themeRing {
+  0%   { transform: translate(-50%, -50%) scale(0.4); opacity: 0.85; }
+  100% { transform: translate(-50%, -50%) scale(5.5); opacity: 0; }
+}
+
+/* Fallback radial fill overlay if View Transitions API is unavailable */
+.theme-wave-fallback {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 9998;
+  animation: themeWipe 640ms cubic-bezier(0.4, 0, 0.2, 1) forwards;
+}
+
+.icon-btn.is-theme-pulsing {
+  animation: themeBtnPop 420ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+@keyframes themeBtnPop {
+  0%   { transform: scale(1); }
+  35%  { transform: scale(0.84) rotate(-18deg); }
+  75%  { transform: scale(1.1) rotate(8deg); }
+  100% { transform: scale(1) rotate(0deg); }
 }
 
 /* ==========================================================================
@@ -305,9 +309,6 @@ a { color: inherit; }
   background: var(--accent);
   box-shadow: 0 0 0 0 rgba(229, 9, 36, 0.55);
   animation: liveDot 2.4s ease-out infinite;
-}
-[data-theme="mono"] .status-dot.is-live {
-  box-shadow: 0 0 0 0 rgba(255, 255, 255, 0.45);
 }
 @keyframes liveDot {
   0%   { box-shadow: 0 0 0 0 rgba(229, 9, 36, 0.45); }
@@ -435,19 +436,16 @@ a { color: inherit; }
 .menu-toggle.is-open .morph-menu i:nth-child(2) { opacity: 0; transform: scaleX(0.2); }
 .menu-toggle.is-open .morph-menu i:nth-child(3) { transform: translateY(-6px) rotate(-45deg); }
 
-/* Morphing theme icon */
+/* Morphing theme icon (Sun <-> Moon spring) */
 .theme-morph { position: relative; width: 18px; height: 18px; display: inline-block; }
 .theme-morph svg {
   position: absolute; inset: 0; width: 18px; height: 18px;
-  transition: opacity 240ms var(--ease-ed), transform 320ms var(--ease-ed);
+  transition: opacity 320ms var(--ease-ed), transform 480ms cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 .theme-morph .ico-sun { opacity: 1; transform: rotate(0deg) scale(1); }
-.theme-morph .ico-moon, .theme-morph .ico-mono { opacity: 0; transform: rotate(-90deg) scale(0.5); }
-[data-theme="light"] .theme-morph .ico-sun { opacity: 0; transform: rotate(90deg) scale(0.5); }
+.theme-morph .ico-moon { opacity: 0; transform: rotate(-120deg) scale(0.35); }
+[data-theme="light"] .theme-morph .ico-sun { opacity: 0; transform: rotate(120deg) scale(0.35); }
 [data-theme="light"] .theme-morph .ico-moon { opacity: 1; transform: rotate(0deg) scale(1); }
-[data-theme="mono"] .theme-morph .ico-sun,
-[data-theme="mono"] .theme-morph .ico-moon { opacity: 0; transform: rotate(90deg) scale(0.5); }
-[data-theme="mono"] .theme-morph .ico-mono { opacity: 1; transform: rotate(0deg) scale(1); }
 
 /* Desktop-only hover interactions */
 @media (hover: hover) and (pointer: fine) {
@@ -511,7 +509,6 @@ a { color: inherit; }
   flex-shrink: 0;
 }
 .brand img { width: 24px; height: 24px; border-radius: 6px; }
-[data-theme="mono"] .brand img { filter: grayscale(1) contrast(1.1); }
 
 .nav-links {
   display: flex;
@@ -1117,7 +1114,6 @@ a { color: inherit; }
 .t-dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; border: 1px solid var(--border-strong); }
 .t-dark { background: #000000; }
 .t-light { background: #ffffff; }
-.t-mono { background: linear-gradient(90deg, #000 50%, #fff 50%); }
 
 /* ==========================================================================
    6. Download & Verify — Clean 2-Column Split + Progressive Disclosure
@@ -1690,7 +1686,6 @@ body.menu-open .to-top { opacity: 0 !important; pointer-events: none !important;
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
   .hero-intro > *, .bento-media img, .ed-media img, .scroll-progress,
-  .status-dot.is-live, .nav-links.open, .skel-line, .btn.is-loading::after,
-  ::view-transition-new(root) { animation: none !important; }
+  .status-dot.is-live, .nav-links.open, .skel-line, .btn.is-loading::after { animation: none !important; }
   *, *::before, *::after { transition-duration: 0.01ms !important; }
 }

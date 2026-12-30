@@ -1,6 +1,6 @@
 /* AUNIX Editorial Experience Engine (?v=20261230a)
    Calm OpenAI-inspired editorial UX + purposeful motion:
-   - View Transitions radial theme switcher (Dark OLED / Light Hero / Mono OLED)
+   - View Transitions radial Dark / Light theme wipe (tap-origin circle + spring icon)
    - Desktop-only restrained magnetic CTAs + virtual keyboard suppression
    - Clean 860px drawer with focus trap & scroll-spy
    - Interactive 5-space showcase (crossfade + keyboard nav)
@@ -42,10 +42,10 @@
   });
 
   /* ------------------------------------------------------------------
-     1. Animated 3-Theme Switcher (View Transitions radial wipe)
+     1. Animated Dark / Light Theme Switcher (Radial Wipe + Spring Morph)
      ------------------------------------------------------------------ */
-  const THEMES = ["dark", "light", "mono"];
-  const THEME_COLORS = { dark: "#000000", light: "#ffffff", mono: "#000000" };
+  const THEMES = ["dark", "light"];
+  const THEME_COLORS = { dark: "#000000", light: "#ffffff" };
   const metaTheme = document.querySelector('meta[name="theme-color"]');
   const themeBtn = document.getElementById("themeToggle");
   const themeTiles = document.querySelectorAll("[data-set-theme]");
@@ -53,6 +53,7 @@
   try {
     const saved = localStorage.getItem("yplay_site_theme");
     if (THEMES.includes(saved)) initialTheme = saved;
+    else if (saved === "mono") { initialTheme = "dark"; localStorage.setItem("yplay_site_theme", "dark"); }
     else if (window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches) initialTheme = "light";
   } catch (e) {}
 
@@ -67,26 +68,56 @@
       t.setAttribute("aria-pressed", String(cur));
     });
     if (themeBtn) {
-      const label = next === "dark" ? "Dark" : next === "light" ? "Light" : "Mono";
-      const nxt = THEMES[(THEMES.indexOf(next) + 1) % THEMES.length];
+      const label = next === "dark" ? "Dark" : "Light";
+      const nxt = next === "dark" ? "light" : "dark";
       themeBtn.setAttribute("aria-label", "Theme: " + label + " — switch to " + nxt);
       themeBtn.setAttribute("title", "Theme: " + label + " (click for " + nxt + ")");
     }
   }
 
+  function spawnRing(x, y) {
+    const ring = document.createElement("div");
+    ring.className = "theme-wave-ring";
+    ring.style.left = x + "px";
+    ring.style.top = y + "px";
+    document.body.appendChild(ring);
+    setTimeout(() => ring.remove(), 660);
+  }
+
   function applyTheme(next, originEl) {
     if (!THEMES.includes(next)) return;
     if (root.getAttribute("data-theme") === next) return;
-    if (!isReduced() && document.startViewTransition) {
+
+    const rect = originEl ? originEl.getBoundingClientRect() : { left: window.innerWidth - 60, top: 32, width: 0, height: 0 };
+    const x = Math.round(rect.left + rect.width / 2);
+    const y = Math.round(rect.top + rect.height / 2);
+    const maxR = Math.ceil(Math.hypot(Math.max(x, window.innerWidth - x), Math.max(y, window.innerHeight - y))) + 12;
+    root.style.setProperty("--vt-x", x + "px");
+    root.style.setProperty("--vt-y", y + "px");
+    root.style.setProperty("--vt-r", maxR + "px");
+
+    if (themeBtn) {
+      themeBtn.classList.remove("is-theme-pulsing");
+      void themeBtn.offsetWidth;
+      themeBtn.classList.add("is-theme-pulsing");
+    }
+
+    spawnRing(x, y);
+
+    if (document.startViewTransition) {
       try {
-        const rect = originEl ? originEl.getBoundingClientRect() : { left: window.innerWidth - 60, top: 32, width: 0, height: 0 };
-        root.style.setProperty("--vt-x", Math.round(rect.left + rect.width / 2) + "px");
-        root.style.setProperty("--vt-y", Math.round(rect.top + rect.height / 2) + "px");
         document.startViewTransition(() => commitTheme(next));
         return;
       } catch (e) {}
     }
-    commitTheme(next);
+
+    // Smooth radial overlay fallback when View Transitions API is unavailable
+    const wave = document.createElement("div");
+    wave.className = "theme-wave-fallback";
+    wave.style.background = THEME_COLORS[next];
+    document.body.appendChild(wave);
+    setTimeout(() => commitTheme(next), 280);
+    setTimeout(() => wave.remove(), 680);
   }
 
   if (themeBtn) {
@@ -94,11 +125,10 @@
       '<span class="theme-morph" aria-hidden="true">' +
         '<svg class="ico-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32l1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41m11.32-11.32l1.41-1.41"/></svg>' +
         '<svg class="ico-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>' +
-        '<svg class="ico-mono" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 0 0 18z" fill="currentColor"/></svg>' +
       "</span>";
     themeBtn.addEventListener("click", () => {
       const cur = root.getAttribute("data-theme") || "dark";
-      applyTheme(THEMES[(THEMES.indexOf(cur) + 1) % THEMES.length], themeBtn);
+      applyTheme(cur === "dark" ? "light" : "dark", themeBtn);
     });
   }
   themeTiles.forEach((btn) => btn.addEventListener("click", () => applyTheme(btn.getAttribute("data-set-theme"), btn)));
