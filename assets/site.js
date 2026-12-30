@@ -371,7 +371,7 @@
         navDisp: document.getElementById("lgNavDisp"),
         segDisp: document.getElementById("lgSegDisp")
       };
-      const dispUrl = buildCapsuleDisplacementUrl(256, 96, 0.36);
+      const dispUrl = buildCapsuleDisplacementUrl(512, 128, 0.24);
       const ns = "http://www.w3.org/2000/svg";
       const svg = document.createElementNS(ns, "svg");
       svg.id = "lgRefractSvg";
@@ -413,11 +413,11 @@
 
     const renderNavPill = () => {
       const p = Math.max(0, npP.v);
-      const vel = Math.min(Math.abs(npX.s) / 1400, 0.28);
+      const vel = Math.min(Math.abs(npX.s) / 1400, 0.24);
       const over = 20 * Math.tanh(npT.v / 60);
-      const w = Math.max(40, npW.v + p * 18 + Math.abs(over) * 0.7 - vel * 12);
-      const h = 36 + p * 14 - Math.abs(over) * 0.16;
-      const dx = npX.v + over * 0.38 - (w - npW.v) / 2;
+      const w = Math.max(40, npW.v + p * 10 + Math.abs(over) * 0.55 - vel * 10);
+      const h = 36 + p * 8 - Math.abs(over) * 0.12;
+      const dx = npX.v + over * 0.32 - (w - npW.v) / 2;
       const dy = -(h - 36) / 2;
       const tf = "translate3d(" + dx.toFixed(1) + "px," + dy.toFixed(1) + "px,0)";
       navPill.style.width = w.toFixed(1) + "px";
@@ -429,9 +429,9 @@
       navLens.style.width = w.toFixed(1) + "px";
       navLens.style.height = h.toFixed(1) + "px";
       navLens.style.transform = tf;
-      navLens.classList.toggle("is-active", p > 0.06 && npTargetW > 0);
+      navLens.classList.toggle("is-active", p > 0.08 && npTargetW > 0);
       if (lgFilters.navDisp) {
-        lgFilters.navDisp.setAttribute("scale", (p * 28).toFixed(1));
+        lgFilters.navDisp.setAttribute("scale", (p * 9).toFixed(1));
       }
     };
     const tickNavPill = (now) => {
@@ -754,8 +754,8 @@
   const renderSeg = () => {
     if (!segThumb) return;
     const p = Math.max(0, sgP.v);
-    const w = sgW.v + p * 12;
-    const h = 32 + p * 10;
+    const w = sgW.v + p * 6;
+    const h = 32 + p * 5;
     const x = sgX.v - (w - sgW.v) / 2;
     const y = -(h - 32) / 2;
     const tf = "translate3d(" + x.toFixed(1) + "px," + y.toFixed(1) + "px,0)";
@@ -769,7 +769,7 @@
       segLensEl.style.transform = tf;
       segLensEl.classList.toggle("is-active", p > 0.08);
       const sd = document.getElementById("lgSegDisp");
-      if (sd) sd.setAttribute("scale", (p * 24).toFixed(1));
+      if (sd) sd.setAttribute("scale", (p * 6.5).toFixed(1));
     }
   };
   const tickSeg = (now) => {
