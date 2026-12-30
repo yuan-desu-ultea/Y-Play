@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="color-scheme" content="dark light" />
+  <meta name="theme-color" content="#000000" />
+  <title>AUNIX Releases &amp; SHA-256 Archive</title>
+  <meta name="description" content="Download AUNIX v1.8.1-Stable signed Android APKs for arm64-v8a, armeabi-v7a, x86_64, x86, and Universal builds with published SHA-256 checksums and full GitHub release history." />
+  <link rel="canonical" href="https://yuan-desu-ultea.github.io/Y-Play/releases.html" />
+  <link rel="icon" type="image/svg+xml" href="assets/aunix-logo.svg?v=20261228k" />
+  <link rel="apple-touch-icon" href="assets/aunix-icon-512.png" />
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@500;600&display=swap" />
+  <script>
+    (function(){try{var t=localStorage.getItem("yplay_site_theme");if(t!=="dark"&&t!=="light"&&t!=="mono"){t=window.matchMedia&&window.matchMedia("(prefers-color-scheme: light)").matches?"light":"dark";}document.documentElement.setAttribute("data-theme",t);var m=document.querySelector('meta[name="theme-color"]');if(m)m.setAttribute("content",t==="light"?"#ffffff":"#000000");}catch(e){}})();
+  </script>
+  <link rel="stylesheet" href="assets/site.css?v=20261230b" />
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to releases</a>
+
+  <header class="site-header" id="siteHeader">
+    <nav class="nav-inner" aria-label="Primary navigation">
+      <a class="brand" href="index.html">
+        <img src="assets/aunix-logo.svg?v=20261228k" alt="AUNIX logo" width="24" height="24" />
+        <span>AUNIX</span>
+      </a>
+
+      <ul class="nav-links" id="navLinks">
+        <li><a href="index.html#showcase">Overview</a></li>
+        <li><a href="index.html#capabilities">Capabilities</a></li>
+        <li><a href="index.html#twins">TWINS</a></li>
+        <li><a href="index.html#screenshots">Screens</a></li>
+        <li><a href="releases.html" aria-current="page">Releases</a></li>
+        <li><a href="faq.html">FAQ</a></li>
+        <li class="mobile-nav-cta"><a class="btn btn-primary" href="index.html#download">Download AUNIX</a></li>
+      </ul>
+
+      <div class="nav-actions">
+        <a class="icon-btn" href="https://github.com/yuan-desu-ultea/Y-Play" aria-label="AUNIX on GitHub" title="GitHub">
+          <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 0 0-3.16 19.49c.5.09.68-.22.68-.48v-1.7c-2.78.6-3.37-1.18-3.37-1.18-.45-1.15-1.11-1.46-1.11-1.46-.91-.62.07-.61.07-.61 1 .07 1.53 1.03 1.53 1.03.9 1.53 2.35 1.09 2.92.83.09-.65.35-1.09.63-1.34-2.22-.25-4.56-1.11-4.56-4.95 0-1.09.39-1.99 1.03-2.69-.1-.25-.45-1.27.1-2.65 0 0 .84-.27 2.75 1.02a9.6 9.6 0 0 1 5 0c1.91-1.29 2.75-1.02 2.75-1.02.55 1.38.2 2.4.1 2.65.64.7 1.03 1.6 1.03 2.69 0 3.85-2.34 4.7-4.57 4.94.36.31.68.92.68 1.85v2.75c0 .27.18.58.69.48A10 10 0 0 0 12 2Z"/></svg>
+        </a>
+        <button class="icon-btn" id="themeToggle" type="button" aria-label="Switch theme"></button>
+        <a class="btn btn-primary btn-sm" href="index.html#download">Download</a>
+        <button class="icon-btn menu-toggle" id="menuToggle" type="button" aria-label="Toggle menu" aria-expanded="false" aria-controls="navLinks">
+          <span class="morph-menu" aria-hidden="true"><i></i><i></i><i></i></span>
+        </button>
+      </div>
+    </nav>
+  </header>
+
+  <main id="main">
+    <section class="subpage-hero">
+      <div class="wrap">
+        <span class="meta-line" style="display:inline-flex;align-items:center;gap:8px;margin-bottom:14px">
+          <span class="status-dot is-live" aria-hidden="true"></span>
+          <span data-ver-label>v1.8.1-Stable</span> &middot; <span class="tnum" data-ver-code>Build 22</span> &middot; <span data-ver-date>29 Dec 2026</span>
+        </span>
+        <h1 class="h1">Releases &amp; checksums</h1>
+        <p class="lead" style="margin-top:14px">Signed Android builds hydrated live from <code>version.json</code> and GitHub Releases, with SHA-256 verification digests.</p>
+      </div>
+    </section>
+
+    <section class="ed-section--tight">
+      <div class="wrap">
+        <h2 class="section-title" style="margin-bottom:18px">Latest APK checksums</h2>
+        <div class="abi-table-wrap">
+          <table class="abi-table">
+            <thead>
+              <tr><th>Build</th><th>Size</th><th>Full SHA-256</th><th>Action</th></tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>arm64-v8a</strong></td>
+                <td class="tnum" data-arm-size>63.4 MB</td>
+                <td><code class="mono" style="font-size:12px" data-arm-sha>a3aece269d798870cc4a510331efc8b0bbe04bdccee7fc45b08640464b046da0</code> <button class="copy-btn" type="button" data-arm-sha-copy data-copy="a3aece269d798870cc4a510331efc8b0bbe04bdccee7fc45b08640464b046da0"><span>Copy</span></button></td>
+                <td><a class="rel-link" data-arm-url href="https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.8.1-Stable/aunix-v1.8.1-Stable-arm64-v8a-release-signed.apk">APK &rarr;</a></td>
+              </tr>
+              <tr>
+                <td><strong>Universal</strong></td>
+                <td class="tnum" data-univ-size>202.1 MB</td>
+                <td><code class="mono" style="font-size:12px" data-univ-sha>4c948846626b41f9637ec4b3849a21dd73ceee61be9e3f1fbe4d24fbac746317</code> <button class="copy-btn" type="button" data-univ-sha-copy data-copy="4c948846626b41f9637ec4b3849a21dd73ceee61be9e3f1fbe4d24fbac746317"><span>Copy</span></button></td>
+                <td><a class="rel-link" data-univ-url href="https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.8.1-Stable/aunix-v1.8.1-Stable-universal-release-signed.apk">APK &rarr;</a></td>
+              </tr>
+              <tr>
+                <td>armeabi-v7a</td>
+                <td class="tnum" data-v7a-size>57.1 MB</td>
+                <td><code class="mono" style="font-size:12px" data-v7a-sha>b007d548911798cf233793d0f2c1f847651c822edab3bbd53655fbba1ad3f4ed</code> <button class="copy-btn" type="button" data-v7a-sha-copy data-copy="b007d548911798cf233793d0f2c1f847651c822edab3bbd53655fbba1ad3f4ed"><span>Copy</span></button></td>
+                <td><a class="rel-link" data-v7a-url href="https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.8.1-Stable/aunix-v1.8.1-Stable-armeabi-v7a-release-signed.apk">APK &rarr;</a></td>
+              </tr>
+              <tr>
+                <td>x86_64</td>
+                <td class="tnum" data-x64-size>66.3 MB</td>
+                <td><code class="mono" style="font-size:12px" data-x64-sha>1aba119d65c0a649ce40394e3b78b9444842378068f16b55489493a86cedc316</code> <button class="copy-btn" type="button" data-x64-sha-copy data-copy="1aba119d65c0a649ce40394e3b78b9444842378068f16b55489493a86cedc316"><span>Copy</span></button></td>
+                <td><a class="rel-link" data-x64-url href="https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.8.1-Stable/aunix-v1.8.1-Stable-x86_64-release-signed.apk">APK &rarr;</a></td>
+              </tr>
+              <tr>
+                <td>x86</td>
+                <td class="tnum" data-x86-size>62.1 MB</td>
+                <td><code class="mono" style="font-size:12px" data-x86-sha>953949c73021d2fadee1792bdaf928c1dc602bd1962aa7a8c9148d78b1005bdb</code> <button class="copy-btn" type="button" data-x86-sha-copy data-copy="953949c73021d2fadee1792bdaf928c1dc602bd1962aa7a8c9148d78b1005bdb"><span>Copy</span></button></td>
+                <td><a class="rel-link" data-x86-url href="https://github.com/yuan-desu-ultea/Y-Play/releases/download/v1.8.1-Stable/aunix-v1.8.1-Stable-x86-release-signed.apk">APK &rarr;</a></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h2 class="section-title" style="margin:48px 0 14px">Release notes</h2>
+        <ul class="notes-list" id="releaseNotesList">
+          <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 4.5 4.5L19 7"/></svg><span>Full AUNIX rebrand across UI, fonts (Plus Jakarta Sans, Inter, JetBrains Mono), satin crimson A x X adaptive launcher icon, OLED Dark / Light Hero / Mono OLED themes, Dev Card, and PNG share card renderer.</span></li>
+          <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 4.5 4.5L19 7"/></svg><span>5-page full-accent animated onboarding with clean white logo mark, redesigned square-PFP Profile, matching Friend Profile, enlarged left-aligned XiTrue heatmap, and simplified Tasks &amp; top-aligned Ranks pager.</span></li>
+        </ul>
+
+        <h2 class="section-title" style="margin:48px 0 14px">All published releases</h2>
+        <p class="meta-line" id="liveReleasesInfo" style="margin-bottom:14px">Fetching GitHub Releases&hellip;</p>
+        <div class="skel-bar" id="relHistorySkel" hidden aria-hidden="true">
+          <div class="skel-line" style="width:94%"></div>
+          <div class="skel-line" style="width:88%"></div>
+          <div class="skel-line" style="width:80%"></div>
+        </div>
+        <div class="rel-list" id="releasesFullList">
+          <div class="rel-row"><span class="rel-tag">v1.8.1-Stable</span><span class="rel-date">2026-12-29</span><span class="rel-title">AUNIX v1.8.1-Stable (Build 22)</span><a class="rel-link" href="https://github.com/yuan-desu-ultea/Y-Play/releases/tag/v1.8.1-Stable">Release &rarr;</a></div>
+        </div>
+        <div class="rel-status-note" id="relHistoryStatus">Source: <a href="https://github.com/yuan-desu-ultea/Y-Play/releases">GitHub Releases</a></div>
+
+        <h2 class="section-title" style="margin:48px 0 10px">Verify locally</h2>
+        <pre class="code-block"><code>certutil -hashfile aunix-v1.8.1-Stable-arm64-v8a-release-signed.apk SHA256</code></pre>
+        <pre class="code-block"><code>sha256sum aunix-v1.8.1-Stable-arm64-v8a-release-signed.apk</code></pre>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer" id="siteFooter">
+    <div class="wrap">
+      <div class="footer-grid">
+        <div class="footer-col"><h3>Product</h3><ul><li><a href="index.html#showcase">Overview</a></li><li><a href="index.html#capabilities">Capabilities</a></li><li><a href="index.html#twins">TWINS Sync</a></li><li><a href="index.html#screenshots">Screens</a></li></ul></div>
+        <div class="footer-col"><h3>Download</h3><ul><li><a href="index.html#download">arm64-v8a</a></li><li><a href="index.html#download">Universal APK</a></li><li><a href="releases.html">Release archive</a></li><li><a href="version.json">OTA version.json</a></li></ul></div>
+        <div class="footer-col"><h3>Support</h3><ul><li><a href="faq.html">FAQ Center</a></li><li><a href="faq.html?q=TWINS">TWINS Help</a></li><li><a href="faq.html?q=DNS">DoH DNS Help</a></li><li><a href="index.html#feedback">Send feedback</a></li></ul></div>
+        <div class="footer-col"><h3>Verify</h3><ul><li><a href="releases.html">SHA-256 checksums</a></li><li><a href="https://github.com/yuan-desu-ultea/Y-Play/blob/main/SECURITY.md">Security Policy</a></li><li><a href="https://github.com/yuan-desu-ultea/Y-Play/blob/main/CHANGELOG.md">Changelog</a></li></ul></div>
+        <div class="footer-col"><h3>Project</h3><ul><li><a href="https://github.com/yuan-desu-ultea/Y-Play">GitHub Repo</a></li><li><a href="https://github.com/yuan-desu-ultea/Y-Play/releases">All Releases</a></li><li><a href="https://github.com/yuan-desu-ultea">Yuan Xieng</a></li></ul></div>
+      </div>
+      <div class="footer-bottom">
+        <span>&copy; 2026 AUNIX &middot; Kotlin &amp; Jetpack Compose &middot; Zero ads</span>
+        <span>Current Stable: <strong data-ver-label>v1.8.1-Stable</strong> (<span class="tnum" data-ver-code>Build 22</span>)</span>
+      </div>
+    </div>
+  </footer>
+
+  <div class="sr-only" role="status" aria-live="polite" id="a11yAnnouncer"></div>
+  <script src="assets/site.js?v=20261230b" defer></script>
+</body>
+</html>

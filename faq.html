@@ -6,7 +6,7 @@
   <title>FAQ &amp; Help Center — AUNIX for Android</title>
   <meta name="description" content="Search all 24 frequently asked questions about AUNIX v1.8.1-Stable across General, Installation, Downloads, Playback, Streaming, TWINS, Privacy &amp; Security, and Compatibility." />
   <meta name="robots" content="index, follow" />
-  <meta name="theme-color" content="#050505" />
+  <meta name="theme-color" content="#000000" />
   <meta name="color-scheme" content="dark light" />
   <link rel="canonical" href="https://yuan-desu-ultea.github.io/Y-Play/faq.html" />
   <link rel="icon" type="image/svg+xml" href="assets/aunix-logo.svg?v=20261228k" />
@@ -27,11 +27,11 @@
 
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&family=Plus+Jakarta+Sans:wght@700;800&display=swap" />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@500;600&display=swap" />
   <script>
-    (function(){try{var t=localStorage.getItem("yplay_site_theme");if(t!=="dark"&&t!=="light"&&t!=="mono"){t=window.matchMedia&&window.matchMedia("(prefers-color-scheme: light)").matches?"light":"dark";}document.documentElement.setAttribute("data-theme",t);var m=document.querySelector('meta[name="theme-color"]');if(m)m.setAttribute("content",t==="light"?"#f4f4f6":t==="mono"?"#000000":"#050505");}catch(e){}})();
+    (function(){try{var t=localStorage.getItem("yplay_site_theme");if(t!=="dark"&&t!=="light"&&t!=="mono"){t=window.matchMedia&&window.matchMedia("(prefers-color-scheme: light)").matches?"light":"dark";}document.documentElement.setAttribute("data-theme",t);var m=document.querySelector('meta[name="theme-color"]');if(m)m.setAttribute("content",t==="light"?"#ffffff":"#000000");}catch(e){}})();
   </script>
-  <link rel="stylesheet" href="assets/site.css?v=20261229e" />
+  <link rel="stylesheet" href="assets/site.css?v=20261230b" />
 
   <script type="application/ld+json">
   {
@@ -83,22 +83,22 @@
   <header class="site-header" id="siteHeader">
     <nav class="nav-inner" aria-label="Primary navigation">
       <a class="brand" href="index.html">
-        <img src="assets/aunix-logo.svg?v=20261228k" alt="AUNIX logo" width="28" height="28" />
+        <img src="assets/aunix-logo.svg?v=20261228k" alt="AUNIX logo" width="24" height="24" />
         <span>AUNIX</span>
       </a>
 
       <ul class="nav-links" id="navLinks">
-        <li><a href="index.html">Overview</a></li>
+        <li><a href="index.html#showcase">Overview</a></li>
+        <li><a href="index.html#capabilities">Capabilities</a></li>
         <li><a href="index.html#twins">TWINS</a></li>
-        <li><a href="index.html#features">Features</a></li>
         <li><a href="index.html#screenshots">Screens</a></li>
-        <li><a href="index.html#download">Download</a></li>
+        <li><a href="releases.html">Releases</a></li>
         <li><a href="faq.html" aria-current="page">FAQ</a></li>
         <li class="mobile-nav-cta"><a class="btn btn-primary" href="index.html#download" data-track-cta="faq_nav_mobile_download">Download AUNIX</a></li>
       </ul>
 
       <div class="nav-actions">
-        <a class="icon-btn nav-gh" href="https://github.com/yuan-desu-ultea/Y-Play" aria-label="AUNIX on GitHub" title="GitHub Repository" data-track-gh="faq_header">
+        <a class="icon-btn" href="https://github.com/yuan-desu-ultea/Y-Play" aria-label="AUNIX on GitHub" title="GitHub" data-track-gh="faq_header">
           <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 0 0-3.16 19.49c.5.09.68-.22.68-.48v-1.7c-2.78.6-3.37-1.18-3.37-1.18-.45-1.15-1.11-1.46-1.11-1.46-.91-.62.07-.61.07-.61 1 .07 1.53 1.03 1.53 1.03.9 1.53 2.35 1.09 2.92.83.09-.65.35-1.09.63-1.34-2.22-.25-4.56-1.11-4.56-4.95 0-1.09.39-1.99 1.03-2.69-.1-.25-.45-1.27.1-2.65 0 0 .84-.27 2.75 1.02a9.6 9.6 0 0 1 5 0c1.91-1.29 2.75-1.02 2.75-1.02.55 1.38.2 2.4.1 2.65.64.7 1.03 1.6 1.03 2.69 0 3.85-2.34 4.7-4.57 4.94.36.31.68.92.68 1.85v2.75c0 .27.18.58.69.48A10 10 0 0 0 12 2Z"/></svg>
         </a>
         <button class="icon-btn" id="themeToggle" type="button" aria-label="Switch theme"></button>
@@ -111,11 +111,11 @@
   </header>
 
   <main id="main">
-    <section class="faq-hero">
+    <section class="subpage-hero">
       <div class="wrap faq-single">
-        <div class="pill pill-accent" style="margin-bottom:14px">Help Center &middot; <span data-ver-label>v1.8.1-Stable</span></div>
+        <span class="meta-line" style="display:inline-flex;align-items:center;gap:8px;margin-bottom:14px"><span class="status-dot is-live" aria-hidden="true"></span>Help Center &middot; <span data-ver-label>v1.8.1-Stable</span></span>
         <h1 class="h1">Quick answers.</h1>
-        <p class="lead" style="margin-top:10px">Search all 24 answers across General, Installation, Downloads, Playback, Streaming, TWINS, Privacy &amp; Security, and Compatibility.</p>
+        <p class="lead" style="margin-top:12px">Search all 24 answers across General, Installation, Downloads, Playback, Streaming, TWINS, Privacy &amp; Security, and Compatibility.</p>
 
         <div class="faq-search-bar" role="search">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
@@ -137,22 +137,18 @@
           <button class="faq-chip" type="button" data-faq-chip="update">Update</button>
         </div>
 
-        <div class="faq-filter-row">
-          <div class="gallery-tabs" style="margin-bottom:0" role="group" aria-label="Filter by category (multi-select supported)">
-            <button class="tab-btn active" type="button" data-faq-cat="all" aria-pressed="true">All</button>
-            <button class="tab-btn" type="button" data-faq-cat="general" aria-pressed="false">General</button>
-            <button class="tab-btn" type="button" data-faq-cat="installation" aria-pressed="false">Installation</button>
-            <button class="tab-btn" type="button" data-faq-cat="downloads" aria-pressed="false">Downloads</button>
-            <button class="tab-btn" type="button" data-faq-cat="playback" aria-pressed="false">Playback</button>
-            <button class="tab-btn" type="button" data-faq-cat="streaming" aria-pressed="false">Streaming</button>
-            <button class="tab-btn" type="button" data-faq-cat="twins" aria-pressed="false">TWINS</button>
-            <button class="tab-btn" type="button" data-faq-cat="privacy" aria-pressed="false">Privacy</button>
-            <button class="tab-btn" type="button" data-faq-cat="compatibility" aria-pressed="false">Compatibility</button>
-          </div>
-          <div class="filter-meta">
-            <button class="filter-clear-btn" id="faqCatClear" type="button" hidden>Clear</button>
-            <span id="faqCount" class="faq-count tnum">24 answers</span>
-          </div>
+        <div class="faq-cats" role="group" aria-label="Filter by category (multi-select supported)">
+          <button class="faq-cat-pill active" type="button" data-faq-cat="all" aria-pressed="true">All</button>
+          <button class="faq-cat-pill" type="button" data-faq-cat="general" aria-pressed="false">General</button>
+          <button class="faq-cat-pill" type="button" data-faq-cat="installation" aria-pressed="false">Installation</button>
+          <button class="faq-cat-pill" type="button" data-faq-cat="downloads" aria-pressed="false">Downloads</button>
+          <button class="faq-cat-pill" type="button" data-faq-cat="playback" aria-pressed="false">Playback</button>
+          <button class="faq-cat-pill" type="button" data-faq-cat="streaming" aria-pressed="false">Streaming</button>
+          <button class="faq-cat-pill" type="button" data-faq-cat="twins" aria-pressed="false">TWINS</button>
+          <button class="faq-cat-pill" type="button" data-faq-cat="privacy" aria-pressed="false">Privacy</button>
+          <button class="faq-cat-pill" type="button" data-faq-cat="compatibility" aria-pressed="false">Compatibility</button>
+          <button class="filter-clear-btn" id="faqCatClear" type="button" hidden>Clear</button>
+          <span id="faqCount" class="meta-line tnum" style="margin-left:auto">24 answers</span>
         </div>
       </div>
     </section>
@@ -378,15 +374,13 @@
           </div>
         </section>
 
-        <div class="final-cta" style="margin-top:16px">
-          <div>
-            <h3 class="h3">Still stuck on something?</h3>
-            <p>Open a GitHub Issue with your Android version and AUNIX build number, or jump back to the Download Center.</p>
-          </div>
-          <div style="display:flex;gap:10px;flex-wrap:wrap">
+        <div class="closing-cta" style="padding:56px 0 12px">
+          <h3 class="h2">Still stuck on something?</h3>
+          <p class="lead">Open a GitHub Issue with your Android version and AUNIX build number, or jump to the Download Center.</p>
+          <div class="hero-cta">
             <a class="btn btn-primary" href="https://github.com/yuan-desu-ultea/Y-Play/issues/new?title=%5BFeedback%5D%20AUNIX%20v1.8.1-Stable" target="_blank" rel="noopener noreferrer" data-track-gh="faq_issue">Submit Feedback / Issue</a>
-            <a class="btn" href="index.html#reviews">Reviews</a>
-            <a class="btn" href="index.html#download">Download Center</a>
+            <a class="btn btn-secondary" href="releases.html">Release archive</a>
+            <a class="btn btn-ghost" href="index.html#download">Download Center &rarr;</a>
           </div>
         </div>
       </div>
@@ -396,21 +390,22 @@
   <footer class="site-footer" id="siteFooter">
     <div class="wrap">
       <div class="footer-grid">
-        <div class="footer-brand">
-          <a class="brand" href="index.html">
-            <img src="assets/aunix-logo.svg?v=20261228k" alt="AUNIX logo" width="24" height="24" />
-            <span>AUNIX</span>
-          </a>
-          <p>Native Android 10&ndash;16 video and audio player, offline muxed downloader, and TWINS watch party app by Yuan Xieng.</p>
-        </div>
         <div class="footer-col">
           <h3>Product</h3>
           <ul>
-            <li><a href="index.html#showcase">Showcase</a></li>
-            <li><a href="index.html#features">Features</a></li>
-            <li><a href="index.html#twins">TWINS</a></li>
-            <li><a href="index.html#view-map">View Map</a></li>
-            <li><a href="index.html#download">Download</a></li>
+            <li><a href="index.html#showcase">Overview</a></li>
+            <li><a href="index.html#capabilities">Capabilities</a></li>
+            <li><a href="index.html#twins">TWINS Sync</a></li>
+            <li><a href="index.html#screenshots">Screens</a></li>
+          </ul>
+        </div>
+        <div class="footer-col">
+          <h3>Download</h3>
+          <ul>
+            <li><a href="index.html#download">arm64-v8a</a></li>
+            <li><a href="index.html#download">Universal APK</a></li>
+            <li><a href="releases.html">Release archive</a></li>
+            <li><a href="version.json">OTA version.json</a></li>
           </ul>
         </div>
         <div class="footer-col">
@@ -418,6 +413,13 @@
           <ul>
             <li><a href="faq.html">FAQ Center</a></li>
             <li><a href="#report-bug">Troubleshooting</a></li>
+            <li><a href="index.html#feedback">Send feedback</a></li>
+          </ul>
+        </div>
+        <div class="footer-col">
+          <h3>Verify</h3>
+          <ul>
+            <li><a href="releases.html">SHA-256 checksums</a></li>
             <li><a href="https://github.com/yuan-desu-ultea/Y-Play/blob/main/CHANGELOG.md">Changelog</a></li>
             <li><a href="https://github.com/yuan-desu-ultea/Y-Play/blob/main/SECURITY.md">Security Policy</a></li>
           </ul>
@@ -427,19 +429,18 @@
           <ul>
             <li><a href="https://github.com/yuan-desu-ultea/Y-Play">GitHub Repo</a></li>
             <li><a href="https://github.com/yuan-desu-ultea/Y-Play/releases">All Releases</a></li>
-            <li><a href="version.json">OTA version.json</a></li>
             <li><a href="https://github.com/yuan-desu-ultea">Yuan Xieng</a></li>
           </ul>
         </div>
       </div>
       <div class="footer-bottom">
-        <span>&copy; 2026 AUNIX &middot; Kotlin &amp; Jetpack Compose</span>
+        <span>&copy; 2026 AUNIX &middot; Kotlin &amp; Jetpack Compose &middot; Zero ads</span>
         <span>Current Stable: <strong data-ver-label>v1.8.1-Stable</strong> (<span class="tnum" data-ver-code>Build 22</span>)</span>
       </div>
     </div>
   </footer>
 
   <div class="sr-only" role="status" aria-live="polite" id="a11yAnnouncer"></div>
-  <script src="assets/site.js?v=20261229e" defer></script>
+  <script src="assets/site.js?v=20261230b" defer></script>
 </body>
 </html>
