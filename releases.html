@@ -17,7 +17,7 @@
   <script>
     (function(){try{var t=localStorage.getItem("yplay_site_theme");if(t!=="dark"&&t!=="light"){t=window.matchMedia&&window.matchMedia("(prefers-color-scheme: light)").matches?"light":"dark";}document.documentElement.setAttribute("data-theme",t);var m=document.querySelector('meta[name="theme-color"]');if(m)m.setAttribute("content",t==="light"?"#ffffff":"#000000");}catch(e){}})();
   </script>
-  <link rel="stylesheet" href="assets/site.css?v=20261230l" />
+  <link rel="stylesheet" href="assets/site.css?v=20261230p" />
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to releases</a>
@@ -148,15 +148,51 @@
     </div>
     <div class="footer-horizon" aria-hidden="true">
       <div class="footer-horizon-glow"></div>
-      <div class="footer-wordmark">AUNIX</div>
-      <svg class="footer-ridge" viewBox="0 0 1440 120" preserveAspectRatio="none">
-        <path class="ridge-fill" d="M0,120 L0,86 Q340,18 720,58 Q1100,98 1440,34 L1440,120 Z"/>
-        <path class="ridge-rim" d="M0,86 Q340,18 720,58 Q1100,98 1440,34"/>
-      </svg>
+      <div class="footer-wordmark" id="footerWordmark">
+        <svg class="fw-defs" aria-hidden="true">
+          <defs>
+            <clipPath id="fwLiquidMask" clipPathUnits="objectBoundingBox">
+              <path id="fwWavePath" d="M0,1 L0,0.56 Q0.18,0.44 0.34,0.34 Q0.52,0.22 0.68,0.44 Q0.84,0.62 1,0.48 L1,1 Z"/>
+            </clipPath>
+            <filter id="fwMaskFeather" x="-5%" y="-30%" width="110%" height="160%">
+              <feGaussianBlur stdDeviation="0 0.022"/>
+            </filter>
+            <mask id="fwEdgeSoftMask" maskUnits="objectBoundingBox" maskContentUnits="objectBoundingBox">
+              <path id="fwMaskRibbon" d="M0,0.54 Q0.18,0.42 0.34,0.32 Q0.52,0.20 0.68,0.42 Q0.84,0.60 1,0.46 L1,0.50 Q0.84,0.64 0.68,0.46 Q0.52,0.24 0.34,0.36 Q0.18,0.46 0,0.58 Z" fill="#ffffff" filter="url(#fwMaskFeather)"/>
+            </mask>
+            <filter id="fwSmearGlass" x="-10%" y="-15%" width="120%" height="130%" color-interpolation-filters="sRGB">
+              <feTurbulence type="fractalNoise" baseFrequency="0.011 0.042" numOctaves="2" seed="7" result="turb">
+                <animate attributeName="baseFrequency" values="0.009 0.036;0.014 0.052;0.009 0.036" dur="8s" repeatCount="indefinite"/>
+              </feTurbulence>
+              <feDisplacementMap in="SourceGraphic" in2="turb" scale="22" xChannelSelector="R" yChannelSelector="G"/>
+            </filter>
+          </defs>
+        </svg>
+        <div class="fw-stage">
+          <div class="fw-layer fw-base">AUNIX</div>
+          <div class="fw-liquid-clip">
+            <div class="fw-liquid-glass">
+              <div class="fw-liquid-caustic"></div>
+            </div>
+            <div class="fw-layer fw-smear-echo">AUNIX</div>
+            <div class="fw-layer fw-inverted">AUNIX</div>
+            <div class="fw-liquid-sheen"></div>
+          </div>
+          <div class="fw-edge-band" aria-hidden="true">
+            <div class="fw-layer fw-diff-layer fw-diff-layer-c">AUNIX</div>
+            <div class="fw-layer fw-diff-layer fw-diff-layer-r">AUNIX</div>
+          </div>
+          <svg class="fw-crest-svg" viewBox="0 0 1000 300" preserveAspectRatio="none">
+            <path class="fw-diff-cyan" id="fwDiffCyan" d="M0,166 Q180,130 340,100 Q520,64 680,130 Q840,184 1000,142"/>
+            <path class="fw-diff-red" id="fwDiffRed" d="M0,170 Q180,134 340,104 Q520,68 680,134 Q840,188 1000,146"/>
+            <path class="fw-crest-rim" id="fwCrestRim" d="M0,168 Q180,132 340,102 Q520,66 680,132 Q840,186 1000,144"/>
+          </svg>
+        </div>
+      </div>
     </div>
   </footer>
 
   <div class="sr-only" role="status" aria-live="polite" id="a11yAnnouncer"></div>
-  <script src="assets/site.js?v=20261230l" defer></script>
+  <script src="assets/site.js?v=20261230p" defer></script>
 </body>
 </html>

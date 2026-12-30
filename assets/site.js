@@ -536,12 +536,11 @@
     }
     const hz = e.target.closest(".footer-horizon, .site-footer");
     if (hz) {
-      const glow = document.querySelector(".footer-horizon-glow");
-      if (glow) {
-        const r = hz.getBoundingClientRect();
-        const px = Math.max(15, Math.min(85, ((e.clientX - r.left) / Math.max(1, r.width)) * 100));
-        glow.style.setProperty("--gx", px.toFixed(1) + "%");
-      }
+      const r = hz.getBoundingClientRect();
+      const px = Math.max(8, Math.min(92, ((e.clientX - r.left) / Math.max(1, r.width)) * 100));
+      if (horizonGlowEl) horizonGlowEl.style.setProperty("--gx", px.toFixed(1) + "%");
+      fwPointerTarget = px / 100;
+      fwPointerActive = true;
     }
   }, { passive: true });
 
@@ -574,6 +573,25 @@
   const horizonEl = document.querySelector(".footer-horizon");
   const horizonGlowEl = document.querySelector(".footer-horizon-glow");
   const horizonRidgeEl = document.querySelector(".footer-ridge");
+  let fwPointerTarget = 0.5;
+  let fwPointerActive = false;
+  let fwScrollVel = 0;
+  let fwLastScrollY = window.scrollY || 0;
+  const fwWavePath = document.getElementById("fwWavePath");
+  const fwMaskRibbon = document.getElementById("fwMaskRibbon");
+  const fwDiffCyan = document.getElementById("fwDiffCyan");
+  const fwDiffRed = document.getElementById("fwDiffRed");
+  const fwCrestRim = document.getElementById("fwCrestRim");
+  const fwSiteFooter = document.getElementById("siteFooter") || document.querySelector(".site-footer");
+  if (fwSiteFooter) {
+    fwSiteFooter.addEventListener("pointermove", (e) => {
+      const r = fwSiteFooter.getBoundingClientRect();
+      fwPointerTarget = Math.max(0.06, Math.min(0.94, (e.clientX - r.left) / Math.max(1, r.width)));
+      fwPointerActive = true;
+      if (horizonGlowEl) horizonGlowEl.style.setProperty("--gx", (fwPointerTarget * 100).toFixed(1) + "%");
+    }, { passive: true });
+    fwSiteFooter.addEventListener("pointerleave", () => { fwPointerActive = false; }, { passive: true });
+  }
 
   // Sticky 3D Page Tour (#tour)
   const tourSec = document.getElementById("tour");
@@ -737,10 +755,13 @@
       const rx = (1 - ep) * 56;
       const sc = 0.84 + ep * 0.16;
       const ls = (0.07 * (1 - ep) - 0.045);
+      const dyScroll = (sy - fwLastScrollY);
+      fwLastScrollY = sy;
+      fwScrollVel = Math.max(-18, Math.min(18, fwScrollVel * 0.6 + dyScroll * 0.35));
       wordmarkEl.style.transform =
         "translate3d(0," + tyPct.toFixed(2) + "%," + tz.toFixed(1) + "px) rotateX(" + rx.toFixed(2) + "deg) scale(" + sc.toFixed(4) + ")";
       wordmarkEl.style.opacity = (0.14 + ep * 0.86).toFixed(3);
-      wordmarkEl.style.letterSpacing = ls.toFixed(4) + "em";
+      wordmarkEl.style.setProperty("--fw-ls", ls.toFixed(4) + "em");
       if (horizonGlowEl) {
         horizonGlowEl.style.transform = "translate3d(0," + ((1 - ep) * 26).toFixed(1) + "px,0) scale(" + (0.68 + ep * 0.44).toFixed(3) + ")";
         horizonGlowEl.style.opacity = (0.28 + ep * 0.72).toFixed(3);
@@ -752,6 +773,116 @@
   };
   requestAnimationFrame(() => update3DScroll(window.scrollY || 0));
   window.addEventListener("resize", () => requestAnimationFrame(() => update3DScroll(window.scrollY || 0)), { passive: true });
+
+  // Flowing Liquid-Glass Smear Wave across Footer AUNIX (runs only while footer is visible)
+  if (wordmarkEl && fwWavePath && fwCrestRim) {
+    let fwInView = false;
+    let fwRaf = 0;
+    let fwBulgeX = 0.34;
+    let fwBulgeV = 0;
+    let fwStart = performance.now();
+    const FW_SAMPLES = 28;
+    const renderLiquidWave = (now) => {
+      const t = (now - fwStart) * 0.001;
+      const autoX = 0.5 + 0.34 * Math.sin(t * 0.52) + 0.08 * Math.sin(t * 1.18 + 1.2);
+      const targetX = fwPointerActive ? fwPointerTarget : autoX;
+      // Critically damped spring for molten liquid glide & smear stretch
+      const dt = 0.016;
+      const force = (targetX - fwBulgeX) * 26 - fwBulgeV * 7.2;
+      fwBulgeV += force * dt;
+      fwBulgeX += fwBulgeV * dt;
+      fwScrollVel *= 0.90;
+      const smearMag = Math.max(-16, Math.min(16, fwBulgeV * 24 + fwScrollVel * 0.55));
+      const sigma = 0.175 + Math.min(0.085, Math.abs(smearMag) * 0.005);
+
+      const isCompact = (horizonEl ? horizonEl.clientWidth : window.innerWidth) < 640;
+      const swellAmp = isCompact ? 0.16 : 0.25;
+      const waveScale = isCompact ? 0.72 : 1.0;
+      const baseY = isCompact ? 0.60 : 0.54;
+      const minY = isCompact ? 0.30 : 0.14;
+      const maxY = isCompact ? 0.82 : 0.82;
+      const pts = [];
+      for (let i = 0; i <= FW_SAMPLES; i++) {
+        const u = i / FW_SAMPLES;
+        const dx = u - fwBulgeX;
+        // Asymmetric smeared Gaussian liquid swell (trails opposite to movement direction)
+        const lag = smearMag * 0.0035;
+        const skew = dx + lag * Math.exp(-(dx * dx) / 0.05);
+        const swell = -swellAmp * Math.exp(-(skew * skew) / (2 * sigma * sigma));
+        const wave = waveScale * (
+          0.068 * Math.sin(u * Math.PI * 2.4 - t * 1.35) +
+          0.036 * Math.sin(u * Math.PI * 4.8 + t * 1.95 + 0.7) +
+          0.018 * Math.cos(u * Math.PI * 7.2 - t * 2.4)
+        );
+        const y = Math.max(minY, Math.min(maxY, baseY + wave + swell));
+        pts.push([u, y]);
+      }
+
+      // Dynamic optical divergence diffraction offset (widens smoothly with liquid motion velocity)
+      const divPx = 1.45 + Math.min(2.2, Math.abs(smearMag) * 0.22);
+      const divSvgY = divPx * 1.05;
+      const ribHalf = isCompact ? 0.030 : 0.024;
+
+      // Smooth quadratic curves for objectBoundingBox clip-path + feathered ribbon mask + diffraction hairlines
+      let clipD = "M0,1 L0," + pts[0][1].toFixed(4);
+      let ribTop = "M0," + Math.max(0, pts[0][1] - ribHalf).toFixed(4);
+      let rimD = "M0," + (pts[0][1] * 300).toFixed(1);
+      let cyanD = "M0," + (pts[0][1] * 300 - divSvgY).toFixed(1);
+      let redD = "M0," + (pts[0][1] * 300 + divSvgY).toFixed(1);
+      for (let i = 1; i < pts.length; i++) {
+        const prev = pts[i - 1];
+        const curr = pts[i];
+        const mx = (prev[0] + curr[0]) * 0.5;
+        const my = (prev[1] + curr[1]) * 0.5;
+        clipD += " Q" + prev[0].toFixed(4) + "," + prev[1].toFixed(4) + " " + mx.toFixed(4) + "," + my.toFixed(4);
+        ribTop += " Q" + prev[0].toFixed(4) + "," + Math.max(0, prev[1] - ribHalf).toFixed(4) + " " + mx.toFixed(4) + "," + Math.max(0, my - ribHalf).toFixed(4);
+        rimD += " Q" + (prev[0] * 1000).toFixed(1) + "," + (prev[1] * 300).toFixed(1) + " " + (mx * 1000).toFixed(1) + "," + (my * 300).toFixed(1);
+        cyanD += " Q" + (prev[0] * 1000).toFixed(1) + "," + (prev[1] * 300 - divSvgY).toFixed(1) + " " + (mx * 1000).toFixed(1) + "," + (my * 300 - divSvgY).toFixed(1);
+        redD += " Q" + (prev[0] * 1000).toFixed(1) + "," + (prev[1] * 300 + divSvgY).toFixed(1) + " " + (mx * 1000).toFixed(1) + "," + (my * 300 + divSvgY).toFixed(1);
+      }
+      const last = pts[pts.length - 1];
+      clipD += " L1," + last[1].toFixed(4) + " L1,1 Z";
+      ribTop += " L1," + Math.max(0, last[1] - ribHalf).toFixed(4);
+      let ribBot = " L1," + Math.min(1, last[1] + ribHalf).toFixed(4);
+      for (let i = pts.length - 2; i >= 0; i--) {
+        const curr = pts[i];
+        ribBot += " L" + curr[0].toFixed(4) + "," + Math.min(1, curr[1] + ribHalf).toFixed(4);
+      }
+      rimD += " L1000," + (last[1] * 300).toFixed(1);
+      cyanD += " L1000," + (last[1] * 300 - divSvgY).toFixed(1);
+      redD += " L1000," + (last[1] * 300 + divSvgY).toFixed(1);
+
+      fwWavePath.setAttribute("d", clipD);
+      if (fwMaskRibbon) fwMaskRibbon.setAttribute("d", ribTop + ribBot + " Z");
+      fwCrestRim.setAttribute("d", rimD);
+      if (fwDiffCyan) fwDiffCyan.setAttribute("d", cyanD);
+      if (fwDiffRed) fwDiffRed.setAttribute("d", redD);
+
+      wordmarkEl.style.setProperty("--fw-bulge-x", (fwBulgeX * 100).toFixed(1) + "%");
+      wordmarkEl.style.setProperty("--fw-sheen-x", ((0.5 + 0.36 * Math.sin(t * 0.44)) * 100).toFixed(1) + "%");
+      wordmarkEl.style.setProperty("--fw-sheen-pos", ((t * 14) % 100).toFixed(1) + "%");
+      wordmarkEl.style.setProperty("--fw-smear-x", (-smearMag * 0.9).toFixed(1) + "px");
+      wordmarkEl.style.setProperty("--fw-diff-px", divPx.toFixed(2) + "px");
+
+      if (fwInView) fwRaf = requestAnimationFrame(renderLiquidWave);
+      else fwRaf = 0;
+    };
+
+    // Paint initial frame immediately so SSR/static screenshots show the curve
+    renderLiquidWave(performance.now());
+    if ("IntersectionObserver" in window && horizonEl) {
+      const fwIO = new IntersectionObserver((entries) => {
+        entries.forEach((en) => {
+          fwInView = en.isIntersecting;
+          if (fwInView && !fwRaf) fwRaf = requestAnimationFrame(renderLiquidWave);
+        });
+      }, { rootMargin: "120px 0px" });
+      fwIO.observe(horizonEl);
+    } else {
+      fwInView = true;
+      fwRaf = requestAnimationFrame(renderLiquidWave);
+    }
+  }
 
   // Subtle interactive 3D card tilt on desktop fine-pointer hover
   document.querySelectorAll(".bento-card, .ed-card").forEach((card) => {

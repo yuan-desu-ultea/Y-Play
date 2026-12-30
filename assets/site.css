@@ -482,7 +482,7 @@ a { color: inherit; }
   transition: border-color var(--t-micro) var(--ease-ed), background-color var(--t-ui) var(--ease-ed);
 }
 .site-header.is-scrolled {
-  background: var(--surface-nav);
+  background: #000000;
   border-bottom-color: var(--divider-soft);
 }
 .nav-inner {
@@ -1930,41 +1930,226 @@ a { color: inherit; }
   position: absolute;
   inset: 0;
   z-index: 1;
-  background: radial-gradient(ellipse 68% 90% at var(--gx, 50%) 90%, rgba(229, 9, 36, 0.36) 0%, rgba(160, 10, 28, 0.14) 40%, transparent 74%);
+  background: radial-gradient(ellipse 68% 90% at var(--gx, 50%) 95%, rgba(255, 255, 255, 0.05) 0%, transparent 72%);
   will-change: transform, opacity;
   transform-origin: 50% 95%;
 }
 [data-theme="light"] .footer-horizon-glow {
-  background: radial-gradient(ellipse 68% 90% at var(--gx, 50%) 90%, rgba(217, 7, 32, 0.22) 0%, rgba(217, 7, 32, 0.06) 44%, transparent 75%);
+  background: radial-gradient(ellipse 68% 90% at var(--gx, 50%) 95%, rgba(13, 13, 15, 0.04) 0%, transparent 72%);
 }
 .footer-wordmark {
   position: relative;
   z-index: 2;
-  font-family: var(--font-display);
-  font-size: clamp(4.2rem, 22vw, 20rem);
-  font-weight: 600;
-  letter-spacing: -0.045em;
-  line-height: 0.78;
-  background: linear-gradient(180deg, #ffffff 0%, #e4e4e7 54%, rgba(229, 9, 36, 0.52) 100%);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-  transform-origin: 50% 90%;
+  width: 100%;
+  height: 100%;
+  transform-origin: 50% 95%;
   transform: translate3d(0, 62%, -140px) rotateX(48deg) scale(0.86);
   opacity: 0.22;
-  padding-bottom: clamp(18px, 3.2vw, 44px);
-  will-change: transform, opacity, letter-spacing;
-}
-[data-theme="light"] .footer-wordmark {
-  background: linear-gradient(180deg, #0d0d0f 0%, #27272a 58%, rgba(217, 7, 32, 0.50) 100%);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
+  will-change: transform, opacity;
+  --fw-ls: -0.045em;
+  --fw-smear-x: 0px;
+  --fw-diff-px: 1.8px;
+  --fw-sheen-x: 35%;
+  --fw-bulge-x: 50%;
 }
 .footer-wordmark.is-risen {
-  transform: translate3d(0, 2%, 0px) rotateX(0deg) scale(1);
+  transform: translate3d(0, 0%, 0px) rotateX(0deg) scale(1);
   opacity: 1;
 }
+.fw-defs {
+  position: absolute;
+  width: 0;
+  height: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.fw-stage {
+  position: relative;
+  width: 100%;
+  height: 100%;
+}
+.fw-layer {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding-bottom: clamp(6px, 1vw, 14px);
+  font-family: var(--font-display);
+  font-size: clamp(4.6rem, 23vw, 21rem);
+  font-weight: 600;
+  letter-spacing: var(--fw-ls, -0.045em);
+  line-height: 0.78;
+  white-space: nowrap;
+  text-align: center;
+  pointer-events: none;
+}
+/* Base layer: White in Dark mode, Black in Light mode */
+.fw-base {
+  color: #f7f7f9;
+  text-shadow: none;
+}
+[data-theme="light"] .fw-base {
+  color: #0b0b0e;
+  text-shadow: none;
+}
+/* Liquid-glass clipped overlap layer — runs flush to bottom edge (y = 1.0) */
+.fw-liquid-clip {
+  position: absolute;
+  inset: 0;
+  clip-path: url(#fwLiquidMask);
+  -webkit-clip-path: url(#fwLiquidMask);
+  will-change: clip-path;
+}
+/* Architectural monochrome liquid-glass body: frosted pearl-white (Dark), deep obsidian (Light) */
+.fw-liquid-glass {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background:
+    radial-gradient(ellipse 46% 120% at var(--fw-bulge-x, 50%) 32%, rgba(255, 255, 255, 0.99) 0%, rgba(242, 243, 247, 0.96) 56%, rgba(226, 228, 234, 0.95) 100%);
+  backdrop-filter: blur(10px) saturate(1.2);
+  -webkit-backdrop-filter: blur(10px) saturate(1.2);
+}
+[data-theme="light"] .fw-liquid-glass {
+  background:
+    radial-gradient(ellipse 48% 125% at var(--fw-bulge-x, 50%) 30%, rgba(24, 24, 28, 0.97) 0%, rgba(12, 12, 15, 0.98) 58%, rgba(5, 5, 7, 0.99) 100%);
+  backdrop-filter: blur(12px) saturate(1.25);
+  -webkit-backdrop-filter: blur(12px) saturate(1.25);
+}
+/* Subtle monochrome liquid sheen caustics (no neon red haze) */
+.fw-liquid-caustic {
+  position: absolute;
+  inset: -16% -10%;
+  filter: url(#fwSmearGlass);
+  opacity: 0.72;
+  background:
+    radial-gradient(ellipse 30% 66% at var(--fw-sheen-x, 35%) 40%, rgba(255, 255, 255, 0.92) 0%, rgba(212, 218, 228, 0.28) 48%, transparent 74%),
+    radial-gradient(ellipse 36% 62% at calc(100% - var(--fw-sheen-x, 35%)) 60%, rgba(200, 210, 226, 0.42) 0%, transparent 72%);
+  mix-blend-mode: multiply;
+  will-change: background, transform;
+}
+[data-theme="light"] .fw-liquid-caustic {
+  opacity: 0.62;
+  background:
+    radial-gradient(ellipse 32% 72% at var(--fw-sheen-x, 35%) 38%, rgba(255, 255, 255, 0.22) 0%, rgba(210, 220, 235, 0.08) 46%, transparent 72%),
+    radial-gradient(ellipse 28% 58% at calc(100% - var(--fw-sheen-x, 35%)) 58%, rgba(255, 255, 255, 0.14) 0%, transparent 72%);
+  mix-blend-mode: screen;
+}
+/* Tight soft-feathered meniscus divergence-diffraction band along the exact wave edge */
+.fw-edge-band {
+  position: absolute;
+  inset: 0;
+  mask: url(#fwEdgeSoftMask);
+  -webkit-mask: url(#fwEdgeSoftMask);
+  pointer-events: none;
+  z-index: 2;
+}
+.fw-diff-layer {
+  opacity: 0.42;
+  will-change: transform;
+}
+.fw-diff-layer-c {
+  color: #0ea5e9;
+  transform: translate3d(calc(-1 * var(--fw-diff-px, 1.8px)), -0.6px, 0);
+}
+.fw-diff-layer-r {
+  color: #f43f5e;
+  transform: translate3d(var(--fw-diff-px, 1.8px), 0.6px, 0);
+}
+[data-theme="light"] .fw-diff-layer {
+  opacity: 0.36;
+}
+/* Subtle neutral motion smear inside the liquid (no red neon glow) */
+.fw-smear-echo {
+  color: rgba(15, 23, 42, 0.14);
+  filter: blur(2.5px);
+  transform: translate3d(var(--fw-smear-x, 0px), 0, 0) scaleX(1.01);
+  opacity: 0.55;
+  will-change: transform, opacity;
+}
+[data-theme="light"] .fw-smear-echo {
+  color: rgba(255, 255, 255, 0.16);
+  filter: blur(2.5px);
+  opacity: 0.5;
+}
+/* Inverted text mask: Pure Black in Dark mode, Pure White in Light mode */
+.fw-inverted {
+  color: #050507;
+  text-shadow: none;
+}
+[data-theme="light"] .fw-inverted {
+  color: #ffffff;
+  text-shadow: none;
+}
+/* Crisp diagonal glass sheen sweeping across the wave */
+.fw-liquid-sheen {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    112deg,
+    transparent 26%,
+    rgba(255, 255, 255, 0.38) 44%,
+    rgba(255, 255, 255, 0.06) 52%,
+    transparent 66%
+  );
+  background-size: 210% 100%;
+  background-position: var(--fw-sheen-pos, 30%) 50%;
+  pointer-events: none;
+  mix-blend-mode: overlay;
+}
+[data-theme="light"] .fw-liquid-sheen {
+  background: linear-gradient(
+    112deg,
+    transparent 24%,
+    rgba(255, 255, 255, 0.16) 43%,
+    rgba(255, 255, 255, 0.03) 51%,
+    transparent 66%
+  );
+  mix-blend-mode: screen;
+}
+/* Simple razor-crisp separation line with zero-blur chromatic divergence diffraction */
+.fw-crest-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 3;
+  pointer-events: none;
+  overflow: visible;
+}
+.fw-diff-cyan {
+  fill: none;
+  stroke: rgba(56, 189, 248, 0.52);
+  stroke-width: 1.1px;
+  vector-effect: non-scaling-stroke;
+}
+.fw-diff-red {
+  fill: none;
+  stroke: rgba(244, 63, 94, 0.48);
+  stroke-width: 1.1px;
+  vector-effect: non-scaling-stroke;
+}
+.fw-crest-rim {
+  fill: none;
+  stroke: rgba(255, 255, 255, 0.90);
+  stroke-width: 1.25px;
+  vector-effect: non-scaling-stroke;
+}
+[data-theme="light"] .fw-diff-cyan {
+  stroke: rgba(14, 165, 233, 0.48);
+  stroke-width: 1.1px;
+}
+[data-theme="light"] .fw-diff-red {
+  stroke: rgba(225, 29, 72, 0.44);
+  stroke-width: 1.1px;
+}
+[data-theme="light"] .fw-crest-rim {
+  stroke: rgba(13, 13, 15, 0.28);
+  stroke-width: 1.15px;
+}
+/* Hide old curved cutout ridge so liquid & AUNIX run flush to the bottom edge */
+.footer-ridge { display: none; }
 .footer-ridge {
   position: absolute;
   left: -2%;
@@ -2366,7 +2551,7 @@ body.menu-open .to-top { opacity: 0 !important; pointer-events: none !important;
   .vmap-lane { grid-template-columns: minmax(0, 1fr); gap: 6px; }
   .sticky-mobile-cta { display: flex; }
   .to-top { bottom: max(76px, calc(env(safe-area-inset-bottom) + 68px)); right: 14px; }
-  .site-footer { padding-bottom: 58px; }
+  .site-footer { padding-bottom: 0; }
   .lightbox-nav { top: auto; bottom: max(18px, env(safe-area-inset-bottom)); transform: none; }
   .lightbox-prev { left: 20px; }
   .lightbox-next { right: 20px; }
@@ -2380,6 +2565,9 @@ body.menu-open .to-top { opacity: 0 !important; pointer-events: none !important;
   .twins-facts { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
   .shot-card { flex: 0 0 76vw; max-width: 280px; }
   .footer-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .footer-horizon { height: clamp(148px, 38vw, 210px); }
+  .fw-layer { font-size: clamp(4.6rem, 21vw, 8.2rem); padding-bottom: 24px; }
+  .footer-ridge { height: clamp(32px, 9.5vw, 52px); }
   .hero-cta .btn-primary { width: 100%; }
   .seg-switch { width: 100%; }
   .seg-btn { flex: 1; text-align: center; }
