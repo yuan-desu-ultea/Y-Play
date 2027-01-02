@@ -1524,7 +1524,7 @@
   const origTitles = new Map();
   document.querySelectorAll(".faq-group .faq-item summary > span:first-child").forEach((sp) => origTitles.set(sp, sp.textContent || ""));
   function highlightSpan(sp, q) {
-    const raw = origTitles.get(sp) || sp.textContent || "";
+    const raw = sp.dataset.i18nText || origTitles.get(sp) || sp.textContent || "";
     if (!q) { sp.textContent = raw; return; }
     const idx = raw.toLowerCase().indexOf(q);
     if (idx < 0) { sp.textContent = raw; return; }
@@ -1548,9 +1548,10 @@
       const catOk = activeFaqCats.size === 0 || activeFaqCats.has(cat);
       let gv = 0;
       group.querySelectorAll(".faq-item").forEach((item) => {
-        const show = catOk && (!q || (item.textContent || "").toLowerCase().includes(q));
-        item.hidden = !show;
         const ts = item.querySelector("summary > span:first-child");
+        const enRef = ts && ts.dataset.enOrig ? ts.dataset.enOrig.toLowerCase() : "";
+        const show = catOk && (!q || (item.textContent || "").toLowerCase().includes(q) || enRef.includes(q));
+        item.hidden = !show;
         if (ts) highlightSpan(ts, show ? q : "");
         if (show) { gv++; visible++; if (q) item.open = true; }
       });
@@ -1563,6 +1564,7 @@
     }
     if (faqEmpty) faqEmpty.hidden = visible > 0;
   }
+  window.AUNIX_FAQ_REFRESH = applyFaq;
 
   const faqFilterCtrl = faqPills.length ? createMultiFilter(faqPills, "data-faq-cat", faqCatClear, (set) => {
     activeFaqCats = set;

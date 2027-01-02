@@ -2692,3 +2692,17 @@ body.menu-open .to-top { opacity: 0 !important; pointer-events: none !important;
   .lang-code { display: none; }
   .lang-btn { padding: 0 7px; height: 32px; gap: 3px; }
 }
+/* Multilingual script typography polish */
+html[lang="hi"] {
+  --font-display: "Geist", "Noto Sans Devanagari", "Nirmala UI", "Kohinoor Devanagari", system-ui, sans-serif;
+  --font-sans: "Inter", "Noto Sans Devanagari", "Nirmala UI", "Kohinoor Devanagari", system-ui, sans-serif;
+}
+html[lang="hi"] body, html[lang="hi"] .faq-body { line-height: 1.72; }
+html[lang="hi"] .h1, html[lang="hi"] .h2 { line-height: 1.24; letter-spacing: 0; }
+html[lang="zh"] {
+  --font-display: "Geist", "Noto Sans SC", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+  --font-sans: "Inter", "Noto Sans SC", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+}
+html[lang="zh"] body, html[lang="zh"] .faq-body { line-height: 1.7; }
+html[lang="zh"] .h1, html[lang="zh"] .h2 { letter-spacing: 0; line-height: 1.24; }
+html[lang="ru"] .h1, html[lang="ru"] .h2 { letter-spacing: -0.015em; }
