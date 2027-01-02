@@ -2595,3 +2595,82 @@ body.menu-open .to-top { opacity: 0 !important; pointer-events: none !important;
   .status-dot.is-live, .nav-links.open, .skel-line, .btn.is-loading::after { animation: none !important; }
   *, *::before, *::after { transition-duration: 0.01ms !important; }
 }
+
+/* Multilingual Switcher + Crisp SVG Flags + Platform OS Icons */
+.ico-os {
+  display: inline-block;
+  width: 1em;
+  height: 1em;
+  vertical-align: -0.14em;
+  flex: none;
+}
+.ico-os.ico-android { color: #3ddc84; }
+.ico-os.ico-apple { color: currentColor; }
+.lang-wrap { position: relative; display: inline-flex; align-items: center; }
+.lang-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 34px;
+  padding: 0 9px;
+  border-radius: 99px;
+  border: 1px solid var(--divider);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: border-color var(--t-micro) var(--ease-ed), background var(--t-micro) var(--ease-ed);
+}
+.lang-btn:hover { border-color: var(--divider-strong); background: var(--surface-2, var(--surface)); }
+.lang-flag {
+  width: 18px;
+  height: 12px;
+  border-radius: 2.5px;
+  display: block;
+  box-shadow: 0 0 0 1px rgba(128, 128, 128, 0.28);
+  flex: none;
+}
+.lang-chev { width: 12px; height: 12px; opacity: 0.65; flex: none; }
+.lang-menu {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  min-width: 156px;
+  padding: 5px;
+  border-radius: 16px;
+  border: 1px solid var(--divider);
+  background: var(--surface);
+  box-shadow: 0 16px 38px rgba(0, 0, 0, 0.42);
+  backdrop-filter: blur(20px) saturate(1.4);
+  -webkit-backdrop-filter: blur(20px) saturate(1.4);
+  z-index: 260;
+}
+[data-theme="light"] .lang-menu {
+  background: rgba(255, 255, 255, 0.96);
+  box-shadow: 0 14px 32px rgba(0, 0, 0, 0.14);
+}
+.lang-opt {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  padding: 8px 10px;
+  border-radius: 11px;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  text-align: left;
+}
+.lang-opt span { flex: 1; }
+.lang-opt small { font-size: 10.5px; font-weight: 700; opacity: 0.52; }
+.lang-opt:hover { background: rgba(128, 128, 128, 0.14); }
+.lang-opt.is-active { background: rgba(229, 9, 36, 0.14); color: var(--text); font-weight: 600; }
+@media (max-width: 540px) {
+  .lang-code { display: none; }
+  .lang-btn { padding: 0 7px; height: 32px; gap: 3px; }
+}
