@@ -2601,6 +2601,19 @@ body.menu-open .to-top { opacity: 0 !important; pointer-events: none !important;
   *, *::before, *::after { transition-duration: 0.01ms !important; }
 }
 
+/* Mobile Polish (320px–640px) */
+@media (max-width: 640px) {
+  .wrap { padding-left: 16px; padding-right: 16px; }
+  .hero-cta { width: 100%; }
+  .hero-cta .btn { width: 100%; max-width: 100%; justify-content: center; }
+  .subpage-hero .wrap { padding-left: 16px; padding-right: 16px; }
+  .ed-card { padding: 18px !important; }
+  .dl-card { padding: 18px; }
+}
+@media (max-width: 860px) {
+  .site-footer { padding-bottom: 84px; }
+}
+
 /* Multilingual Switcher + Crisp SVG Flags + Platform OS Icons */
 .ico-os {
   display: inline-block;

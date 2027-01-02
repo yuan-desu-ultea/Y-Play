@@ -17,7 +17,7 @@
   --chip:rgba(255,255,255,.78);--veil:rgba(242,242,247,.9);color-scheme:light;
 }
 *{box-sizing:border-box}
-html,body{margin:0;padding:0;background:var(--bg);color:var(--fg);font:500 14px/1.4 -apple-system,BlinkMacSystemFont,'SF Pro Display','SF Pro Text',system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+html,body{margin:0;padding:0;max-width:100%;overflow-x:clip;background:var(--bg);color:var(--fg);font:500 14px/1.4 -apple-system,BlinkMacSystemFont,'SF Pro Display','SF Pro Text',system-ui,sans-serif;-webkit-font-smoothing:antialiased}
 button{font:inherit;color:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent}
 svg:not(.art){width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.85;stroke-linecap:round;stroke-linejoin:round;flex:none}
 svg:not(.art).fill{fill:currentColor;stroke:none}
@@ -157,7 +157,7 @@ svg.art{width:100%;height:100%;display:block;flex:none}
 .eq-bars{display:inline-flex;align-items:flex-end;gap:1.5px;height:9px}.eq-bars i{width:2px;background:var(--red);border-radius:1px}.eq-bars i:nth-child(1){height:5px}.eq-bars i:nth-child(2){height:9px}.eq-bars i:nth-child(3){height:6px}
 
 /* Screen-Specific Components */
-.hero-card{position:relative;margin:-38px -13px 0;height:256px;overflow:hidden}
+.hero-card{position:relative;flex-shrink:0;margin:-38px -13px 0;height:256px;overflow:hidden}
 .hero-card>svg{position:absolute;inset:0;width:100%;height:100%}
 .hero-scrim{position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,.35) 0%,transparent 35%,rgba(0,0,0,.92) 96%)}
 .hero-top{position:absolute;top:40px;left:15px;right:14px;display:flex;align-items:center;justify-content:space-between}
@@ -329,11 +329,43 @@ svg.art{width:100%;height:100%;display:block;flex:none}
 .lb-close{width:34px;height:34px;border-radius:50%;border:1px solid var(--line);background:var(--second);display:grid;place-items:center}
 
 @media(max-width:980px){
-  .lab{grid-template-columns:1fr;text-align:center;justify-items:center}
-  .fx-grid,.lab-tips{justify-content:center;margin-left:auto;margin-right:auto}
+  .st-head-in{padding:10px 14px;gap:8px 10px;min-width:0;flex-wrap:wrap}
+  .st-filters{order:3;flex:1 0 100%;width:100%;min-width:0;padding:4px 0 2px;justify-content:flex-start}
+  .lab{grid-template-columns:minmax(0,1fr);text-align:center;justify-items:center;padding:20px 14px 14px;gap:22px;overflow-x:clip}
+  .lab>div{width:100%;min-width:0;max-width:100%}
+  .lab-copy{width:100%;min-width:0;max-width:100%}
+  .lab-copy h1{font-size:clamp(25px,7.5vw,38px)}
+  .lab-copy p{font-size:13.5px;margin-left:auto;margin-right:auto}
+  .fx-grid{grid-template-columns:repeat(2,minmax(0,1fr));max-width:440px;margin:0 auto 14px}
+  .fx-btn{padding:10px 10px;gap:6px;font-size:12px;white-space:nowrap;min-width:0}
+  .fx-btn span{overflow:hidden;text-overflow:ellipsis}
+  .lab-tips{justify-content:center;margin-left:auto;margin-right:auto}
+  .live-shell{width:100%;max-width:336px;height:676px;margin:0 auto}
+  .live-caption{width:100%;min-width:0}
+  .live-mode-seg{width:auto;max-width:100%;justify-content:center}
+  .live-mode-seg button{flex:0 1 auto;min-width:0;padding:7px 10px;font-size:11px;white-space:nowrap}
+  .proto-jumper{width:100%;max-width:336px}
+  .live-hint{white-space:normal;text-align:center;max-width:100%}
+  .grid-wrap{padding:10px 14px 64px}
+  .m-grid{grid-template-columns:minmax(0,1fr);gap:18px}
+  .m-card{padding:12px 6px 16px;overflow:hidden;min-width:0}
   .m-card.is-land{grid-column:span 1}
-  .iphone.is-land{width:300px;height:146px;border-radius:22px}
+  .iphone{width:100%;max-width:300px;margin:0 auto}
+  .iphone.is-land{width:100%;max-width:300px;height:146px;border-radius:22px}
   .iphone.is-land .iphone-screen{border-radius:16px}
+}
+@media(max-width:400px){
+  .st-brand span{font-size:14px}
+  .st-f{padding:6px 10px;font-size:11.5px}
+  .live-mode-seg{width:100%;max-width:336px;flex-wrap:wrap;justify-content:center}
+  .live-mode-seg button{flex:0 0 auto;font-size:10px;padding:7px 8px;letter-spacing:-.01em}
+  .fx-btn{padding:9px 8px;font-size:11px}
+  .live-shell{height:668px;padding:8px;border-radius:44px}
+  .live-view{border-radius:36px}
+}
+@media(max-width:355px){
+  .live-mode-seg{border-radius:20px;padding:4px}
+  .live-mode-seg button{font-size:9.5px;padding:6px 8px}
 }
 /* Live Liquid Glass Effects (exact Glass_nav_pill (2).html physics on ALL 25 pages!) */
 .lg-svg-defs{position:fixed;width:0;height:0;overflow:hidden;pointer-events:none}
@@ -471,7 +503,7 @@ html[data-fx-glow="0"] .np-lens,html[data-fx-glow="0"] .lg-btn{background-image:
 
 <section class="lab">
   <div class="lab-copy">
-    <h1>NEW <span>Redesign UI</span> Mockup &mdash; Upcoming</h1>
+    <h1>NEW <span>Redesign UI</span> Mockup<br>Upcoming</h1>
     <p>Interactive WebGL engine ported verbatim from <b>Glass_nav_pill (2).html</b>: ray refraction, RGB chromatic fringe, velocity motion blur, pinch distortion, gooey metaball menu join, superellipse pop, G3 blur-morph icon, stretching spring switch &amp; touch spotlight.</p>
     <div class="fx-grid" id="fxGrid">
       <button class="fx-btn" data-k="refract" aria-pressed="true"><span>Refraction</span><i></i></button>
